@@ -3,7 +3,21 @@ namespace gdblood
 /// The service extension code names in `needs { gdblood.Godot }` when it calls the engine.
 pub bundle Godot = { gdblood_sys.GdExtensionDispatch }
 
-/// A Blood type that can be an exported property, a method argument or result, or a signal argument.
+/// A Blood type that can be an exported property, a method argument or result, a signal argument, or
+/// a value for `Handler.with`.
+///
+/// `@derive(gdblood.GodotType)` does it for a small struct of your own, which Godot sees as an array of
+/// the fields. A field cannot be an engine object, whose class nobody would check.
+@deriver(
+    gdblood.derive_godot_type,
+    uses: [
+        gdblood.array_type,
+        gdblood.append_value,
+        gdblood.array_of,
+        gdblood.value_in_array,
+        gdblood.found_value,
+    ],
+)
 pub trait GodotType {
     /// The type Godot shows and checks, or `.None` for a value of any type.
     fn variant_type() -> Option<gdblood_sys.VariantType>
@@ -14,6 +28,24 @@ pub trait GodotType {
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
 }
+
+/// Called by derived code, like the four below.
+pub fn array_type() -> Option<gdblood_sys.VariantType> { .Some(.Array) }
+
+pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Variant> {
+    values.push(move value)
+    move values
+}
+
+pub fn array_of(move values: Vec<Variant>) -> Variant { .Array(move values) }
+
+/// The value numbered `index` in an array of exactly `count`.
+pub fn value_in_array(value: Variant, count: u64, index: u64) -> Option<Variant> {
+    let .Array(values) = value else { return .None }
+    if values.len() == count { values.get_cloned(index) } else { .None }
+}
+
+pub fn found_value<T>(move value: T) -> Option<T> { .Some(move value) }
 
 /// The result of a method that returns nothing.
 impl GodotType for () {

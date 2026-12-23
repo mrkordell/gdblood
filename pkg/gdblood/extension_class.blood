@@ -490,21 +490,76 @@ pub fn Members.signal_handler<T: Class + std.Storable + std.Portable, S: Signal,
     body: |Instance<T>, S| -> R,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let .Some(signal) = read_signal<S>() else { return }
+        let .Some(signal) = read_signal<S, R>(0) else { return }
         write_result<R>(body(running_instance(m.instance), signal))
     }
     if starts_method<T, R>(m, handler.name) {
-        let arguments: Vec<SignalArgument> = []
-        Signal.arguments<S>(mut arguments)
-        for argument in arguments { add_method_arg(argument.name, argument.variant_type ?? .Nil) }
+        add_signal_arguments<S>()
         let _ = finish_method()
     }
 }
 
-priv fn read_signal<S: Signal>() -> Option<S> needs { Godot } {
+/// `signal_handler` for a handler that is connected `with` a value.
+@inline(always)
+pub fn Members.signal_handler_with<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, X>, body: |Instance<T>, S, X| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(1) else { return }
+        let .Some(value) = read_argument<X>(signal_argument_count<S>()) else { return }
+        write_result<R>(body(running_instance(m.instance), signal, value))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value")
+        let _ = finish_method()
+    }
+}
+
+/// `signal_handler` for a handler that is connected `with2` values.
+@inline(always)
+pub fn Members.signal_handler_with2<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    Y: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |Instance<T>, S, X, Y| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(2) else { return }
+        let count = signal_argument_count<S>()
+        let .Some(first) = read_argument<X>(count) else { return }
+        let .Some(second) = read_argument<Y>(count + 1) else { return }
+        write_result<R>(body(running_instance(m.instance), signal, first, second))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value1")
+        add_argument<Y>("value2")
+        let _ = finish_method()
+    }
+}
+
+priv fn add_signal_arguments<S: Signal>() needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
-    if !begin_call<()>(arguments.len().to_i64()) { return .None }
+    for argument in arguments { add_method_arg(argument.name, argument.variant_type ?? .Nil) }
+}
+
+priv fn signal_argument_count<S: Signal>() -> i64 {
+    let arguments: Vec<SignalArgument> = []
+    Signal.arguments<S>(mut arguments)
+    arguments.len().to_i64()
+}
+
+/// Begins the call of a method that returns `R` and takes the signal's arguments and `extra` more.
+priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S> needs { Godot } {
+    let arguments: Vec<SignalArgument> = []
+    Signal.arguments<S>(mut arguments)
+    if !begin_call<R>(arguments.len().to_i64() + extra) { return .None }
     let values: Vec<Variant> = []
     let index: i64 = 0
     for argument in arguments {

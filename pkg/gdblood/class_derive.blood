@@ -1,4 +1,5 @@
-/// Compile-time code behind `@derive(gdblood.Class)` and `@derive(gdblood.Signal)`.
+/// Compile-time code behind `@derive(gdblood.Class)`, `@derive(gdblood.Signal)` and
+/// `@derive(gdblood.GodotType)`.
 /// `blood show --expanded <struct>` prints what they write.
 namespace gdblood
 
@@ -14,6 +15,11 @@ pub fn derive_class(s: std.meta.Schema) -> std.meta.DerivePlan {
 @budget(max_steps: 4000000)
 pub fn derive_signal(s: std.meta.Schema) -> std.meta.DerivePlan {
     try { plan_signal(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_godot_type(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
 }
 
 priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fails { std.meta.Refused } {
@@ -172,6 +178,51 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         member("arguments", arguments)
         member("values", values)
         member("from_values", from_values)
+    ])
+}
+
+priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "a value for Godot")?
+    let append = std.meta.declared_use(s, "gdblood.append_value")?
+    let read = std.meta.declared_use(s, "gdblood.value_in_array")?
+    let array_type = std.meta.declared_use(s, "gdblood.array_type")?
+    let array_of = std.meta.declared_use(s, "gdblood.array_of")?
+    let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let b = std.meta.builder(s)
+    let values = quote { [] }
+    let reads: Vec<std.meta.FieldInit> = []
+    for f in fields {
+        if engine_class(s, f.ty) is .Some(_) {
+            fail refuse(f.name, "an engine object cannot be a field here; pass it on its own, such as with `Handler.with2`")
+        }
+        let source = std.meta.param(mut b, 0)
+        let field = std.meta.field_expr(mut b, source, f.name)
+        let value = std.meta.copy_expr(mut b, field)
+        let converted = std.meta.trait_call(mut b, s.trait_def, "to_variant", [move_arg(value)])
+        values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
+        let received = std.meta.param(mut b, 0)
+        let count = std.meta.uint_lit(mut b, fields.len())
+        let position = std.meta.uint_lit(mut b, reads.len())
+        let part = std.meta.fn_call(mut b, read, [
+            std.meta.read_arg(received), std.meta.read_arg(count), std.meta.read_arg(position),
+        ])
+        let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
+        reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
+    }
+    let variant_type = std.meta.fn_call(mut b, array_type, [])
+    let no_class = std.meta.str_lit(mut b, "")
+    let no_reference = std.meta.bool_lit(mut b, false)
+    let to_variant = std.meta.fn_call(mut b, array_of, [move_arg(values)])
+    let record = std.meta.quote_record(mut b, s.target, reads)
+    let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
+    // All of them: Blood 0.0.19 fails to check a derived `impl` that leaves out a member with a default.
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+        member("object_class", no_class)
+        member("hands_over_reference", no_reference)
     ])
 }
 

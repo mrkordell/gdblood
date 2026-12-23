@@ -13,8 +13,40 @@ namespace gdblood
 /// Both lines refer to the constant, so a misspelled name does not compile, and neither does a
 /// handler whose arguments are not the signal's. Blood 0.0.19 cannot store a function in a value,
 /// which is why the signal takes the name and not the method itself.
-pub struct Handler<T, A> {
+///
+/// `X` is what the method needs besides the signal's arguments, such as the row a button is in: one
+/// type, or a tuple of two. The value is given where the signal is connected and arrives last.
+///
+/// ```blood
+/// const CUT_PLAYER: gdblood.Handler<RosterScreen, (), i64> = gdblood.Handler { name: "cut_player" }
+///
+/// m.handler0_with(CUT_PLAYER, RosterScreen.cut_player)
+/// button.on_pressed(me, CUT_PLAYER.with(player.number))
+/// ```
+pub struct Handler<T, A, X = ()> {
     pub name: str
+    /// Filled in by `with` and `with2`.
+    pub bound: Vec<Variant> = []
+}
+
+/// The handler with the value it needs, ready to be connected. The value is copied, and an engine
+/// resource in it is kept alive as long as the connection.
+pub fn Handler.with<T, A, X: GodotType>(handler: Handler<T, A, X>, move value: X) -> Handler<T, A> {
+    let bound: Vec<Variant> = []
+    push_value<X>(mut bound, move value)
+    Handler { name: handler.name.clone(), bound: move bound }
+}
+
+/// The handler with both values it needs.
+pub fn Handler.with2<T, A, X: GodotType, Y: GodotType>(
+    handler: Handler<T, A, (X, Y)>,
+    move first: X,
+    move second: Y,
+) -> Handler<T, A> {
+    let bound: Vec<Variant> = []
+    push_value<X>(mut bound, move first)
+    push_value<Y>(mut bound, move second)
+    Handler { name: handler.name.clone(), bound: move bound }
 }
 
 /// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that is
@@ -22,7 +54,20 @@ pub struct Handler<T, A> {
 pub fn Handler.callable<T: Class + std.Storable + std.Portable, A>(handler: Handler<T, A>, me: Instance<T>) -> Callable needs { Godot } {
     let object = me.object
     let _ = has_handler(object, Class.class_name<T>(), handler.name, "use it")
-    Callable.new(object, handler.name)
+    Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
+}
+
+/// Undoes `on_<signal>`: `CUT_PLAYER.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)`.
+///
+/// The value given with `with` is not needed, since a signal has a handler of `me` at most once.
+/// There is no need to disconnect an object that is about to be freed.
+pub fn Handler.disconnect<T: Class + std.Storable + std.Portable, A, X, O: IsObject>(
+    handler: Handler<T, A, X>,
+    me: Instance<T>,
+    source: O,
+    signal: str,
+) needs { Godot } {
+    source.to_object().disconnect(signal, Callable.new(me.object, handler.name))
 }
 
 /// Runs `handler` of `me` on every signal `S` of this object.
@@ -31,21 +76,34 @@ pub fn Instance.on<
     S: Signal,
     U: Class + std.Storable + std.Portable,
 >(source: Instance<T>, me: Instance<U>, handler: Handler<U, S>, flags: i64 = 0) needs { Godot } {
-    connect_handler<U>(source.object, Class.class_name<T>(), Signal.signal_name<S>(), me, handler.name, flags)
+    connect_handler<U, S>(source.object, Class.class_name<T>(), Signal.signal_name<S>(), me, handler, flags)
 }
 
 /// Called by the generated `on_<signal>` functions.
-priv fn connect_handler<T: Class + std.Storable + std.Portable>(
+priv fn connect_handler<T: Class + std.Storable + std.Portable, A>(
     source: Object,
     source_class: str,
     signal: str,
     me: Instance<T>,
-    handler: str,
+    handler: Handler<T, A>,
     flags: i64,
 ) needs { Godot } {
     let object = me.object
-    if !has_handler(object, Class.class_name<T>(), handler, "connect it to `$source_class.$signal`") { return }
-    let _ = source.connect_unchecked(signal, Callable.new(object, handler), flags)
+    let class_name = Class.class_name<T>()
+    if !has_handler(object, class_name, handler.name, "connect it to `$source_class.$signal`") { return }
+    // Godot compares only the object and the method. With `CONNECT_REFERENCE_COUNTED` it would accept
+    // the second connection and go on sending the first value.
+    if !handler.bound.is_empty() && source.is_connected(signal, Callable.new(object, handler.name)) {
+        print_error(
+            "`$source_class.$signal` of this object is already connected to this method, and Godot keeps one connection to a method whatever values come with it. Disconnect it first.",
+            "$class_name.${handler.name}",
+            "gdblood",
+            0,
+        )
+        return
+    }
+    let callable = Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
+    let _ = source.connect_unchecked(signal, callable, flags)
 }
 
 /// Connects a signal to a method by name. Prefer `on_<signal>` and a `Handler`, which the compiler
