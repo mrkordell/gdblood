@@ -13,8 +13,8 @@ pub struct HelloSpinner {
 }
 
 pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdblood.Godot } {
-    m.process() { me, delta => HelloSpinner.process(me, delta) }
-    m.method1("spin_burst", "multiplier") { me, multiplier: f64 => HelloSpinner.spin_burst(me, multiplier) }
+    m.process(HelloSpinner.process)
+    m.method1("spin_burst", "multiplier", HelloSpinner.spin_burst)
     m.signals.add<BurstTriggered>()
 }
 
@@ -105,6 +105,17 @@ setter that has to do something, such as redraw.
 Methods, properties and signals can use every Godot type. `gdblood.Variant` holds any of them, and a
 parameter declared as one accepts anything.
 
+## Signals
+
+Godot connects a signal to a method name and accepts a name that does not exist. A
+`gdblood.Handler<RosterScreen, str>` constant ties the name to the class and its arguments. The list of members
+and `search.on_text_changed(me, SEARCH_CHANGED)` both use the constant, so mistakes do not compile. A
+reference to the method itself would be shorter, but Blood 0.0.19 cannot keep a function in a value,
+and the connection has to outlive the call.
+
+`Object.connect` still takes names. It reports a method that does not exist at once, with the class
+and the signal.
+
 ## Why methods are listed by hand
 
 Blood traits must be pure, so a trait method cannot call the engine, and a deriver only sees the
@@ -127,7 +138,11 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   zero. A trap inside `edit` or `read` also loses that object's state: later uses of it say so.
   Freeing it still works, but the memory the state owned is lost, and so is the object's place in the
   limit below. Running out of stack is not a trap: endless recursion ends the game.
-- **Using `me` after the object was freed** ends the call with an error.
+- **Using a Blood object after it was freed**, `me` included, logs the class and the running method.
+  The closure then gets a blank state, so the caller receives the class's defaults and carries on, as
+  after a call on a freed engine object. Ask with `is_alive()`.
+- **A call from one Blood object to another belongs to the callback that makes it.** A failed assert
+  in the callee ends both.
 - **Threads** take turns on one object. Do not open one object's `edit` inside another's if two
   threads might do it in opposite order.
 - **65,535 live objects per extension**, a `std.hot` limit. Creating one more logs an error and
@@ -162,11 +177,13 @@ Time for an untyped `get_burst_count()` from GDScript, best of 15 runs taken in 
 |---|---|
 | Original, state at byte offsets in C | 60 ns |
 | First version of this branch | 210 to 250 ns |
-| Now | 137 ns |
+| Key worked out at compile time | 137 ns |
+| Now | about 200 ns |
 | A built-in method, `get_child_count()` | 52 ns |
 
-Most of the loss was `std.hot` hashing the type each time a box was opened; the derive now works that
-key out at compile time. The class list was also walked on every call. It now compiles to a jump, so
+The last step back is on purpose. `std.hot` needs a hash of the type each time a box is opened. The
+derive can keep it in a constant, but then every edit to a file with a class rebuilds the whole
+workspace, one to four seconds instead of half of one. The class list was also walked on every call. It now compiles to a jump, so
 the 65th class costs the same as the 6th. What remains is the handle check, the frame that makes
 callbacks and errors safe, and Blood's trap guard. A large list in the state costs nothing extra.
 

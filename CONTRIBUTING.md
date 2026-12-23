@@ -35,9 +35,8 @@ The only requirement is honesty:
 
 ### Regenerating bindings
 
-Never hand-edit files in `pkg/gdblood/generated/`. To expand coverage, edit
-`pkg/gdblood_codegen/allowlist_config.blood` or
-`pkg/gdblood_codegen/engine_class_emitter.blood` and re-run codegen:
+Never hand-edit files in `pkg/gdblood/generated/`. To change them, edit
+`pkg/gdblood_codegen/` and re-run codegen:
 
 ```sh
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
@@ -54,7 +53,7 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
   -o /tmp/gdextension_dispatch.o
 
 blood check
-blood lint
+blood lint pkg/*/*.blood examples/*/*.blood
 blood test --release
 
 mkdir -p examples/hello_gdblood/godot_project/bin

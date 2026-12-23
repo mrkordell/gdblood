@@ -14,7 +14,7 @@ Experimental GDExtension bindings connecting the [Blood](https://github.com/anom
 `gdblood` follows the same three-layer design as `godot-rust` (`gdext`), skipping `godot-cpp` and talking directly to Godot's C GDExtension interface (`gdextension_interface.h`):
 
 - **Minimal C11 ABI dispatch + Blood `@repr(C)` ABI mirrors (`pkg/gdblood_sys`).** Resolves Godot function pointers via `get_proc_address` (validating required procs), constructs `GDExtensionClassCreationInfo6` structs against Godot's official header, mirrors Godot's core ABI structs in pure Blood (`gdextension_abi.blood`, cross-checked by both Blood `size_of`/`align_of` tests and C11 `_Static_assert`s), caches `MethodBind*` lookups and interned `StringName`s in `_Thread_local` tables, stages method/signal/generic-`ptrcall` specs with overflow and `Variant` cleanup guarantees, provides alignment-safe `memcpy` slot accessors so extension code stays free of `std.Unsafe`, and includes a standalone ASan/UBSan mock test harness (`tests/dispatch_mock_test.c`).
-- **Blood-native `extension_api.json` codegen (`pkg/gdblood_codegen`).** Uses Blood's zero-copy `std.json.Cursor` to parse all 10 top-level sections of Godot 4.7's `extension_api.json` (1,036 classes, 38 builtins, 22 global enums, 41 singletons, 114 utility functions), validates `@repr(C)` struct offsets against the API dump, supports `--check` / `--classes` / `--build-config` CLI flags, and emits allowlisted Blood bindings (including transitive upcasts, `Gd<T>` bridges, singleton accessors, class enums/constants, global constants, multi-arg and static `ptrcall` methods).
+- **Blood-native `extension_api.json` codegen (`pkg/gdblood_codegen`).** Uses Blood's zero-copy `std.json.Cursor` to parse all 10 top-level sections of Godot 4.7's `extension_api.json` (1,036 classes, 38 builtins, 22 global enums, 41 singletons, 114 utility functions), validates `@repr(C)` struct offsets against the API dump, supports `--check` / `--classes` / `--build-config` CLI flags, and emits Blood bindings for every class of a running game (including inherited methods, checked signal connectors, transitive upcasts, `Gd<T>` bridges, singleton accessors, class enums/constants, global constants, multi-arg and static `ptrcall` methods).
 - **Typed runtime layer (`pkg/gdblood`).** Provides `Gd<T>`, `InstanceSlotTable<T>`, a `Variant` enum for every Godot type, `String`/`StringName` helpers, `@derive(gdblood.Class)` / `@derive(gdblood.Signal)` with the `Members` list, `ClassRegistration` helpers, Godot logging, ABI precision check, and generated bindings in `pkg/gdblood/generated/`.
 - **Runnable demo (`examples/hello_gdblood`).** Registers a custom `HelloSpinner` (`Node2D`) node in Blood with `_ready`, `_process` (driving `Node2D.set_rotation` through the generated binding), an exported `spin_speed` property, a callable `spin_burst(multiplier)` method, and a `burst_triggered(new_speed, total_bursts)` signal. A second class, `ScoreBoard`, keeps strings and a list in its state.
 - **UI demo (`examples/hello_ui`).** Builds a styled panel from Blood with a button that updates a counter through a signal, a `Tween`, and a custom `Control` with `_draw`, `_gui_input` and `_get_minimum_size`. Its verifier also round-trips every `Variant` type and checks that nothing leaks.
@@ -54,12 +54,17 @@ HelloSpinner._ready executed in Blood
 GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 ```
 
+### Start your own extension
+
+Copy [`starter/`](starter/) out of this repository and follow [Starting an extension](docs/GETTING_STARTED.md).
+
 ## Documentation
 
+- [Starting an extension](docs/GETTING_STARTED.md): the starter project, finding engine methods, and building a screen
 - [Architecture](docs/ARCHITECTURE.md): layer split, C11 dispatch rationale, Blood `cdylib` aliasing contracts, and instance storage
 - [Extensions written only in Blood](docs/proposals/no-extension-c.md): how game classes are written, and the rules they follow
 - [Using a Blood extension from C#](docs/CSHARP.md): what works, what does not, and what each call costs
-- [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, allowlist policy, generated files, and supported Godot versions
+- [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, class selection, generated files, and supported Godot versions
 - [Platforms](docs/PLATFORMS.md): what works on Linux, Windows and macOS, and how to build a Linux library that loads on Steam
 - [Contributing](CONTRIBUTING.md): local checks, repository boundaries, and pull request workflow
 - [Security](SECURITY.md): reporting vulnerabilities and the C-ABI boundary model
@@ -71,7 +76,6 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 
 - **Methods are listed by hand:** `@derive(gdblood.Class)` and `@derive(gdblood.Signal)` cover classes, exported properties, state, and signals. Blood traits cannot call the engine, so methods and overrides are listed in a `members` function.
 - **No engine calls inside `read` or `edit` closures, and 65,535 live objects per extension:** see [Extensions written only in Blood](docs/proposals/no-extension-c.md).
-- **Allowlisted v1 output:** Codegen parses the full Godot 4.7 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits 179 classes by default: the scene tree, the `Control` family and what they use. `--classes all` binds everything.
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **One copied entry file per extension:** Because dependency `@export`s are not emitted, each extension carries a copy of `gdblood_entry.blood` with its own namespace. Extensions need no C.
 - **First headless import can crash Godot:** Without a `.godot/` folder, `godot --headless --import` segfaults on exit for any GDExtension that registers an exposed class ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645); seen on `4.7.2` and `4.8`). Write the extension's `res://` path to `.godot/extension_list.cfg` before that import, as `scripts/verify.sh` does.

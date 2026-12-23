@@ -11,7 +11,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.
 - `pkg/gdblood_codegen/` — Blood-native `extension_api.json` parser covering all
-  10 top-level schema sections plus allowlisted code emitter.
+  10 top-level schema sections plus the code emitters.
 - `pkg/gdblood/` — Runtime wrappers (`Gd<T>`, `InstanceSlotTable<T>`,
   the `Variant` enum, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
@@ -28,6 +28,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   does not expect fails it.
 - `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
   see `docs/CSHARP.md`).
+- `starter/` — Template for an extension outside this repository. `verify.sh` builds a copy of it.
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
   `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
 - `third_party/godot/4.8-stable/` — Unmodified dumps from Godot
@@ -36,6 +37,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
+- `docs/GETTING_STARTED.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
 ## Rules
@@ -56,7 +58,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
-   - `blood check && blood lint && blood test --release`
+   - `blood check && blood lint pkg/*/*.blood examples/*/*.blood && blood test --release`
+     (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,
      and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).

@@ -93,12 +93,14 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 - On create, C constructs the engine object and asks Blood for a box handle. If
   Blood refuses, C destroys the object again. The handle carries a generation
   and type, so a stale or foreign one is rejected.
-- A method receives `Instance<T>`, a handle. `read` and `edit` take the struct
+- A method receives `Instance<T>`: the box handle and the object's id. `read` and `edit` take the struct
   out of the box for the length of a closure. Outside them the box is full, so
   Godot can call the same object back.
 - C keeps the handles each thread has out. That tells a call back into an open
   closure (an error) from another thread's turn (wait), and it lets every engine
   call made inside a closure be reported.
+- C also attaches its record to the object as an instance binding, which is how
+  `Instance.new` and `Instance.downcast` find the box of an object they were given.
 - On free, Blood drops the struct once. If a closure still has it out, the
   closure drops it when it ends.
 - A trap inside a closure loses the struct. C remembers the handle, so later
