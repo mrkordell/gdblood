@@ -69,6 +69,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 - **Allowlisted v1 output:** Codegen parses the full Godot 4.7 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits `Object`, `Node`, `CanvasItem`, `Node2D`, `Node3D`, `Engine`, core math builtins, and core global enums for fast compiles.
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **Tiny C forwarder per extension:** Because of those `0.0.19` constraints, `examples/hello_gdblood/hello_callbacks.c` forwards Godot's C callback slots to Blood `@export` functions.
+- **First headless import can crash Godot:** Without a `.godot/` folder, `godot --headless --import` segfaults on exit for any GDExtension that registers an exposed class ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645); seen on `4.7.2` and `4.8`). Write the extension's `res://` path to `.godot/extension_list.cfg` before that import, as `scripts/verify.sh` does.
 - **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI).
 
 ## Transparency about AI
