@@ -71,7 +71,7 @@ aborts if any mismatch is found.
 |---|---|
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
-| `pkg/gdblood/generated/godot_engine_classes.blood` | For each class: a handle struct, `new()` or `singleton()`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs) |
+| `pkg/gdblood/generated/godot_engine_classes.blood` | For each class: a handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs) |
 | `pkg/gdblood/generated/godot_virtual_overrides.blood` | One function on `Members` per virtual method, with its argument and result types |
 
 ## How Godot types map to Blood
@@ -98,6 +98,8 @@ aborts if any mismatch is found.
   during the call. A `RefCounted` result is an `Option<Ref<T>>` that gdblood hands to Godot.
 - **Nodes** are not reference counted. `T.new()` returns a plain handle that
   belongs to its parent once it is added to one.
+- **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
+  or with a freed object logs an error and returns zero or `.None`.
 - **Defaults** become Blood defaults and are positional: Blood `0.0.19` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
