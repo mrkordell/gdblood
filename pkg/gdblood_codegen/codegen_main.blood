@@ -99,10 +99,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let enums_src = emit_global_enums(api, allowlist)
         let math_src = emit_math_builtins(api, allowlist)
         let classes_src = emit_engine_classes(api, allowlist, mut coverage)
+        let virtuals_src = emit_virtual_overrides(api, allowlist, mut coverage)
 
         let enums_path = std.path.join(out_dir, "godot_global_enums.blood")
         let math_path = std.path.join(out_dir, "godot_builtin_math.blood")
         let classes_path = std.path.join(out_dir, "godot_engine_classes.blood")
+        let virtuals_path = std.path.join(out_dir, "godot_virtual_overrides.blood")
 
         if check_only {
             let drifted = false
@@ -118,6 +120,10 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                 std.sys.Stdio.eprintln("gdblood_codegen drift: ${classes_path}")
                 drifted = true
             }
+            if !check_file_matches(virtuals_path, virtuals_src)? {
+                std.sys.Stdio.eprintln("gdblood_codegen drift: ${virtuals_path}")
+                drifted = true
+            }
             if drifted {
                 return 1
             }
@@ -131,6 +137,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         std.sys.Fs.write_atomic(enums_path, std.bytes.of_str(enums_src).view_of())?
         std.sys.Fs.write_atomic(math_path, std.bytes.of_str(math_src).view_of())?
         std.sys.Fs.write_atomic(classes_path, std.bytes.of_str(classes_src).view_of())?
+        std.sys.Fs.write_atomic(virtuals_path, std.bytes.of_str(virtuals_src).view_of())?
 
         let summary = "gdblood_codegen: parsed ${api.header.version_full_name} (${api.classes.len()} classes, ${api.builtin_classes.len()} builtins, ${api.global_enums.len()} global enums, ${api.singletons.len()} singletons, ${api.utility_functions.len()} utility functions) -> ${out_dir}\n"
         std.sys.Stdio.write_out(std.bytes.of_str(summary).view_of())?

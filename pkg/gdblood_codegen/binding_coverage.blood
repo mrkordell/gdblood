@@ -9,11 +9,13 @@ pub struct SkippedMethod {
 
 /// Counts what the emitter bound and records what it left out, so nothing disappears silently.
 ///
-/// Virtual methods are not counted: Godot calls those, and each gets a `VIRTUAL_HASH_*`.
+/// Virtual methods, which Godot calls and a class overrides, are counted on their own.
 pub struct BindingCoverage {
     pub class_count: u64 = 0
     pub method_count: u64 = 0
     pub skipped: Vec<SkippedMethod> = []
+    pub virtual_count: u64 = 0
+    pub skipped_virtuals: Vec<SkippedMethod> = []
     /// Defaults the emitter could not translate; those parameters are required instead.
     pub untranslated_defaults: Vec<str> = []
 }
@@ -26,8 +28,18 @@ pub fn BindingCoverage.emitted_count(coverage: BindingCoverage) -> u64 {
 pub fn BindingCoverage.summary(coverage: BindingCoverage) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str("gdblood_codegen: ${coverage.emitted_count()} of ${coverage.method_count} methods bound in ${coverage.class_count} classes, ${coverage.skipped.len()} skipped\n")
+    push_skip_reasons(mut out, coverage.skipped)
+    out.push_str("gdblood_codegen: ${coverage.virtual_count - coverage.skipped_virtuals.len()} of ${coverage.virtual_count} virtual methods can be overridden, ${coverage.skipped_virtuals.len()} skipped\n")
+    push_skip_reasons(mut out, coverage.skipped_virtuals)
+    for d in coverage.untranslated_defaults {
+        out.push_str("  default not translated, parameter is required: ${d}\n")
+    }
+    out.into_str_lossy()
+}
+
+priv fn push_skip_reasons(mut out: std.bytes.Bytes, skipped: Vec<SkippedMethod>) {
     let reasons: std.OrderedMap<str, Vec<str>> = std.OrderedMap.new()
-    for s in coverage.skipped {
+    for s in skipped {
         let names = reasons.get_cloned(s.reason) ?? []
         names.push("${s.class_name}.${s.method_name}")
         reasons.insert(s.reason.clone(), move names)
@@ -41,8 +53,4 @@ pub fn BindingCoverage.summary(coverage: BindingCoverage) -> str {
         }
         out.push_str("\n")
     }
-    for d in coverage.untranslated_defaults {
-        out.push_str("  default not translated, parameter is required: ${d}\n")
-    }
-    out.into_str_lossy()
 }

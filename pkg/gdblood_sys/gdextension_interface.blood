@@ -222,6 +222,7 @@ pub extern service GdExtensionDispatch {
     fn emit_signal_push_vector3(x: f32, y: f32, z: f32) = "gdblood_sys_emit_signal_push_vector3"
     fn emit_signal_push_color(r: f32, g: f32, b: f32, a: f32) = "gdblood_sys_emit_signal_push_color"
     fn emit_signal_push_object(object_ptr: Option<std.ffi.MutPtr<u8>>) = "gdblood_sys_emit_signal_push_object"
+    fn emit_signal_push_value() = "gdblood_sys_emit_signal_push_value"
     fn emit_signal_commit() -> i32 = "gdblood_sys_emit_signal_commit"
 
     fn string_set_variant(out_var: std.ffi.MutPtr<u8>, utf8: [u8]) = "gdblood_sys_string_set_variant"
@@ -287,6 +288,44 @@ pub extern service GdExtensionDispatch {
     fn variant_copy_bytes_f64(var_ptr: std.ffi.Ptr<u8>, mut out: [f64]) = "gdblood_sys_variant_copy_bytes_f64"
     fn ref_set_object(ref_ptr: std.ffi.MutPtr<u8>, object_ptr: Option<std.ffi.MutPtr<u8>>) = "gdblood_sys_ref_set_object"
     fn ptrcall_begin_static(method_bind: Option<std.ffi.MutPtr<u8>>) = "gdblood_sys_ptrcall_begin_static"
+
+    // Classes written in Blood: the callback being served (see `CallbackEvent`).
+    fn library_init(
+        get_proc_address: std.ffi.MutPtr<u8>,
+        library: std.ffi.MutPtr<u8>,
+        r_initialization: std.ffi.MutPtr<u8>,
+    ) -> u8 = "gdblood_sys_library_init"
+    fn register_blood_class(class_id: i64, class_name: [u8], parent_name: [u8]) -> u8 = "gdblood_sys_register_blood_class"
+    fn unregister_blood_class(class_id: i64) = "gdblood_sys_unregister_blood_class"
+    fn class_inherits(class_name: [u8], ancestor: [u8]) -> u8 = "gdblood_sys_class_inherits"
+    fn live_instances() -> i64 = "gdblood_sys_live_instances"
+    fn frame_object() -> std.ffi.MutPtr<u8> = "gdblood_sys_frame_object"
+    fn frame_explain(utf8: [u8]) = "gdblood_sys_frame_explain"
+    fn state_hold(handle: u64) = "gdblood_sys_state_hold"
+    fn state_release() -> u8 = "gdblood_sys_state_release"
+    fn state_conflict(handle: u64) -> i32 = "gdblood_sys_state_conflict"
+    fn frame_virtual_name() -> std.ffi.Ptr<u8> = "gdblood_sys_frame_virtual_name"
+    fn frame_virtual_hash() -> u32 = "gdblood_sys_frame_virtual_hash"
+    fn frame_fail(error: i32, argument: i32, expected: i32) = "gdblood_sys_frame_fail"
+    fn frame_begin_call(argument_count: i64, result_type: i32) -> u8 = "gdblood_sys_frame_begin_call"
+    fn frame_arg_is(index: i64, wanted: i32) -> u8 = "gdblood_sys_frame_arg_is"
+    fn frame_arg_bool(index: i64) -> u8 = "gdblood_sys_frame_arg_bool"
+    fn frame_arg_i64(index: i64) -> i64 = "gdblood_sys_frame_arg_i64"
+    fn frame_arg_f64(index: i64) -> f64 = "gdblood_sys_frame_arg_f64"
+    // `Option` where Godot allows null: Blood traps when a plain pointer crosses an extern as NULL.
+    fn frame_arg_object(index: i64) -> Option<std.ffi.MutPtr<u8>> = "gdblood_sys_frame_arg_object"
+    fn frame_arg_utf8(index: i64) -> i64 = "gdblood_sys_frame_arg_utf8"
+    fn frame_arg_floats(index: i64, variant_type: i32) = "gdblood_sys_frame_arg_floats"
+    fn frame_arg_box(index: i64, wanted: i32) -> std.ffi.MutPtr<u8> = "gdblood_sys_frame_arg_box"
+    fn frame_arg_pod(index: i64, byte_size: i32) = "gdblood_sys_frame_arg_pod"
+    fn frame_return_bool(value: u8) = "gdblood_sys_frame_return_bool"
+    fn frame_return_i64(value: i64) = "gdblood_sys_frame_return_i64"
+    fn frame_return_f64(value: f64) = "gdblood_sys_frame_return_f64"
+    fn frame_return_object(object_ptr: Option<std.ffi.MutPtr<u8>>) = "gdblood_sys_frame_return_object"
+    fn frame_return_value(variant_type: i32) = "gdblood_sys_frame_return_value"
+    fn frame_return_ref(object_ptr: Option<std.ffi.MutPtr<u8>>) = "gdblood_sys_frame_return_ref"
+    fn frame_return_utf8(utf8: [u8]) = "gdblood_sys_frame_return_utf8"
+    fn frame_return_floats(variant_type: i32, a: f32, b: f32, c: f32, d: f32) = "gdblood_sys_frame_return_floats"
 }
 
 /// Returns the running Godot engine version after `GdExtensionDispatch.init`.

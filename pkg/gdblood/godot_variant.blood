@@ -25,8 +25,8 @@ pub fn Callable.none() -> Callable {
     Callable { object: Object { raw: std.ffi.MutPtr.null() }, method: "" }
 }
 
-/// A named signal of an object.
-pub struct Signal {
+/// A named signal of an object, as a value. `@derive(gdblood.Signal)` declares one of your own.
+pub struct BoundSignal {
     pub object: Object
     pub name: str
 }
@@ -68,7 +68,7 @@ pub enum Variant {
     RID(RID)
     Object(Object)
     Callable(Callable)
-    Signal(Signal)
+    Signal(BoundSignal)
     Dictionary(Vec<DictionaryEntry>)
     Array(Vec<Variant>)
     PackedByteArray(Vec<u8>)
@@ -157,7 +157,7 @@ priv fn push_value_callable(value: Callable) needs { gdblood_sys.GdExtensionDisp
     }
 }
 
-priv fn push_value_signal(value: Signal) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_signal(value: BoundSignal) needs { gdblood_sys.GdExtensionDispatch } {
     gdblood_sys.GdExtensionDispatch.value_push_member(
         TAG_SIGNAL,
         optional_pointer(value.object.raw),
@@ -260,8 +260,8 @@ pub fn read_variant_callable(var_ptr: std.ffi.Ptr<u8>) -> Callable needs { gdblo
 }
 
 /// Reads a `Signal` from a GDExtension `Variant*` pointer.
-pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> Signal needs { gdblood_sys.GdExtensionDispatch } {
-    Signal {
+pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> BoundSignal needs { gdblood_sys.GdExtensionDispatch } {
+    BoundSignal {
         object: read_member_object(var_ptr, "get_object")
         name: read_member_name(var_ptr, "get_name")
     }

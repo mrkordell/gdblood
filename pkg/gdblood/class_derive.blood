@@ -1,0 +1,187 @@
+/// Compile-time code behind `@derive(gdblood.Class)` and `@derive(gdblood.Signal)`.
+/// `blood show --expanded <struct>` prints what they write.
+namespace gdblood
+
+priv fn refuse(field: str, reason: str) -> std.meta.Refused {
+    std.meta.Refused { field: field.clone(), reason: reason.clone() }
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_class(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_class(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_signal(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_signal(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fails { std.meta.Refused } {
+    match std.meta.def_info(s, s.target).shape {
+        .Struct { linear: false, fields } => fields.clone()
+        _ => fail refuse("", "$what must be an ordinary struct")
+    }
+}
+
+/// The engine class in `node: gdblood.Node2D`.
+priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.Def fails { std.meta.Refused } {
+    let expected = "the first field of a Godot class is `node: gdblood.<BaseClass>`, the engine class it extends"
+    if fields.len() == 0 || fields[0].name != "node" { fail refuse("", expected) }
+    let .Named { def, .. } = std.meta.ty_node(s, fields[0].ty) else { fail refuse("node", expected) }
+    let .Struct { fields: inner, .. } = std.meta.def_info(s, def).shape else { fail refuse("node", expected) }
+    let is_engine_class = std.meta.def_info(s, def).path.starts_with("gdblood.")
+        && inner.len() == 1
+        && inner[0].name == "raw"
+    if !is_engine_class { fail refuse("node", expected) }
+    def
+}
+
+priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "a Godot class")?
+    let base = base_class(s, fields)?
+    let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
+    let describe = std.meta.declared_use(s, "gdblood.describe_property")?
+    let assign = std.meta.declared_use(s, "gdblood.assign_property")?
+    let b = std.meta.builder(s)
+
+    let describes: Vec<std.meta.Expr> = []
+    let types: Vec<std.meta.Expr> = []
+    let gets: Vec<std.meta.Expr> = []
+    let sets: Vec<std.meta.Expr> = []
+    for f in fields {
+        if f.name != "node" && f.default is .Required {
+            fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
+        }
+        let range = std.meta.attr_str(f.attrs, "range", "")?
+        let options = std.meta.attr_str(f.attrs, "options", "")?
+        if !std.meta.attr_bool(f.attrs, "export")? {
+            if range != "" || options != "" { fail refuse(f.name, "`range` and `options` need `export`") }
+            continue
+        }
+        if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
+        if range != "" && options != "" { fail refuse(f.name, "use `range` or `options`, not both") }
+
+        let first = std.meta.param(mut b, 0)
+        let texts: Vec<std.meta.CallArg> = [
+            std.meta.inout_arg(first)
+            std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+            std.meta.read_arg(std.meta.str_lit(mut b, range))
+            std.meta.read_arg(std.meta.str_lit(mut b, options))
+        ]
+        describes.push(generic_call(mut b, describe, f.ty, texts))
+        types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
+        let slot = std.meta.field_expr(mut b, first, f.name)
+        gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(slot)]))
+        let value = std.meta.param(mut b, 2)
+        let moved = std.meta.CallArg { convention: .Move, value }
+        sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved]))
+    }
+
+    let object = std.meta.param(mut b, 0)
+    let raw = std.meta.field_expr(mut b, object, "raw")
+    let create = quote { $(s.target) { node: $base { raw: $raw } } }
+    let object_type = std.meta.declared_use(s, "gdblood.Object")?
+    let self_raw = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "raw")
+    let object_of = quote { $object_type { raw: $self_raw } }
+    let nothing = std.meta.unit(mut b)
+    let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
+    let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(nothing)])
+    let refused = std.meta.bool_lit(mut b, false)
+    let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name)
+    let base_name = std.meta.str_lit(mut b, std.meta.def_info(s, base).name)
+    let properties = std.meta.block_stmts(mut b, describes)
+    let property_type = choose(mut b, 0, types, nil_type)
+    let get_property = choose(mut b, 1, gets, nil)
+    let set_property = choose(mut b, 1, sets, refused)
+
+    // Hashing the type is most of the cost of opening a box, so the key is worked out once, here.
+    let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let key_struct = std.meta.declared_use(s, "std.hot.BoxKey")?
+    let key_type = std.meta.push_ty(mut b, .Named { def: key_struct, args: [class_type] })
+    let key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
+    let box_key = std.meta.push_expr(mut b, .Def { target: std.meta.emitted_def(0) })
+    std.meta.items(b, [
+        .Const { name: "${std.meta.def_info(s, s.target).name}_BOX_KEY", ty: key_type, value: key }
+        .Impl { trait_def: s.trait_def, self_type: class_type, fns: [
+        member("class_name", class_name)
+        member("box_key", box_key)
+        member("base_name", base_name)
+        member("create", create)
+        member("object_of", object_of)
+        member("properties", properties)
+        member("property_type", property_type)
+        member("get_property", get_property)
+        member("set_property", set_property)
+        ] }
+    ])
+}
+
+priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "a Godot signal")?
+    let describe = std.meta.declared_use(s, "gdblood.describe_argument")?
+    let push = std.meta.declared_use(s, "gdblood.push_value")?
+    let b = std.meta.builder(s)
+    let describes: Vec<std.meta.Expr> = []
+    let pushes: Vec<std.meta.Expr> = []
+    for f in fields {
+        let names = std.meta.param(mut b, 0)
+        let name = std.meta.str_lit(mut b, f.name)
+        describes.push(generic_call(mut b, describe, f.ty, [std.meta.inout_arg(names), std.meta.read_arg(name)]))
+        let signal = std.meta.param(mut b, 0)
+        let values = std.meta.param(mut b, 1)
+        let value = std.meta.field_expr(mut b, signal, f.name)
+        pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), std.meta.read_arg(value)]))
+    }
+    let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
+    let arguments = std.meta.block_stmts(mut b, describes)
+    let values = std.meta.block_stmts(mut b, pushes)
+    std.meta.emit(b, [member("signal_name", signal_name), member("arguments", arguments), member("values", values)])
+}
+
+priv fn generic_call(
+    mut b: std.meta.Builder,
+    callee: std.meta.Def,
+    ty: std.meta.Ty,
+    args: Vec<std.meta.CallArg>,
+) -> std.meta.Expr {
+    std.meta.push_expr(
+        mut b,
+        .Call { callee, type_args: [ty], has_member: false, member: "", args: args.clone() },
+    )
+}
+
+priv fn member(name: str, body: std.meta.Expr) -> std.meta.ImplFn {
+    std.meta.ImplFn { name: name.clone(), overflow: .Default, body }
+}
+
+/// `if index == 0 { cases[0] } else if index == 1 { cases[1] } .. else { otherwise }`, where
+/// `index` is the parameter numbered `param`.
+priv fn choose(
+    mut b: std.meta.Builder,
+    param: u32,
+    cases: Vec<std.meta.Expr>,
+    otherwise: std.meta.Expr,
+) -> std.meta.Expr {
+    let out = otherwise
+    let i = cases.len()
+    while i > 0 {
+        i -= 1
+        let index = std.meta.param(mut b, param)
+        let number = std.meta.uint_lit(mut b, i)
+        let matches = std.meta.bin(mut b, .Eq, index, number)
+        out = std.meta.if_expr(mut b, matches, cases[i], out)
+    }
+    out
+}
+
+/// `BurstTriggered` is `burst_triggered`.
+priv fn snake_case(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let upper = c >= 'A' && c <= 'Z'
+        if upper && i > 0 { out.push_byte('_') }
+        out.push_byte(if upper { c + 32 } else { c })
+    }
+    out.into_str_lossy()
+}

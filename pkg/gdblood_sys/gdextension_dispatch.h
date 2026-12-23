@@ -312,6 +312,7 @@ void gdblood_sys_emit_signal_push_vector2(float x, float y);
 void gdblood_sys_emit_signal_push_vector3(float x, float y, float z);
 void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a);
 void gdblood_sys_emit_signal_push_object(void *object_ptr);
+void gdblood_sys_emit_signal_push_value(void);
 int32_t gdblood_sys_emit_signal_commit(void);
 
 // Direct raw-handle helpers (for Blood callbacks receiving C Variant/arg arrays).
@@ -357,7 +358,7 @@ void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size
 void gdblood_sys_value_push_staged_pod(int32_t variant_type);
 void gdblood_sys_value_push_array(int64_t count);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
-void gdblood_sys_value_push_member( int32_t variant_type, void *object_ptr, const uint8_t *name, size_t name_len);
+void gdblood_sys_value_push_member(int32_t variant_type, void *object_ptr, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
 void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
 void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
@@ -382,6 +383,72 @@ void gdblood_sys_variant_copy_bytes_i64(const void *var_ptr, int64_t *out, size_
 void gdblood_sys_variant_copy_bytes_f32(const void *var_ptr, float *out, size_t len);
 void gdblood_sys_variant_copy_bytes_f64(const void *var_ptr, double *out, size_t len);
 void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
+
+// Classes written in Blood. Every callback becomes one call of the extension's
+// `gdblood_dispatch(event, class_id, member, instance)` export.
+#define GDBLOOD_MAX_CLASSES 1024
+
+enum {
+    GDBLOOD_EVENT_LOAD = 0,
+    GDBLOOD_EVENT_UNLOAD = 1,
+    GDBLOOD_EVENT_CREATE = 2,
+    GDBLOOD_EVENT_FREE = 3,
+    GDBLOOD_EVENT_FIND_VIRTUAL = 4,
+    GDBLOOD_EVENT_CALL = 5,
+    GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
+};
+
+// Why an object's state could not be checked out.
+enum {
+    GDBLOOD_STATE_HELD_ELSEWHERE = 0,  // By another thread, for a moment: try again.
+    GDBLOOD_STATE_HELD_HERE = 1,
+    GDBLOOD_STATE_LOST = 2,
+};
+
+uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
+uint8_t gdblood_sys_register_blood_class(
+    int64_t class_id,
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *parent_name, size_t parent_len);
+// Does nothing for a class that `gdblood_sys_register_blood_class` refused.
+void gdblood_sys_unregister_blood_class(int64_t class_id);
+// Whether a class is `ancestor` or below it. Both must be registered.
+uint8_t gdblood_sys_class_inherits(
+    const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);
+int64_t gdblood_sys_live_instances(void);
+
+// The callback being served. Argument readers follow a successful frame_arg_is.
+void *gdblood_sys_frame_object(void);
+// Replaces the message of the trap that is about to end this callback.
+void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
+// Tracks which object states this thread has checked out.
+void gdblood_sys_state_hold(uint64_t handle);
+// Returns 1 when the object was freed meanwhile, so its state must be dropped, not put back.
+uint8_t gdblood_sys_state_release(void);
+int32_t gdblood_sys_state_conflict(uint64_t handle);
+const void *gdblood_sys_frame_virtual_name(void);
+uint32_t gdblood_sys_frame_virtual_hash(void);
+void gdblood_sys_frame_fail(int32_t error, int32_t argument, int32_t expected);
+// Checks the argument count and declares the result type, so that a call which fails before
+// returning gives a zero of that type.
+uint8_t gdblood_sys_frame_begin_call(int64_t count, int32_t result_type);
+uint8_t gdblood_sys_frame_arg_is(int64_t index, int32_t wanted);
+uint8_t gdblood_sys_frame_arg_bool(int64_t index);
+int64_t gdblood_sys_frame_arg_i64(int64_t index);
+double gdblood_sys_frame_arg_f64(int64_t index);
+void *gdblood_sys_frame_arg_object(int64_t index);
+int64_t gdblood_sys_frame_arg_utf8(int64_t index);
+void gdblood_sys_frame_arg_floats(int64_t index, int32_t type);
+void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted);
+void gdblood_sys_frame_arg_pod(int64_t index, int32_t byte_size);
+void gdblood_sys_frame_return_bool(uint8_t value);
+void gdblood_sys_frame_return_i64(int64_t value);
+void gdblood_sys_frame_return_f64(double value);
+void gdblood_sys_frame_return_object(void *object);
+void gdblood_sys_frame_return_value(int32_t type);
+void gdblood_sys_frame_return_ref(void *object);
+void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len);
+void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d);
 
 #ifdef __cplusplus
 }

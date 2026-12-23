@@ -58,6 +58,9 @@ blood lint
 blood test
 
 mkdir -p examples/hello_gdblood/godot_project/bin
+# List the extension first, or Godot crashes on exit from the first headless import.
+mkdir -p examples/hello_gdblood/godot_project/.godot
+echo "res://hello_gdblood.gdextension" > examples/hello_gdblood/godot_project/.godot/extension_list.cfg
 blood build hello_gdblood \
   --emit cdylib \
   --emit-header examples/hello_gdblood/godot_project/bin/hello_gdblood.h \
@@ -75,8 +78,7 @@ this, plus the C and codegen checks against both Godot versions.
 ## Project boundaries to protect
 
 1. **No `godot-cpp`, no C++ runtime, no game logic in C.** Keep
-   `pkg/gdblood_sys/gdextension_dispatch.c` and
-   `examples/hello_gdblood/hello_callbacks.c` limited to thin C11 ABI
+   `pkg/gdblood_sys/gdextension_dispatch.c` limited to thin C11 ABI
    dispatch, struct construction against `gdextension_interface.h`, staged
    buffers, and callback address forwarding.
 2. **Keep `gdextension_interface.h` in sync.**

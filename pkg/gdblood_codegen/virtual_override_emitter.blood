@@ -1,0 +1,186 @@
+namespace gdblood_codegen
+
+/// Name of the `Members` function that overrides a virtual: `m.gui_input`, `m.base_button_toggled`.
+///
+/// Most classes in a game extend `Node`, `CanvasItem` or `Control`, so their virtuals carry no
+/// prefix. Other classes repeat names such as `_draw` and `_process` with different arguments.
+pub fn virtual_override_name(class_name: str, virtual_name: str) -> str {
+    let name = strip_leading_underscores(virtual_name)
+    if class_name == "Node" || class_name == "CanvasItem" || class_name == "Control" {
+        name
+    } else {
+        "${to_lower_snake_case(class_name)}_${name}"
+    }
+}
+
+/// What the body returns. Like a parameter, an object goes to Godot as a plain handle; a
+/// `RefCounted` one comes with the reference that keeps it alive until Godot has its own.
+priv fn map_virtual_result(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str) -> TypeMapping {
+    if godot_type == "" {
+        return .Mapped("()")
+    }
+    match map_borrowed_type(api, allowlist, godot_type) {
+        .Mapped(t) => .Mapped(if is_refcounted_class(api, godot_type) { "Option<Ref<${t}>>" } else { t.clone() })
+        .Unmapped(reason) => .Unmapped(reason.clone())
+    }
+}
+
+/// Emits the statements that read one argument into `_a<index>`.
+priv fn emit_virtual_argument(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    godot_type: str,
+    index: u64,
+) {
+    let indent = "        "
+    let frame = "gdblood_sys.GdExtensionDispatch.frame_arg"
+    let local = "${indent}let _a${index} ="
+    if is_integer_type(godot_type) {
+        out.push_str("${local} ${frame}_i64(${index})\n")
+        return
+    }
+    match godot_type {
+        "float" => out.push_str("${local} ${frame}_f64(${index})\n")
+        "bool" => out.push_str("${local} ${frame}_bool(${index}) != 0\n")
+        "String" => out.push_str("${local} take_last_utf8(${frame}_utf8(${index}))\n")
+        "RID" => out.push_str("${local} RID { id: ${frame}_i64(${index}) }\n")
+        _ => {
+            if math_builtin_tag(godot_type) is .Some(_) {
+                let byte_size = api.builtin_size(allowlist.build_configuration, godot_type) ?? 0
+                out.push_str("${indent}${frame}_pod(${index}, ${byte_size})\n")
+                out.push_str("${local} last_${to_lower_snake_case(godot_type)}()\n")
+                return
+            }
+            if allowlist.includes_engine_class(godot_type) {
+                out.push_str("${local} ${godot_type}.from_raw(frame_object_raw(${index}))\n")
+                return
+            }
+            let tag: i64 = if builtin_type_binding(godot_type) is .Some(b) { b.variant_tag } else { 28 }
+            out.push_str("${indent}let _box${index} = ${frame}_box(${index}, ${tag})\n")
+            out.push_str("${local} ${read_variant_expression(godot_type, "std.ffi.Ptr.as_const(_box${index})")}\n")
+            out.push_str("${indent}gdblood_sys.GdExtensionDispatch.variant_box_free(_box${index})\n")
+        }
+    }
+}
+
+/// Emits the statements that run the body and hand its result to Godot.
+priv fn emit_virtual_result(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    godot_type: str,
+    call: str,
+) {
+    let indent = "        "
+    let frame = "gdblood_sys.GdExtensionDispatch.frame_return"
+    if is_integer_type(godot_type) {
+        out.push_str("${indent}${frame}_i64(${call})\n")
+        return
+    }
+    match godot_type {
+        "" => out.push_str("${indent}${call}\n")
+        "float" => out.push_str("${indent}${frame}_f64(${call})\n")
+        "bool" => out.push_str("${indent}${frame}_bool(if ${call} { 1 } else { 0 })\n")
+        "String" => {
+            out.push_str("${indent}let _result = ${call}\n")
+            out.push_str("${indent}${frame}_utf8(std.bytes.of_str(_result).view_of())\n")
+        }
+        _ => {
+            if is_refcounted_class(api, godot_type) {
+                out.push_str("${indent}if ${call} is .Some(_result) {\n")
+                out.push_str("${indent}    ${frame}_ref(optional_pointer(_result.object.raw))\n")
+                out.push_str("${indent}    _result.release()\n${indent}}\n")
+                return
+            }
+            out.push_str("${indent}let _result = ${call}\n")
+            if allowlist.includes_engine_class(godot_type) {
+                out.push_str("${indent}${frame}_object(optional_pointer(_result.raw))\n")
+                return
+            }
+            let tag: i64 = if builtin_type_binding(godot_type) is .Some(b) { b.variant_tag } else { 28 }
+            out.push_str("${indent}${push_value_statement(allowlist, godot_type, "_result")}\n")
+            out.push_str("${indent}${frame}_value(${tag})\n")
+        }
+    }
+}
+
+priv fn virtual_skip_reason(api: ExtensionApi, allowlist: AllowlistConfig, m: ClassMethodSpec) -> Option<str> {
+    if map_virtual_result(api, allowlist, m.return_type) is .Unmapped(reason) {
+        return .Some(reason.clone())
+    }
+    for arg in m.arguments {
+        if map_borrowed_type(api, allowlist, arg.godot_type) is .Unmapped(reason) {
+            return .Some(reason.clone())
+        }
+    }
+    .None
+}
+
+priv fn emit_virtual_override(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    class_name: str,
+    m: ClassMethodSpec,
+) {
+    let names: Vec<str> = []
+    let types: Vec<str> = ["Instance<T>"]
+    let call_args: Vec<str> = ["Instance { handle: m.instance }"]
+    for i in 0..m.arguments.len() {
+        names.push(m.arguments[i].name.clone())
+        call_args.push("_a${i}")
+        if map_borrowed_type(api, allowlist, m.arguments[i].godot_type) is .Mapped(t) {
+            types.push(t.clone())
+        }
+    }
+    let result = match map_virtual_result(api, allowlist, m.return_type) {
+        .Mapped(t) => t.clone()
+        .Unmapped(_) => ""
+    }
+    let hash = "VIRTUAL_HASH_${to_upper_snake_case(class_name)}_${to_upper_snake_case(strip_leading_underscores(m.name))}"
+    out.push_str("/// Overrides `${class_name}.${m.name}(${std.text.join(names, ", ")})`.\n")
+    out.push_str("@inline(always)\n")
+    out.push_str("pub fn Members.${escape_blood_ident(virtual_override_name(class_name, m.name))}<T: Class + std.Storable + std.Portable>(\n")
+    out.push_str("    mut m: Members<T>,\n    body: |${std.text.join(types, ", ")}| -> ${result},\n) needs { Godot } {\n")
+    out.push_str("    if take_turn(mut m) {\n")
+    for i in 0..m.arguments.len() {
+        emit_virtual_argument(mut out, api, allowlist, m.arguments[i].godot_type, i)
+    }
+    emit_virtual_result(mut out, api, allowlist, m.return_type, "body(${std.text.join(call_args, ", ")})")
+    out.push_str("    }\n")
+    out.push_str("    match_virtual(mut m, \"${class_name}\", \"${m.name}\", ${hash})\n}\n\n")
+}
+
+/// Emits one `Members` function for each virtual of the allowlisted classes, whose body takes and
+/// returns the types Godot uses for it.
+///
+/// Godot passes these arguments as raw memory without a type, so a hand-written signature that is
+/// wrong would read garbage. Generating them turns that mistake into a compile error.
+pub fn emit_virtual_overrides(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "virtual methods")
+    out.push_str("namespace gdblood\n\n")
+    for class_name in allowlist.engine_classes {
+        let .Some(spec) = api.find_class_view(class_name) else {
+            continue
+        }
+        for m in spec.methods {
+            if !m.is_virtual {
+                continue
+            }
+            coverage.virtual_count += 1
+            if virtual_skip_reason(api, allowlist, m) is .Some(reason) {
+                out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n\n")
+                coverage.skipped_virtuals.push(SkippedMethod {
+                    class_name: spec.name.clone()
+                    method_name: m.name.clone()
+                    reason
+                })
+                continue
+            }
+            emit_virtual_override(mut out, api, allowlist, spec.name, m)
+        }
+    }
+    out.into_str_lossy()
+}

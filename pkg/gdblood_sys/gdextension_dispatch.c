@@ -4,12 +4,23 @@
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
+#include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sched.h>
+#endif
 
 // Method hash constants from third_party/godot/4.7-stable/extension_api.json.
 #define GDBLOOD_HASH_UTILITY_PRINT 2648703342LL
 #define GDBLOOD_HASH_OBJECT_EMIT_SIGNAL 4047867050LL
+#define GDBLOOD_HASH_OBJECT_NOTIFICATION 4023243586LL
+#define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
+#define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
+#define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
 
 #define GDBLOOD_MAX_STAGED_ARGS 16
 #define GDBLOOD_MAX_NAME_BYTES 128
@@ -105,6 +116,9 @@ typedef struct {
     GDExtensionInterfaceObjectMethodBindPtrcall object_ptrcall;
     GDExtensionInterfaceObjectMethodBindCall object_call;
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
+    GDExtensionInterfaceObjectGetInstanceFromId object_get_instance_from_id;
+    GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
+    GDExtensionInterfaceVariantCanConvertStrict variant_can_convert_strict;
 
     // Cached destructors and variant converters.
     GDExtensionPtrDestructor destroy_string;
@@ -135,6 +149,8 @@ typedef struct {
     gdblood_unreference_fn unreference_cb;
     gdblood_method_call_fn method_call_cb;
     gdblood_method_ptrcall_fn method_ptrcall_cb;
+    GDExtensionClassGetVirtualCallData2 virtual_data_cb;
+    GDExtensionClassCallVirtualWithData virtual_call_cb;
 
     GDExtensionGodotVersion2 version;
     uint64_t epoch;
@@ -285,6 +301,31 @@ static _Thread_local uint8_t *g_last_utf8_heap;
 static _Thread_local uint8_t g_last_utf8_stack[512];
 static _Thread_local size_t g_last_utf8_len;
 
+// Details of the last failed Blood method call, reported through GDExtensionCallError.
+static _Thread_local int32_t g_call_error_argument;
+static _Thread_local int32_t g_call_error_expected;
+
+// Object states this thread has checked out, innermost last, and how many of them belong to
+// callbacks further out than the one being served.
+static _Thread_local size_t g_held_count;
+static _Thread_local size_t g_held_base;
+static void gdblood_report_engine_call_in_closure(void);
+static gdblood_variant_t gdblood_value_pop(void);
+
+// Any engine call can call back into the object that made it, so none may run while that object's
+// state is out. Saying so every time finds the mistake before some scene connects the signal.
+static inline void gdblood_check_state_released(void) {
+    if (g_held_count > g_held_base) {
+        gdblood_report_engine_call_in_closure();
+    }
+}
+
+static inline void gdblood_engine_ptrcall(
+    void *method_bind, void *object, const GDExtensionConstTypePtr *args, void *ret) {
+    gdblood_check_state_released();
+    g_rt.object_ptrcall(method_bind, object, args, ret);
+}
+
 static void gdblood_load_symbol(void **slot, const char *name) {
     *slot = (void *)g_rt.get_proc_address(name);
 }
@@ -350,11 +391,15 @@ static void gdblood_clear_spec_stage(gdblood_spec_stage_t *stage) {
     memset(stage, 0, sizeof(*stage));
 }
 
-static void gdblood_clear_emit_stage(void) {
-    for (int64_t i = 0; i < g_emit_stage.arg_count; ++i) {
-        gdblood_destroy_variant_safe(&g_emit_stage.args[i]);
+static void gdblood_clear_emit_args(gdblood_emit_stage_t *stage) {
+    for (int64_t i = 0; i < stage->arg_count; ++i) {
+        gdblood_destroy_variant_safe(&stage->args[i]);
     }
-    memset(&g_emit_stage, 0, sizeof(g_emit_stage));
+    memset(stage, 0, sizeof(*stage));
+}
+
+static void gdblood_clear_emit_stage(void) {
+    gdblood_clear_emit_args(&g_emit_stage);
 }
 
 static void gdblood_destroy_ptrcall_args(gdblood_ptrcall_stage_t *stage) {
@@ -590,8 +635,8 @@ static void gdblood_trampoline_method_call(
         method_tag, (void *)instance, (const void *const *)args, (int64_t)arg_count, (void *)r_return);
     if (r_error) {
         r_error->error = (GDExtensionCallErrorType)err;
-        r_error->argument = 0;
-        r_error->expected = 0;
+        r_error->argument = err ? g_call_error_argument : 0;
+        r_error->expected = err ? g_call_error_expected : 0;
     }
 }
 
@@ -664,11 +709,14 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.classdb_register_signal, "classdb_register_extension_class_signal");
     gdblood_load_symbol((void **)&g_rt.classdb_unregister_class, "classdb_unregister_extension_class");
 
+    gdblood_load_symbol((void **)&g_rt.variant_can_convert_strict, "variant_can_convert_strict");
     gdblood_load_symbol((void **)&g_rt.object_destroy, "object_destroy");
     gdblood_load_symbol((void **)&g_rt.object_set_instance, "object_set_instance");
     gdblood_load_symbol((void **)&g_rt.object_ptrcall, "object_method_bind_ptrcall");
     gdblood_load_symbol((void **)&g_rt.object_call, "object_method_bind_call");
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
+    gdblood_load_symbol((void **)&g_rt.object_get_instance_from_id, "object_get_instance_from_id");
+    gdblood_load_symbol((void **)&g_rt.variant_get_object_instance_id, "variant_get_object_instance_id");
 
     if (!g_rt.get_godot_version2 || !g_rt.mem_alloc2 || !g_rt.mem_free2 ||
         !g_rt.string_new_utf8 || !g_rt.string_to_utf8 || !g_rt.string_name_new_utf8 ||
@@ -676,7 +724,7 @@ uint8_t gdblood_sys_init(
         !g_rt.variant_destroy || !g_rt.variant_get_type ||
         !g_rt.get_variant_from_type || !g_rt.get_variant_to_type ||
         !g_rt.variant_get_ptr_constructor || !g_rt.variant_construct || !g_rt.variant_call ||
-        !g_rt.variant_get || !g_rt.variant_set || !g_rt.variant_get_indexed ||
+        !g_rt.variant_can_convert_strict || !g_rt.variant_get || !g_rt.variant_set || !g_rt.variant_get_indexed ||
         !g_rt.variant_get_ptr_internal_getter || !g_rt.packed_byte_array_index ||
         !g_rt.packed_byte_array_index_const || !g_rt.ref_set_object ||
         !g_rt.classdb_construct_object3 || !g_rt.classdb_get_method_bind ||
@@ -1090,6 +1138,10 @@ void *gdblood_sys_variant_to_object(const void *var_ptr) {
     if (!var_ptr || !g_rt.to_type[GDEXTENSION_VARIANT_TYPE_OBJECT]) {
         return NULL;
     }
+    // A Variant keeps the address of an object that has been freed; only its id tells.
+    if (g_rt.variant_get_object_instance_id && g_rt.object_get_instance_from_id) {
+        return g_rt.object_get_instance_from_id(g_rt.variant_get_object_instance_id(var_ptr));
+    }
     void *obj = NULL;
     g_rt.to_type[GDEXTENSION_VARIANT_TYPE_OBJECT](&obj, (GDExtensionVariantPtr)var_ptr);
     return obj;
@@ -1194,32 +1246,32 @@ void gdblood_sys_object_set_instance(
 
 void gdblood_sys_ptrcall_void_0(void *method_bind, void *object_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, NULL);
 }
 
 void gdblood_sys_ptrcall_void_f64(void *method_bind, void *object_ptr, double value) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     GDExtensionConstTypePtr args[1] = {&value};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 double gdblood_sys_ptrcall_f64_0(void *method_bind, void *object_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0.0; }
     double ret = 0.0;
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
 void gdblood_sys_ptrcall_void_i64(void *method_bind, void *object_ptr, int64_t value) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     GDExtensionConstTypePtr args[1] = {&value};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, void *object_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0; }
     int64_t ret = 0;
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
@@ -1227,13 +1279,13 @@ void gdblood_sys_ptrcall_void_bool(void *method_bind, void *object_ptr, uint8_t 
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     GDExtensionBool v = value ? 1 : 0;
     GDExtensionConstTypePtr args[1] = {&v};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, void *object_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0; }
     GDExtensionBool ret = 0;
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return (uint8_t)ret;
 }
 
@@ -1241,13 +1293,13 @@ void gdblood_sys_ptrcall_void_vec2(void *method_bind, void *object_ptr, float x,
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     gdblood_vec2_t v = {x, y};
     GDExtensionConstTypePtr args[1] = {&v};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 void gdblood_sys_ptrcall_vec2_0(void *method_bind, void *object_ptr, float *out_x, float *out_y) {
     gdblood_vec2_t ret = {0.0f, 0.0f};
     if (g_rt.object_ptrcall && method_bind && object_ptr) {
-        g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+        gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_x) { *out_x = ret.x; }
     if (out_y) { *out_y = ret.y; }
@@ -1257,14 +1309,14 @@ void gdblood_sys_ptrcall_void_vec3(void *method_bind, void *object_ptr, float x,
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     gdblood_vec3_t v = {x, y, z};
     GDExtensionConstTypePtr args[1] = {&v};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 void gdblood_sys_ptrcall_vec3_0(
     void *method_bind, void *object_ptr, float *out_x, float *out_y, float *out_z) {
     gdblood_vec3_t ret = {0.0f, 0.0f, 0.0f};
     if (g_rt.object_ptrcall && method_bind && object_ptr) {
-        g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+        gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_x) { *out_x = ret.x; }
     if (out_y) { *out_y = ret.y; }
@@ -1276,14 +1328,14 @@ void gdblood_sys_ptrcall_void_color(
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     gdblood_color_t c = {r, g, b, a};
     GDExtensionConstTypePtr args[1] = {&c};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 void gdblood_sys_ptrcall_color_0(
     void *method_bind, void *object_ptr, float *out_r, float *out_g, float *out_b, float *out_a) {
     gdblood_color_t ret = {0.0f, 0.0f, 0.0f, 0.0f};
     if (g_rt.object_ptrcall && method_bind && object_ptr) {
-        g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+        gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_r) { *out_r = ret.r; }
     if (out_g) { *out_g = ret.g; }
@@ -1294,37 +1346,37 @@ void gdblood_sys_ptrcall_color_0(
 void gdblood_sys_ptrcall_void_string_name(void *method_bind, void *object_ptr, const void *sn_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !sn_ptr) { return; }
     GDExtensionConstTypePtr args[1] = {sn_ptr};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 void gdblood_sys_ptrcall_string_name_0(void *method_bind, void *object_ptr, void *out_sn) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !out_sn) { return; }
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, out_sn);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, out_sn);
 }
 
 void gdblood_sys_ptrcall_string_0(void *method_bind, void *object_ptr, void *out_string) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !out_string) { return; }
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, out_string);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, out_string);
 }
 
 void *gdblood_sys_ptrcall_obj_0(void *method_bind, void *object_ptr) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return NULL; }
     void *ret = NULL;
-    g_rt.object_ptrcall(method_bind, object_ptr, NULL, &ret);
+    gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
 void gdblood_sys_ptrcall_void_obj(void *method_bind, void *object_ptr, void *arg_object) {
     if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
     GDExtensionConstTypePtr args[1] = {&arg_object};
-    g_rt.object_ptrcall(method_bind, object_ptr, args, NULL);
+    gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 // Staged generic ptrcall implementation.
 static void gdblood_ptrcall_build_arg_ptrs(
-    gdblood_ptrcall_stage_t *call, GDExtensionConstTypePtr out_ptrs[GDBLOOD_MAX_STAGED_ARGS]) {
-    for (int64_t i = 0; i < call->arg_count; ++i) {
-        gdblood_ptarg_t *arg = &call->args[i];
+    gdblood_ptrcall_stage_t *stage, GDExtensionConstTypePtr out_ptrs[GDBLOOD_MAX_STAGED_ARGS]) {
+    for (int64_t i = 0; i < stage->arg_count; ++i) {
+        gdblood_ptarg_t *arg = &stage->args[i];
         switch (arg->kind) {
             case GDBLOOD_PTARG_BOOL: out_ptrs[i] = &arg->data.b; break;
             case GDBLOOD_PTARG_I64: out_ptrs[i] = &arg->data.i64; break;
@@ -1365,7 +1417,7 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
     } else {
         GDExtensionConstTypePtr arg_ptrs[GDBLOOD_MAX_STAGED_ARGS];
         gdblood_ptrcall_build_arg_ptrs(&call, arg_ptrs);
-        g_rt.object_ptrcall(
+        gdblood_engine_ptrcall(
             call.method_bind, call.object_ptr, call.arg_count > 0 ? arg_ptrs : NULL, ret_ptr);
     }
     gdblood_destroy_ptrcall_args(&call);
@@ -1718,6 +1770,7 @@ int32_t gdblood_sys_object_call(
     if (!g_rt.object_call || !method_bind || !object_ptr) {
         return (int32_t)GDEXTENSION_CALL_ERROR_INVALID_METHOD;
     }
+    gdblood_check_state_released();
     GDExtensionCallError err;
     memset(&err, 0, sizeof(err));
     g_rt.object_call(
@@ -1844,6 +1897,8 @@ void gdblood_sys_register_class(
     info.create_instance_func = (!is_virtual && !is_abstract && g_rt.create_cb) ? gdblood_trampoline_create : NULL;
     info.free_instance_func = gdblood_trampoline_free;
     info.get_virtual_func = g_rt.get_virtual_cb ? gdblood_trampoline_get_virtual : NULL;
+    info.get_virtual_call_data_func = g_rt.virtual_data_cb;
+    info.call_virtual_with_data_func = g_rt.virtual_call_cb;
     info.class_userdata = (void *)(intptr_t)class_tag;
 
     g_rt.classdb_register_class6(g_rt.library, &cls_sn, &parent_sn, &info);
@@ -1880,7 +1935,9 @@ static void gdblood_init_property_info(
     prop->class_name = class_sn;
     prop->hint = hint;
     prop->hint_string = hint_str;
-    prop->usage = usage;
+    // Type nil declares a value that can be any Variant.
+    prop->usage = variant_type == GDEXTENSION_VARIANT_TYPE_NIL
+        ? usage | GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT : usage;
 }
 
 static void gdblood_destroy_property_info(
@@ -2247,6 +2304,31 @@ void gdblood_sys_emit_signal_push_object(void *object_ptr) {
     gdblood_sys_variant_from_object(&g_emit_stage.args[g_emit_stage.arg_count++], object_ptr);
 }
 
+static int32_t gdblood_send_signal(gdblood_emit_stage_t *stage) {
+    gdblood_check_state_released();
+    const void *var_ptrs[GDBLOOD_MAX_STAGED_ARGS];
+    for (int64_t i = 0; i < stage->arg_count; ++i) {
+        var_ptrs[i] = &stage->args[i];
+    }
+    int32_t rc = gdblood_sys_object_emit_signal(
+        stage->object_ptr,
+        (const uint8_t *)stage->signal_name, stage->signal_len,
+        var_ptrs, stage->arg_count);
+    gdblood_clear_emit_args(stage);
+    return rc;
+}
+
+// Moves the value on top of the value stack into the signal's arguments.
+void gdblood_sys_emit_signal_push_value(void) {
+    gdblood_variant_t value = gdblood_value_pop();
+    if (g_emit_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
+        g_emit_stage.overflowed = 1;
+        gdblood_destroy_variant_safe(&value);
+        return;
+    }
+    g_emit_stage.args[g_emit_stage.arg_count++] = value;
+}
+
 int32_t gdblood_sys_emit_signal_commit(void) {
     if (g_emit_stage.overflowed) {
         gdblood_report_internal_error(
@@ -2255,22 +2337,10 @@ int32_t gdblood_sys_emit_signal_commit(void) {
         gdblood_clear_emit_stage();
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
     }
-    // A connected Blood handler can emit another signal before this one returns,
-    // so the arguments leave the thread-local stage first.
-    gdblood_emit_stage_t emission = g_emit_stage;
+    // Detach the stage first: a signal handler can run Blood code that emits its own signal.
+    gdblood_emit_stage_t stage = g_emit_stage;
     memset(&g_emit_stage, 0, sizeof(g_emit_stage));
-    const void *var_ptrs[GDBLOOD_MAX_STAGED_ARGS];
-    for (int64_t i = 0; i < emission.arg_count; ++i) {
-        var_ptrs[i] = &emission.args[i];
-    }
-    int32_t rc = gdblood_sys_object_emit_signal(
-        emission.object_ptr,
-        (const uint8_t *)emission.signal_name, emission.signal_len,
-        var_ptrs, emission.arg_count);
-    for (int64_t i = 0; i < emission.arg_count; ++i) {
-        gdblood_destroy_variant_safe(&emission.args[i]);
-    }
-    return rc;
+    return gdblood_send_signal(&stage);
 }
 
 void gdblood_sys_string_set_variant(void *out_var, const uint8_t *utf8, size_t len) {
@@ -2928,4 +2998,723 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
     if (ref_ptr) {
         g_rt.ref_set_object(ref_ptr, object_ptr);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Classes written in Blood
+//
+// Every Godot callback arrives here and is forwarded to one Blood export,
+// `gdblood_dispatch(event, class_id, member, instance)`, defined by the
+// `gdblood_entry.blood` file each extension carries. Its parameters are plain
+// integers; arguments, return values and the object being constructed are read
+// through the current frame, so no raw Godot pointer reaches extension code.
+// ---------------------------------------------------------------------------
+
+// Weak, because packages that only test or generate code link this file without an extension.
+extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance)
+    __attribute__((weak));
+// Blood's runtime turns a trap (failed assert, bad index, overflow) inside an export into a zero
+// result plus this record, so one broken method does not take the engine down.
+extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
+extern const char *blood_last_trap_msg(void) __attribute__((weak));
+
+typedef struct {
+    int64_t class_id;
+    uint64_t handle;  // Generation-checked handle of the Blood struct.
+    uint8_t broken;   // A trap lost the struct.
+} gdblood_instance_t;
+
+typedef struct gdblood_frame {
+    struct gdblood_frame *prev;
+    gdblood_instance_t *instance;
+    int32_t event;
+    int64_t class_id;
+    int64_t member;
+    void *object;
+    const void *const *args;
+    int64_t arg_count;
+    uint8_t typed;  // Arguments and result are raw typed values, not Variants.
+    void *ret;
+    int32_t result_type;  // Declared, until a result is written.
+    const void *virtual_name;
+    uint32_t virtual_hash;
+    int32_t error;
+    char *text;  // Why the callback is about to trap, or the name Blood was asked for.
+} gdblood_frame_t;
+
+typedef struct {
+    char *name;
+    size_t name_len;
+    char *parent;
+    size_t parent_len;
+} gdblood_class_t;
+
+typedef struct {
+    uint64_t handle;
+    uint8_t freed;  // Godot freed the object while its state was out.
+} gdblood_held_t;
+
+static _Thread_local gdblood_frame_t *g_frame;
+static _Thread_local gdblood_held_t *g_held;
+static _Thread_local size_t g_held_cap;
+static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
+static atomic_int_fast64_t g_live_instances;
+
+// States a trap lost. Their boxes stay checked out for good, which would otherwise look like
+// another thread using them.
+static atomic_flag g_lost_lock = ATOMIC_FLAG_INIT;
+static uint64_t *g_lost;
+static size_t g_lost_count;
+static size_t g_lost_cap;
+
+static void gdblood_yield(void) {
+#ifdef _WIN32
+    SwitchToThread();
+#else
+    sched_yield();
+#endif
+}
+
+static void gdblood_lost_add(uint64_t handle) {
+    while (atomic_flag_test_and_set_explicit(&g_lost_lock, memory_order_acquire)) {
+        gdblood_yield();
+    }
+    if (g_lost_count == g_lost_cap) {
+        size_t cap = g_lost_cap ? g_lost_cap * 2 : 16;
+        uint64_t *grown = (uint64_t *)realloc(g_lost, cap * sizeof(*grown));
+        if (grown) {
+            g_lost = grown;
+            g_lost_cap = cap;
+        }
+    }
+    if (g_lost_count < g_lost_cap) {
+        g_lost[g_lost_count++] = handle;
+    }
+    atomic_flag_clear_explicit(&g_lost_lock, memory_order_release);
+}
+
+static uint8_t gdblood_lost_find(uint64_t handle, uint8_t forget) {
+    uint8_t found = 0;
+    while (atomic_flag_test_and_set_explicit(&g_lost_lock, memory_order_acquire)) {
+        gdblood_yield();
+    }
+    for (size_t i = 0; i < g_lost_count && !found; ++i) {
+        if (g_lost[i] == handle) {
+            found = 1;
+            if (forget) {
+                g_lost[i] = g_lost[--g_lost_count];
+            }
+        }
+    }
+    atomic_flag_clear_explicit(&g_lost_lock, memory_order_release);
+    return found;
+}
+
+// Reports `message` against "Class.member", asking Blood for the member's name.
+static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
+    if (!g_rt.print_error) {
+        return;
+    }
+    const char *class_name =
+        frame && frame->class_id > 0 && frame->class_id < GDBLOOD_MAX_CLASSES
+        ? g_classes[frame->class_id].name : NULL;
+    if (!class_name) {
+        g_rt.print_error(message, "gdblood extension", "gdblood", 0, 0);
+        return;
+    }
+    gdblood_frame_t asking = {0};
+    if (frame->event == GDBLOOD_EVENT_CALL) {
+        asking.prev = g_frame;
+        g_frame = &asking;
+        gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, frame->class_id, frame->member, 0);
+        g_frame = asking.prev;
+    }
+    char function[2 * GDBLOOD_MAX_NAME_BYTES];
+    snprintf(function, sizeof(function), asking.text ? "%s.%s" : "%s", class_name, asking.text);
+    g_rt.print_error(message, function, "gdblood", 0, 0);
+    free(asking.text);
+}
+
+static void gdblood_report_engine_call_in_closure(void) {
+    gdblood_report_in_frame(
+        "engine call inside `read` or `edit`: Godot may call this object back while its state is "
+        "out, and that call would fail. Return what you need from the closure and call the engine "
+        "after it.",
+        g_frame);
+}
+
+// A typed GDScript variable trusts the declared type, so a call that failed half way must still
+// return a value of that type: zero, or empty.
+static void gdblood_return_zero(gdblood_frame_t *frame);
+
+static int64_t gdblood_run_frame(
+    gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
+    uint64_t handle = frame->instance ? frame->instance->handle : 0;
+    size_t outer_base = g_held_base;
+    frame->event = event;
+    frame->class_id = class_id;
+    frame->member = member;
+    frame->prev = g_frame;
+    g_frame = frame;
+    g_held_base = g_held_count;
+    int64_t result = gdblood_dispatch(event, class_id, member, handle);
+    g_frame = frame->prev;
+
+    if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
+        result = 0;
+        while (g_held_count > g_held_base) {
+            uint64_t lost = g_held[--g_held_count].handle;
+            gdblood_lost_add(lost);
+            if (frame->instance && lost == handle) {
+                frame->instance->broken = 1;
+            }
+        }
+        g_held_base = outer_base;
+        // Asking Blood for the member's name replaces the trap message.
+        const char *trap = blood_last_trap_msg();
+        char *message = frame->text ? NULL : gdblood_dup_cstr((const uint8_t *)trap, strlen(trap));
+        gdblood_report_in_frame(
+            frame->text ? frame->text : message ? message : "trap", frame);
+        free(message);
+    }
+    g_held_base = outer_base;
+    if (frame->result_type != GDEXTENSION_VARIANT_TYPE_NIL) {
+        gdblood_return_zero(frame);
+    }
+    free(frame->text);
+    frame->text = NULL;
+    return result;
+}
+
+static void gdblood_blood_init_level(int32_t level) {
+    if (level == GDEXTENSION_INITIALIZATION_SCENE) {
+        gdblood_frame_t frame = {0};
+        gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
+    }
+}
+
+static void gdblood_blood_deinit_level(int32_t level) {
+    if (level != GDEXTENSION_INITIALIZATION_SCENE) {
+        return;
+    }
+    int64_t live = gdblood_sys_live_instances();
+    if (live > 0 && g_rt.print_warning) {
+        char text[96];
+        snprintf(text, sizeof(text), "%lld Blood object(s) were never freed", (long long)live);
+        g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
+    }
+    gdblood_frame_t frame = {0};
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_UNLOAD, 0, 0);
+    for (int i = 0; i < GDBLOOD_MAX_CLASSES; ++i) {
+        free(g_classes[i].name);
+        free(g_classes[i].parent);
+    }
+    memset(g_classes, 0, sizeof(g_classes));
+}
+
+static void *gdblood_blood_create(int64_t class_id, uint8_t notify_postinitialize) {
+    if (class_id <= 0 || class_id >= GDBLOOD_MAX_CLASSES || !g_classes[class_id].name) {
+        return NULL;
+    }
+    const gdblood_class_t *cls = &g_classes[class_id];
+    void *object = gdblood_sys_construct_object((const uint8_t *)cls->parent, cls->parent_len);
+    gdblood_instance_t *instance = (gdblood_instance_t *)gdblood_sys_mem_alloc(sizeof(*instance));
+    if (!object || !instance) {
+        gdblood_sys_object_destroy(object);
+        gdblood_sys_mem_free(instance);
+        return NULL;
+    }
+    gdblood_frame_t frame = {0};
+    frame.object = object;
+    int64_t handle = gdblood_run_frame(&frame, GDBLOOD_EVENT_CREATE, class_id, 0);
+    if (handle == 0) {
+        gdblood_sys_object_destroy(object);
+        gdblood_sys_mem_free(instance);
+        return NULL;
+    }
+    instance->class_id = class_id;
+    instance->handle = (uint64_t)handle;
+    instance->broken = 0;
+    atomic_fetch_add(&g_live_instances, 1);
+    gdblood_sys_object_set_instance(object, (const uint8_t *)cls->name, cls->name_len, instance);
+    if (notify_postinitialize) {
+        // Godot leaves this to the extension; Control and others finish their setup in it.
+        void *notification = gdblood_sys_get_method_bind(
+            (const uint8_t *)"Object", 6, (const uint8_t *)"notification", 12,
+            GDBLOOD_HASH_OBJECT_NOTIFICATION);
+        // This call cannot reach the object whose method is constructing this one.
+        size_t outer_base = g_held_base;
+        g_held_base = g_held_count;
+        gdblood_sys_ptrcall_begin(notification, object);
+        gdblood_sys_ptrcall_push_i64(0);  // Object.NOTIFICATION_POSTINITIALIZE
+        gdblood_sys_ptrcall_push_bool(0);
+        gdblood_sys_ptrcall_commit_void();
+        g_held_base = outer_base;
+    }
+    return object;
+}
+
+static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!instance) {
+        return;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
+    gdblood_lost_find(instance->handle, 1);
+    // A method can free its own object; its frame must not touch the record afterwards.
+    for (gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
+        if (outer->instance == instance) {
+            outer->instance = NULL;
+        }
+    }
+    gdblood_sys_mem_free(instance);
+    atomic_fetch_sub(&g_live_instances, 1);
+}
+
+static void *gdblood_blood_find_virtual(
+    void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
+    gdblood_frame_t frame = {0};
+    frame.virtual_name = name;
+    frame.virtual_hash = hash;
+    int64_t member = gdblood_run_frame(
+        &frame, GDBLOOD_EVENT_FIND_VIRTUAL, (int64_t)(intptr_t)class_userdata, 0);
+    return (void *)(intptr_t)member;
+}
+
+static void gdblood_blood_call_virtual(
+    GDExtensionClassInstancePtr instance_ptr, GDExtensionConstStringNamePtr name,
+    void *member, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    (void)name;
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    // The trap was reported when it happened; do not repeat it every frame.
+    if (!instance || instance->broken) {
+        return;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.args = (const void *const *)args;
+    frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // Godot does not say; the virtual's hash fixes it.
+    frame.typed = 1;
+    frame.ret = ret;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)(intptr_t)member);
+}
+
+static int32_t gdblood_blood_call(
+    int64_t member, void *instance_ptr, const void *const *args, int64_t arg_count, void *ret) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!instance) {
+        return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.args = args;
+    frame.arg_count = arg_count;
+    frame.ret = ret;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    return frame.error;
+}
+
+static void gdblood_blood_ptrcall(
+    int64_t member, void *instance_ptr, const void *const *args, void *ret) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!instance) {
+        return;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.args = args;
+    frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // The caller checked the count against the signature.
+    frame.typed = 1;
+    frame.ret = ret;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    // A typed call cannot return an error, so Godot would carry on with the zero result.
+    if (frame.error != GDEXTENSION_CALL_OK) {
+        char text[96];
+        snprintf(text, sizeof(text), "argument %d does not fit the method's type, so the method did not run",
+            (int)g_call_error_argument + 1);
+        gdblood_report_in_frame(text, &frame);
+    }
+}
+
+uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization) {
+    if (!gdblood_dispatch) {
+        return 0;
+    }
+    if (!gdblood_sys_init(
+            get_proc_address, library, r_initialization, GDEXTENSION_INITIALIZATION_SCENE,
+            gdblood_blood_init_level, gdblood_blood_deinit_level)) {
+        return 0;
+    }
+    gdblood_sys_set_dispatch_callbacks(
+        gdblood_blood_create, gdblood_blood_free, NULL, NULL, NULL, NULL, gdblood_blood_call);
+    gdblood_sys_set_extended_callbacks(NULL, NULL, NULL, NULL, NULL, gdblood_blood_ptrcall);
+    g_rt.virtual_data_cb = gdblood_blood_find_virtual;
+    g_rt.virtual_call_cb = gdblood_blood_call_virtual;
+    return 1;
+}
+
+static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len) {
+    void *class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
+    void *class_exists = gdblood_sys_get_method_bind(
+        (const uint8_t *)"ClassDB", 7, (const uint8_t *)"class_exists", 12, GDBLOOD_HASH_CLASSDB_CLASS_EXISTS);
+    if (!class_db || !class_exists) {
+        return 0;
+    }
+    gdblood_sys_ptrcall_begin(class_exists, class_db);
+    gdblood_sys_ptrcall_push_string_name_utf8(class_name, class_len);
+    return gdblood_sys_ptrcall_commit_bool();
+}
+
+uint8_t gdblood_sys_class_inherits(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *ancestor, size_t ancestor_len) {
+    if (class_len == ancestor_len && memcmp(class_name, ancestor, class_len) == 0) {
+        return 1;
+    }
+    void *class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
+    void *is_parent_class = gdblood_sys_get_method_bind(
+        (const uint8_t *)"ClassDB", 7, (const uint8_t *)"is_parent_class", 15,
+        GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS);
+    if (!class_db || !is_parent_class) {
+        return 0;
+    }
+    gdblood_sys_ptrcall_begin(is_parent_class, class_db);
+    gdblood_sys_ptrcall_push_string_name_utf8(class_name, class_len);
+    gdblood_sys_ptrcall_push_string_name_utf8(ancestor, ancestor_len);
+    return gdblood_sys_ptrcall_commit_bool();
+}
+
+uint8_t gdblood_sys_register_blood_class(
+    int64_t class_id,
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *parent_name, size_t parent_len) {
+    if (class_id <= 0 || class_id >= GDBLOOD_MAX_CLASSES) {
+        gdblood_report_internal_error("too many classes in one extension", "gdblood_sys_register_blood_class");
+        return 0;
+    }
+    // Godot would refuse the class but still add its methods to the one that has the name, whose
+    // instances belong to a different struct.
+    if (gdblood_class_exists(class_name, class_len)) {
+        char text[GDBLOOD_MAX_NAME_BYTES + 96];
+        snprintf(text, sizeof(text), "cannot register `%.*s`: Godot already has a class with that name",
+            (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES), (const char *)class_name);
+        gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
+        return 0;
+    }
+    gdblood_class_t *cls = &g_classes[class_id];
+    cls->name = gdblood_dup_cstr(class_name, class_len);
+    cls->name_len = class_len;
+    cls->parent = gdblood_dup_cstr(parent_name, parent_len);
+    cls->parent_len = parent_len;
+    if (!cls->name || !cls->parent) {
+        return 0;
+    }
+    gdblood_sys_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, 0);
+    return 1;
+}
+
+void gdblood_sys_unregister_blood_class(int64_t class_id) {
+    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].name) {
+        gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
+    }
+}
+
+int64_t gdblood_sys_live_instances(void) {
+    return (int64_t)atomic_load(&g_live_instances);
+}
+
+void *gdblood_sys_frame_object(void) {
+    return g_frame ? g_frame->object : NULL;
+}
+
+void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len) {
+    if (g_frame) {
+        free(g_frame->text);
+        g_frame->text = gdblood_dup_cstr(utf8, len);
+    }
+}
+
+void gdblood_sys_state_hold(uint64_t handle) {
+    if (g_held_count == g_held_cap) {
+        size_t cap = g_held_cap ? g_held_cap * 2 : 16;
+        gdblood_held_t *grown = (gdblood_held_t *)realloc(g_held, cap * sizeof(*grown));
+        if (!grown) {
+            abort();  // Forgetting a held state could free it while it is in use.
+        }
+        g_held = grown;
+        g_held_cap = cap;
+    }
+    g_held[g_held_count++] = (gdblood_held_t){handle, 0};
+}
+
+uint8_t gdblood_sys_state_release(void) {
+    return g_held_count > 0 ? g_held[--g_held_count].freed : 0;
+}
+
+int32_t gdblood_sys_state_conflict(uint64_t handle) {
+    for (size_t i = g_held_count; i > 0; --i) {
+        if (g_held[i - 1].handle == handle) {
+            if (g_frame && g_frame->event == GDBLOOD_EVENT_FREE) {
+                g_held[i - 1].freed = 1;
+            }
+            return GDBLOOD_STATE_HELD_HERE;
+        }
+    }
+    if (gdblood_lost_find(handle, 0)) {
+        if (g_frame && g_frame->instance && g_frame->instance->handle == handle) {
+            g_frame->instance->broken = 1;
+        }
+        return GDBLOOD_STATE_LOST;
+    }
+    gdblood_yield();
+    return GDBLOOD_STATE_HELD_ELSEWHERE;
+}
+
+const void *gdblood_sys_frame_virtual_name(void) {
+    return g_frame ? g_frame->virtual_name : NULL;
+}
+
+uint32_t gdblood_sys_frame_virtual_hash(void) {
+    return g_frame ? g_frame->virtual_hash : 0;
+}
+
+void gdblood_sys_frame_fail(int32_t error, int32_t argument, int32_t expected) {
+    if (g_frame) {
+        g_frame->error = error;
+        g_call_error_argument = argument;
+        g_call_error_expected = expected;
+    }
+}
+
+uint8_t gdblood_sys_frame_begin_call(int64_t count, int32_t result_type) {
+    if (!g_frame) {
+        return 0;
+    }
+    g_frame->result_type = result_type;
+    if (g_frame->typed || g_frame->arg_count == count) {
+        return 1;
+    }
+    gdblood_sys_frame_fail(
+        g_frame->arg_count < count
+            ? GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS : GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS,
+        (int32_t)count, (int32_t)count);
+    return 0;
+}
+
+// The types with a reader of their own below; the rest cross as a boxed Variant.
+static uint8_t gdblood_has_direct_reader(int32_t type) {
+    switch (type) {
+        case GDEXTENSION_VARIANT_TYPE_BOOL:
+        case GDEXTENSION_VARIANT_TYPE_INT:
+        case GDEXTENSION_VARIANT_TYPE_FLOAT:
+        case GDEXTENSION_VARIANT_TYPE_STRING:
+        case GDEXTENSION_VARIANT_TYPE_OBJECT:
+        case GDEXTENSION_VARIANT_TYPE_VECTOR2:
+        case GDEXTENSION_VARIANT_TYPE_VECTOR3:
+        case GDEXTENSION_VARIANT_TYPE_COLOR: return 1;
+        default: return 0;
+    }
+}
+
+static uint8_t gdblood_is_number(int32_t type) {
+    return type == GDEXTENSION_VARIANT_TYPE_BOOL || type == GDEXTENSION_VARIANT_TYPE_INT ||
+        type == GDEXTENSION_VARIANT_TYPE_FLOAT;
+}
+
+static uint8_t gdblood_is_text(int32_t type) {
+    return type == GDEXTENSION_VARIANT_TYPE_STRING || type == GDEXTENSION_VARIANT_TYPE_STRING_NAME ||
+        type == GDEXTENSION_VARIANT_TYPE_NODE_PATH;
+}
+
+uint8_t gdblood_sys_frame_arg_is(int64_t index, int32_t wanted) {
+    if (!g_frame || !g_frame->args || index < 0 || index >= g_frame->arg_count) {
+        return 0;
+    }
+    if (g_frame->typed) {
+        return 1;
+    }
+    int32_t got = gdblood_sys_variant_get_type(g_frame->args[index]);
+    uint8_t ok = got == wanted ||
+        (gdblood_is_number(got) && gdblood_is_number(wanted)) ||
+        (gdblood_is_text(got) && wanted == GDEXTENSION_VARIANT_TYPE_STRING) ||
+        (got == GDEXTENSION_VARIANT_TYPE_NIL && wanted == GDEXTENSION_VARIANT_TYPE_OBJECT) ||
+        wanted == GDEXTENSION_VARIANT_TYPE_NIL ||
+        (!gdblood_has_direct_reader(wanted) &&
+            g_rt.variant_can_convert_strict((GDExtensionVariantType)got, (GDExtensionVariantType)wanted));
+    if (!ok) {
+        gdblood_sys_frame_fail(GDEXTENSION_CALL_ERROR_INVALID_ARGUMENT, (int32_t)index, wanted);
+    }
+    return ok;
+}
+
+// The readers below follow a successful gdblood_sys_frame_arg_is.
+uint8_t gdblood_sys_frame_arg_bool(int64_t index) {
+    const void *arg = g_frame->args[index];
+    return g_frame->typed ? gdblood_sys_deref_u8(arg) : gdblood_sys_variant_to_bool(arg);
+}
+
+int64_t gdblood_sys_frame_arg_i64(int64_t index) {
+    const void *arg = g_frame->args[index];
+    return g_frame->typed ? gdblood_sys_deref_i64(arg) : gdblood_sys_variant_to_i64(arg);
+}
+
+double gdblood_sys_frame_arg_f64(int64_t index) {
+    const void *arg = g_frame->args[index];
+    return g_frame->typed ? gdblood_sys_deref_f64(arg) : gdblood_sys_variant_to_f64(arg);
+}
+
+void *gdblood_sys_frame_arg_object(int64_t index) {
+    const void *arg = g_frame->args[index];
+    if (g_frame->typed) {
+        return gdblood_sys_slot_read_ptr(arg, 0);
+    }
+    return gdblood_sys_variant_get_type(arg) == GDEXTENSION_VARIANT_TYPE_OBJECT
+        ? gdblood_sys_variant_to_object(arg) : NULL;
+}
+
+int64_t gdblood_sys_frame_arg_utf8(int64_t index) {
+    const void *arg = g_frame->args[index];
+    return g_frame->typed ? gdblood_capture_godot_string_utf8(arg) : gdblood_sys_variant_read_utf8(arg);
+}
+
+void gdblood_sys_frame_arg_floats(int64_t index, int32_t type) {
+    const void *arg = g_frame->args[index];
+    size_t count = type == GDEXTENSION_VARIANT_TYPE_VECTOR2 ? 2 : type == GDEXTENSION_VARIANT_TYPE_VECTOR3 ? 3 : 4;
+    if (g_frame->typed) {
+        gdblood_sys_load_pod(arg, (int32_t)(count * sizeof(float)));
+    } else if (count == 2) {
+        gdblood_sys_variant_read_vec2(arg);
+    } else if (count == 3) {
+        gdblood_sys_variant_read_vec3(arg);
+    } else {
+        gdblood_sys_variant_read_color(arg);
+    }
+}
+
+// Argument of any type as a Variant of type `wanted` (0: as it is), which the caller frees.
+void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted) {
+    const void *arg = g_frame->args[index];
+    gdblood_variant_t *box = gdblood_box_new();
+    if (g_frame->typed && wanted != 0) {
+        g_rt.from_type[wanted](box, (GDExtensionTypePtr)(uintptr_t)arg);
+    } else if (wanted == 0 || gdblood_sys_variant_get_type(arg) == wanted) {
+        g_rt.variant_new_copy(box, arg);
+    } else {
+        gdblood_variant_construct(wanted, box, arg, 1);
+    }
+    return box;
+}
+
+// Argument of a virtual that is a plain value type, read with gdblood_sys_last_f32 or last_i32.
+void gdblood_sys_frame_arg_pod(int64_t index, int32_t byte_size) {
+    gdblood_sys_load_pod(g_frame->args[index], byte_size);
+}
+
+// The result slot, marked as filled in.
+static void *gdblood_frame_result(void) {
+    if (!g_frame) {
+        return NULL;
+    }
+    g_frame->result_type = GDEXTENSION_VARIANT_TYPE_NIL;
+    return g_frame->ret;
+}
+
+void gdblood_sys_frame_return_bool(uint8_t value) {
+    void *ret = gdblood_frame_result();
+    if (ret) {
+        g_frame->typed ? gdblood_sys_write_u8(ret, value) : gdblood_sys_variant_from_bool(ret, value);
+    }
+}
+
+void gdblood_sys_frame_return_i64(int64_t value) {
+    void *ret = gdblood_frame_result();
+    if (ret) {
+        g_frame->typed ? gdblood_sys_write_i64(ret, value) : gdblood_sys_variant_from_i64(ret, value);
+    }
+}
+
+void gdblood_sys_frame_return_f64(double value) {
+    void *ret = gdblood_frame_result();
+    if (ret) {
+        g_frame->typed ? gdblood_sys_write_f64(ret, value) : gdblood_sys_variant_from_f64(ret, value);
+    }
+}
+
+void gdblood_sys_frame_return_object(void *object) {
+    void *ret = gdblood_frame_result();
+    if (ret) {
+        g_frame->typed ? gdblood_sys_slot_write_ptr(ret, 0, object)
+                       : gdblood_sys_variant_from_object(ret, object);
+    }
+}
+
+// Returns the value on top of the value stack as `type` (0: as any Variant).
+void gdblood_sys_frame_return_value(int32_t type) {
+    void *ret = gdblood_frame_result();
+    if (ret) {
+        gdblood_sys_value_pop_into(ret, g_frame->typed ? type : 0);
+    } else {
+        gdblood_variant_t dropped = gdblood_value_pop();
+        gdblood_destroy_variant_safe(&dropped);
+    }
+}
+
+// Returns a RefCounted object from a virtual. Godot takes a reference of its own.
+void gdblood_sys_frame_return_ref(void *object) {
+    gdblood_sys_ref_set_object(gdblood_frame_result(), object);
+}
+
+void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len) {
+    void *ret = gdblood_frame_result();
+    if (!ret) {
+        return;
+    }
+    if (g_frame->typed) {
+        // Godot passes a constructed String to assign over.
+        g_rt.destroy_string(ret);
+        gdblood_sys_string_new_utf8(ret, utf8, len);
+    } else {
+        gdblood_sys_string_set_variant(ret, utf8, len);
+    }
+}
+
+void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d) {
+    void *ret = gdblood_frame_result();
+    if (!ret) {
+        return;
+    }
+    const float values[4] = {a, b, c, d};
+    if (type == GDEXTENSION_VARIANT_TYPE_VECTOR2) {
+        g_frame->typed ? (void)memcpy(ret, values, 2 * sizeof(float))
+                       : gdblood_sys_variant_from_vector2(ret, a, b);
+    } else if (type == GDEXTENSION_VARIANT_TYPE_VECTOR3) {
+        g_frame->typed ? (void)memcpy(ret, values, 3 * sizeof(float))
+                       : gdblood_sys_variant_from_vector3(ret, a, b, c);
+    } else {
+        g_frame->typed ? (void)memcpy(ret, values, 4 * sizeof(float))
+                       : gdblood_sys_variant_from_color(ret, a, b, c, d);
+    }
+}
+
+static void gdblood_return_zero(gdblood_frame_t *frame) {
+    int32_t type = frame->result_type;
+    gdblood_frame_t *outer = g_frame;
+    g_frame = frame;
+    switch (type) {
+        case GDEXTENSION_VARIANT_TYPE_BOOL: gdblood_sys_frame_return_bool(0); break;
+        case GDEXTENSION_VARIANT_TYPE_INT: gdblood_sys_frame_return_i64(0); break;
+        case GDEXTENSION_VARIANT_TYPE_FLOAT: gdblood_sys_frame_return_f64(0.0); break;
+        case GDEXTENSION_VARIANT_TYPE_STRING: gdblood_sys_frame_return_utf8((const uint8_t *)"", 0); break;
+        case GDEXTENSION_VARIANT_TYPE_OBJECT: gdblood_sys_frame_return_object(NULL); break;
+        case GDEXTENSION_VARIANT_TYPE_VECTOR2:
+        case GDEXTENSION_VARIANT_TYPE_VECTOR3:
+        case GDEXTENSION_VARIANT_TYPE_COLOR: gdblood_sys_frame_return_floats(type, 0, 0, 0, 0); break;
+        default:
+            gdblood_variant_construct(type, gdblood_value_slot(), NULL, 0);
+            gdblood_sys_frame_return_value(type);
+            break;
+    }
+    g_frame = outer;
 }

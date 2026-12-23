@@ -63,21 +63,20 @@ not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 Blood `cdylib` builds enforce two strict contracts at the C boundary:
 
 - **Symbol visibility:** A linker version script hides all non-`@export`
-  symbols. Extension entry points (such as `gdblood_hello_library_init`) must
-  therefore be declared with `@export(...)` in Blood and forward to the C
-  bootstrapper that passes callback addresses into `gdblood_sys_init`.
+  symbols, and only the package being built keeps its `@export`s. Each
+  extension therefore carries the same `gdblood_entry.blood`, which exports
+  `gdblood_library_init` and `gdblood_dispatch`. The C layer finds the second
+  through a weak symbol.
 - **Non-null / disjoint parameters:** Generated `@export` wrappers trap
   (`assertion_failed`) if non-optional pointer parameters receive `NULL` or
-  alias a writable parameter. Unused nullable Godot callback pointers (`args`
-  for 0-arg calls, `ret` for `void` virtuals) are either omitted from the Blood
-  `@export` signature or replaced with a non-null sentinel pointer in the C
-  forwarder (`examples/hello_gdblood/hello_callbacks.c`).
+  alias a writable parameter. `gdblood_dispatch` takes only integers, so Godot's
+  nullable callback pointers never reach an export; C keeps them in the current
+  call frame.
 - **Null through an `extern service`:** Blood also assumes that a plain `Ptr` or
   `MutPtr` passed to or returned from C is never null. Breaking that traps, or in
   an optimized build silently removes null checks, so `is_null()` returns `false`
   for a null pointer. Every `GdExtensionDispatch` parameter or result that can be
-  null is therefore an `Option`. `ptr_array_get` is not: read an argument only when
-  the method has one.
+  null is therefore an `Option`.
 
 ### Calls that come back
 
@@ -89,20 +88,32 @@ them to the C stack before calling Godot.
 ### Instance state without `std.Unsafe`
 
 Blood forbids mutable globals and restricts `std.Unsafe` to `std`/compiler
-realms. Per-instance state for Godot nodes lives in memory allocated via
-Godot's `mem_alloc2` / `mem_free2`:
+realms. A class is an ordinary struct kept in a `std.hot` box:
 
-- `gdblood_hello_create_instance` allocates a fixed-layout buffer, checks both
-  `owner` and `state_raw` for `NULL` (destroying `owner` if allocation fails),
-  stores the owning `Node2D` pointer, initializes `HelloSpinnerState`, and binds
-  the buffer via `object_set_instance`.
-- `gdblood_sys_slot_{read,write}_{ptr,f64,i64,u8}` and
-  `gdblood_sys_{deref,write}_{f64,i64,u8}` perform alignment-safe `memcpy`
-  loads/stores so extension code stays free of `std.Unsafe`.
-- `gdblood_hello_free_instance` releases the buffer with `mem_free2`.
+- On create, C constructs the engine object and asks Blood for a box handle. If
+  Blood refuses, C destroys the object again. The handle carries a generation
+  and type, so a stale or foreign one is rejected.
+- A method receives `Instance<T>`, a handle. `read` and `edit` take the struct
+  out of the box for the length of a closure. Outside them the box is full, so
+  Godot can call the same object back.
+- C keeps the handles each thread has out. That tells a call back into an open
+  closure (an error) from another thread's turn (wait), and it lets every engine
+  call made inside a closure be reported.
+- On free, Blood drops the struct once. If a closure still has it out, the
+  closure drops it when it ends.
+- A trap inside a closure loses the struct. C remembers the handle, so later
+  uses say so instead of waiting for it.
+- C counts live objects and warns at unload if any were never freed.
 
-Extensions that prefer owning movable Blood values without hand-computed byte
-offsets can use `gdblood.InstanceSlotTable<T>` and store its integer handle.
+### One dispatch export
+
+`gdblood_sys_library_init` installs C forwarders that push a frame and call
+`gdblood_dispatch(event, class_id, member, instance)`. `gdblood.Extension` and
+`gdblood.Members` list classes and methods as functions, because Blood has no
+globals to keep a table in; a class or member's number is its place in the list.
+Property accessors use the negative numbers. The checks are inlined, so both
+lists compile to a jump. Errors and traps go to Godot's log under the name of the
+class and member, and the failed call returns a zero of its declared type.
 
 ### Thread-local caching and interning
 
@@ -156,6 +167,5 @@ silently dropping data.
 
 `pkg/gdblood_sys/tests/dispatch_mock_test.c` mocks
 `GDExtensionInterfaceGetProcAddress` so the C11 dispatch shim is tested under
-ASan and UBSan without requiring a Godot binary. `scripts/check_invariants.py`
-also verifies callback typedef parity between `gdextension_dispatch.h` and
-`examples/hello_gdblood/hello_callbacks.c`.
+ASan and UBSan without requiring a Godot binary. It stands in for an extension by
+defining `gdblood_dispatch` itself.

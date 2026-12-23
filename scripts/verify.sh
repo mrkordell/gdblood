@@ -7,7 +7,7 @@ cd "$ROOT"
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
 
-echo "[2/7] Compile C11 dispatch shim (every supported Godot header) & forwarder with -Werror"
+echo "[2/7] Compile C11 dispatch shim (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
   clang -std=c11 -Wall -Wextra -Werror -fPIC \
     -Ipkg/gdblood_sys \
@@ -15,12 +15,6 @@ for godot_dump in third_party/godot/*/; do
     -c pkg/gdblood_sys/gdextension_dispatch.c \
     -o /tmp/gdextension_dispatch.o
 done
-clang -std=c11 -Wall -Wextra -Werror -fPIC \
-  -c examples/hello_gdblood/hello_callbacks.c \
-  -o /tmp/hello_callbacks.o
-clang -std=c11 -Wall -Wextra -Werror -fPIC \
-  -c examples/hello_ui/ui_callbacks.c \
-  -o /tmp/ui_callbacks.o
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
 for godot_dump in third_party/godot/*/; do
@@ -53,21 +47,27 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" test
 
 echo "[6/7] Build example cdylibs"
-for example in hello_gdblood hello_ui; do
-  mkdir -p "examples/$example/godot_project/bin"
-  "$BLOOD" build "$example" \
-    --emit cdylib \
-    -o "examples/$example/godot_project/bin/lib$example.so"
+examples=(hello_gdblood hello_ui)
+for example in "${examples[@]}"; do
+  project="examples/$example/godot_project"
+  mkdir -p "$project/bin" "$project/.godot"
+  # Godot segfaults on exit when a headless import first discovers an extension that
+  # registers a class: a deferred EditorHelp call runs after the editor freed its docs
+  # (godotengine/godot#111645). A listed extension loads at startup, which avoids it.
+  echo "res://$example.gdextension" > "$project/.godot/extension_list.cfg"
+  "$BLOOD" build "$example" --emit cdylib -o "$project/bin/lib$example.so"
 done
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
   for godot in "${godot_binaries[@]}"; do
-    echo "[7/7] Run headless verifier on Godot $("$godot" --version)"
-    "$godot" --headless --import --path examples/hello_gdblood/godot_project
-    "$godot" --headless --path examples/hello_gdblood/godot_project --quit-after 30
-    "$godot" --headless --import --path examples/hello_ui/godot_project
-    "$godot" --headless --path examples/hello_ui/godot_project
+    echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
+    for example in "${examples[@]}"; do
+      "$godot" --headless --import --path "examples/$example/godot_project"
+      # The limit only matters when a scene fails to quit by itself.
+      "$godot" --headless --path "examples/$example/godot_project" --quit-after 100000
+    done
+    "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

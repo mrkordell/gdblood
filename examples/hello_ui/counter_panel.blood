@@ -1,27 +1,37 @@
 namespace hello_ui
 
-pub const PANEL_CLASS_NAME: str = "CounterPanel"
-pub const PANEL_CLASS_TAG: i64 = 1
-pub const METHOD_PANEL_ADD_ONE: i64 = 10
-pub const METHOD_PANEL_SET_COUNT: i64 = 11
-pub const METHOD_PANEL_GET_COUNT: i64 = 12
-
 /// Count at which the meter is full; the counter stops there.
 pub const COUNT_LIMIT: i64 = 10
-
-// Layout of one `CounterPanel` instance buffer. Child nodes are owned by the scene tree,
-// so plain pointers to them are enough.
-priv const PANEL_OFFSET_OWNER: u64 = 0
-priv const PANEL_OFFSET_COUNT: u64 = 8
-priv const PANEL_OFFSET_COUNT_LABEL: u64 = 16
-priv const PANEL_OFFSET_METER: u64 = 24
-pub const PANEL_BUFFER_BYTES: u64 = 32
 
 priv const COLOR_INK: gdblood.Color = gdblood.Color { r: 0.07, g: 0.08, b: 0.11, a: 1.0 }
 priv const COLOR_EDGE: gdblood.Color = gdblood.Color { r: 0.22, g: 0.25, b: 0.33, a: 1.0 }
 priv const COLOR_TEXT: gdblood.Color = gdblood.Color { r: 0.93, g: 0.94, b: 0.97, a: 1.0 }
 priv const COLOR_ACCENT: gdblood.Color = gdblood.Color { r: 0.98, g: 0.72, b: 0.22, a: 1.0 }
 priv const COLOR_ACCENT_DARK: gdblood.Color = gdblood.Color { r: 0.80, g: 0.55, b: 0.12, a: 1.0 }
+
+/// Emitted whenever the count is set, even to the value it already had.
+@derive(gdblood.Signal)
+pub struct CountChanged {
+    pub count: i64
+}
+
+/// A panel that builds its own interface and counts button presses.
+@derive(gdblood.Class)
+pub struct CounterPanel {
+    pub node: gdblood.PanelContainer
+    pub count: i64 = 0
+    // The scene tree owns the children, so plain handles to them are enough.
+    pub count_label: gdblood.Label = gdblood.Label.none()
+    pub meter: gdblood.Node = gdblood.Node.none()
+}
+
+pub fn CounterPanel.members(mut m: gdblood.Members<CounterPanel>) needs { gdblood.Godot } {
+    m.ready() { me => CounterPanel.build(me) }
+    m.method0("add_one") { me => CounterPanel.set_count(me, me.read() { s => s.count } + 1) }
+    m.method1("set_count", "count") { me, count: i64 => CounterPanel.set_count(me, count) }
+    m.method0("get_count") { me => me.read() { s => s.count } }
+    m.signals.add<CountChanged>()
+}
 
 pub fn clamp_count(count: i64) -> i64 {
     std.num.clamp(count, 0, COUNT_LIMIT)
@@ -33,7 +43,7 @@ priv fn flat_box(
     border: gdblood.Color,
     radius: i64,
     margin: f64,
-) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood_sys.GdExtensionDispatch } {
+) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
     style.object.set_bg_color(background)
     style.object.set_border_color(border)
@@ -43,7 +53,7 @@ priv fn flat_box(
     move style
 }
 
-priv fn style_button(button: gdblood.Button) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn style_button(button: gdblood.Button) needs { gdblood.Godot } {
     let control = button.as_control()
     let normal = flat_box(COLOR_ACCENT, COLOR_ACCENT, 6, 10.0)
     defer normal.release()
@@ -57,10 +67,9 @@ priv fn style_button(button: gdblood.Button) needs { gdblood_sys.GdExtensionDisp
     }
 }
 
-/// `CounterPanel._ready`: builds the whole interface below `owner`.
-pub fn build_panel(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
-    let owner = read_owner(instance)
-    let panel = gdblood.PanelContainer.from_raw(owner.raw)
+/// Builds the whole interface below the panel.
+pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
+    let panel = me.read() { s => s.node }
 
     let background = flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0)
     defer background.release()
@@ -77,7 +86,7 @@ pub fn build_panel(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtension
     title.as_control().add_theme_color_override("font_color", COLOR_TEXT)
     column.as_node().add_child(title.as_node())
 
-    let .Some(meter_object) = gdblood.construct_by_name(METER_CLASS_NAME) else {
+    let .Some(meter_object) = gdblood.construct_by_name("CounterMeter") else {
         return
     }
     let meter = gdblood.Control.from_raw(meter_object.raw)
@@ -100,26 +109,19 @@ pub fn build_panel(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtension
     count_label.as_control().set_v_size_flags(gdblood.CONTROL_SIZE_SHRINK_CENTER)
     row.as_node().add_child(count_label.as_node())
 
-    gdblood_sys.GdExtensionDispatch.slot_write_ptr(instance, PANEL_OFFSET_COUNT_LABEL, count_label.raw)
-    gdblood_sys.GdExtensionDispatch.slot_write_ptr(instance, PANEL_OFFSET_METER, meter.raw)
+    me.edit() { mut s => s.count_label = count_label; s.meter = meter.as_node() }
 
+    let owner = panel.as_object()
     let _ = button.as_object().connect(
         gdblood.SIGNAL_BASE_BUTTON_PRESSED,
         gdblood.Callable.new(owner, "add_one"),
     )
-    let _ = meter.as_object().connect(
-        SIGNAL_METER_COUNT_PICKED,
-        gdblood.Callable.new(owner, "set_count"),
-    )
-    set_count(instance, 0)
-}
-
-pub fn read_count(instance: std.ffi.MutPtr<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.slot_read_i64(std.ffi.Ptr.as_const(instance), PANEL_OFFSET_COUNT)
+    let _ = meter.as_object().connect("count_picked", gdblood.Callable.new(owner, "set_count"))
+    CounterPanel.set_count(me, 0)
 }
 
 /// Animates the meter's `fill` property with a `Tween`.
-priv fn glide_fill(meter: gdblood.Node, fill: f64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn glide_fill(meter: gdblood.Node, fill: f64) needs { gdblood.Godot } {
     let .Some(tween) = meter.create_tween() else {
         return
     }
@@ -130,41 +132,15 @@ priv fn glide_fill(meter: gdblood.Node, fill: f64) needs { gdblood_sys.GdExtensi
 }
 
 /// Stores the count, updates the label and glides the meter to its new fill.
-pub fn set_count(instance: std.ffi.MutPtr<u8>, requested: i64) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
     let count = clamp_count(requested)
-    gdblood_sys.GdExtensionDispatch.slot_write_i64(instance, PANEL_OFFSET_COUNT, count)
-    let base = std.ffi.Ptr.as_const(instance)
-    let .Some(label) = gdblood_sys.GdExtensionDispatch.slot_read_ptr(base, PANEL_OFFSET_COUNT_LABEL) else {
-        return
+    let (label, meter) = me.edit() { mut s => s.count = count; (s.count_label, s.meter) }
+    // Both are missing until the panel is ready.
+    if !label.is_null() {
+        label.set_text("${count} of ${COUNT_LIMIT}")
+        glide_fill(meter, count.to_f64())
     }
-    gdblood.Label.from_raw(label).set_text("${count} of ${COUNT_LIMIT}")
-
-    if gdblood_sys.GdExtensionDispatch.slot_read_ptr(base, PANEL_OFFSET_METER) is .Some(meter) {
-        glide_fill(gdblood.Node.from_raw(meter), count.to_f64())
-    }
-
-    let owner = read_owner(instance)
-    gdblood.begin_emit_signal(owner.raw, "count_changed")
-    gdblood.emit_arg_i64(count)
-    let _ = gdblood.finish_emit_signal()
-}
-
-pub fn register_counter_panel() needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood.register_class(gdblood.ClassRegistration {
-        class_name: PANEL_CLASS_NAME
-        parent_name: "PanelContainer"
-        class_tag: PANEL_CLASS_TAG
-    })
-    gdblood.begin_method(PANEL_CLASS_NAME, "add_one", METHOD_PANEL_ADD_ONE, .None)
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(PANEL_CLASS_NAME, "set_count", METHOD_PANEL_SET_COUNT, .None)
-    gdblood.add_method_arg("count", .Int)
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(PANEL_CLASS_NAME, "get_count", METHOD_PANEL_GET_COUNT, .Some(.Int))
-    let _ = gdblood.finish_method()
-    gdblood.begin_signal(PANEL_CLASS_NAME, "count_changed")
-    gdblood.add_signal_arg("count", .Int)
-    let _ = gdblood.finish_signal()
+    me.emit(CountChanged { count })
 }
 
 test "clamp_count keeps the counter inside the meter" {

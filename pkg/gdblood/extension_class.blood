@@ -1,0 +1,558 @@
+namespace gdblood
+
+/// A Blood struct that Godot sees as a class. Write `@derive(gdblood.Class)`, not an `impl`.
+///
+/// The first field is `node: gdblood.<BaseClass>`, the engine object the struct belongs to; its
+/// type is the class it extends. Every other field needs a default, because Godot creates objects
+/// with no arguments.
+@deriver(
+    gdblood.derive_class,
+    attrs: gdblood.ClassAttrs,
+    outputs: ["default", "const {T}_BOX_KEY"],
+    uses: [
+        gdblood.GodotType,
+        gdblood.Object,
+        gdblood.describe_property,
+        gdblood.assign_property,
+        std.hot.BoxKey,
+        std.hot.box_key,
+    ],
+)
+pub trait Class {
+    fn class_name() -> str
+    fn base_name() -> str
+    fn box_key() -> std.hot.BoxKey<Self>
+    fn create(object: Object) -> Self
+    fn object_of(state: Self) -> Object
+    fn properties(mut out: Vec<Property>)
+    fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    fn get_property(state: Self, index: u64) -> Variant
+    fn set_property(mut state: Self, index: u64, move value: Variant) -> bool
+}
+
+/// What `@gdblood.Class(..)` may say about a field.
+///
+/// - `export`: show the field in the inspector, save it in scenes, and give Godot `get_<field>`
+///   and `set_<field>`.
+/// - `range`: the inspector slider for a number, such as `"0,100,0.1"`.
+/// - `options`: the inspector choices for an integer or a string, such as `"Easy,Hard"`.
+pub struct ClassAttrs {
+    pub export: bool = false
+    pub range: str = ""
+    pub options: str = ""
+}
+
+/// One exported field.
+pub struct Property {
+    pub name: str
+    pub variant_type: Option<gdblood_sys.VariantType>
+    pub hint: u32
+    pub hint_string: str
+}
+
+/// Called by derived code.
+pub fn describe_property<T: GodotType>(mut out: Vec<Property>, name: str, range: str, options: str) {
+    let hint = if range != "" { PROPERTY_HINT_RANGE } else if options != "" { PROPERTY_HINT_ENUM } else { PROPERTY_HINT_NONE }
+    out.push(Property {
+        name: name.clone()
+        variant_type: GodotType.variant_type<T>()
+        hint: hint.to_u32()
+        hint_string: if range != "" { range.clone() } else { options.clone() }
+    })
+}
+
+/// Called by derived code.
+pub fn assign_property<T: GodotType>(mut slot: T, move value: Variant) -> bool {
+    let next: Option<T> = GodotType.from_variant<T>(move value)
+    let .Some(v) = next else { return false }
+    slot = v
+    true
+}
+
+/// Starts the extension from its Godot entry symbol.
+pub fn library_init(
+    get_proc_address: std.ffi.MutPtr<u8>,
+    library: std.ffi.MutPtr<u8>,
+    r_initialization: std.ffi.MutPtr<u8>,
+) -> u8 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.library_init(get_proc_address, library, r_initialization)
+}
+
+/// One callback from Godot, offered to each class of the extension in turn.
+///
+/// Blood has no mutable globals to keep a class table in, so the list of classes is a function
+/// that runs once per callback. The class whose turn matches answers and the rest are skipped.
+pub struct Extension {
+    priv event: Option<gdblood_sys.CallbackEvent>
+    priv class_id: i64
+    priv member: i64
+    priv instance: u64
+    priv turn: i64 = 0
+    priv answer: i64 = 0
+}
+
+pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64) -> Extension {
+    Extension { event: gdblood_sys.CallbackEvent.from_raw_tag(event), class_id, member, instance }
+}
+
+pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
+
+/// Adds the class `T`; `members` lists its overrides, methods and signals.
+///
+/// Inlined, like the checks in `Members`, so that the compiler sees each turn as a constant and
+/// turns the whole list into one jump, however many classes there are.
+@inline(always)
+pub fn Extension.class<T: Class + std.Storable + std.Portable>(
+    mut ext: Extension,
+    members: |mut Members<T>| -> (),
+) needs { Godot } {
+    ext.turn += 1
+    if ext.turn == ext.class_id || ext.class_id == 0 {
+        if ext.begin_members<T>(ext.turn) is .Some(pass) {
+            members(mut pass)
+            ext.finish_members<T>(pass)
+        }
+    }
+}
+
+/// Serves the events that do not concern the class's members, or starts a pass over its members.
+/// `ext.class_id` is 0 when Godot loads or unloads the extension, which concerns every class.
+priv fn Extension.begin_members<T: Class + std.Storable + std.Portable>(
+    mut ext: Extension,
+    class_id: i64,
+) -> Option<Members<T>> needs { Godot } {
+    let .Some(event) = ext.event else { return .None }
+    match event {
+        .Load => {
+            let name = Class.class_name<T>()
+            if gdblood_sys.GdExtensionDispatch.register_blood_class(
+                class_id,
+                std.bytes.of_str(name).view_of(),
+                std.bytes.of_str(Class.base_name<T>()).view_of(),
+            ) == 0 { return .None }
+            .Some(Members { pass: .Register, signals: SignalList { class_name: name.clone() } })
+        }
+        .Unload => {
+            gdblood_sys.GdExtensionDispatch.unregister_blood_class(class_id)
+            .None
+        }
+        .Create => {
+            ext.answer = create_instance<T>()
+            .None
+        }
+        .Free => {
+            free_instance<T>(ext.instance)
+            .None
+        }
+        .FindVirtual => .Some(Members { pass: .FindVirtual })
+        .Describe | .Call if ext.member < 0 => {
+            if event is .Call { call_property<T>(ext.member, ext.instance) } else { explain("property accessor") }
+            .None
+        }
+        .Describe => .Some(Members { pass: .Describe, member: ext.member })
+        .Call => .Some(Members { pass: .Call, member: ext.member, instance: ext.instance })
+    }
+}
+
+priv fn Extension.finish_members<T: Class>(mut ext: Extension, pass: Members<T>) needs { Godot } {
+    if pass.pass is .FindVirtual { ext.answer = pass.found }
+    if pass.pass is .Register { register_properties<T>(pass.signals.class_name) }
+}
+
+// Blood keeps at most this many boxed values alive in one library.
+priv const MAX_LIVE_INSTANCES: u64 = 65535
+
+/// The running object, as its methods and overrides receive it.
+///
+/// Its state is out only inside a `read` or `edit` closure. Everywhere else Godot may call the
+/// object back, so call the engine and emit signals outside the closures:
+///
+/// ```blood
+/// let (slider, next) = me.edit() { mut s => s.level += 1.0; (s.slider, s.level) }
+/// slider.set_value(next)  // may call `on_value_changed` of this same object
+/// ```
+@derive(Copy)
+pub struct Instance<T> { priv handle: u64 }
+
+/// Looks at the state.
+pub fn Instance.read<T: Class + std.Storable + std.Portable, R>(me: Instance<T>, body: |T| -> R) -> R needs { Godot } {
+    let (lease, state) = check_out<T>(me.handle)
+    let result = body(state)
+    check_in<T>(move lease, move state)
+    result
+}
+
+/// Changes the state.
+pub fn Instance.edit<T: Class + std.Storable + std.Portable, R>(me: Instance<T>, body: |mut T| -> R) -> R needs { Godot } {
+    let (lease, state) = check_out<T>(me.handle)
+    let result = body(mut state)
+    check_in<T>(move lease, move state)
+    result
+}
+
+/// Emits `signal` from the object. Every handler has run when this returns.
+pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Instance<T>, signal: S) needs { Godot } {
+    me.read() { state => Class.object_of<T>(state) }.emit(signal)
+}
+
+priv fn create_instance<T: Class + std.Storable + std.Portable>() -> i64 needs { Godot } {
+    let object = Object.from_raw(gdblood_sys.GdExtensionDispatch.frame_object())
+    match std.hot.try_box_new_shared_with_key<T>(Class.create<T>(object), Class.box_key<T>()) {
+        .Ok(handle) => handle.to_i64()
+        .Err(_) => {
+            print_error(
+                "cannot create another object: ${MAX_LIVE_INSTANCES} Blood objects are alive",
+                Class.class_name<T>(),
+                "gdblood",
+                0,
+            )
+            0
+        }
+    }
+}
+
+/// Drops the state. If this thread has it out, `check_in` drops it instead.
+priv fn free_instance<T: Class + std.Storable + std.Portable>(handle: u64) needs { Godot } {
+    loop {
+        match std.hot.try_box_ticket<T>(handle, Class.box_key<T>()) {
+            .Claimed(ticket) => {
+                let (lease, _) = std.hot.box_open<T>(move ticket)
+                std.hot.box_retire<T>(move lease)
+                return
+            }
+            .Busy => { if !(state_conflict(handle) is .HeldElsewhere) { return } }
+            .Invalid => return
+        }
+    }
+}
+
+/// Takes the state out of its box, or ends the callback with the reason it cannot.
+priv fn check_out<T: Class + std.Storable + std.Portable>(handle: u64) -> (std.hot.BoxLease<T>, T) needs { Godot } {
+    loop {
+        match std.hot.try_box_ticket<T>(handle, Class.box_key<T>()) {
+            .Claimed(ticket) => {
+                gdblood_sys.GdExtensionDispatch.state_hold(handle)
+                return std.hot.box_open<T>(move ticket)
+            }
+            .Busy => {
+                match state_conflict(handle) {
+                    .HeldElsewhere => {}
+                    .HeldHere => stop("this object's `read` or `edit` closure is still running further up. Call the engine and emit signals after the closure, not in it.")
+                    .Lost => stop("an earlier error inside `read` or `edit` lost this object's state")
+                }
+            }
+            .Invalid => stop("the object has been freed")
+        }
+    }
+}
+
+priv fn check_in<T: Class + std.Storable + std.Portable>(move lease: std.hot.BoxLease<T>, move state: T) needs { Godot } {
+    if gdblood_sys.GdExtensionDispatch.state_release() != 0 {
+        std.hot.box_retire<T>(move lease)
+    } else {
+        std.hot.box_restore<T>(move lease, move state)
+    }
+}
+
+priv fn state_conflict(handle: u64) -> gdblood_sys.StateConflict needs { Godot } {
+    gdblood_sys.StateConflict.from_raw_tag(gdblood_sys.GdExtensionDispatch.state_conflict(handle))
+}
+
+/// Ends the callback the way a trap does, with `reason` as the error Godot logs.
+priv fn stop(reason: str) needs { Godot } {
+    explain(reason)
+    assert false
+}
+
+priv fn explain(text: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.frame_explain(std.bytes.of_str(text).view_of())
+}
+
+// Property accessors share the member numbers below zero, two for each property.
+priv fn setter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 1) }
+priv fn getter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 2) }
+
+priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
+    let properties: Vec<Property> = []
+    Class.properties<T>(mut properties)
+    let index: u64 = 0
+    for p in properties {
+        begin_method(class_name, "set_${p.name}", setter_member(index), .None)
+        add_method_arg("value", p.variant_type ?? .Nil)
+        let _ = finish_method()
+        begin_method(class_name, "get_${p.name}", getter_member(index), .Some(p.variant_type ?? .Nil))
+        let _ = finish_method()
+        register_exported_property(
+            class_name, p.name, p.variant_type ?? .Nil, p.hint, p.hint_string, "set_${p.name}", "get_${p.name}",
+        )
+        index += 1
+    }
+}
+
+priv fn call_property<T: Class + std.Storable + std.Portable>(member: i64, handle: u64) needs { Godot } {
+    let number = (- member - 1).to_u64()
+    let index = number / 2
+    let variant_type = Class.property_type<T>(index)
+    if number % 2 == 0 {
+        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
+        let .Some(value) = read_frame_variant(0, variant_type) else { return }
+        let (lease, state) = check_out<T>(handle)
+        let fits = Class.set_property<T>(mut state, index, move value)
+        check_in<T>(move lease, move state)
+        if !fits { refuse_argument(0, variant_type) }
+    } else {
+        if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
+        let me: Instance<T> = Instance { handle }
+        write_declared_result(me.read() { state => Class.get_property<T>(state, index) }, variant_type)
+    }
+}
+
+@derive(Copy)
+priv enum MemberPass { Register, FindVirtual, Call, Describe }
+
+/// The members of the class `T`, listed by one function per class. Each body receives the running
+/// object as an `Instance<T>`, then the arguments.
+///
+/// Like `Extension.class`, the list runs once to register the class and again for each call, when
+/// only the member Godot asked for does anything.
+pub struct Members<T> {
+    pub signals: SignalList = SignalList {}
+    priv pass: MemberPass
+    priv turn: i64 = 0
+    priv found: i64 = 0
+    priv member: i64 = 0
+    priv instance: u64 = 0
+}
+
+/// Moves to the next member and says whether this is the one being called.
+@inline(always)
+priv fn take_turn<T>(mut m: Members<T>) -> bool {
+    m.turn += 1
+    m.pass is .Call && m.turn == m.member
+}
+
+/// Gives the error report the name of the member it asked for.
+priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
+    if m.pass is .Describe && m.turn == m.member { explain(name) }
+}
+
+/// Starts registering a method returning `R`; false on every later pass.
+@inline(always)
+priv fn Members.starts_method<T, R: GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+    if m.pass is .Call { return false }
+    m.begin_listed_method<T, R>(name)
+}
+
+priv fn Members.begin_listed_method<T, R: GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+    m.describe(name)
+    if !(m.pass is .Register) { return false }
+    let result = GodotType.variant_type<R>()
+    let returned: Option<gdblood_sys.VariantType> = match result {
+        .Some(.Nil) => .None
+        .None => .Some(.Nil)
+        _ => result
+    }
+    begin_method(m.signals.class_name, name, m.turn, returned)
+    true
+}
+
+/// Checks the argument count. Until a result is written, the call returns a zero of type `R`.
+priv fn begin_call<R: GodotType>(argument_count: i64) -> bool needs { Godot } {
+    let result = variant_tag(GodotType.variant_type<R>())
+    gdblood_sys.GdExtensionDispatch.frame_begin_call(argument_count, result) != 0
+}
+
+priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_method_arg(name, GodotType.variant_type<A>() ?? .Nil) }
+
+/// A method GDScript, C# and the editor can call.
+@inline(always)
+pub fn Members.method0<T: Class + std.Storable + std.Portable, R: GodotType>(
+    mut m: Members<T>,
+    name: str,
+    body: |Instance<T>| -> R,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<R>(0) { return }
+        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance })))
+    }
+    if m.starts_method<T, R>(name) { let _ = finish_method() }
+}
+
+/// A method with one argument, whose name follows the method's.
+@inline(always)
+pub fn Members.method1<T: Class + std.Storable + std.Portable, A: GodotType, R: GodotType>(
+    mut m: Members<T>,
+    name: str,
+    a: str,
+    body: |Instance<T>, A| -> R,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<R>(1) { return }
+        let .Some(first) = read_argument<A>(0) else { return }
+        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first)))
+    }
+    if m.starts_method<T, R>(name) {
+        add_argument<A>(a)
+        let _ = finish_method()
+    }
+}
+
+/// A method with two arguments.
+@inline(always)
+pub fn Members.method2<T: Class + std.Storable + std.Portable, A: GodotType, B: GodotType, R: GodotType>(
+    mut m: Members<T>,
+    name: str,
+    a: str,
+    b: str,
+    body: |Instance<T>, A, B| -> R,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<R>(2) { return }
+        let .Some(first) = read_argument<A>(0) else { return }
+        let .Some(second) = read_argument<B>(1) else { return }
+        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first, second)))
+    }
+    if m.starts_method<T, R>(name) {
+        add_argument<A>(a)
+        add_argument<B>(b)
+        let _ = finish_method()
+    }
+}
+
+/// A method with three arguments.
+@inline(always)
+pub fn Members.method3<
+    T: Class + std.Storable + std.Portable,
+    A: GodotType,
+    B: GodotType,
+    C: GodotType,
+    R: GodotType,
+>(
+    mut m: Members<T>,
+    name: str,
+    a: str,
+    b: str,
+    c: str,
+    body: |Instance<T>, A, B, C| -> R,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<R>(3) { return }
+        let .Some(first) = read_argument<A>(0) else { return }
+        let .Some(second) = read_argument<B>(1) else { return }
+        let .Some(third) = read_argument<C>(2) else { return }
+        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first, second, third)))
+    }
+    if m.starts_method<T, R>(name) {
+        add_argument<A>(a)
+        add_argument<B>(b)
+        add_argument<C>(c)
+        let _ = finish_method()
+    }
+}
+
+/// Shows the methods `set_<name>` and `get_<name>` as a property the inspector, scenes and tweens
+/// can use. Use this instead of `export` when setting has to do more than store a field, such as
+/// call `queue_redraw`. `range` is the inspector slider, as in `ClassAttrs`.
+pub fn Members.property<T>(
+    m: Members<T>,
+    name: str,
+    variant_type: gdblood_sys.VariantType,
+    range: str = "",
+) needs { Godot } {
+    if !(m.pass is .Register) { return }
+    register_exported_property(
+        m.signals.class_name,
+        name,
+        variant_type,
+        if range.is_empty() { PROPERTY_HINT_NONE.to_u32() } else { PROPERTY_HINT_RANGE.to_u32() },
+        range,
+        "set_$name",
+        "get_$name",
+    )
+}
+
+// The overrides themselves (`m.ready`, `m.gui_input`, `m.base_button_toggled`) are generated from
+// Godot's API, because Godot passes their arguments as raw memory: the body's types have to be the
+// engine's, and the compiler checks them there.
+
+/// Answers Godot's question whether the class overrides `name`, a virtual of `class_name`.
+@inline(always)
+priv fn match_virtual<T: Class>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
+    if !(m.pass is .Call) { m.compare_virtual(class_name, name, hash) }
+}
+
+priv fn Members.compare_virtual<T: Class>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
+    m.describe(name)
+    if m.pass is .Register {
+        let base = Class.base_name<T>()
+        let inherits = gdblood_sys.GdExtensionDispatch.class_inherits(
+            std.bytes.of_str(base).view_of(),
+            std.bytes.of_str(class_name).view_of(),
+        )
+        if inherits == 0 {
+            print_error(
+                "`$name` will not run: it belongs to $class_name, and this class extends $base",
+                "${m.signals.class_name}.$name",
+                "gdblood",
+                0,
+            )
+        }
+    }
+    if !(m.pass is .FindVirtual) { return }
+    if !string_name_ptr_equals(gdblood_sys.GdExtensionDispatch.frame_virtual_name(), name) { return }
+    if gdblood_sys.GdExtensionDispatch.frame_virtual_hash() != hash {
+        print_error("`$name` has a different signature in this version of Godot and will not run", name, "gdblood", 0)
+        return
+    }
+    m.found = m.turn
+}
+
+/// The signals of a class: `m.signals.add<BurstTriggered>()`.
+pub struct SignalList {
+    /// Empty except while the class is being registered.
+    priv class_name: str = ""
+}
+
+/// A signal the class can emit, described by a struct with `@derive(gdblood.Signal)`.
+pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
+    if signals.class_name.is_empty() { return }
+    let arguments: Vec<SignalArgument> = []
+    Signal.arguments<S>(mut arguments)
+    begin_signal(signals.class_name, Signal.signal_name<S>())
+    for argument in arguments { add_signal_arg(argument.name, argument.variant_type ?? .Nil) }
+    let _ = finish_signal()
+}
+
+/// A struct whose fields are a signal's arguments: `BurstTriggered` is `burst_triggered`.
+@deriver(gdblood.derive_signal, uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value])
+pub trait Signal {
+    fn signal_name() -> str
+    fn arguments(mut out: Vec<SignalArgument>)
+    fn values(signal: Self, mut out: Vec<Variant>)
+}
+
+pub struct SignalArgument {
+    pub name: str
+    pub variant_type: Option<gdblood_sys.VariantType>
+}
+
+/// Called by derived code.
+pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) {
+    out.push(SignalArgument { name: name.clone(), variant_type: GodotType.variant_type<T>() })
+}
+
+/// Called by derived code.
+pub fn push_value<T: GodotType>(mut out: Vec<Variant>, value: T) { out.push(GodotType.to_variant<T>(value)) }
+
+/// Emits `signal` from this object, which may be any engine object. Every handler has run when this
+/// returns.
+pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
+    let values: Vec<Variant> = []
+    Signal.values<S>(signal, mut values)
+    begin_emit_signal(obj.raw, Signal.signal_name<S>())
+    for value in values {
+        push_value_variant(value)
+        gdblood_sys.GdExtensionDispatch.emit_signal_push_value()
+    }
+    let _ = finish_emit_signal()
+}

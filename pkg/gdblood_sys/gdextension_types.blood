@@ -187,6 +187,50 @@ pub fn CallErrorType.to_raw_tag(err: CallErrorType) -> i32 {
     }
 }
 
+/// What Godot is asking of an extension, as `gdblood_dispatch` receives it.
+@derive(Copy, Eq)
+pub enum CallbackEvent {
+    Load
+    Unload
+    Create
+    Free
+    FindVirtual
+    Call
+    Describe
+}
+
+/// Reads a `GDBLOOD_EVENT_*` tag from gdextension_dispatch.h.
+pub fn CallbackEvent.from_raw_tag(tag: i32) -> Option<CallbackEvent> {
+    match tag {
+        0 => .Some(.Load)
+        1 => .Some(.Unload)
+        2 => .Some(.Create)
+        3 => .Some(.Free)
+        4 => .Some(.FindVirtual)
+        5 => .Some(.Call)
+        6 => .Some(.Describe)
+        _ => .None
+    }
+}
+
+/// Why an object's state could not be checked out.
+@derive(Copy, Eq)
+pub enum StateConflict {
+    /// By another thread, for a moment.
+    HeldElsewhere
+    HeldHere
+    Lost
+}
+
+/// Reads a `GDBLOOD_STATE_*` tag from gdextension_dispatch.h.
+pub fn StateConflict.from_raw_tag(tag: i32) -> StateConflict {
+    match tag {
+        0 => .HeldElsewhere
+        1 => .HeldHere
+        _ => .Lost
+    }
+}
+
 /// Fixed-size opaque buffers guaranteed for Godot 4.8 float_64 ABI.
 @repr(C) @derive(Copy)
 pub struct RawGodotString {

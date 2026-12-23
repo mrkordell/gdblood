@@ -1,23 +1,28 @@
 namespace hello_ui
 
-// Calls into the bindings that the verifier scene can't make from GDScript itself:
-// ownership of references, held values, and every Variant type in both directions.
+/// Calls into the bindings that the verifier scene can't make from GDScript itself:
+/// ownership of references, held values, and every Variant type in both directions.
+@derive(gdblood.Class)
+pub struct BindingChecks {
+    pub node: gdblood.Object
+}
 
-pub const CHECKS_CLASS_NAME: str = "BindingChecks"
-pub const CHECKS_CLASS_TAG: i64 = 3
-pub const CHECKS_BUFFER_BYTES: u64 = 8
-pub const METHOD_CHECKS_ECHO: i64 = 30
-pub const METHOD_CHECKS_RUN: i64 = 31
-pub const METHOD_CHECKS_RELEASED_ID: i64 = 32
-pub const METHOD_CHECKS_BASIS_ROW_X: i64 = 33
-pub const METHOD_CHECKS_LIVE_VALUES: i64 = 34
+pub fn BindingChecks.members(mut m: gdblood.Members<BindingChecks>) needs { gdblood.Godot } {
+    m.method1("echo", "value") { _me, value: gdblood.Variant => value }
+    m.method0("run") { _me => run_binding_checks() }
+    m.method0("released_style_box_id") { _me => released_style_box_id() }
+    m.method1("basis_row_x", "node") { _me, node: gdblood.Object =>
+        gdblood.Node3D.from_raw(node.raw).get_basis().row_x
+    }
+    m.method0("live_held_values") { _me => gdblood.live_held_values() }
+}
 
-priv fn reference_count(obj: gdblood.RefCounted) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+priv fn reference_count(obj: gdblood.RefCounted) -> i64 needs { gdblood.Godot } {
     obj.get_reference_count()
 }
 
 /// A style box is freed by its last owner, whoever that is.
-priv fn check_style_box_ownership() -> str needs { gdblood_sys.GdExtensionDispatch } {
+priv fn check_style_box_ownership() -> str needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
     defer style.release()
     let counted = style.object.as_ref_counted()
@@ -52,7 +57,7 @@ priv fn check_style_box_ownership() -> str needs { gdblood_sys.GdExtensionDispat
 }
 
 /// Lookups that find nothing return `.None`, and null is accepted where Godot allows it.
-priv fn check_missing_objects() -> str needs { gdblood_sys.GdExtensionDispatch } {
+priv fn check_missing_objects() -> str needs { gdblood.Godot } {
     let control = gdblood.Control.new()
     defer gdblood.destroy_object(control.as_object())
     let node = control.as_node()
@@ -81,7 +86,7 @@ priv fn check_missing_objects() -> str needs { gdblood_sys.GdExtensionDispatch }
 }
 
 /// Objects inside a returned array live as long as the `Held` value, or longer when retained.
-priv fn check_held_objects() -> str needs { gdblood_sys.GdExtensionDispatch } {
+priv fn check_held_objects() -> str needs { gdblood.Godot } {
     let events = gdblood.InputMap.singleton().action_get_events("ui_accept")
     if events.value.is_empty() {
         events.release()
@@ -111,7 +116,7 @@ priv fn check_held_objects() -> str needs { gdblood_sys.GdExtensionDispatch } {
 }
 
 /// Packed arrays, typed arrays, static methods and vararg calls.
-priv fn check_arrays_and_calls() -> str needs { gdblood_sys.GdExtensionDispatch } {
+priv fn check_arrays_and_calls() -> str needs { gdblood.Godot } {
     let pixels: Vec<u8> = [255, 0, 0, 255, 0, 128, 0, 255]
     let .Some(image) = gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, pixels) else {
         return "no image from valid pixels"
@@ -156,7 +161,7 @@ priv fn check_arrays_and_calls() -> str needs { gdblood_sys.GdExtensionDispatch 
 }
 
 /// Runs the ownership and conversion checks; an empty result means they all passed.
-pub fn run_binding_checks() -> str needs { gdblood_sys.GdExtensionDispatch } {
+pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     let failure = check_style_box_ownership()
     if failure.is_empty() {
         failure = check_missing_objects()
@@ -171,29 +176,9 @@ pub fn run_binding_checks() -> str needs { gdblood_sys.GdExtensionDispatch } {
 }
 
 /// Creates and releases a style box; its id must no longer be valid afterwards.
-pub fn released_style_box_id() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn released_style_box_id() -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
     let id = style.object.as_object().get_instance_id()
     style.release()
     id
-}
-
-pub fn register_binding_checks() needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood.register_class(gdblood.ClassRegistration {
-        class_name: CHECKS_CLASS_NAME
-        parent_name: "Object"
-        class_tag: CHECKS_CLASS_TAG
-    })
-    gdblood.begin_method(CHECKS_CLASS_NAME, "echo", METHOD_CHECKS_ECHO, .Some(.Nil))
-    gdblood.add_method_arg_ex("value", .Nil, "", 0, "", gdblood.PROPERTY_USAGE_NIL_IS_VARIANT.to_u32())
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(CHECKS_CLASS_NAME, "run", METHOD_CHECKS_RUN, .Some(.String))
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(CHECKS_CLASS_NAME, "released_style_box_id", METHOD_CHECKS_RELEASED_ID, .Some(.Int))
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(CHECKS_CLASS_NAME, "basis_row_x", METHOD_CHECKS_BASIS_ROW_X, .Some(.Vector3))
-    gdblood.add_method_arg("node", .Object)
-    let _ = gdblood.finish_method()
-    gdblood.begin_method(CHECKS_CLASS_NAME, "live_held_values", METHOD_CHECKS_LIVE_VALUES, .Some(.Int))
-    let _ = gdblood.finish_method()
 }

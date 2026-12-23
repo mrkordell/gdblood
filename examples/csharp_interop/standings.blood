@@ -1,0 +1,81 @@
+namespace csharp_interop
+
+/// One standings row with the same layout as `StandingRow` in `BloodInterop.cs`.
+@repr(C) @derive(Copy)
+pub struct StandingRow {
+    pub team_id: i64 = 0
+    pub points: f64 = 0.0
+    pub wins: f64 = 0.0
+    pub losses: f64 = 0.0
+    pub streak: f64 = 0.0
+    pub rating: f64 = 0.0
+}
+
+pub const STANDING_FIELD_COUNT: i64 = 6
+
+/// Computes one row. Stands in for a lookup into real simulation state.
+pub fn standing_row(row: i64) -> StandingRow {
+    let n = row.to_f64()
+    StandingRow {
+        team_id: row
+        points: n * 3.0
+        wins: n + 1.0
+        losses: 40.0 - n
+        streak: n * 0.5
+        rating: 1500.0 + n
+    }
+}
+
+pub fn standing_field(row: i64, field: i64) -> f64 {
+    let r = standing_row(row)
+    match field {
+        0 => r.team_id.to_f64()
+        1 => r.points
+        2 => r.wins
+        3 => r.losses
+        4 => r.streak
+        _ => r.rating
+    }
+}
+
+/// Formats `rows` rows as tab-separated fields and newline-separated rows.
+pub fn standings_text(rows: i64) -> str {
+    let out = ""
+    for row in 0..rows {
+        for field in 0..STANDING_FIELD_COUNT {
+            if field > 0 {
+                out.push("\t")
+            }
+            let value = standing_field(row, field)
+            out.push("$value")
+        }
+        out.push("\n")
+    }
+    out
+}
+
+/// Returns `a + b`. Called from C# through P/Invoke.
+@export("gdblood_interop_add")
+pub fn gdblood_interop_add(a: i64, b: i64) -> i64 {
+    a + b
+}
+
+/// Returns one numeric field of one row. Called from C# through P/Invoke.
+@export("gdblood_interop_standing_field")
+pub fn gdblood_interop_standing_field(row: i64, field: i64) -> f64 {
+    standing_field(row, field)
+}
+
+/// Fills the caller's buffer and returns the number of rows written.
+@export("gdblood_interop_fill_standings")
+pub fn gdblood_interop_fill_standings(mut rows: [StandingRow]) -> u64 {
+    for i in 0..rows.len() {
+        rows[i] = standing_row(i.to_i64())
+    }
+    rows.len()
+}
+
+test "standings text and rows agree" {
+    assert standing_field(2, 1) == 6.0
+    assert standings_text(2).lines().len() == 2
+}
