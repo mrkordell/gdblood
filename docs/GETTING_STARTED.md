@@ -10,6 +10,8 @@ godot --path godot          # a button that counts its clicks
 blood test --release my_game
 ```
 
+The starter needs the gdblood it was copied from. If yours is a fork, use the fork's address.
+
 Without git, copy the `gdblood` folder in. It has to be a real folder: Blood refuses a symbolic link,
 or a package outside the workspace.
 

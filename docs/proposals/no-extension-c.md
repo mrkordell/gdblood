@@ -150,6 +150,10 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
 - **Every field needs a default**, because Godot creates objects with no arguments.
 - **A class name must be free in Godot.** A class named like an engine class or like one from another
   extension is refused at startup with an error. An exported `name` hides `Node.name`.
+- **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
+  "already has member", and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal:
+  your `hide` on a `Button` then answers some callers, and the engine's own answers others. Only names given
+  to Godot matter: functions such as `Roster.hide(me)` are free.
 - **`_ready` and `_process` also run inside the editor** for nodes in the open scene.
 - **An override Godot will never call is reported at startup**, for example `base_button_toggled` in a
   class that extends `Control`.
