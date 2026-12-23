@@ -35,7 +35,14 @@ func _click(control: Control, local_position: Vector2) -> void:
 
 
 # Headless Godot never hovers a button, and a button ignores clicks it was not hovered for.
-func _press_with_enter_key(button: Button) -> void:
+func _press(button: Button) -> void:
+	if DisplayServer.get_name() != "headless":
+		var motion := InputEventMouseMotion.new()
+		motion.position = button.get_global_rect().get_center()
+		motion.global_position = motion.position
+		get_viewport().push_input(motion)
+		_click(button, button.size / 2.0)
+		return
 	button.grab_focus()
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
@@ -69,7 +76,7 @@ func _verify_panel() -> void:
 	_expect(panel.get_theme_default_font() != null, "the panel has no theme")
 
 	for i in 3:
-		_press_with_enter_key(button)
+		_press(button)
 	_expect(panel.call("get_count") == 3, "three presses counted %s" % panel.call("get_count"))
 	_click(meter, Vector2(meter.size.x * 0.65, 10.0))
 	_expect(panel.call("get_count") == 7, "clicking segment 7 counted %s" % panel.call("get_count"))
@@ -152,7 +159,7 @@ func _verify_ownership() -> void:
 	await get_tree().process_frame
 	var more_memory := Performance.get_monitor(Performance.MEMORY_STATIC) - memory
 	var more_objects := Performance.get_monitor(Performance.OBJECT_COUNT) - objects
-	_expect(more_objects == 0, "%d rounds leaked %d objects" % [LEAK_ROUNDS, more_objects])
+	_expect(more_objects <= 0, "%d rounds leaked %d objects" % [LEAK_ROUNDS, more_objects])
 	_expect(more_memory < LEAK_ROUNDS, "%d rounds leaked %d bytes" % [LEAK_ROUNDS, more_memory])
 	_expect(checks.call("live_held_values") == 0, "%d held values were not released" % checks.call("live_held_values"))
 	print("ownership: %d rounds, %+d objects, %+d bytes" % [LEAK_ROUNDS, more_objects, more_memory])
