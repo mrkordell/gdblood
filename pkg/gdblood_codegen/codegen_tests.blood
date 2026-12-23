@@ -363,3 +363,23 @@ test "default_value_literal gives up on a default it does not understand" {
     assert default_value_literal(api, allowlist, "Variant", "[1, 2]") is .None
     assert default_value_literal(api, allowlist, "String", "\"a\\nb\"") is .None
 }
+
+test "a short class list gets the parents of its classes and drops names that are none" {
+    let sample = """
+{
+  "classes": [
+    { "name": "Object", "is_refcounted": false, "is_instantiable": true, "api_type": "core" },
+    { "name": "Node", "is_refcounted": false, "is_instantiable": true, "inherits": "Object", "api_type": "core" },
+    { "name": "CanvasItem", "is_refcounted": false, "is_instantiable": false, "inherits": "Node", "api_type": "core" },
+    { "name": "Control", "is_refcounted": false, "is_instantiable": true, "inherits": "CanvasItem", "api_type": "core" },
+    { "name": "Timer", "is_refcounted": false, "is_instantiable": true, "inherits": "Node", "api_type": "core" }
+  ]
+}
+"""
+    let api = parse_extension_api(std.bytes.of_str(sample).view_of())?
+    let config = AllowlistConfig.default_v1()
+    config.engine_classes = ["Control", "Vector2"]
+    let selected = (move config).select_classes(api).engine_classes
+    assert selected.len() == 4
+    for name in ["Object", "Node", "CanvasItem", "Control"] { assert selected.contains(name) }
+}

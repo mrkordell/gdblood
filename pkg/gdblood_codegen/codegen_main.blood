@@ -92,12 +92,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let raw_bytes = std.sys.Fs.read_regular_bounded(api_path, max_api_bytes)?
         let api = parse_extension_api(raw_bytes.view_of())?
 
-        allowlist = (move allowlist).select_classes(api)
         for class_name in allowlist.engine_classes {
-            if api.find_class_view(class_name) is .None {
-                std.sys.Stdio.eprintln("gdblood_codegen: class not in this Godot version: ${class_name}")
+            if class_name != "all" && api.find_class_view(class_name) is .None {
+                std.sys.Stdio.eprintln("gdblood_codegen: not a class in this Godot version: ${class_name}")
             }
         }
+        allowlist = (move allowlist).select_classes(api)
 
         let layout_errors = verify_math_builtin_offsets(api, allowlist)
         if !layout_errors.is_empty() {

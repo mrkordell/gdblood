@@ -72,9 +72,8 @@ pub fn AllowlistConfig.includes_engine_class(config: AllowlistConfig, name: str)
     config.engine_classes.contains(name)
 }
 
-/// Fills in `engine_classes` for `api`, parents before children as Godot lists them.
-///
-/// `gdblood` itself needs `Object`, `RefCounted` and `Node`, so a list without them gets them.
+/// Fills in `engine_classes` for `api`. A list of names gets the classes they inherit from, and the few
+/// that `gdblood` and its tests need. Names that are not classes of `api` are left out.
 pub fn AllowlistConfig.select_classes(move config: AllowlistConfig, api: ExtensionApi) -> AllowlistConfig {
     let every_class = config.engine_classes.len() == 1 && config.engine_classes[0] == "all"
     if every_class || config.engine_classes.is_empty() {
@@ -83,8 +82,16 @@ pub fn AllowlistConfig.select_classes(move config: AllowlistConfig, api: Extensi
             if every_class || spec.api_type != "editor" { config.engine_classes.push(spec.name.clone()) }
         }
     }
-    for name in ["Object", "RefCounted", "Node"] {
-        if !config.includes_engine_class(name) { config.engine_classes.push(name.clone()) }
+    let wanted = std.mem.take(mut config.engine_classes)
+    for name in ["Object", "RefCounted", "Node", "Node2D", "StyleBox", "Texture2D"] { wanted.push(name.clone()) }
+    for name in wanted {
+        let next = name.clone()
+        while !config.includes_engine_class(next) {
+            let .Some(spec) = api.find_class_view(next) else { break }
+            let parent = spec.inherits.clone()
+            config.engine_classes.push(next)
+            next = parent
+        }
     }
     move config
 }
