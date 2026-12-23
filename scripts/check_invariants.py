@@ -9,6 +9,7 @@ Enforces structural rules shared across local development and CI:
   5. No build artifacts or editor caches are tracked in git.
   6. third_party/godot/4.8-stable/extension_api.json stays valid JSON with all
      10 expected top-level Godot 4.8 schema sections.
+  7. Extensions contain no C, and all carry the same gdblood_entry.blood.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 import pathlib
-import re
 import subprocess
 import sys
 
@@ -123,14 +123,17 @@ def check_extension_api_schema(errors: list[str]) -> None:
         errors.append(f"extension_api.json missing sections: {sorted(missing)}")
 
 
-def check_callback_typedef_parity(errors: list[str]) -> None:
-    header = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.h").read_text(encoding="utf-8")
-    forwarder = (ROOT / "examples/hello_gdblood/hello_callbacks.c").read_text(encoding="utf-8")
-    typedef_re = re.compile(r"^typedef\s+[^;]+\(\*gdblood_[^;]+;", re.MULTILINE)
-    header_defs = {m.group(0) for m in typedef_re.finditer(header)}
-    forwarder_defs = {m.group(0) for m in typedef_re.finditer(forwarder)}
-    for d in sorted(forwarder_defs - header_defs):
-        errors.append(f"callback typedef drift in hello_callbacks.c: {d}")
+def check_extensions_are_blood_only(errors: list[str]) -> None:
+    for source in sorted((ROOT / "examples").rglob("*.[ch]")):
+        if ".blood" not in source.parts:
+            errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
+    entry = ROOT / "examples/hello_gdblood/gdblood_entry.blood"
+    if not entry.is_file():
+        errors.append("missing examples/hello_gdblood/gdblood_entry.blood")
+        return
+    for other in sorted((ROOT / "examples").glob("*/gdblood_entry.blood")):
+        if sha256(other) != sha256(entry):
+            errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
 
 
 def check_tracked_artifacts(errors: list[str]) -> None:
@@ -156,7 +159,7 @@ def main() -> int:
     check_vendored_header(errors)
     check_no_unsafe_in_runtime_or_examples(errors)
     check_generated_banners(errors)
-    check_callback_typedef_parity(errors)
+    check_extensions_are_blood_only(errors)
     check_extension_api_schema(errors)
     check_tracked_artifacts(errors)
 
