@@ -56,6 +56,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 
 - [Architecture](docs/ARCHITECTURE.md): layer split, C11 dispatch rationale, Blood `cdylib` aliasing contracts, and instance storage
 - [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, allowlist policy, generated files, and Godot upgrade steps
+- [Platforms](docs/PLATFORMS.md): what works on Linux, Windows and macOS, and how to build a Linux library that loads on Steam
 - [Contributing](CONTRIBUTING.md): local checks, repository boundaries, and pull request workflow
 - [Security](SECURITY.md): reporting vulnerabilities and the C-ABI boundary model
 - [Agent Guide](AGENTS.md): concise repository map and invariants
@@ -68,7 +69,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 - **Allowlisted v1 output:** Codegen parses the full Godot 4.8 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits `Object`, `Node`, `CanvasItem`, `Node2D`, `Node3D`, `Engine`, core math builtins, and core global enums for fast compiles.
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **Tiny C forwarder per extension:** Because of those `0.0.19` constraints, `examples/hello_gdblood/hello_callbacks.c` forwards Godot's C callback slots to Blood `@export` functions.
-- **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI).
+- **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI). Libraries for players need an extra build step, and Windows and macOS are not ready: see [Platforms](docs/PLATFORMS.md).
 
 ## Transparency about AI
 
