@@ -1,5 +1,8 @@
 # Contributing to gdblood
 
+This is a fork of [Den1zzDev/gdblood](https://github.com/Den1zzDev/gdblood). Issues and
+pull requests opened here reach this fork only; open pull requests against `dev`.
+
 Anyone is welcome to contribute: expanding codegen coverage, tightening C-ABI
 dispatch checks, improving `gdblood` ergonomics, adding Godot demos, testing on
 additional platforms, or improving documentation.
@@ -13,7 +16,8 @@ issue.
 
 ## Code origin and AI disclosure
 
-Most of the initial code in this project was written with AI assistance. You can
+Most of the original project's initial code was written with AI assistance, and
+the work added in this fork was written by AI agents (Claude). You can
 write a pull request by hand, use an LLM to scaffold it, or have a coding agent
 generate the implementation. All three are accepted.
 

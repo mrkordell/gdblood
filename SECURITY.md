@@ -4,21 +4,27 @@
 
 Both Blood (`0.0.19`) and `gdblood` (`0.1.0`) are **highly experimental,
 pre-1.0 proof-of-concept** software. Do not rely on `gdblood` in
-security-sensitive production builds. Fixes land on `main` only; older
+security-sensitive production builds. Fixes land on `dev` only; older
 snapshots do not receive backports.
 
 ## Reporting a vulnerability
 
 If you discover a security vulnerability in `gdblood` (for example, memory
 safety issues, buffer/bounds bugs, or ABI confusion across the GDExtension
-boundary), report it privately:
+boundary), keep the details out of public issues and pull requests:
 
-1. Do not open a public issue or pull request.
-2. Report it privately through GitHub Security Advisories or by emailing
-   `deniz@den1zz.dev`.
-3. Include a clear description, reproduction steps, affected package or file,
-   and a minimal proof of concept where possible.
+1. Open a [bug report](https://github.com/mrkordell/gdblood/issues/new?template=bug_report.yml)
+   that says only that you have a security problem to report. Write "withheld"
+   in the other required fields.
+2. The maintainer of this fork will answer there and arrange a private way to
+   send the details.
+3. Then send a clear description, reproduction steps, the affected package or
+   file, and a minimal proof of concept where possible.
 4. Allow time for review and a coordinated fix before public disclosure.
+
+If the original project has the same problem, please tell its maintainer too,
+as [its security policy](https://github.com/Den1zzDev/gdblood/blob/main/SECURITY.md)
+describes. This fork cannot fix it there.
 
 ## Security model
 
