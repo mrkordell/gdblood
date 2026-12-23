@@ -28,9 +28,13 @@ jobs:
         run: python3 scripts/check_invariants.py
 
   c-dispatch:
-    name: C11 GDExtension Dispatch
+    name: C11 GDExtension Dispatch (Godot ${{ matrix.godot }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.7-stable", "4.8-stable"]
     steps:
       - uses: actions/checkout@v4
       - name: Install Clang
@@ -39,7 +43,7 @@ jobs:
         run: |
           clang -std=c11 -Wall -Wextra -Werror -fPIC \
             -Ipkg/gdblood_sys \
-            -Ipkg/gdblood_sys/godot_headers \
+            -Ithird_party/godot/${{ matrix.godot }} \
             -c pkg/gdblood_sys/gdextension_dispatch.c \
             -o /tmp/gdextension_dispatch.o
       - name: Compile hello_callbacks.c with -Werror
@@ -51,7 +55,7 @@ jobs:
         run: |
           clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \
             -Ipkg/gdblood_sys \
-            -Ipkg/gdblood_sys/godot_headers \
+            -Ithird_party/godot/${{ matrix.godot }} \
             pkg/gdblood_sys/gdextension_dispatch.c \
             pkg/gdblood_sys/tests/dispatch_mock_test.c \
             -lm \

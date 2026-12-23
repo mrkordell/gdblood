@@ -1,5 +1,5 @@
 // Copyright 2026 gdblood authors.
-// Minimal C11 dispatch layer over Godot 4.8's gdextension_interface.h.
+// Minimal C11 dispatch layer over Godot's gdextension_interface.h (4.7+).
 //
 // Responsibilities are intentionally narrow:
 //   1. Resolve GDExtension interface function pointers once via get_proc_address.

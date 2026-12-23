@@ -7,8 +7,11 @@ Enforces structural rules shared across local development and CI:
   3. No std.Unsafe usage in pkg/gdblood/ or examples/.
   4. Generated files in pkg/gdblood/generated/ keep the codegen banner.
   5. No build artifacts or editor caches are tracked in git.
-  6. third_party/godot/4.8-stable/extension_api.json stays valid JSON with all
-     10 expected top-level Godot 4.8 schema sections.
+  6. Every supported Godot version has its dumps: valid JSON with all 10
+     expected top-level sections, taken from that version.
+  7. Everything built against the minimum Godot version (generated method
+     hashes, C dispatch hashes and procs, builtin layouts) still resolves in
+     every newer supported version.
 """
 
 from __future__ import annotations
@@ -46,6 +49,12 @@ REQUIRED_FILES = [
     "examples/hello_gdblood/package.blood",
 ]
 
+# Oldest first. Bindings and the vendored header are generated from the first
+# entry; the rest are checked for forward compatibility.
+SUPPORTED_GODOT = ("4.7-stable", "4.8-stable")
+MINIMUM_GODOT = SUPPORTED_GODOT[0]
+GODOT_DUMPS = ROOT / "third_party/godot"
+
 EXPECTED_API_SECTIONS = {
     "header",
     "builtin_class_sizes",
@@ -74,7 +83,7 @@ def check_required_files(errors: list[str]) -> None:
 
 
 def check_vendored_header(errors: list[str]) -> None:
-    canonical = ROOT / "third_party/godot/4.8-stable/gdextension_interface.h"
+    canonical = GODOT_DUMPS / MINIMUM_GODOT / "gdextension_interface.h"
     vendored = ROOT / "pkg/gdblood_sys/godot_headers/gdextension_interface.h"
     if not canonical.is_file() or not vendored.is_file():
         errors.append("missing canonical or vendored gdextension_interface.h")
@@ -82,7 +91,7 @@ def check_vendored_header(errors: list[str]) -> None:
     if sha256(canonical) != sha256(vendored):
         errors.append(
             "pkg/gdblood_sys/godot_headers/gdextension_interface.h differs from "
-            "third_party/godot/4.8-stable/gdextension_interface.h"
+            f"third_party/godot/{MINIMUM_GODOT}/gdextension_interface.h"
         )
 
 
@@ -112,15 +121,113 @@ def check_generated_banners(errors: list[str]) -> None:
             errors.append(f"missing codegen banner on pkg/gdblood/generated/{name}")
 
 
-def check_extension_api_schema(errors: list[str]) -> None:
-    api_path = ROOT / "third_party/godot/4.8-stable/extension_api.json"
-    if not api_path.is_file():
-        errors.append("missing third_party/godot/4.8-stable/extension_api.json")
+def load_godot_dumps(errors: list[str]) -> dict[str, tuple[dict, dict]]:
+    """Returns `{version: (extension_api, gdextension_interface)}`."""
+    present = {p.name for p in GODOT_DUMPS.iterdir() if p.is_dir()}
+    if present != set(SUPPORTED_GODOT):
+        errors.append(
+            f"third_party/godot/ has {sorted(present)} but SUPPORTED_GODOT is "
+            f"{list(SUPPORTED_GODOT)}"
+        )
+
+    dumps = {}
+    for version in SUPPORTED_GODOT:
+        folder = GODOT_DUMPS / version
+        names = ("extension_api.json", "gdextension_interface.json", "gdextension_interface.h")
+        absent = [name for name in names if not (folder / name).is_file()]
+        if absent:
+            errors.append(f"missing from third_party/godot/{version}/: {absent}")
+            continue
+        api = json.loads((folder / names[0]).read_text(encoding="utf-8"))
+        interface = json.loads((folder / names[1]).read_text(encoding="utf-8"))
+        missing = EXPECTED_API_SECTIONS - set(api.keys())
+        if missing:
+            errors.append(f"{version} extension_api.json missing sections: {sorted(missing)}")
+            continue
+        header = api["header"]
+        dumped = f"{header['version_major']}.{header['version_minor']}-{header['version_status']}"
+        if dumped != version:
+            errors.append(f"third_party/godot/{version}/extension_api.json was dumped from {dumped}")
+        dumps[version] = (api, interface)
+    return dumps
+
+
+def check_built_for_minimum(errors: list[str], dumps: dict[str, tuple[dict, dict]]) -> None:
+    if MINIMUM_GODOT not in dumps:
         return
-    data = json.loads(api_path.read_text(encoding="utf-8"))
-    missing = EXPECTED_API_SECTIONS - set(data.keys())
-    if missing:
-        errors.append(f"extension_api.json missing sections: {sorted(missing)}")
+    full_name = dumps[MINIMUM_GODOT][0]["header"]["version_full_name"]
+    for path in sorted((ROOT / "pkg/gdblood/generated").glob("*.blood")):
+        if f" from {full_name} (" not in path.read_text(encoding="utf-8").splitlines()[0]:
+            errors.append(f"{path.relative_to(ROOT)} was not generated from {full_name}")
+
+    minimum = MINIMUM_GODOT.split("-")[0]
+    for path in sorted((ROOT / "examples").rglob("*.gdextension")):
+        if f'compatibility_minimum = "{minimum}"' not in path.read_text(encoding="utf-8"):
+            errors.append(f"{path.relative_to(ROOT)} must set compatibility_minimum to {minimum}")
+
+
+def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, dict]]) -> None:
+    """Checks each hash, proc and layout the build relies on in every version.
+
+    Godot looks a method up by its current hash and then by its
+    `hash_compatibility` list, so an older hash is fine while it is listed.
+    """
+    generated = (ROOT / "pkg/gdblood/generated/godot_engine_classes.blood").read_text(encoding="utf-8")
+    dispatch = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.c").read_text(encoding="utf-8")
+
+    bind_re = re.compile(
+        r'\.get_method_bind\(std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), '
+        r'std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)'
+    )
+    binds = {(cls, name, int(value)) for cls, name, value in bind_re.findall(generated)}
+    virtuals = re.findall(r"const VIRTUAL_HASH_(\w+): u32 = (\d+)", generated)
+    procs = set(re.findall(r'gdblood_load_symbol\(.*?, "(\w+)"\)', dispatch))
+    c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
+    if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
+        errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
+    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL"}:
+        errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
+        return
+    binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
+
+    for version, (api, interface) in dumps.items():
+        accepted = {}
+        virtual_hashes = {}
+        for cls in api["classes"]:
+            for method in cls.get("methods", []):
+                key = (cls["name"], method["name"])
+                if method["is_virtual"]:
+                    # Matches the constant name without repeating the emitter's snake_case rules.
+                    virtual_hashes["".join(key).replace("_", "").upper()] = method["hash"]
+                else:
+                    accepted[key] = {method["hash"], *method.get("hash_compatibility", [])}
+        for cls, name, value in sorted(binds):
+            if value not in accepted.get((cls, name), set()):
+                errors.append(f"Godot {version} does not accept {cls}.{name} with hash {value}")
+        for name, value in virtuals:
+            if virtual_hashes.get(name.replace("_", "")) != int(value):
+                errors.append(f"Godot {version} calls virtual {name} with a hash other than {value}")
+
+        utilities = {f["name"]: f["hash"] for f in api["utility_functions"]}
+        if utilities.get("print") != int(c_hashes["UTILITY_PRINT"]):
+            errors.append(f"Godot {version} does not accept print with hash {c_hashes['UTILITY_PRINT']}")
+
+        missing_procs = procs - {proc["name"] for proc in interface["interface"]}
+        if missing_procs:
+            errors.append(f"Godot {version} does not provide procs {sorted(missing_procs)}")
+
+        for section in ("builtin_class_sizes", "builtin_class_member_offsets"):
+            built_for = builtin_layouts(dumps[MINIMUM_GODOT][0], section)
+            if not built_for.items() <= builtin_layouts(api, section).items():
+                errors.append(f"Godot {version} changes float_64 {section} from {MINIMUM_GODOT}")
+
+
+def builtin_layouts(api: dict, section: str) -> dict[str, str]:
+    for config in api[section]:
+        if config["build_configuration"] == "float_64":
+            key = "sizes" if section == "builtin_class_sizes" else "classes"
+            return {entry["name"]: json.dumps(entry) for entry in config[key]}
+    raise ValueError(f"{section} has no float_64 configuration")
 
 
 def check_callback_typedef_parity(errors: list[str]) -> None:
@@ -157,7 +264,10 @@ def main() -> int:
     check_no_unsafe_in_runtime_or_examples(errors)
     check_generated_banners(errors)
     check_callback_typedef_parity(errors)
-    check_extension_api_schema(errors)
+    dumps = load_godot_dumps(errors)
+    check_built_for_minimum(errors, dumps)
+    if MINIMUM_GODOT in dumps:
+        check_forward_compatibility(errors, dumps)
     check_tracked_artifacts(errors)
 
     if errors:

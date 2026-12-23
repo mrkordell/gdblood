@@ -1,5 +1,5 @@
 // Copyright 2026 gdblood authors.
-// Minimal C11 dispatch layer over Godot 4.8's gdextension_interface.h.
+// Minimal C11 dispatch layer over Godot's gdextension_interface.h (4.7+).
 
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Method hash constants from third_party/godot/4.8-stable/extension_api.json.
+// Method hash constants from third_party/godot/4.7-stable/extension_api.json.
 #define GDBLOOD_HASH_UTILITY_PRINT 2648703342LL
 #define GDBLOOD_HASH_OBJECT_EMIT_SIGNAL 4047867050LL
 
