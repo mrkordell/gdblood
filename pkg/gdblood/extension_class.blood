@@ -24,6 +24,8 @@ pub trait Class {
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
     fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    /// The engine class a property holds, or nothing.
+    fn property_class(index: u64) -> str
     fn get_property(state: Self, index: u64) -> Variant
     fn set_property(mut state: Self, index: u64, move value: Variant) -> bool
 }
@@ -188,9 +190,14 @@ pub fn Instance.edit<T: Class + std.Storable + std.Portable, R>(me: Instance<T>,
     result
 }
 
+/// The object as the engine knows it. `me.read() { state => state.node }` has its base class.
+pub fn Instance.object<T: Class + std.Storable + std.Portable>(me: Instance<T>) -> Object needs { Godot } {
+    me.read() { state => Class.object_of<T>(state) }
+}
+
 /// Emits `signal` from the object. Every handler has run when this returns.
 pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Instance<T>, signal: S) needs { Godot } {
-    me.read() { state => Class.object_of<T>(state) }.emit(signal)
+    me.object().emit(signal)
 }
 
 priv fn create_instance<T: Class + std.Storable + std.Portable>() -> i64 needs { Godot } {
@@ -239,7 +246,7 @@ priv fn check_out<T: Class + std.Storable + std.Portable>(handle: u64) -> (std.h
                     .Lost => stop("an earlier error inside `read` or `edit` lost this object's state")
                 }
             }
-            .Invalid => stop("the object has been freed")
+            .Invalid => stop(if handle == 0 { "`Instance.none()` is no object" } else { "the object has been freed" })
         }
     }
 }
@@ -294,6 +301,10 @@ priv fn call_property<T: Class + std.Storable + std.Portable>(member: i64, handl
     if number % 2 == 0 {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
+        if !fits_class(value, Class.property_class<T>(index)) {
+            refuse_argument(0, variant_type)
+            return
+        }
         let (lease, state) = check_out<T>(handle)
         let fits = Class.set_property<T>(mut state, index, move value)
         check_in<T>(move lease, move state)
@@ -337,7 +348,7 @@ priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
 
 /// Starts registering a method returning `R`; false on every later pass.
 @inline(always)
-priv fn Members.starts_method<T, R: GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+priv fn starts_method<T, R: GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
     m.begin_listed_method<T, R>(name)
 }
@@ -363,90 +374,45 @@ priv fn begin_call<R: GodotType>(argument_count: i64) -> bool needs { Godot } {
 
 priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_method_arg(name, GodotType.variant_type<A>() ?? .Nil) }
 
-/// A method GDScript, C# and the editor can call.
-@inline(always)
-pub fn Members.method0<T: Class + std.Storable + std.Portable, R: GodotType>(
-    mut m: Members<T>,
-    name: str,
-    body: |Instance<T>| -> R,
-) needs { Godot } {
-    if take_turn(mut m) {
-        if !begin_call<R>(0) { return }
-        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance })))
-    }
-    if m.starts_method<T, R>(name) { let _ = finish_method() }
-}
+// `m.method0` to `m.method8` and `m.handler0` to `m.handler8` are generated: Blood has no function
+// over any number of type parameters.
 
-/// A method with one argument, whose name follows the method's.
+/// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
+/// the signal's struct.
 @inline(always)
-pub fn Members.method1<T: Class + std.Storable + std.Portable, A: GodotType, R: GodotType>(
+pub fn Members.signal_handler<T: Class + std.Storable + std.Portable, S: Signal, R: GodotType>(
     mut m: Members<T>,
-    name: str,
-    a: str,
-    body: |Instance<T>, A| -> R,
+    handler: Handler<T, S>,
+    body: |Instance<T>, S| -> R,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if !begin_call<R>(1) { return }
-        let .Some(first) = read_argument<A>(0) else { return }
-        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first)))
+        let .Some(signal) = read_signal<S>() else { return }
+        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, signal)))
     }
-    if m.starts_method<T, R>(name) {
-        add_argument<A>(a)
+    if starts_method<T, R>(m, handler.name) {
+        let arguments: Vec<SignalArgument> = []
+        Signal.arguments<S>(mut arguments)
+        for argument in arguments { add_method_arg(argument.name, argument.variant_type ?? .Nil) }
         let _ = finish_method()
     }
 }
 
-/// A method with two arguments.
-@inline(always)
-pub fn Members.method2<T: Class + std.Storable + std.Portable, A: GodotType, B: GodotType, R: GodotType>(
-    mut m: Members<T>,
-    name: str,
-    a: str,
-    b: str,
-    body: |Instance<T>, A, B| -> R,
-) needs { Godot } {
-    if take_turn(mut m) {
-        if !begin_call<R>(2) { return }
-        let .Some(first) = read_argument<A>(0) else { return }
-        let .Some(second) = read_argument<B>(1) else { return }
-        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first, second)))
+priv fn read_signal<S: Signal>() -> Option<S> needs { Godot } {
+    let arguments: Vec<SignalArgument> = []
+    Signal.arguments<S>(mut arguments)
+    if !begin_call<()>(arguments.len().to_i64()) { return .None }
+    let values: Vec<Variant> = []
+    let index: i64 = 0
+    for argument in arguments {
+        let .Some(value) = read_frame_variant(index, argument.variant_type) else { return .None }
+        if !fits_class(value, argument.object_class) {
+            refuse_argument(index, argument.variant_type)
+            return .None
+        }
+        values.push(move value)
+        index += 1
     }
-    if m.starts_method<T, R>(name) {
-        add_argument<A>(a)
-        add_argument<B>(b)
-        let _ = finish_method()
-    }
-}
-
-/// A method with three arguments.
-@inline(always)
-pub fn Members.method3<
-    T: Class + std.Storable + std.Portable,
-    A: GodotType,
-    B: GodotType,
-    C: GodotType,
-    R: GodotType,
->(
-    mut m: Members<T>,
-    name: str,
-    a: str,
-    b: str,
-    c: str,
-    body: |Instance<T>, A, B, C| -> R,
-) needs { Godot } {
-    if take_turn(mut m) {
-        if !begin_call<R>(3) { return }
-        let .Some(first) = read_argument<A>(0) else { return }
-        let .Some(second) = read_argument<B>(1) else { return }
-        let .Some(third) = read_argument<C>(2) else { return }
-        write_result<R>(GodotType.to_variant(body(Instance { handle: m.instance }, first, second, third)))
-    }
-    if m.starts_method<T, R>(name) {
-        add_argument<A>(a)
-        add_argument<B>(b)
-        add_argument<C>(c)
-        let _ = finish_method()
-    }
+    try { .Some(Signal.from_values<S>(values)?) } catch { WrongValue {} => .None }
 }
 
 /// Shows the methods `set_<name>` and `get_<name>` as a property the inspector, scenes and tweens
@@ -540,22 +506,41 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
 }
 
 /// A struct whose fields are a signal's arguments: `BurstTriggered` is `burst_triggered`.
-@deriver(gdblood.derive_signal, uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value])
+@deriver(
+    gdblood.derive_signal,
+    uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value, gdblood.read_value],
+)
 pub trait Signal {
     fn signal_name() -> str
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
+    fn from_values(values: Vec<Variant>) -> Self fails { WrongValue }
 }
 
 pub struct SignalArgument {
     pub name: str
     pub variant_type: Option<gdblood_sys.VariantType>
+    /// The engine class of an object argument, or nothing.
+    pub object_class: str
 }
 
 /// Called by derived code.
 pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) {
-    out.push(SignalArgument { name: name.clone(), variant_type: GodotType.variant_type<T>() })
+    out.push(SignalArgument {
+        name: name.clone()
+        variant_type: GodotType.variant_type<T>()
+        object_class: GodotType.object_class<T>()
+    })
 }
+
+/// Called by derived code.
+pub fn read_value<T: GodotType>(values: Vec<Variant>, index: u64) -> T fails { WrongValue } {
+    let .Some(value) = values.get_cloned(index) else { fail WrongValue {} }
+    GodotType.from_variant<T>(move value) ?? fail WrongValue {}
+}
+
+/// A signal argument that does not have the type of its field.
+pub struct WrongValue {}
 
 /// Called by derived code.
 pub fn push_value<T: GodotType>(mut out: Vec<Variant>, value: T) { out.push(GodotType.to_variant<T>(value)) }

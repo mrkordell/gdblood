@@ -1,0 +1,72 @@
+namespace gdblood
+
+/// The name of a method that receives a signal, with the class that has it and its arguments:
+/// `()`, one type, or a tuple of several.
+///
+/// ```blood
+/// const SEARCH_CHANGED: gdblood.Handler<RosterScreen, str> = gdblood.Handler { name: "search_changed" }
+///
+/// m.handler1(SEARCH_CHANGED, RosterScreen.search_changed)  // in the list of members
+/// search.on_text_changed(me, SEARCH_CHANGED)               // where the signal is connected
+/// ```
+///
+/// Both lines refer to the constant, so a misspelled name does not compile, and neither does a
+/// handler whose arguments are not the signal's. Blood 0.0.19 cannot store a function in a value,
+/// which is why the signal takes the name and not the method itself.
+pub struct Handler<T, A> {
+    pub name: str
+}
+
+/// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that is
+/// missing from the class's members.
+pub fn Handler.callable<T: Class + std.Storable + std.Portable, A>(handler: Handler<T, A>, me: Instance<T>) -> Callable needs { Godot } {
+    let object = me.object()
+    let _ = has_handler(object, Class.class_name<T>(), handler.name, "use it")
+    Callable.new(object, handler.name)
+}
+
+/// Runs `handler` of `me` on every signal `S` of this object.
+pub fn Instance.on<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    U: Class + std.Storable + std.Portable,
+>(source: Instance<T>, me: Instance<U>, handler: Handler<U, S>, flags: i64 = 0) needs { Godot } {
+    connect_handler<U>(source.object(), Class.class_name<T>(), Signal.signal_name<S>(), me, handler.name, flags)
+}
+
+/// Called by the generated `on_<signal>` functions.
+priv fn connect_handler<T: Class + std.Storable + std.Portable>(
+    source: Object,
+    source_class: str,
+    signal: str,
+    me: Instance<T>,
+    handler: str,
+    flags: i64,
+) needs { Godot } {
+    let object = me.object()
+    if !has_handler(object, Class.class_name<T>(), handler, "connect it to `$source_class.$signal`") { return }
+    let _ = source.connect_unchecked(signal, Callable.new(object, handler), flags)
+}
+
+/// Connects a signal to a method by name. Prefer `on_<signal>` and a `Handler`, which the compiler
+/// checks. Godot accepts a method that does not exist and says so only when the signal is emitted;
+/// this reports it now and returns `GODOT_ERR_METHOD_NOT_FOUND`.
+pub fn Object.connect(obj: Object, signal: str, callable: Callable, flags: i64 = 0) -> i64 needs { Godot } {
+    let target = callable.object
+    if callable.method != "" && !target.is_null() {
+        let purpose = "connect it to `${obj.get_class()}.$signal`"
+        if !has_handler(target, target.get_class(), callable.method, purpose) { return GODOT_ERR_METHOD_NOT_FOUND }
+    }
+    obj.connect_unchecked(signal, callable, flags)
+}
+
+priv fn has_handler(object: Object, class_name: str, method: str, purpose: str) -> bool needs { Godot } {
+    if object.has_method(method) { return true }
+    print_error(
+        "cannot $purpose: `$class_name` has no method `$method`. List it in the members of the class.",
+        "$class_name.$method",
+        "gdblood",
+        0,
+    )
+    false
+}

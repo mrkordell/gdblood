@@ -7,6 +7,8 @@ pub bundle Godot = { gdblood_sys.GdExtensionDispatch }
 pub trait GodotType {
     /// The type Godot shows and checks, or `.None` for a value of any type.
     fn variant_type() -> Option<gdblood_sys.VariantType>
+    /// The engine class an object has to be of, checked before a value reaches Blood.
+    fn object_class() -> str { "" }
     fn to_variant(x: Self) -> Variant
     fn from_variant(move value: Variant) -> Option<Self>
 }
@@ -310,9 +312,20 @@ priv fn frame_object_raw(index: i64) -> std.ffi.MutPtr<u8> needs { Godot } {
 priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
     let wanted = GodotType.variant_type<A>()
     let .Some(value) = read_frame_variant(index, wanted) else { return .None }
-    let read: Option<A> = GodotType.from_variant<A>(move value)
+    let fits = fits_class(value, GodotType.object_class<A>())
+    let read: Option<A> = if fits { GodotType.from_variant<A>(move value) } else { .None }
     if read is .None { refuse_argument(index, wanted) }
     read
+}
+
+/// Whether an object belongs to `object_class`; empty stands for any. Null always fits.
+///
+/// Godot checks only that an argument is an object. A handle of the wrong class would call methods
+/// the object does not have.
+priv fn fits_class(value: Variant, object_class: str) -> bool needs { Godot } {
+    if object_class == "" { return true }
+    let .Object(object) = value else { return true }
+    object.is_null() || object.is_class(object_class)
 }
 
 priv fn refuse_argument(index: i64, wanted: Option<gdblood_sys.VariantType>) needs { Godot } {

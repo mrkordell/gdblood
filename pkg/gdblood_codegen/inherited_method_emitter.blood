@@ -1,0 +1,39 @@
+namespace gdblood_codegen
+
+/// The classes `spec` extends that are bound, nearest first, without `Object`.
+///
+/// A handle offers what it inherits from these directly. `Object`'s own methods, such as `call` and
+/// `connect`, stay behind `as_object()`: on every class they would be a third of all the bindings.
+priv fn inherited_classes(api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) -> Vec<str> {
+    let out: Vec<str> = []
+    let parent = spec.inherits.clone()
+    while parent != "" && parent != "Object" && allowlist.includes_engine_class(parent) {
+        out.push(parent.clone())
+        parent = match api.find_class_view(parent) {
+            .Some(p) => p.inherits.clone()
+            .None => ""
+        }
+    }
+    move out
+}
+
+/// Emits the methods a class inherits, so `button.hide()` needs no `as_canvas_item()`.
+///
+/// Blood has no inheritance, so each one is a function that passes the call on. The optimizer
+/// removes it, and it leaves nothing in the library unless it is used.
+priv fn emit_inherited_methods(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
+    // Already counted on the class that has the method.
+    let coverage = BindingCoverage {}
+    for ancestor in inherited_classes(api, allowlist, spec) {
+        let .Some(parent) = api.find_class_view(ancestor) else { continue }
+        out.push_str("\n// Inherited from ${ancestor}.\n")
+        for m in parent.methods {
+            if m.is_virtual || m.is_static || skip_reason(api, allowlist, m) is .Some(_) { continue }
+            let signature = method_signature(api, allowlist, ancestor, m, mut coverage)
+            push_method_head(mut out, spec.name, m, signature)
+            out.push_str(" ${ancestor}.${method_identifier(m.name)}(${ancestor}.from_raw(obj.raw)")
+            for name in signature.names { out.push_str(", ${name}") }
+            out.push_str(") }\n")
+        }
+    }
+}

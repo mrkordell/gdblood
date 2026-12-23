@@ -19,11 +19,29 @@ priv fn check_file_matches(path: str, expected: str) -> bool needs { std.sys.Fs 
     existing.view_of() == std.bytes.of_str(expected).view_of()
 }
 
-/// CLI entry point: parses Godot's `extension_api.json` and emits allowlisted
-/// Blood binding files into the requested output directory.
+priv struct GeneratedFile {
+    name: str
+    source: str
+}
+
+/// Class files from an earlier run with more classes.
+priv fn stale_files(out_dir: str, files: Vec<GeneratedFile>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let stale: Vec<str> = []
+    let classes_dir = std.path.join(out_dir, "classes")
+    if !std.sys.Fs.exists(classes_dir)? { return [] }
+    let current = Set.new<str>()
+    for file in files { current.insert(file.name.clone()) }
+    for entry in std.sys.Fs.list(classes_dir)? {
+        if !current.contains("classes/${entry.name}") { stale.push(std.path.join(classes_dir, entry.name)) }
+    }
+    move stale
+}
+
+/// CLI entry point: parses Godot's `extension_api.json` and writes the Blood bindings into the
+/// output directory.
 ///
-/// `--classes all` binds every class in the API. The summary lists every method that got
-/// no binding, grouped by reason.
+/// Every class but the editor's own is bound. `--classes` takes a shorter list, or `all` for the
+/// editor's too. The summary lists every method that got no binding, grouped by reason.
 ///
 /// Usage:
 ///   blood run gdblood_codegen.main -- [--check] [--build-config <cfg>] [--classes <a,b|all>] [<extension_api.json> [<output_dir>]]
@@ -74,13 +92,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let raw_bytes = std.sys.Fs.read_regular_bounded(api_path, max_api_bytes)?
         let api = parse_extension_api(raw_bytes.view_of())?
 
-        if allowlist.engine_classes.len() == 1 && allowlist.engine_classes[0] == "all" {
-            allowlist.engine_classes.clear()
-            for spec in api.classes {
-                allowlist.engine_classes.push(spec.name.clone())
-            }
-        }
-        allowlist = (move allowlist).with_required_classes()
+        allowlist = (move allowlist).select_classes(api)
         for class_name in allowlist.engine_classes {
             if api.find_class_view(class_name) is .None {
                 std.sys.Stdio.eprintln("gdblood_codegen: class not in this Godot version: ${class_name}")
@@ -96,33 +108,33 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
 
         let coverage = BindingCoverage {}
-        let enums_src = emit_global_enums(api, allowlist)
-        let math_src = emit_math_builtins(api, allowlist)
-        let classes_src = emit_engine_classes(api, allowlist, mut coverage)
-        let virtuals_src = emit_virtual_overrides(api, allowlist, mut coverage)
-
-        let enums_path = std.path.join(out_dir, "godot_global_enums.blood")
-        let math_path = std.path.join(out_dir, "godot_builtin_math.blood")
-        let classes_path = std.path.join(out_dir, "godot_engine_classes.blood")
-        let virtuals_path = std.path.join(out_dir, "godot_virtual_overrides.blood")
+        let files: Vec<GeneratedFile> = [
+            GeneratedFile { name: "godot_global_enums.blood", source: emit_global_enums(api, allowlist) }
+            GeneratedFile { name: "godot_builtin_math.blood", source: emit_math_builtins(api, allowlist) }
+            GeneratedFile { name: "method_arities.blood", source: emit_method_arities(api) }
+        ]
+        let parameters = parameter_classes(api, allowlist)
+        for class_name in allowlist.engine_classes {
+            let .Some(spec) = api.find_class_view(class_name) else { continue }
+            files.push(GeneratedFile {
+                name: "classes/${to_lower_snake_case(class_name)}.blood"
+                source: emit_engine_class(api, allowlist, spec, parameters, mut coverage)
+            })
+        }
+        let stale = stale_files(out_dir, files)?
 
         if check_only {
             let drifted = false
-            if !check_file_matches(enums_path, enums_src)? {
-                std.sys.Stdio.eprintln("gdblood_codegen drift: ${enums_path}")
+            for path in stale {
+                std.sys.Stdio.eprintln("gdblood_codegen drift: ${path} is no longer generated")
                 drifted = true
             }
-            if !check_file_matches(math_path, math_src)? {
-                std.sys.Stdio.eprintln("gdblood_codegen drift: ${math_path}")
-                drifted = true
-            }
-            if !check_file_matches(classes_path, classes_src)? {
-                std.sys.Stdio.eprintln("gdblood_codegen drift: ${classes_path}")
-                drifted = true
-            }
-            if !check_file_matches(virtuals_path, virtuals_src)? {
-                std.sys.Stdio.eprintln("gdblood_codegen drift: ${virtuals_path}")
-                drifted = true
+            for file in files {
+                let path = std.path.join(out_dir, file.name)
+                if !check_file_matches(path, file.source)? {
+                    std.sys.Stdio.eprintln("gdblood_codegen drift: ${path}")
+                    drifted = true
+                }
             }
             if drifted {
                 return 1
@@ -132,12 +144,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 0
         }
 
-        std.sys.Fs.make_dir_all(out_dir)?
-
-        std.sys.Fs.write_atomic(enums_path, std.bytes.of_str(enums_src).view_of())?
-        std.sys.Fs.write_atomic(math_path, std.bytes.of_str(math_src).view_of())?
-        std.sys.Fs.write_atomic(classes_path, std.bytes.of_str(classes_src).view_of())?
-        std.sys.Fs.write_atomic(virtuals_path, std.bytes.of_str(virtuals_src).view_of())?
+        std.sys.Fs.make_dir_all(std.path.join(out_dir, "classes"))?
+        for path in stale { std.sys.Fs.remove(path)? }
+        for file in files {
+            std.sys.Fs.write_atomic(std.path.join(out_dir, file.name), std.bytes.of_str(file.source).view_of())?
+        }
 
         let summary = "gdblood_codegen: parsed ${api.header.version_full_name} (${api.classes.len()} classes, ${api.builtin_classes.len()} builtins, ${api.global_enums.len()} global enums, ${api.singletons.len()} singletons, ${api.utility_functions.len()} utility functions) -> ${out_dir}\n"
         std.sys.Stdio.write_out(std.bytes.of_str(summary).view_of())?

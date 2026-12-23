@@ -149,38 +149,36 @@ priv fn emit_virtual_override(
     }
     emit_virtual_result(mut out, api, allowlist, m.return_type, "body(${std.text.join(call_args, ", ")})")
     out.push_str("    }\n")
-    out.push_str("    match_virtual(mut m, \"${class_name}\", \"${m.name}\", ${hash})\n}\n\n")
+    out.push_str("    match_virtual(mut m, \"${class_name}\", \"${m.name}\", ${hash})\n}\n")
 }
 
-/// Emits one `Members` function for each virtual of the allowlisted classes, whose body takes and
-/// returns the types Godot uses for it.
+/// Emits one `Members` function for each virtual of a class, whose body takes and returns the types
+/// Godot uses for it.
 ///
 /// Godot passes these arguments as raw memory without a type, so a hand-written signature that is
 /// wrong would read garbage. Generating them turns that mistake into a compile error.
-pub fn emit_virtual_overrides(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
-    let out = std.bytes.Bytes.new()
-    push_header_banner(mut out, api, "virtual methods")
-    out.push_str("namespace gdblood\n\n")
-    for class_name in allowlist.engine_classes {
-        let .Some(spec) = api.find_class_view(class_name) else {
+priv fn emit_virtual_overrides(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    spec: ClassSpec,
+    mut coverage: BindingCoverage,
+) {
+    for m in spec.methods {
+        if !m.is_virtual {
             continue
         }
-        for m in spec.methods {
-            if !m.is_virtual {
-                continue
-            }
-            coverage.virtual_count += 1
-            if virtual_skip_reason(api, allowlist, m) is .Some(reason) {
-                out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n\n")
-                coverage.skipped_virtuals.push(SkippedMethod {
-                    class_name: spec.name.clone()
-                    method_name: m.name.clone()
-                    reason
-                })
-                continue
-            }
-            emit_virtual_override(mut out, api, allowlist, spec.name, m)
+        coverage.virtual_count += 1
+        out.push_str("\n")
+        if virtual_skip_reason(api, allowlist, m) is .Some(reason) {
+            out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n")
+            coverage.skipped_virtuals.push(SkippedMethod {
+                class_name: spec.name.clone()
+                method_name: m.name.clone()
+                reason
+            })
+            continue
         }
+        emit_virtual_override(mut out, api, allowlist, spec.name, m)
     }
-    out.into_str_lossy()
 }

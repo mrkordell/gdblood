@@ -1,0 +1,67 @@
+namespace gdblood_codegen
+
+/// The type a handler receives for a signal argument.
+priv fn map_signal_argument(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str) -> TypeMapping {
+    // A signal passes a typed array as a plain one.
+    if typed_array_element(godot_type) is .Some(_) { return .Mapped("Vec<Variant>") }
+    map_borrowed_type(api, allowlist, godot_type)
+}
+
+/// `()`, `A` or `(A, B)`: how a `Handler` spells the arguments of its method.
+priv fn argument_tuple(types: Vec<str>) -> str {
+    if types.len() == 1 { types[0].clone() } else { "(${std.text.join(types, ", ")})" }
+}
+
+/// Emits `on_<signal>` for the signals a class has and inherits, which takes only a handler with
+/// the signal's arguments.
+priv fn emit_signal_connectors(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    spec: ClassSpec,
+    mut coverage: BindingCoverage,
+) {
+    for s in spec.signals { emit_signal_connector(mut out, api, allowlist, spec.name, spec.name, s, mut coverage) }
+    // Already counted on the class that has the signal.
+    let inherited = BindingCoverage {}
+    for ancestor in inherited_classes(api, allowlist, spec) {
+        let .Some(parent) = api.find_class_view(ancestor) else { continue }
+        for s in parent.signals { emit_signal_connector(mut out, api, allowlist, spec.name, ancestor, s, mut inherited) }
+    }
+}
+
+priv fn emit_signal_connector(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    class_name: str,
+    owner: str,
+    s: ClassSignalSpec,
+    mut coverage: BindingCoverage,
+) {
+    let types: Vec<str> = []
+    let names: Vec<str> = []
+    coverage.signal_count += 1
+    for arg in s.arguments {
+        match map_signal_argument(api, allowlist, arg.godot_type) {
+            .Mapped(t) => types.push(t.clone())
+            .Unmapped(reason) => {
+                if class_name == owner { out.push_str("// not bound: ${class_name}.${s.name} ${reason}\n") }
+                coverage.skipped_signals.push(SkippedMethod {
+                    class_name: class_name.clone()
+                    method_name: s.name.clone()
+                    reason: reason.clone()
+                })
+                return
+            }
+        }
+        names.push(arg.name.clone())
+    }
+    if class_name == owner {
+        out.push_str("/// Runs `handler` of `me` on every `${s.name}(${std.text.join(names, ", ")})`.\n")
+    }
+    out.push_str("pub fn ${class_name}.on_${s.name}<T: Class + std.Storable + std.Portable>(")
+    out.push_str("obj: ${class_name}, me: Instance<T>, handler: Handler<T, ${argument_tuple(types)}>, flags: i64 = 0")
+    out.push_str(") needs { gdblood_sys.GdExtensionDispatch } {")
+    out.push_str(" connect_handler<T>(${if class_name == "Object" { "obj" } else { "${class_name}.as_object(obj)" }}, \"${class_name}\", \"${s.name}\", me, handler.name, flags) }\n")
+}

@@ -82,6 +82,8 @@ priv fn method_identifier(name: str) -> str {
     match name {
         "new" | "from_raw" | "as_gd" | "from_gd" | "singleton" | "none" | "is_null" | "downcast" | "retain" => "${name}_"
         "clone" | "copy" | "free" | "to_string" => "${name}_"
+        // `Object.connect` in signal_handler.blood checks the target first.
+        "connect" => "connect_unchecked"
         _ => escape_blood_ident(name)
     }
 }
@@ -258,7 +260,7 @@ priv fn emit_direct_ptrcall(
     if m.arguments.len() != 1 || ret != "" {
         return false
     }
-    let p = sanitize_param_name(m.arguments[0].name)
+    let p = argument_value(allowlist, m.arguments[0])
     let t = m.arguments[0].godot_type
     if t == "float" {
         push_dispatch_line(mut out, "ptrcall_void_f64(_mb, optional_pointer(obj.raw), ${p})")
@@ -283,7 +285,7 @@ priv fn emit_direct_ptrcall(
 /// Emits a call through Variants, which is the only way to pass a variable number of arguments.
 priv fn emit_vararg_call(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, m: ClassMethodSpec) {
     for arg in m.arguments {
-        out.push_str("    ${push_value_statement(allowlist, arg.godot_type, sanitize_param_name(arg.name))}\n")
+        out.push_str("    ${push_value_statement(allowlist, arg.godot_type, argument_value(allowlist, arg))}\n")
     }
     out.push_str("    for _arg in varargs {\n        push_value_variant(_arg)\n    }\n")
     out.push_str("    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), ${m.arguments.len()} + varargs.len().to_i64())\n")
@@ -294,15 +296,38 @@ priv fn emit_vararg_call(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist:
     }
 }
 
-/// Emits one bound method. The caller has checked `skip_reason`.
-priv fn emit_method(
-    mut out: std.bytes.Bytes,
+/// Whether `arg` takes any class that extends the declared one: `parent.add_child(button)`.
+///
+/// Blood cannot infer a type parameter from a default value, so a parameter with one keeps the
+/// class itself.
+priv fn takes_subclasses(allowlist: AllowlistConfig, arg: ArgumentSpec) -> bool {
+    arg.default_value == "" && allowlist.includes_engine_class(arg.godot_type)
+}
+
+/// The argument as the declared type.
+priv fn argument_value(allowlist: AllowlistConfig, arg: ArgumentSpec) -> str {
+    let ident = sanitize_param_name(arg.name)
+    if takes_subclasses(allowlist, arg) { "_${arg.name}" } else { ident }
+}
+
+/// How a bound method is declared, on its own class and on the classes that inherit it.
+pub struct MethodSignature {
+    pub type_params: Vec<str> = []
+    pub params: Vec<str> = []
+    /// The parameters' names, to pass them on.
+    pub names: Vec<str> = []
+    /// ` -> T`, or nothing.
+    pub result: str = ""
+}
+
+/// The signature without the receiver. The caller has checked `skip_reason`.
+priv fn method_signature(
     api: ExtensionApi,
     allowlist: AllowlistConfig,
     class_name: str,
     m: ClassMethodSpec,
     mut coverage: BindingCoverage,
-) {
+) -> MethodSignature {
     // Only trailing parameters can have defaults, so translate from the end.
     let argc = m.arguments.len()
     let defaults: Vec<str> = []
@@ -318,37 +343,78 @@ priv fn emit_method(
         defaults.push(literal)
     }
 
-    let params: Vec<str> = []
-    if !m.is_static {
-        params.push("obj: ${class_name}")
-    }
+    let signature = MethodSignature {}
     for ai in 0..argc {
-        let t = match map_borrowed_type(api, allowlist, m.arguments[ai].godot_type) {
+        let arg = m.arguments[ai].clone()
+        let t = match map_borrowed_type(api, allowlist, arg.godot_type) {
             .Mapped(t) => t.clone()
             .Unmapped(_) => ""
         }
-        let param = "${sanitize_param_name(m.arguments[ai].name)}: ${t}"
+        if takes_subclasses(allowlist, arg) {
+            t = "A${ai}"
+            signature.type_params.push("A${ai}: Is${arg.godot_type}")
+        }
+        let param = "${sanitize_param_name(arg.name)}: ${t}"
         if argc - ai <= defaults.len() {
             param.push(" = ${defaults[argc - 1 - ai]}")
         }
-        params.push(param)
+        signature.params.push(param)
+        signature.names.push(sanitize_param_name(arg.name))
     }
     if m.is_vararg {
-        params.push("varargs: Vec<Variant> = []")
+        signature.params.push("varargs: Vec<Variant> = []")
+        signature.names.push("varargs")
     }
-
-    out.push_str("pub fn ${class_name}.${method_identifier(m.name)}(${std.text.join(params, ", ")})")
     if m.return_type != "" && map_return_type(api, allowlist, m.return_type) is .Mapped(t) {
-        out.push_str(" -> ${t}")
+        signature.result = " -> ${t}"
     }
-    out.push_str(" needs { gdblood_sys.GdExtensionDispatch } {\n")
+    move signature
+}
+
+/// `pub fn Class.method<..>(obj: Class, ..) -> T needs { .. } {`
+priv fn push_method_head(
+    mut out: std.bytes.Bytes,
+    class_name: str,
+    m: ClassMethodSpec,
+    signature: MethodSignature,
+) {
+    out.push_str("pub fn ${class_name}.${method_identifier(m.name)}")
+    if !signature.type_params.is_empty() {
+        out.push_str("<${std.text.join(signature.type_params, ", ")}>")
+    }
+    out.push_str("(")
+    if !m.is_static {
+        out.push_str("obj: ${class_name}")
+        if !signature.params.is_empty() { out.push_str(", ") }
+    }
+    out.push_str("${std.text.join(signature.params, ", ")})${signature.result} needs { gdblood_sys.GdExtensionDispatch } {")
+}
+
+/// Emits one bound method. The caller has checked `skip_reason`.
+priv fn emit_method(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    class_name: str,
+    m: ClassMethodSpec,
+    mut coverage: BindingCoverage,
+) {
+    let signature = method_signature(api, allowlist, class_name, m, mut coverage)
+    push_method_head(mut out, class_name, m, signature)
+    out.push_str("\n")
+    for arg in m.arguments {
+        if takes_subclasses(allowlist, arg) {
+            let ident = sanitize_param_name(arg.name)
+            out.push_str("    let _${arg.name} = Is${arg.godot_type}.to_${to_lower_snake_case(arg.godot_type)}(${ident})\n")
+        }
+    }
     out.push_str("    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str(\"${class_name}\").view_of(), std.bytes.of_str(\"${m.name}\").view_of(), ${m.hash})\n")
     if m.is_vararg {
         emit_vararg_call(mut out, api, allowlist, m)
     } else if !emit_direct_ptrcall(mut out, api, allowlist, m) {
         push_dispatch_line(mut out, if m.is_static { "ptrcall_begin_static(_mb)" } else { "ptrcall_begin(_mb, optional_pointer(obj.raw))" })
         for arg in m.arguments {
-            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, sanitize_param_name(arg.name))
+            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, argument_value(allowlist, arg))
         }
         emit_ptrcall_commit_return(mut out, api, allowlist, m.return_type)
     }
@@ -406,6 +472,63 @@ priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist
     out.push_str("\n")
 }
 
+/// The classes some bound method takes as a parameter that accepts subclasses.
+pub fn parameter_classes(api: ExtensionApi, allowlist: AllowlistConfig) -> Set<str> {
+    let out = Set.new<str>()
+    for class_name in allowlist.engine_classes {
+        let .Some(spec) = api.find_class_view(class_name) else { continue }
+        for m in spec.methods {
+            if m.is_virtual || skip_reason(api, allowlist, m) is .Some(_) { continue }
+            for arg in m.arguments {
+                if takes_subclasses(allowlist, arg) { out.insert(arg.godot_type.clone()) }
+            }
+        }
+    }
+    move out
+}
+
+/// Emits what makes a class usable where a class it extends is expected, and as an argument or
+/// result of a Blood method.
+///
+/// One trait per class, because a type that implements one generic trait for two classes is
+/// ambiguous to Blood 0.0.19.
+priv fn emit_class_traits(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    spec: ClassSpec,
+    parameters: Set<str>,
+) {
+    let name = spec.name.clone()
+    let snake = to_lower_snake_case(name)
+    if parameters.contains(name) {
+        out.push_str("/// `${name}`, or a class that extends it.\n")
+        out.push_str("pub trait Is${name} { fn to_${snake}(x: Self) -> ${name} }\n")
+        out.push_str("impl Is${name} for ${name} { fn to_${snake}(x: ${name}) -> ${name} { x } }\n")
+    }
+    let parent = spec.inherits.clone()
+    while parent != "" && allowlist.includes_engine_class(parent) {
+        if parameters.contains(parent) {
+            let parent_snake = to_lower_snake_case(parent)
+            out.push_str("impl Is${parent} for ${name} { fn to_${parent_snake}(x: ${name}) -> ${parent} { ${name}.as_${parent_snake}(x) } }\n")
+        }
+        parent = match api.find_class_view(parent) {
+            .Some(p) => p.inherits.clone()
+            .None => ""
+        }
+    }
+    if name != "Object" {
+        out.push_str("impl GodotType for ${name} {\n")
+        out.push_str("    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }\n")
+        out.push_str("    fn object_class() -> str { \"${name}\" }\n")
+        out.push_str("    fn to_variant(x: ${name}) -> Variant { .Object(${name}.as_object(x)) }\n")
+        out.push_str("    fn from_variant(move value: Variant) -> Option<${name}> {\n")
+        out.push_str("        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(${name}.from_raw(_x.raw)) } else { .None }\n")
+        out.push_str("    }\n}\n")
+    }
+    out.push_str("\n")
+}
+
 /// Emits class constants, class-scoped enums, signal names and virtual method hashes.
 priv fn emit_class_constants(mut out: std.bytes.Bytes, allowlist: AllowlistConfig, spec: ClassSpec) {
     let class_upper = to_upper_snake_case(spec.name)
@@ -430,40 +553,46 @@ priv fn emit_class_constants(mut out: std.bytes.Bytes, allowlist: AllowlistConfi
     }
 }
 
-/// Emits typed class handles, casts, singleton accessors, class enums/constants, virtual
-/// method hashes, and `ClassDB` bindings for allowlisted engine classes.
+/// Emits everything Blood code can do with one engine class: its handle, constants, methods and
+/// signals, what it inherits, and the virtual methods a Blood class can override.
+///
+/// Each class has its own file, because Blood loads the files a program uses: an extension that
+/// uses thirty classes does not pay for a thousand.
 ///
 /// A method that can't be bound leaves a `// not bound:` comment and an entry in `coverage`.
-pub fn emit_engine_classes(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+/// `parameters` is the result of `parameter_classes`.
+pub fn emit_engine_class(
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    spec: ClassSpec,
+    parameters: Set<str>,
+    mut coverage: BindingCoverage,
+) -> str {
     let out = std.bytes.Bytes.new()
-    push_header_banner(mut out, api, "classes")
+    push_header_banner(mut out, api, "class ${spec.name}")
     out.push_str("namespace gdblood\n\n")
-
-    for class_name in allowlist.engine_classes {
-        let .Some(spec) = api.find_class_view(class_name) else {
+    coverage.class_count += 1
+    emit_class_handle(mut out, api, allowlist, spec)
+    emit_class_traits(mut out, api, allowlist, spec, parameters)
+    emit_class_constants(mut out, allowlist, spec)
+    for m in spec.methods {
+        if m.is_virtual {
             continue
         }
-        coverage.class_count += 1
-        emit_class_handle(mut out, api, allowlist, spec)
-        emit_class_constants(mut out, allowlist, spec)
-        for m in spec.methods {
-            if m.is_virtual {
-                continue
-            }
-            coverage.method_count += 1
-            if skip_reason(api, allowlist, m) is .Some(reason) {
-                out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n")
-                coverage.skipped.push(SkippedMethod {
-                    class_name: spec.name.clone()
-                    method_name: m.name.clone()
-                    reason
-                })
-                continue
-            }
-            emit_method(mut out, api, allowlist, spec.name, m, mut coverage)
+        coverage.method_count += 1
+        if skip_reason(api, allowlist, m) is .Some(reason) {
+            out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n")
+            coverage.skipped.push(SkippedMethod {
+                class_name: spec.name.clone()
+                method_name: m.name.clone()
+                reason
+            })
+            continue
         }
-        out.push_str("\n")
+        emit_method(mut out, api, allowlist, spec.name, m, mut coverage)
     }
-
+    emit_signal_connectors(mut out, api, allowlist, spec, mut coverage)
+    emit_inherited_methods(mut out, api, allowlist, spec)
+    emit_virtual_overrides(mut out, api, allowlist, spec, mut coverage)
     out.into_str_lossy()
 }

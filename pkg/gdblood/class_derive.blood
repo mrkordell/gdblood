@@ -46,6 +46,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
 
     let describes: Vec<std.meta.Expr> = []
     let types: Vec<std.meta.Expr> = []
+    let classes: Vec<std.meta.Expr> = []
     let gets: Vec<std.meta.Expr> = []
     let sets: Vec<std.meta.Expr> = []
     for f in fields {
@@ -70,6 +71,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         ]
         describes.push(generic_call(mut b, describe, f.ty, texts))
         types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
+        classes.push(std.meta.trait_call_typed(mut b, godot_type, "object_class", [f.ty], []))
         let slot = std.meta.field_expr(mut b, first, f.name)
         gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(slot)]))
         let value = std.meta.param(mut b, 2)
@@ -91,6 +93,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let base_name = std.meta.str_lit(mut b, std.meta.def_info(s, base).name)
     let properties = std.meta.block_stmts(mut b, describes)
     let property_type = choose(mut b, 0, types, nil_type)
+    let any_class = std.meta.str_lit(mut b, "")
+    let property_class = choose(mut b, 0, classes, any_class)
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
 
@@ -106,6 +110,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
+        member("property_class", property_class)
         member("get_property", get_property)
         member("set_property", set_property)
     ])
@@ -115,9 +120,11 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let fields = struct_fields(s, "a Godot signal")?
     let describe = std.meta.declared_use(s, "gdblood.describe_argument")?
     let push = std.meta.declared_use(s, "gdblood.push_value")?
+    let read = std.meta.declared_use(s, "gdblood.read_value")?
     let b = std.meta.builder(s)
     let describes: Vec<std.meta.Expr> = []
     let pushes: Vec<std.meta.Expr> = []
+    let reads: Vec<std.meta.FieldInit> = []
     for f in fields {
         let names = std.meta.param(mut b, 0)
         let name = std.meta.str_lit(mut b, f.name)
@@ -126,11 +133,21 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         let values = std.meta.param(mut b, 1)
         let value = std.meta.field_expr(mut b, signal, f.name)
         pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), std.meta.read_arg(value)]))
+        let received = std.meta.param(mut b, 0)
+        let position = std.meta.uint_lit(mut b, reads.len())
+        let call = generic_call(mut b, read, f.ty, [std.meta.read_arg(received), std.meta.read_arg(position)])
+        reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
     }
     let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
     let arguments = std.meta.block_stmts(mut b, describes)
     let values = std.meta.block_stmts(mut b, pushes)
-    std.meta.emit(b, [member("signal_name", signal_name), member("arguments", arguments), member("values", values)])
+    let from_values = std.meta.quote_record(mut b, s.target, reads)
+    std.meta.emit(b, [
+        member("signal_name", signal_name)
+        member("arguments", arguments)
+        member("values", values)
+        member("from_values", from_values)
+    ])
 }
 
 priv fn generic_call(

@@ -1,5 +1,16 @@
 namespace gdblood_codegen
 
+priv fn every_class(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = ""
+    let parameters = parameter_classes(api, allowlist)
+    for name in allowlist.engine_classes {
+        if api.find_class_view(name) is .Some(spec) {
+            out.push(emit_engine_class(api, allowlist, spec, parameters, mut coverage))
+        }
+    }
+    move out
+}
+
 test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     let sample = """
 {
@@ -205,7 +216,7 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert api.find_class_view("Node2D") is .Some(_)
     assert api.find_builtin_view("Vector2") is .Some(_)
 
-    let allowlist = AllowlistConfig.default_v1()
+    let allowlist = AllowlistConfig.default_v1().select_classes(api)
     assert verify_math_builtin_offsets(api, allowlist).is_empty()
 
     let enums_src = emit_global_enums(api, allowlist)
@@ -217,7 +228,7 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert math_src.contains("pub x: f32")
 
     let coverage = BindingCoverage {}
-    let classes_src = emit_engine_classes(api, allowlist, mut coverage)
+    let classes_src = every_class(api, allowlist, mut coverage)
     assert classes_src.contains("pub struct Node2D")
     assert classes_src.contains("pub fn Node2D.as_gd")
     assert classes_src.contains("pub fn Node2D.as_node")
@@ -258,7 +269,7 @@ test "verify_math_builtin_offsets catches offset mismatches" {
 }
 """
     let api = parse_extension_api(std.bytes.of_str(bad).view_of())?
-    let errors = verify_math_builtin_offsets(api, AllowlistConfig.default_v1())
+    let errors = verify_math_builtin_offsets(api, AllowlistConfig.default_v1().select_classes(api))
     assert !errors.is_empty()
 }
 
@@ -318,10 +329,10 @@ test "emit_engine_classes binds object, array and vararg methods and records wha
 }
 """
     let api = parse_extension_api(std.bytes.of_str(sample).view_of())?
-    let allowlist = AllowlistConfig.default_v1()
+    let allowlist = AllowlistConfig.default_v1().select_classes(api)
     allowlist.engine_classes = ["Object", "RefCounted", "Font", "Control"]
     let coverage = BindingCoverage {}
-    let src = emit_engine_classes(api, allowlist, mut coverage)
+    let src = every_class(api, allowlist, mut coverage)
 
     assert src.contains("pub fn Control.get_font(obj: Control) -> Option<Ref<Font>> ")
     assert src.contains("pub fn Control.get_fonts(obj: Control) -> Held<Vec<Font>> ")
@@ -343,7 +354,7 @@ test "emit_engine_classes binds object, array and vararg methods and records wha
 
 test "default_value_literal gives up on a default it does not understand" {
     let api = parse_extension_api(std.bytes.of_str("{}").view_of())?
-    let allowlist = AllowlistConfig.default_v1()
+    let allowlist = AllowlistConfig.default_v1().select_classes(api)
     assert default_value_literal(api, allowlist, "StringName", "&\"Master\"") == .Some("\"Master\"")
     assert default_value_literal(api, allowlist, "typedarray::RID", "Array[RID]([])") == .Some("[]")
     assert default_value_literal(api, allowlist, "PackedByteArray", "PackedByteArray()") == .Some("[]")
