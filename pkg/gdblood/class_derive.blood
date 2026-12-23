@@ -27,12 +27,7 @@ priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fail
 priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.Def fails { std.meta.Refused } {
     let expected = "the first field of a Godot class is `node: gdblood.<BaseClass>`, the engine class it extends"
     if fields.len() == 0 || fields[0].name != "node" { fail refuse("", expected) }
-    let .Named { def, .. } = std.meta.ty_node(s, fields[0].ty) else { fail refuse("node", expected) }
-    let .Struct { fields: inner, .. } = std.meta.def_info(s, def).shape else { fail refuse("node", expected) }
-    let is_engine_class = std.meta.def_info(s, def).path.starts_with("gdblood.")
-        && inner.len() == 1
-        && inner[0].name == "id"
-    if !is_engine_class { fail refuse("node", expected) }
+    let .Some(def) = engine_class(s, fields[0].ty) else { fail refuse("node", expected) }
     def
 }
 
@@ -42,13 +37,25 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
     let describe = std.meta.declared_use(s, "gdblood.describe_property")?
     let assign = std.meta.declared_use(s, "gdblood.assign_property")?
+    let describe_object = std.meta.declared_use(s, "gdblood.describe_object_property")?
+    let assign_object = std.meta.declared_use(s, "gdblood.assign_object")?
+    let object_type = std.meta.declared_use(s, "gdblood.Object")?
     let b = std.meta.builder(s)
+    let object_ty = std.meta.push_ty(mut b, .Named { def: object_type, args: [] })
+    let no_class = std.meta.str_lit(mut b, "")
 
     let describes: Vec<std.meta.Expr> = []
     let types: Vec<std.meta.Expr> = []
     let gets: Vec<std.meta.Expr> = []
     let sets: Vec<std.meta.Expr> = []
+    let classes: Vec<std.meta.Expr> = []
+    let lists: Vec<std.meta.Expr> = []
     for f in fields {
+        if f.name != "node" {
+            let kept = std.meta.param(mut b, 0)
+            let part = std.meta.field_expr(mut b, kept, f.name)
+            if list_resources(s, mut b, f.name, part, f.ty, [])? is .Some(list) { lists.push(list) }
+        }
         if f.name != "node" && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
         }
@@ -62,6 +69,25 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         if range != "" && options != "" { fail refuse(f.name, "use `range` or `options`, not both") }
 
         let first = std.meta.param(mut b, 0)
+        let slot = std.meta.field_expr(mut b, first, f.name)
+        let moved = move_arg(std.meta.param(mut b, 2))
+        // A handle is shown as its class, which the generic path below cannot name.
+        if engine_class(s, f.ty) is .Some(class) {
+            if range != "" || options != "" { fail refuse(f.name, "an object takes neither `range` nor `options`") }
+            let property_name = std.meta.str_lit(mut b, f.name)
+            let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, class).name)
+            describes.push(std.meta.fn_call(mut b, describe_object, [
+                std.meta.inout_arg(first), std.meta.read_arg(property_name), std.meta.read_arg(class_name),
+            ]))
+            classes.push(class_name)
+            types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [object_ty], []))
+            let id = std.meta.field_expr(mut b, slot, "id")
+            let held = quote { $object_type { id: $id } }
+            gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(held)]))
+            sets.push(std.meta.fn_call(mut b, assign_object, [std.meta.inout_arg(id), moved]))
+            continue
+        }
+        classes.push(no_class)
         let texts: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(first)
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
@@ -70,22 +96,19 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         ]
         describes.push(generic_call(mut b, describe, f.ty, texts))
         types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
-        let slot = std.meta.field_expr(mut b, first, f.name)
-        gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(slot)]))
-        let value = std.meta.param(mut b, 2)
-        let moved = std.meta.CallArg { convention: .Move, value }
+        let copy = std.meta.copy_expr(mut b, slot)
+        gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(copy)]))
         sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved]))
     }
 
     let object = std.meta.param(mut b, 0)
     let id = std.meta.field_expr(mut b, object, "id")
     let create = quote { $(s.target) { node: $base { id: $id } } }
-    let object_type = std.meta.declared_use(s, "gdblood.Object")?
     let self_id = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "id")
     let object_of = quote { $object_type { id: $self_id } }
     let nothing = std.meta.unit(mut b)
     let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
-    let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(nothing)])
+    let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(nothing)])
     let refused = std.meta.bool_lit(mut b, false)
     let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name)
     let base_name = std.meta.str_lit(mut b, std.meta.def_info(s, base).name)
@@ -93,6 +116,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let property_type = choose(mut b, 0, types, nil_type)
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
+    let property_class = choose(mut b, 0, classes, no_class)
+    let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
+    let resources = std.meta.block_stmts(mut b, lists)
 
     // Hashing the type is most of the cost of opening a box, so the key is worked out once, here.
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
@@ -112,6 +138,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("property_type", property_type)
         member("get_property", get_property)
         member("set_property", set_property)
+        member("property_class", property_class)
+        member("holds_resources", holds_resources)
+        member("resources", resources)
         ] }
     ])
 }
@@ -129,8 +158,9 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         describes.push(generic_call(mut b, describe, f.ty, [std.meta.inout_arg(names), std.meta.read_arg(name)]))
         let signal = std.meta.param(mut b, 0)
         let values = std.meta.param(mut b, 1)
-        let value = std.meta.field_expr(mut b, signal, f.name)
-        pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), std.meta.read_arg(value)]))
+        let field = std.meta.field_expr(mut b, signal, f.name)
+        let value = std.meta.copy_expr(mut b, field)
+        pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), move_arg(value)]))
     }
     let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
     let arguments = std.meta.block_stmts(mut b, describes)
@@ -149,6 +179,8 @@ priv fn generic_call(
         .Call { callee, type_args: [ty], has_member: false, member: "", args: args.clone() },
     )
 }
+
+priv fn move_arg(value: std.meta.Expr) -> std.meta.CallArg { std.meta.CallArg { convention: .Move, value } }
 
 priv fn member(name: str, body: std.meta.Expr) -> std.meta.ImplFn {
     std.meta.ImplFn { name: name.clone(), overflow: .Default, body }

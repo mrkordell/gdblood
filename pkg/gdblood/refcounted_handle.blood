@@ -16,6 +16,22 @@ pub fn Ref.release<T>(move owned: Ref<T>) needs { gdblood_sys.GdExtensionDispatc
     release_refcounted(unwrap_ref(move owned))
 }
 
+/// Gives the reference back when the running method returns, and hands out the object until then.
+///
+/// Use it for an object the method keeps in its state or returns: both take a reference of their
+/// own. A method that traps gives the reference back too.
+///
+/// ```blood
+/// let style = gdblood.StyleBoxFlat.new().until_return()
+/// style.set_bg_color(accent)
+/// me.edit() { mut s => s.style = style }
+/// ```
+pub fn Ref.until_return<T: std.Clone>(move owned: Ref<T>) -> T needs { gdblood_sys.GdExtensionDispatch } {
+    let object = owned.object.clone()
+    gdblood_sys.GdExtensionDispatch.frame_take_reference(unwrap_ref(move owned))
+    object
+}
+
 /// Takes a second reference to the same object.
 pub fn Ref.share<T: std.Clone>(owned: Ref<T>) -> Ref<T> needs { gdblood_sys.GdExtensionDispatch } {
     retain_refcounted(owned.id)

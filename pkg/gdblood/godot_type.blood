@@ -7,28 +7,30 @@ pub bundle Godot = { gdblood_sys.GdExtensionDispatch }
 pub trait GodotType {
     /// The type Godot shows and checks, or `.None` for a value of any type.
     fn variant_type() -> Option<gdblood_sys.VariantType>
-    fn to_variant(x: Self) -> Variant
+    fn to_variant(move x: Self) -> Variant
     fn from_variant(move value: Variant) -> Option<Self>
+    /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
+    fn hands_over_reference() -> bool { false }
 }
 
 /// The result of a method that returns nothing.
 impl GodotType for () {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Nil) }
-    fn to_variant(x: ()) -> Variant { .Nil }
+    fn to_variant(move x: ()) -> Variant { .Nil }
     fn from_variant(move value: Variant) -> Option<()> { .Some(()) }
 }
 
 /// A value of any type.
 impl GodotType for Variant {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .None }
-    fn to_variant(x: Variant) -> Variant { x.clone() }
+    fn to_variant(move x: Variant) -> Variant { move x }
     fn from_variant(move value: Variant) -> Option<Variant> { .Some(move value) }
 }
 
 /// Refuses a Godot integer that does not fit instead of cutting it down.
 impl GodotType for i32 {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
-    fn to_variant(x: i32) -> Variant { .Int(x.to_i64()) }
+    fn to_variant(move x: i32) -> Variant { .Int(x.to_i64()) }
     fn from_variant(move value: Variant) -> Option<i32> {
         if value is .Int(v) && v.to_i32().to_i64() == v { .Some(v.to_i32()) } else { .None }
     }
@@ -36,7 +38,7 @@ impl GodotType for i32 {
 
 impl GodotType for f32 {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Float) }
-    fn to_variant(x: f32) -> Variant { .Float(x.to_f64()) }
+    fn to_variant(move x: f32) -> Variant { .Float(x.to_f64()) }
     fn from_variant(move value: Variant) -> Option<f32> {
         if value is .Float(v) { .Some(v.to_f32()) } else { .None }
     }
@@ -44,7 +46,7 @@ impl GodotType for f32 {
 
 impl GodotType for bool {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Bool) }
-    fn to_variant(x: bool) -> Variant { .Bool(x) }
+    fn to_variant(move x: bool) -> Variant { .Bool(x) }
     fn from_variant(move value: Variant) -> Option<bool> {
         match move value {
             .Bool(v) => .Some(v)
@@ -55,7 +57,7 @@ impl GodotType for bool {
 
 impl GodotType for i64 {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
-    fn to_variant(x: i64) -> Variant { .Int(x) }
+    fn to_variant(move x: i64) -> Variant { .Int(x) }
     fn from_variant(move value: Variant) -> Option<i64> {
         match move value {
             .Int(v) => .Some(v)
@@ -66,7 +68,7 @@ impl GodotType for i64 {
 
 impl GodotType for f64 {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Float) }
-    fn to_variant(x: f64) -> Variant { .Float(x) }
+    fn to_variant(move x: f64) -> Variant { .Float(x) }
     fn from_variant(move value: Variant) -> Option<f64> {
         match move value {
             .Float(v) => .Some(v)
@@ -77,7 +79,7 @@ impl GodotType for f64 {
 
 impl GodotType for str {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.String) }
-    fn to_variant(x: str) -> Variant { .String(x.clone()) }
+    fn to_variant(move x: str) -> Variant { .String(move x) }
     fn from_variant(move value: Variant) -> Option<str> {
         match move value {
             .String(v) => .Some(move v)
@@ -90,7 +92,7 @@ impl GodotType for str {
 /// give it a class.
 impl GodotType for Object {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
-    fn to_variant(x: Object) -> Variant { .Object(x) }
+    fn to_variant(move x: Object) -> Variant { .Object(x) }
     fn from_variant(move value: Variant) -> Option<Object> {
         match value {
             .Object(v) => .Some(v)
@@ -100,9 +102,28 @@ impl GodotType for Object {
     }
 }
 
+/// A new or borrowed resource, as a method's result: Godot takes its own reference.
+/// Arguments are never owned, so nothing converts to it.
+impl<T> GodotType for Ref<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn to_variant(move x: Ref<T>) -> Variant { .Object(Object { id: unwrap_ref(move x) }) }
+    fn from_variant(move value: Variant) -> Option<Ref<T>> { .None }
+    fn hands_over_reference() -> bool { true }
+}
+
+/// The same, or null.
+impl<T> GodotType for Option<Ref<T>> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn to_variant(move x: Option<Ref<T>>) -> Variant {
+        if move x is .Some(owned) { .Object(Object { id: unwrap_ref(move owned) }) } else { .Nil }
+    }
+    fn from_variant(move value: Variant) -> Option<Option<Ref<T>>> { .None }
+    fn hands_over_reference() -> bool { true }
+}
+
 impl GodotType for RID {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Rid) }
-    fn to_variant(x: RID) -> Variant { .RID(x) }
+    fn to_variant(move x: RID) -> Variant { .RID(x) }
     fn from_variant(move value: Variant) -> Option<RID> {
         match move value {
             .RID(v) => .Some(v)
@@ -113,7 +134,7 @@ impl GodotType for RID {
 
 impl GodotType for Callable {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Callable) }
-    fn to_variant(x: Callable) -> Variant { .Callable(x.clone()) }
+    fn to_variant(move x: Callable) -> Variant { .Callable(move x) }
     fn from_variant(move value: Variant) -> Option<Callable> {
         match move value {
             .Callable(v) => .Some(move v)
@@ -124,7 +145,7 @@ impl GodotType for Callable {
 
 impl GodotType for BoundSignal {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Signal) }
-    fn to_variant(x: BoundSignal) -> Variant { .Signal(x.clone()) }
+    fn to_variant(move x: BoundSignal) -> Variant { .Signal(move x) }
     fn from_variant(move value: Variant) -> Option<BoundSignal> {
         match move value {
             .Signal(v) => .Some(move v)
@@ -135,7 +156,7 @@ impl GodotType for BoundSignal {
 
 impl GodotType for Vec<DictionaryEntry> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
-    fn to_variant(x: Vec<DictionaryEntry>) -> Variant { .Dictionary(x.clone()) }
+    fn to_variant(move x: Vec<DictionaryEntry>) -> Variant { .Dictionary(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<DictionaryEntry>> {
         match move value {
             .Dictionary(v) => .Some(move v)
@@ -146,7 +167,7 @@ impl GodotType for Vec<DictionaryEntry> {
 
 impl GodotType for Vec<Variant> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Array) }
-    fn to_variant(x: Vec<Variant>) -> Variant { .Array(x.clone()) }
+    fn to_variant(move x: Vec<Variant>) -> Variant { .Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<Variant>> {
         match move value {
             .Array(v) => .Some(move v)
@@ -157,7 +178,7 @@ impl GodotType for Vec<Variant> {
 
 impl GodotType for Vec<u8> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedByteArray) }
-    fn to_variant(x: Vec<u8>) -> Variant { .PackedByteArray(x.clone()) }
+    fn to_variant(move x: Vec<u8>) -> Variant { .PackedByteArray(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<u8>> {
         match move value {
             .PackedByteArray(v) => .Some(move v)
@@ -168,7 +189,7 @@ impl GodotType for Vec<u8> {
 
 impl GodotType for Vec<i32> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt32Array) }
-    fn to_variant(x: Vec<i32>) -> Variant { .PackedInt32Array(x.clone()) }
+    fn to_variant(move x: Vec<i32>) -> Variant { .PackedInt32Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<i32>> {
         match move value {
             .PackedInt32Array(v) => .Some(move v)
@@ -179,7 +200,7 @@ impl GodotType for Vec<i32> {
 
 impl GodotType for Vec<i64> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt64Array) }
-    fn to_variant(x: Vec<i64>) -> Variant { .PackedInt64Array(x.clone()) }
+    fn to_variant(move x: Vec<i64>) -> Variant { .PackedInt64Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<i64>> {
         match move value {
             .PackedInt64Array(v) => .Some(move v)
@@ -190,7 +211,7 @@ impl GodotType for Vec<i64> {
 
 impl GodotType for Vec<f32> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat32Array) }
-    fn to_variant(x: Vec<f32>) -> Variant { .PackedFloat32Array(x.clone()) }
+    fn to_variant(move x: Vec<f32>) -> Variant { .PackedFloat32Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<f32>> {
         match move value {
             .PackedFloat32Array(v) => .Some(move v)
@@ -201,7 +222,7 @@ impl GodotType for Vec<f32> {
 
 impl GodotType for Vec<f64> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat64Array) }
-    fn to_variant(x: Vec<f64>) -> Variant { .PackedFloat64Array(x.clone()) }
+    fn to_variant(move x: Vec<f64>) -> Variant { .PackedFloat64Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<f64>> {
         match move value {
             .PackedFloat64Array(v) => .Some(move v)
@@ -212,7 +233,7 @@ impl GodotType for Vec<f64> {
 
 impl GodotType for Vec<str> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedStringArray) }
-    fn to_variant(x: Vec<str>) -> Variant { .PackedStringArray(x.clone()) }
+    fn to_variant(move x: Vec<str>) -> Variant { .PackedStringArray(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<str>> {
         match move value {
             .PackedStringArray(v) => .Some(move v)
@@ -223,7 +244,7 @@ impl GodotType for Vec<str> {
 
 impl GodotType for Vec<Vector2> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector2Array) }
-    fn to_variant(x: Vec<Vector2>) -> Variant { .PackedVector2Array(x.clone()) }
+    fn to_variant(move x: Vec<Vector2>) -> Variant { .PackedVector2Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<Vector2>> {
         match move value {
             .PackedVector2Array(v) => .Some(move v)
@@ -234,7 +255,7 @@ impl GodotType for Vec<Vector2> {
 
 impl GodotType for Vec<Vector3> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector3Array) }
-    fn to_variant(x: Vec<Vector3>) -> Variant { .PackedVector3Array(x.clone()) }
+    fn to_variant(move x: Vec<Vector3>) -> Variant { .PackedVector3Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<Vector3>> {
         match move value {
             .PackedVector3Array(v) => .Some(move v)
@@ -245,7 +266,7 @@ impl GodotType for Vec<Vector3> {
 
 impl GodotType for Vec<Color> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedColorArray) }
-    fn to_variant(x: Vec<Color>) -> Variant { .PackedColorArray(x.clone()) }
+    fn to_variant(move x: Vec<Color>) -> Variant { .PackedColorArray(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<Color>> {
         match move value {
             .PackedColorArray(v) => .Some(move v)
@@ -256,7 +277,7 @@ impl GodotType for Vec<Color> {
 
 impl GodotType for Vec<Vector4> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector4Array) }
-    fn to_variant(x: Vec<Vector4>) -> Variant { .PackedVector4Array(x.clone()) }
+    fn to_variant(move x: Vec<Vector4>) -> Variant { .PackedVector4Array(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<Vector4>> {
         match move value {
             .PackedVector4Array(v) => .Some(move v)
@@ -318,9 +339,13 @@ priv fn refuse_argument(index: i64, wanted: Option<gdblood_sys.VariantType>) nee
     )
 }
 
-/// Hands `value` back to Godot as the result of the callback being served, which declared `R`.
-priv fn write_result<R: GodotType>(value: Variant) needs { Godot } {
+/// Hands `result` back to Godot as the result of the callback being served.
+priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
+    let value = GodotType.to_variant(move result)
     write_declared_result(value, GodotType.variant_type<R>())
+    if GodotType.hands_over_reference<R>() && value is .Object(object) {
+        gdblood_sys.GdExtensionDispatch.frame_take_reference(object.id)
+    }
 }
 
 priv fn write_declared_result(value: Variant, declared: Option<gdblood_sys.VariantType>) needs { Godot } {

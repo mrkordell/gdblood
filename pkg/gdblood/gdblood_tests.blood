@@ -79,6 +79,42 @@ test "a derived class knows its names, defaults and exported fields" {
     assert properties[2].name == "label" && properties[2].variant_type is .Some(.String)
 }
 
+priv enum Finish {
+    Plain
+    Styled { box: StyleBox, layers: Vec<StyleBox> }
+}
+
+priv struct Shelf {
+    pub finish: Finish = .Plain
+    pub icon: Option<Texture2D> = .None
+}
+
+@derive(Class)
+priv struct TestShop {
+    pub node: Node
+    pub owner: Node = Node.none()
+    pub shelves: Map<str, Shelf> = Map.new()
+    pub anything: Variant = .Nil
+}
+
+test "a derived class lists the resources in its state, but no nodes" {
+    // Godot sets the highest bit in the id of a RefCounted object.
+    let resource: u64 = 1 << 63
+    let shop: TestShop = Class.create<TestShop>(Object.none())
+    shop.node = Node.from_id(resource + 9)
+    shop.owner = Node.from_id(5)
+    shop.shelves.insert("a", Shelf {
+        finish: .Styled { box: StyleBox.from_id(resource + 1), layers: [StyleBox.from_id(resource + 2)] }
+        icon: .Some(Texture2D.from_id(resource + 3))
+    })
+    shop.shelves.insert("b", Shelf {})
+    shop.anything = .Array([.Int(1), .Object(Object.from_id(resource + 4)), .Object(Object.from_id(6))])
+    let ids: Vec<u64> = []
+    Class.resources<TestShop>(shop, mut ids)
+    assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
+    assert Class.holds_resources<TestShop>() && !Class.holds_resources<TestDoor>()
+}
+
 test "a derived class reads and writes exported fields by number and refuses the wrong type" {
     let door: TestDoor = Class.create<TestDoor>(Object.none())
     assert Class.set_property<TestDoor>(mut door, 0, .Float(4.5)) && door.width == 4.5
