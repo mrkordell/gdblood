@@ -1,0 +1,60 @@
+namespace hello_gdblood
+
+/// Emitted by `HelloSpinner.spin_burst`.
+@derive(Copy, gdblood.Signal)
+pub struct BurstTriggered {
+    pub new_speed: f64
+    pub total_bursts: i64
+}
+
+/// A `Node2D` that spins.
+@derive(gdblood.Class)
+pub struct HelloSpinner {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export, range: "0.0,100.0,0.1") pub spin_speed: f64 = 2.0
+    pub burst_count: i64 = 0
+    pub elapsed_seconds: f64 = 0.0
+    pub rotation_rad: f64 = 0.0
+    pub ready_called: bool = false
+}
+
+pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdblood.Godot } {
+    m.ready() { mut s => s.ready() }
+    m.process() { mut s, delta => s.process(delta) }
+    m.method1("spin_burst", "multiplier") { mut s, multiplier: f64 => s.spin_burst(multiplier) }
+    m.method0("get_burst_count") { mut s => s.burst_count }
+    m.method0("was_ready_called") { mut s => s.ready_called }
+    m.method0("get_elapsed_seconds") { mut s => s.elapsed_seconds }
+    m.signals.add<BurstTriggered>()
+}
+
+pub fn HelloSpinner.ready(mut s: HelloSpinner) needs { gdblood.Godot } {
+    s.ready_called = true
+    gdblood.print_godot("HelloSpinner._ready executed in Blood")
+}
+
+pub fn HelloSpinner.process(mut s: HelloSpinner, delta: f64) needs { gdblood.Godot } {
+    s.advance(delta)
+    s.node.set_rotation(s.rotation_rad)
+}
+
+pub fn HelloSpinner.advance(mut s: HelloSpinner, delta: f64) {
+    s.elapsed_seconds += delta
+    s.rotation_rad += s.spin_speed * delta
+}
+
+pub fn HelloSpinner.spin_burst(mut s: HelloSpinner, multiplier: f64) -> f64 needs { gdblood.Godot } {
+    s.spin_speed *= multiplier
+    s.burst_count += 1
+    s.node.as_object().emit(BurstTriggered { new_speed: s.spin_speed, total_bursts: s.burst_count })
+    s.spin_speed
+}
+
+test "HelloSpinner turns at its speed" {
+    let s = HelloSpinner { node: gdblood.Node2D.from_raw(std.ffi.MutPtr.null()) }
+    s.advance(0.5)
+    assert s.rotation_rad == 1.0
+    s.spin_speed = 6.0
+    s.advance(0.25)
+    assert s.rotation_rad == 2.5
+}

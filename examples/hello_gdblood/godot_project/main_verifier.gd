@@ -79,6 +79,28 @@ func _ready() -> void:
 		_fail("expected unknown property read to return null")
 		return
 
+	_verify_score_board()
+
+
+# Typed variables make GDScript use ptrcall, the path HelloSpinner's untyped calls do not take.
+func _verify_score_board() -> void:
+	var board: ScoreBoard = ScoreBoard.new()
+	var leaders: Array[String] = []
+	# The handler calls back into the board that emitted the signal.
+	board.leader_changed.connect(func(leader: String, points: int) -> void:
+		leaders.append("%s %d of %d" % [leader, points, board.player_count()]))
+	board.add_points("Ada", 3)
+	board.add_points("Bo", 5)
+	var total: int = board.add_points("Ada", 4)
+	if total != 7 or board.leader() != "Ada":
+		_fail("expected Ada to lead with 7, got %s with %d" % [board.leader(), total])
+	elif leaders != ["Ada 3 of 1", "Bo 5 of 2", "Ada 7 of 2"]:
+		_fail("unexpected leader_changed signals: %s" % [leaders])
+	board.title = "Finals"
+	if board.title != "Finals":
+		_fail("expected title to be Finals, got %s" % board.title)
+	board.free()
+
 
 func _process(_delta: float) -> void:
 	if _failed:

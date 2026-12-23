@@ -12,14 +12,15 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
+  8. Extensions contain no C, and their gdblood_entry.blood differs only in its namespace.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import pathlib
 import re
+import pathlib
 import subprocess
 import sys
 
@@ -185,10 +186,11 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
     if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
         errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
-    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL"}:
+    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
+    binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
 
     for version, (api, interface) in dumps.items():
         accepted = {}
@@ -230,14 +232,24 @@ def builtin_layouts(api: dict, section: str) -> dict[str, str]:
     raise ValueError(f"{section} has no float_64 configuration")
 
 
-def check_callback_typedef_parity(errors: list[str]) -> None:
-    header = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.h").read_text(encoding="utf-8")
-    forwarder = (ROOT / "examples/hello_gdblood/hello_callbacks.c").read_text(encoding="utf-8")
-    typedef_re = re.compile(r"^typedef\s+[^;]+\(\*gdblood_[^;]+;", re.MULTILINE)
-    header_defs = {m.group(0) for m in typedef_re.finditer(header)}
-    forwarder_defs = {m.group(0) for m in typedef_re.finditer(forwarder)}
-    for d in sorted(forwarder_defs - header_defs):
-        errors.append(f"callback typedef drift in hello_callbacks.c: {d}")
+def check_extensions_are_blood_only(errors: list[str]) -> None:
+    for source in sorted((ROOT / "examples").rglob("*.[ch]")):
+        if ".blood" not in source.parts:
+            errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
+    entry = ROOT / "examples/hello_gdblood/gdblood_entry.blood"
+    if not entry.is_file():
+        errors.append("missing examples/hello_gdblood/gdblood_entry.blood")
+        return
+    # Members of one Blood workspace share namespaces, so each entry file needs its own.
+    expected = without_namespace(entry)
+    for other in sorted((ROOT / "examples").glob("*/gdblood_entry.blood")):
+        if without_namespace(other) != expected:
+            errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
+
+
+def without_namespace(source: pathlib.Path) -> list[str]:
+    lines = source.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if not line.startswith("namespace ")]
 
 
 def check_tracked_artifacts(errors: list[str]) -> None:
@@ -263,7 +275,7 @@ def main() -> int:
     check_vendored_header(errors)
     check_no_unsafe_in_runtime_or_examples(errors)
     check_generated_banners(errors)
-    check_callback_typedef_parity(errors)
+    check_extensions_are_blood_only(errors)
     dumps = load_godot_dumps(errors)
     check_built_for_minimum(errors, dumps)
     if MINIMUM_GODOT in dumps:

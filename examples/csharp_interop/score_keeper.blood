@@ -1,0 +1,31 @@
+namespace csharp_interop
+
+@derive(gdblood.Signal)
+pub struct ScoreChanged {
+    pub score: i64
+    pub label: str
+}
+
+@derive(gdblood.Class)
+pub struct ScoreKeeper {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub score: i64 = 0
+    @gdblood.Class(export) pub label: str = ""
+    pub ready_count: i64 = 0
+}
+
+pub fn ScoreKeeper.members(mut m: gdblood.Members<ScoreKeeper>) needs { gdblood.Godot } {
+    m.ready() { mut s => s.ready_count += 1 }
+    m.method2("add", "a", "b") { mut _, a: i64, b: i64 => a + b }
+    m.method1("add_points", "points") { mut s, points: i64 => s.add_points(points) }
+    m.method0("ready_count") { mut s => s.ready_count }
+    m.method1("standings_text", "rows") { mut _, rows: i64 => standings_text(rows) }
+    m.method2("standing_field", "row", "field") { mut _, row: i64, field: i64 => standing_field(row, field) }
+    m.signals.add<ScoreChanged>()
+}
+
+pub fn ScoreKeeper.add_points(mut s: ScoreKeeper, points: i64) -> i64 needs { gdblood.Godot } {
+    s.score += points
+    s.node.as_object().emit(ScoreChanged { score: s.score, label: s.label.clone() })
+    s.score
+}
