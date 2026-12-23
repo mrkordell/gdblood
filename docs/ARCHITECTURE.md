@@ -63,33 +63,41 @@ not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 Blood `cdylib` builds enforce two strict contracts at the C boundary:
 
 - **Symbol visibility:** A linker version script hides all non-`@export`
-  symbols. Extension entry points (such as `gdblood_hello_library_init`) must
-  therefore be declared with `@export(...)` in Blood and forward to the C
-  bootstrapper that passes callback addresses into `gdblood_sys_init`.
+  symbols, and only the package being built keeps its `@export`s. Each
+  extension therefore carries the same `gdblood_entry.blood`, which exports
+  `gdblood_library_init` and `gdblood_dispatch`. The C layer finds the second
+  through a weak symbol.
 - **Non-null / disjoint parameters:** Generated `@export` wrappers trap
   (`assertion_failed`) if non-optional pointer parameters receive `NULL` or
-  alias a writable parameter. Unused nullable Godot callback pointers (`args`
-  for 0-arg calls, `ret` for `void` virtuals) are either omitted from the Blood
-  `@export` signature or replaced with a non-null sentinel pointer in the C
-  forwarder (`examples/hello_gdblood/hello_callbacks.c`).
+  alias a writable parameter. `gdblood_dispatch` takes only integers, so Godot's
+  nullable callback pointers never reach an export; C keeps them in the current
+  call frame.
+- **Null from C:** An `extern` that returns `NULL` as a plain `Ptr`/`MutPtr`
+  traps too. Declare results and arguments that can be null as `Option`.
 
 ### Instance state without `std.Unsafe`
 
 Blood forbids mutable globals and restricts `std.Unsafe` to `std`/compiler
-realms. Per-instance state for Godot nodes lives in memory allocated via
-Godot's `mem_alloc2` / `mem_free2`:
+realms. A class is an ordinary struct kept in a `std.hot` box:
 
-- `gdblood_hello_create_instance` allocates a fixed-layout buffer, checks both
-  `owner` and `state_raw` for `NULL` (destroying `owner` if allocation fails),
-  stores the owning `Node2D` pointer, initializes `HelloSpinnerState`, and binds
-  the buffer via `object_set_instance`.
-- `gdblood_sys_slot_{read,write}_{ptr,f64,i64,u8}` and
-  `gdblood_sys_{deref,write}_{f64,i64,u8}` perform alignment-safe `memcpy`
-  loads/stores so extension code stays free of `std.Unsafe`.
-- `gdblood_hello_free_instance` releases the buffer with `mem_free2`.
+- On create, C constructs the engine object and asks Blood for a box handle. If
+  Blood refuses, C destroys the object again. The handle carries a generation
+  and type, so a stale or foreign one is rejected.
+- A method takes the struct out of the box, runs, and puts it back. Nothing is
+  copied but the struct's own fields, and a second call meanwhile finds the box
+  empty and is refused.
+- On free, Blood drops the struct once. If a method of that object is still
+  running, the running method drops its own value when it returns.
+- C counts live objects and warns at unload if any were never freed.
 
-Extensions that prefer owning movable Blood values without hand-computed byte
-offsets can use `gdblood.InstanceSlotTable<T>` and store its integer handle.
+### One dispatch export
+
+`gdblood_sys_library_init` installs C forwarders that push a frame and call
+`gdblood_dispatch(event, class_id, member, instance)`. `gdblood.Extension` and
+`gdblood.Members` list classes and methods as functions, because Blood has no
+globals to keep a table in; a class or member's number is its place in the list.
+Property accessors use the negative numbers. Signals emitted inside a frame wait
+until it ends, and a trap is reported through Godot's error log.
 
 ### Thread-local caching and interning
 
@@ -143,6 +151,5 @@ silently dropping data.
 
 `pkg/gdblood_sys/tests/dispatch_mock_test.c` mocks
 `GDExtensionInterfaceGetProcAddress` so the C11 dispatch shim is tested under
-ASan and UBSan without requiring a Godot binary. `scripts/check_invariants.py`
-also verifies callback typedef parity between `gdextension_dispatch.h` and
-`examples/hello_gdblood/hello_callbacks.c`.
+ASan and UBSan without requiring a Godot binary. It stands in for an extension by
+defining `gdblood_dispatch` itself.
