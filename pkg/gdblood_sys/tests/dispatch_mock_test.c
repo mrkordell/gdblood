@@ -22,6 +22,7 @@ static GDExtensionClassMethodCall g_last_method_call_fn = NULL;
 static void *g_last_instance = NULL;
 static int g_objects_destroyed = 0;
 static int g_signals_sent = 0;
+static int64_t g_last_notification = 0;
 static char g_last_error[256];
 static char g_last_error_function[256];
 static GDExtensionClassMethodPtrCall g_last_method_ptrcall_fn = NULL;
@@ -691,6 +692,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(g_register_class_calls == registered);
             gdblood_sys_method_spec_begin((const uint8_t *)"Adder", 5, (const uint8_t *)"add", 3, 1, 1, 0, 2);
             assert(gdblood_sys_method_spec_commit() == 0);
+            gdblood_sys_listen_notifications(1, 3);
             return 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() != NULL);
@@ -713,6 +715,10 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_CALL:
             g_seen_handle = instance;
             if (member == 2) {
+                return 0;
+            }
+            if (member == 3) {
+                g_last_notification = gdblood_sys_frame_arg_i64(0);
                 return 0;
             }
             if (member == 4) {
@@ -782,6 +788,10 @@ static void test_blood_classes(void) {
     g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, member, NULL, NULL);
     assert(g_seen_handle == 77);
     gdblood_sys_string_name_destroy(&ready);
+
+    // A notification reaches the member that listens for it.
+    g_last_class_info.notification_func(g_last_instance, 13, 0);
+    assert(g_last_notification == 13);
 
     // An untyped argument and result cross as Variants.
     gdblood_variant_t any, echoed;

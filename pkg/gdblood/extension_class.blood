@@ -130,7 +130,7 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable>(
                 std.bytes.of_str(name).view_of(),
                 std.bytes.of_str(Class.base_name<T>()).view_of(),
             ) == 0 { return .None }
-            .Some(Members { pass: .Register, signals: SignalList { class_name: name.clone() } })
+            .Some(Members { pass: .Register, class_id, signals: SignalList { class_name: name.clone() } })
         }
         .Unload => {
             gdblood_sys.GdExtensionDispatch.unregister_blood_class(class_id)
@@ -318,6 +318,7 @@ priv enum MemberPass { Register, FindVirtual, Call, Describe }
 pub struct Members<T> {
     pub signals: SignalList = SignalList {}
     priv pass: MemberPass
+    priv class_id: i64 = 0
     priv turn: i64 = 0
     priv found: i64 = 0
     priv member: i64 = 0
@@ -469,6 +470,23 @@ pub fn Members.property<T>(
         "set_$name",
         "get_$name",
     )
+}
+
+/// Receives every notification sent to the object, such as `NODE_NOTIFICATION_PAUSED` or
+/// `CONTROL_NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
+/// gets none.
+@inline(always)
+pub fn Members.notification<T: Class + std.Storable + std.Portable>(
+    mut m: Members<T>,
+    body: |Instance<T>, i64| -> (),
+) needs { Godot } {
+    if take_turn(mut m) { body(Instance { handle: m.instance }, gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
+    if !(m.pass is .Call) { m.listen_notifications() }
+}
+
+priv fn Members.listen_notifications<T>(m: Members<T>) needs { Godot } {
+    m.describe("_notification")
+    if m.pass is .Register { gdblood_sys.GdExtensionDispatch.listen_notifications(m.class_id, m.turn) }
 }
 
 // The overrides themselves (`m.ready`, `m.gui_input`, `m.base_button_toggled`) are generated from

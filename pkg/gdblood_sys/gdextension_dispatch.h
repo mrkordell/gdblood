@@ -412,6 +412,8 @@ uint8_t gdblood_sys_register_blood_class(
     const uint8_t *parent_name, size_t parent_len);
 // Does nothing for a class that `gdblood_sys_register_blood_class` refused.
 void gdblood_sys_unregister_blood_class(int64_t class_id);
+// Sends the class's notifications to `member`; without this it gets none.
+void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
 // Whether a class is `ancestor` or below it. Both must be registered.
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);

@@ -3047,6 +3047,7 @@ typedef struct {
     size_t name_len;
     char *parent;
     size_t parent_len;
+    int64_t notification_member;  // 0 unless the class listens to `_notification`.
 } gdblood_class_t;
 
 typedef struct {
@@ -3301,6 +3302,27 @@ static void gdblood_blood_call_virtual(
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)(intptr_t)member);
 }
 
+static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
+    (void)reversed;
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!instance || instance->broken) {
+        return;
+    }
+    // Every object gets many of these, so a class that does not listen costs no Blood call.
+    int64_t member = g_classes[instance->class_id].notification_member;
+    if (member == 0) {
+        return;
+    }
+    const int64_t code = what;
+    const void *args[1] = {&code};
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.args = args;
+    frame.arg_count = 1;
+    frame.typed = 1;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+}
+
 static int32_t gdblood_blood_call(
     int64_t member, void *instance_ptr, const void *const *args, int64_t arg_count, void *ret) {
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
@@ -3348,7 +3370,8 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
         return 0;
     }
     gdblood_sys_set_dispatch_callbacks(
-        gdblood_blood_create, gdblood_blood_free, NULL, NULL, NULL, NULL, gdblood_blood_call);
+        gdblood_blood_create, gdblood_blood_free, NULL, NULL, NULL, gdblood_blood_notification,
+        gdblood_blood_call);
     gdblood_sys_set_extended_callbacks(NULL, NULL, NULL, NULL, NULL, gdblood_blood_ptrcall);
     g_rt.virtual_data_cb = gdblood_blood_find_virtual;
     g_rt.virtual_call_cb = gdblood_blood_call_virtual;
@@ -3418,6 +3441,12 @@ uint8_t gdblood_sys_register_blood_class(
 void gdblood_sys_unregister_blood_class(int64_t class_id) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].name) {
         gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
+    }
+}
+
+void gdblood_sys_listen_notifications(int64_t class_id, int64_t member) {
+    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
+        g_classes[class_id].notification_member = member;
     }
 }
 
