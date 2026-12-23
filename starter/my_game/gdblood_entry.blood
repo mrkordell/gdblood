@@ -1,0 +1,22 @@
+/// The two symbols Godot and gdblood's C layer call. Copy this file into every extension and
+/// change only the namespace, to the extension's own; the game's `classes` function is beside it.
+///
+/// Blood 0.0.19 only exports symbols from the package being built, so a library cannot carry
+/// them for you.
+namespace my_game
+
+@export("gdblood_library_init")
+pub fn library_init(
+    get_proc_address: std.ffi.MutPtr<u8>,
+    library: std.ffi.MutPtr<u8>,
+    r_initialization: std.ffi.MutPtr<u8>,
+) -> u8 needs { gdblood.Godot } {
+    gdblood.library_init(get_proc_address, library, r_initialization)
+}
+
+@export("gdblood_dispatch")
+pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64) -> i64 needs { gdblood.Godot } {
+    let ext = gdblood.Extension.from_callback(event, class_id, member, instance)
+    classes(mut ext)
+    ext.answer()
+}

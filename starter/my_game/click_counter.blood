@@ -1,0 +1,38 @@
+namespace my_game
+
+priv const CLICKED: gdblood.Handler<ClickCounter, ()> = gdblood.Handler { name: "clicked" }
+
+/// A button that counts its clicks.
+@derive(gdblood.Class)
+pub struct ClickCounter {
+    pub node: gdblood.CenterContainer
+    pub clicks: i64 = 0
+    pub button: gdblood.Button = gdblood.Button.none()
+}
+
+pub fn ClickCounter.members(mut m: gdblood.Members<ClickCounter>) needs { gdblood.Godot } {
+    m.ready(ClickCounter.build)
+    m.handler0(CLICKED, ClickCounter.clicked)
+}
+
+pub fn ClickCounter.build(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+    let button = gdblood.Button.new()
+    button.set_text("Click me")
+    button.on_pressed(me, CLICKED)
+    let screen = me.edit() { mut s => s.button = button; s.node }
+    screen.add_child(button)
+}
+
+pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+    let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
+    button.set_text(click_text(clicks))
+}
+
+pub fn click_text(clicks: i64) -> str {
+    if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
+}
+
+test "one click is not `1 times`" {
+    assert click_text(1) == "Clicked once"
+    assert click_text(2) == "Clicked 2 times"
+}

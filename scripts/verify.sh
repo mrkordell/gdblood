@@ -43,12 +43,13 @@ done
 
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
-"$BLOOD" lint
+# Named files, because the generated ones repeat Godot's own signatures.
+"$BLOOD" lint pkg/*/*.blood examples/*/*.blood
 # The default dev build of the tests does not link on every machine with Blood 0.0.19
 # (anomalyco/blood#59). The release build runs the same tests.
 "$BLOOD" test --release
 
-echo "[6/7] Build example cdylibs"
+echo "[6/7] Build example cdylibs and a copy of the starter"
 examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do
   project="examples/$example/godot_project"
@@ -59,6 +60,12 @@ for example in "${examples[@]}"; do
   echo "res://$example.gdextension" > "$project/.godot/extension_list.cfg"
   "$BLOOD" build "$example" --emit cdylib -o "$project/bin/lib$example.so"
 done
+
+starter_copy="$codegen_out/starter"
+cp -r starter "$starter_copy"
+mkdir "$starter_copy/gdblood"
+cp -r pkg "$starter_copy/gdblood/"
+PATH="$(dirname "$(command -v "$BLOOD")"):$PATH" "$starter_copy/build.sh"
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"

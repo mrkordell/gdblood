@@ -98,7 +98,7 @@ def check_vendored_header(errors: list[str]) -> None:
 
 
 def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
-    for folder in ("pkg/gdblood", "examples"):
+    for folder in ("pkg/gdblood", "examples", "starter"):
         for blood_file in sorted((ROOT / folder).rglob("*.blood")):
             text = blood_file.read_text(encoding="utf-8")
             if "std.Unsafe" in text:
@@ -232,7 +232,7 @@ def builtin_layouts(api: dict, section: str) -> dict[str, str]:
 
 
 def check_extensions_are_blood_only(errors: list[str]) -> None:
-    for source in sorted((ROOT / "examples").rglob("*.[ch]")):
+    for source in sorted([*(ROOT / "examples").rglob("*.[ch]"), *(ROOT / "starter").rglob("*.[ch]")]):
         if ".blood" not in source.parts:
             errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
     entry = ROOT / "examples/hello_gdblood/gdblood_entry.blood"
@@ -241,7 +241,7 @@ def check_extensions_are_blood_only(errors: list[str]) -> None:
         return
     # Members of one Blood workspace share namespaces, so each entry file needs its own.
     expected = without_namespace(entry)
-    for other in sorted((ROOT / "examples").glob("*/gdblood_entry.blood")):
+    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood"), *(ROOT / "starter").glob("*/gdblood_entry.blood")]):
         if without_namespace(other) != expected:
             errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
 
