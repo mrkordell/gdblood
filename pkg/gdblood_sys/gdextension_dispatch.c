@@ -3677,9 +3677,17 @@ void gdblood_sys_frame_return_f64(double value) {
 
 void gdblood_sys_frame_return_object(void *object) {
     void *ret = gdblood_frame_result();
-    if (ret) {
-        g_frame->typed ? gdblood_sys_slot_write_ptr(ret, 0, object)
-                       : gdblood_sys_variant_from_object(ret, object);
+    if (!ret) {
+        return;
+    }
+    if (g_frame->typed) {
+        // The caller drops one reference to a RefCounted result. Making a Variant takes that
+        // reference, so the Variant is left undestroyed. It holds nothing else.
+        gdblood_variant_t owner = {{0}};
+        gdblood_sys_variant_from_object(&owner, object);
+        gdblood_sys_slot_write_ptr(ret, 0, object);
+    } else {
+        gdblood_sys_variant_from_object(ret, object);
     }
 }
 

@@ -248,6 +248,14 @@ func _check_conversions() -> void:
 	_expect(node.shift(Rect2(1, 2, 3, 4)) == Rect2(2, 2, 3, 4), "a typed Rect2 changed on the way")
 	_expect(untyped.shift(Rect2i(1, 2, 3, 4)) == Rect2(2, 2, 3, 4), "a Rect2i does not convert to a Rect2")
 	_expect(node.same_object(null) == null and node.same_object(self) == self, "objects changed on the way")
+	# GDScript only takes its typed path here because the call has no object arguments.
+	var shared := StyleBoxFlat.new()
+	node.tell_when_freed(shared)
+	var same: Object = node.get_witness()
+	_expect(same == shared, "a typed call returned another object")
+	same = null
+	_expect(is_instance_valid(shared) and shared.get_reference_count() == 1, "a typed call took a reference from its result")
+	node.tell_when_freed(null)
 	node.tags = PackedStringArray(["x", "y"])
 	_expect(node.tags == PackedStringArray(["x", "y"]), "tags are %s" % node.tags)
 	_expect(node.level == 1 and node.tint == Color(1, 0.5, 0.25), "exported defaults are wrong")
