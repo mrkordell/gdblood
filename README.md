@@ -105,8 +105,9 @@ Compared with the original at the point where the fork began, commit `e05b783` o
 - **A Blood class cannot extend another Blood class**, and an extension can have 65,535 live objects.
 - **Two pieces of fixed code remain:** a C layer inside gdblood, and a `gdblood_entry.blood` copied into each
   extension. [Architecture](docs/ARCHITECTURE.md) explains why Blood 0.0.19 needs them.
-- **Godot can crash on the first headless import** of a project with an extension
-  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). The starter's `build.sh` avoids it.
+- **`godot --headless --import` can crash as it exits** in a project with an extension
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). The starter's `build.sh` makes this
+  rare, but not impossible: run the import again. Playing the game is not affected.
 - **CI covers only the C layer and repository rules.** The Blood tests and Godot scenes are run by hand with
   `scripts/verify.sh`.
 
