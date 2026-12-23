@@ -44,7 +44,9 @@ done
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 "$BLOOD" lint
-"$BLOOD" test
+# The default dev build of the tests does not link on every machine with Blood 0.0.19
+# (anomalyco/blood#59). The release build runs the same tests.
+"$BLOOD" test --release
 
 echo "[6/7] Build example cdylibs"
 examples=(hello_gdblood hello_ui callback_checks)

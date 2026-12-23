@@ -55,7 +55,7 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
 
 blood check
 blood lint
-blood test
+blood test --release
 
 mkdir -p examples/hello_gdblood/godot_project/bin
 # List the extension first, or Godot crashes on exit from the first headless import.

@@ -56,7 +56,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
-   - `blood check && blood lint && blood test`
+   - `blood check && blood lint && blood test --release`
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,
      and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
