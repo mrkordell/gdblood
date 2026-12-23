@@ -19,8 +19,8 @@ await ToSignal(keeper, "score_changed");
 
 - **Keep names in a `static readonly StringName`** on busy paths. A plain string is converted on
   every call, which costs several times the call itself.
-- **Mistakes do not throw.** A missing method, a wrong argument or a trap in Blood prints an error
-  and returns an empty `Variant`, which `AsInt64()` turns into `0`.
+- **Mistakes do not throw.** A missing method, a wrong argument or a trap in Blood prints an error.
+  A trap returns a zero of the method's type; `AsInt64()` turns the empty `Variant` of the others into `0`.
 - **C# cannot inherit a Blood class.** `class Sub : ScoreKeeper` does not compile. Write a script for
   the engine base class (`KeeperScript : Node`) and attach it to the Blood node. GDScript can use
   `extends ScoreKeeper`.
@@ -47,19 +47,20 @@ Medians on a busy Ryzen 7 7700, rounded. Compare them with each other; do not re
 | | Editor build | Exported release |
 |---|---|---|
 | C# to C#, not inlined | 1 ns | 1 ns |
-| C# to Blood, direct | 13 ns | 14 ns |
+| C# to Blood, direct | 13 ns | 13 ns |
 | C# to an engine method | 35 ns | 11 ns |
-| C# to Blood through Godot, `Get` | 350 ns | 360 ns |
-| C# to Blood through Godot, `Call` with two arguments | 700 ns | 460 ns |
-| the same with an uncached name | 2,400 ns | 1,900 ns |
-| 40 rows of 6 numbers, one direct call | 0.12 µs | 0.17 µs |
-| 40 rows, one direct call per number | 6 µs | 7 µs |
-| 40 rows, one Godot call returning text to parse | 40 µs | 39 µs |
-| 40 rows, one Godot call per number | 170 µs | 100 µs |
-| 2,000 rows, one direct call | 5 µs | 9 µs |
-| 2,000 rows, one Godot call per number | 8,400 µs | 4,000 µs |
+| C# to Blood through Godot, `Get` | 200 ns | 140 ns |
+| C# to Blood through Godot, `Call` with two arguments | 520 ns | 230 ns |
+| the same with an uncached name | 1,900 ns | 1,600 ns |
+| 40 rows of 6 numbers, one direct call | 0.11 µs | 0.15 µs |
+| 40 rows, one direct call per number | 6 µs | 6 µs |
+| 40 rows, one Godot call returning text to parse | 35 µs | 38 µs |
+| 40 rows, one Godot call per number | 130 µs | 57 µs |
+| 2,000 rows, one direct call | 5 µs | 5 µs |
+| 2,000 rows, one Godot call per number | 6,600 µs | 2,900 µs |
 
-From GDScript in the editor build, a typed call took about 300 ns and an untyped one 350 ns.
+From GDScript in the editor build, a typed call of the same method took about 110 ns and an
+untyped one 160 ns.
 
 Use Godot calls for actions, properties and signals, where there are a few per frame. Hand over
 tables and simulation results in one direct call.

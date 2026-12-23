@@ -1,7 +1,7 @@
 # Platforms
 
 What a `gdblood` extension can ship on with Blood `0.0.19`. Everything here was built from Linux
-`x86_64`, using Godot 4.7.2 and the bindings regenerated for it. Godot was not run on Windows or macOS.
+`x86_64`, using Godot 4.7.2. Godot was not run on Windows or macOS.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
