@@ -58,6 +58,9 @@ blood lint
 blood test
 
 mkdir -p examples/hello_gdblood/godot_project/bin
+# List the extension first, or Godot crashes on exit from the first headless import.
+mkdir -p examples/hello_gdblood/godot_project/.godot
+echo "res://hello_gdblood.gdextension" > examples/hello_gdblood/godot_project/.godot/extension_list.cfg
 blood build hello_gdblood \
   --emit cdylib \
   --emit-header examples/hello_gdblood/godot_project/bin/hello_gdblood.h \

@@ -42,6 +42,11 @@ echo "[5/7] Blood check, lint, and test"
 
 echo "[6/7] Build hello_gdblood cdylib"
 mkdir -p examples/hello_gdblood/godot_project/bin
+# Godot segfaults on exit when a headless import first discovers an extension that
+# registers a class: a deferred EditorHelp call runs after the editor freed its docs
+# (godotengine/godot#111645). A listed extension loads at startup, which avoids it.
+mkdir -p examples/hello_gdblood/godot_project/.godot
+echo "res://hello_gdblood.gdextension" > examples/hello_gdblood/godot_project/.godot/extension_list.cfg
 "$BLOOD" build hello_gdblood \
   --emit cdylib \
   -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
