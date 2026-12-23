@@ -48,7 +48,17 @@ pub fn Instance.downcast<T: Class + std.Storable + std.Portable>(object: Object)
 }
 
 priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
-    Object.from_id(construct_id(Class.class_name<T>()))
+    let class_name = Class.class_name<T>()
+    let object = Object.from_id(construct_id(class_name))
+    if object.is_null() && !class_inherits(class_name, "Object") {
+        print_error(
+            "Godot does not know the class `$class_name`. Add `ext.class($class_name.members)` to `classes` in extension.blood.",
+            "gdblood.Instance.new",
+            "gdblood",
+            0,
+        )
+    }
+    object
 }
 
 priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
