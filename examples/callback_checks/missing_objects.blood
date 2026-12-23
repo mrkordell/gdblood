@@ -1,0 +1,41 @@
+namespace callback_checks
+
+/// Asks Godot for objects that do not exist, once for each way the bindings return an object.
+/// Returns the lookups that did not come back empty.
+pub fn lookups_that_found_something() -> Vec<str> needs { gdblood.Godot } {
+    let found: Vec<str> = []
+    let node = gdblood.Node.new()
+    defer gdblood.destroy_object(node.as_object())
+    let nowhere = "res://nowhere.tres"
+
+    if node.get_parent() is .Some(_) { found.push("node, no arguments") }
+    if node.find_child("Nobody") is .Some(_) { found.push("node, with arguments") }
+    if gdblood.Node.none().get_parent() is .Some(_) { found.push("node of a null object") }
+    if gdblood.Node.none().find_child("Nobody") is .Some(_) { found.push("child of a null object") }
+    if gdblood.Button.downcast(node.as_object()) is .Some(_) { found.push("downcast to another class") }
+    if gdblood.construct_by_name("NoSuchClass") is .Some(_) { found.push("object of an unknown class") }
+
+    let texture = gdblood.AtlasTexture.new()
+    defer texture.release()
+    if texture.object.get_atlas() is .Some(atlas) {
+        atlas.release()
+        found.push("resource, no arguments")
+    }
+    if gdblood.ResourceLoader.singleton().get_cached_ref(nowhere) is .Some(cached) {
+        cached.release()
+        found.push("resource, with arguments")
+    }
+    if gdblood.FileAccess.open(nowhere, gdblood.FILE_ACCESS_READ) is .Some(file) {
+        file.release()
+        found.push("resource from a static method")
+    }
+
+    let missing = node.as_object().get_meta("nothing", .Object(gdblood.Object.none()))
+    if !(missing.value is .Nil) { found.push("null object in a Variant") }
+    missing.release()
+    let returned = node.as_object().call("get_parent")
+    if !(returned.value is .Nil) { found.push("null object from a vararg call") }
+    returned.release()
+    if node.get_children().len() != 0 { found.push("children of a lone node") }
+    found
+}

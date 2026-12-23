@@ -1,0 +1,47 @@
+namespace callback_checks
+
+// Resources whose overrides take and return the types that need the most care: references,
+// arrays, dictionaries, names, resource ids and plain structs.
+
+@derive(gdblood.Class)
+pub struct CheckerTexture {
+    pub node: gdblood.Texture2D
+    pub drawn: Vec<gdblood.Variant> = []
+}
+
+pub fn CheckerTexture.members(mut m: gdblood.Members<CheckerTexture>) needs { gdblood.Godot } {
+    m.texture2d_get_width() { _me => 2 }
+    m.texture2d_get_height() { _me => 1 }
+    m.texture2d_has_alpha() { _me => true }
+    m.texture2d_get_image() { _me =>
+        gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, [255, 0, 0, 255, 0, 0, 255, 128])
+    }
+    m.texture2d_draw_rect_region() { me, canvas, rect, source, modulate, transpose, clip => me.edit() { mut s =>
+        s.drawn = [.RID(canvas), .Rect2(rect), .Rect2(source), .Color(modulate), .Bool(transpose), .Bool(clip)]
+    } }
+    m.method0("get_drawn") { me => me.read() { s => s.drawn.clone() } }
+}
+
+@derive(gdblood.Class)
+pub struct SingleSurfaceMesh {
+    pub node: gdblood.Mesh
+    pub material_id: i64 = 0
+}
+
+pub fn SingleSurfaceMesh.members(mut m: gdblood.Members<SingleSurfaceMesh>) needs { gdblood.Godot } {
+    m.mesh_get_surface_count() { _me => 1 }
+    m.mesh_surface_get_arrays() { _me, _index => [.PackedVector3Array([gdblood.Vector3.new(1.0, 2.0, 3.0)]), .Nil] }
+    m.mesh_get_blend_shape_count() { _me => 1 }
+    m.mesh_get_blend_shape_name() { _me, index => "shape_$index" }
+    m.mesh_get_aabb() { _me => gdblood.AABB {
+        position: gdblood.Vector3.new(1.0, 2.0, 3.0)
+        size: gdblood.Vector3.new(4.0, 5.0, 6.0)
+    } }
+    m.mesh_surface_set_material() { me, _index, material => {
+        let id = if material.is_null() { 0 } else { material.as_object().get_instance_id() }
+        me.edit() { mut s => s.material_id = id }
+    } }
+    // `.None` is null.
+    m.mesh_surface_get_material() { _me, _index => .None }
+    m.method0("get_material_id") { me => me.read() { s => s.material_id } }
+}

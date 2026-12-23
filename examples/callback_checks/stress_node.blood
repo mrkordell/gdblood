@@ -1,0 +1,80 @@
+namespace callback_checks
+
+@derive(gdblood.Signal)
+pub struct Pinged {
+    pub count: i64
+    pub sender: gdblood.Object
+    pub at: gdblood.Vector2
+}
+
+/// A node that traps, frees itself and calls others at the worst moments.
+@derive(gdblood.Class)
+pub struct StressNode {
+    pub node: gdblood.Node
+    @gdblood.Class(export, options: "Easy,Hard") pub level: i32 = 1
+    @gdblood.Class(export) pub tint: gdblood.Color = gdblood.Color { r: 1.0, g: 0.5, b: 0.25, a: 1.0 }
+    @gdblood.Class(export) pub tags: Vec<str> = []
+    pub numbers: Vec<i64> = []
+    pub text: str = "a string long enough to live on the heap"
+    pub ticks: i64 = 0
+    pub witness: gdblood.Object = gdblood.Object.none()
+}
+
+pub fn StressNode.members(mut m: gdblood.Members<StressNode>) needs { gdblood.Godot } {
+    m.method1("fill", "count") { me, count: i64 => me.edit() { mut s =>
+        for i in 0..count.to_u64() { s.numbers.push(i.to_i64()) }
+    } }
+    m.method1("number_at", "index") { me, index: i64 => me.read() { s => s.numbers[index.to_u64()] } }
+    m.method0("bump") { me => me.edit() { mut s => s.ticks += 1; s.ticks } }
+    m.method0("trap_in_edit") { me => me.edit() { mut s => s.ticks += 1; s.numbers[1000000] } }
+    m.method0("trap_outside") { me => {
+        let empty: Vec<i64> = []
+        empty[me.read() { s => s.numbers.len() }]
+    } }
+
+    m.method0("free_self") { me => {
+        let (object, count) = me.read() { s => (s.node.as_object(), s.numbers.len().to_i64()) }
+        gdblood.destroy_object(object)
+        count
+    } }
+    m.method0("free_self_in_edit") { me => me.edit() { mut s =>
+        gdblood.destroy_object(s.node.as_object())
+        s.text = "another string that is long enough for the heap"
+        s.numbers.len().to_i64()
+    } }
+    m.method0("free_then_read") { me => {
+        gdblood.destroy_object(me.read() { s => s.node.as_object() })
+        me.read() { s => s.numbers.len().to_i64() }
+    } }
+
+    m.method1("ping", "at") { me, at: gdblood.Vector2 => {
+        me.emit(Pinged { count: 1, sender: me.read() { s => s.node.as_object() }, at })
+        at
+    } }
+    m.method1("poke_then_count", "other") { me, other: gdblood.Object => {
+        other.notification(NOTIFICATION_POKED)
+        me.read() { s => s.numbers.len().to_i64() }
+    } }
+
+    // Conversions between what GDScript passes and what the method declares.
+    m.method1("same_object", "object") { _me, object: gdblood.Object => object }
+    m.method3("mix", "red", "green", "rest") { _me, red: f32, green: bool, rest: gdblood.Color =>
+        gdblood.Color { r: red, g: if green { 1.0 } else { 0.0 }, b: rest.b, a: rest.a }
+    }
+    m.method2("join", "parts", "separator") { _me, parts: Vec<str>, separator: str => std.text.join(parts, separator) }
+    m.method1("shift", "rect") { _me, rect: gdblood.Rect2 => {
+        let moved = rect
+        moved.position.x += 1.0
+        moved
+    } }
+
+    m.method0("lookups_that_found_something") { _me => lookups_that_found_something() }
+
+    // The last thing an object hears; its state still works.
+    m.method1("tell_when_freed", "witness") { me, witness: gdblood.Object => me.edit() { mut s => s.witness = witness } }
+    m.notification() { me, what => if what == gdblood.OBJECT_NOTIFICATION_PREDELETE {
+        let (witness, count) = me.read() { s => (s.witness, s.numbers.len().to_i64()) }
+        if !witness.is_null() { witness.call("on_freed", [.Int(count)]).release() }
+    } }
+    m.signals.add<Pinged>()
+}

@@ -1,0 +1,84 @@
+namespace callback_checks
+
+/// Sent by the test scene and passed on, to check notifications that cross each other.
+pub const NOTIFICATION_POKED: i64 = 1234
+pub const NOTIFICATION_PASSED_ON: i64 = 1235
+
+/// A control that writes down every way Godot calls it while it is itself calling Godot.
+@derive(gdblood.Class)
+pub struct Dial {
+    pub node: gdblood.Control
+    pub slider: gdblood.Range = gdblood.Range.none()
+    pub child: gdblood.Node = gdblood.Node.none()
+    pub level: f64 = 0.0
+    pub seen: Vec<str> = []
+}
+
+pub fn Dial.members(mut m: gdblood.Members<Dial>) needs { gdblood.Godot } {
+    m.ready() { me => {
+        let (node, child) = me.edit() { mut s => s.note("ready"); (s.node, s.child) }
+        if !child.is_null() { node.as_node().add_child(child) }
+    } }
+    m.draw() { me => me.edit() { mut s => s.note("draw") } }
+    m.get_minimum_size() { me => me.edit() { mut s =>
+        s.note("minimum_size")
+        gdblood.Vector2.new(40.0 + s.level.to_f32(), 20.0)
+    } }
+    m.get_tooltip() { me, at => me.read() { s => "level ${s.level} at ${at.x}" } }
+    m.notification() { me, what => Dial.notified(me, what) }
+
+    m.method2("bind", "slider", "child") { me, slider: gdblood.Object, child: gdblood.Object =>
+        me.edit() { mut s =>
+            s.slider = gdblood.Range.from_raw(slider.raw)
+            s.child = gdblood.Node.from_raw(child.raw)
+        }
+    }
+    m.method1("set_level", "level") { me, level: f64 => me.read() { s => s.slider }.set_value(level) }
+    m.method1("on_level", "level") { me, level: f64 => me.edit() { mut s => s.level = level; s.note("level $level") } }
+    m.method0("grow") { me => Dial.node_of(me).set_size(gdblood.Vector2.new(300.0, 200.0)) }
+    m.method0("measure") { me => Dial.node_of(me).get_combined_minimum_size() }
+    m.method0("measure_again") { me => {
+        Dial.node_of(me).update_minimum_size()
+        Dial.node_of(me).get_combined_minimum_size()
+    } }
+    m.method0("conceal") { me => Dial.node_of(me).as_canvas_item().hide() }
+    m.method0("rename") { me => Dial.node_of(me).as_node().set_name("Renamed") }
+    m.method0("redraw") { me => Dial.node_of(me).as_canvas_item().queue_redraw() }
+    m.method0("poke_child") { me => me.read() { s => s.child }.as_object().notification(NOTIFICATION_POKED) }
+    m.method0("poke_child_inside_edit") { me => me.edit() { mut s =>
+        s.child.as_object().notification(NOTIFICATION_POKED)
+        s.note("edit_finished")
+    } }
+    m.method1("on_event", "what") { me, what: str => me.edit() { mut s => s.note(what) } }
+    m.method0("take_seen") { me => me.edit() { mut s =>
+        let seen = s.seen.clone()
+        s.seen.clear()
+        seen
+    } }
+}
+
+pub fn Dial.note(mut s: Dial, what: str) { s.seen.push(what.clone()) }
+
+pub fn Dial.node_of(me: gdblood.Instance<Dial>) -> gdblood.Control needs { gdblood.Godot } {
+    me.read() { s => s.node }
+}
+
+pub fn Dial.notified(me: gdblood.Instance<Dial>, what: i64) needs { gdblood.Godot } {
+    let node = me.edit() { mut s => s.note("notification $what"); s.node }
+    if what == NOTIFICATION_POKED {
+        node.as_object().notification(NOTIFICATION_PASSED_ON)
+    }
+}
+
+/// A button whose own `_toggled` runs while it sets itself pressed.
+@derive(gdblood.Class)
+pub struct Knob {
+    pub node: gdblood.Button
+    pub toggles: i64 = 0
+}
+
+pub fn Knob.members(mut m: gdblood.Members<Knob>) needs { gdblood.Godot } {
+    m.base_button_toggled() { me, on => me.edit() { mut s => if on { s.toggles += 1 } } }
+    m.method0("switch_on") { me => me.read() { s => s.node }.as_base_button().set_pressed(true) }
+    m.method0("get_toggles") { me => me.read() { s => s.toggles } }
+}

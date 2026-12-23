@@ -47,7 +47,7 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" test
 
 echo "[6/7] Build example cdylibs"
-examples=(hello_gdblood hello_ui)
+examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do
   project="examples/$example/godot_project"
   mkdir -p "$project/bin" "$project/.godot"
