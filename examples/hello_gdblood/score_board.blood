@@ -1,0 +1,67 @@
+namespace hello_gdblood
+
+/// Emitted when a different player takes the lead.
+@derive(gdblood.Signal)
+pub struct LeaderChanged {
+    pub leader: str
+    pub points: i64
+}
+
+pub struct ScoreRow {
+    pub player: str
+    pub points: i64
+}
+
+/// A plain `Node` whose state owns strings and a growing list.
+@derive(gdblood.Class)
+pub struct ScoreBoard {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub title: str = "Scores"
+    pub rows: Vec<ScoreRow> = []
+}
+
+pub fn ScoreBoard.members(mut m: gdblood.Members<ScoreBoard>) needs { gdblood.Godot } {
+    m.method2("add_points", "player", "points") { mut s, player: str, points: i64 => s.add_points(player, points) }
+    m.method0("leader") { mut s => s.leader() }
+    m.method0("player_count") { mut s => s.rows.len().to_i64() }
+    m.signals.add<LeaderChanged>()
+}
+
+pub fn ScoreBoard.add_points(mut s: ScoreBoard, player: str, points: i64) -> i64 needs { gdblood.Godot } {
+    let before = s.leader()
+    let total = s.record(player, points)
+    let after = s.leader()
+    if after != before { s.node.as_object().emit(LeaderChanged { leader: after, points: total }) }
+    total
+}
+
+/// Adds `points` to `player` and returns the player's total.
+pub fn ScoreBoard.record(mut s: ScoreBoard, player: str, points: i64) -> i64 {
+    for i in 0..s.rows.len() {
+        if s.rows[i].player == player {
+            s.rows[i].points += points
+            return s.rows[i].points
+        }
+    }
+    s.rows.push(ScoreRow { player: player.clone(), points })
+    points
+}
+
+/// The player with the most points, or `""` on an empty board.
+pub fn ScoreBoard.leader(s: ScoreBoard) -> str {
+    if s.rows.len() == 0 { return "" }
+    let best: u64 = 0
+    for i in 1..s.rows.len() {
+        if s.rows[i].points > s.rows[best].points { best = i }
+    }
+    s.rows[best].player.clone()
+}
+
+test "ScoreBoard follows the leader" {
+    let s = ScoreBoard { node: gdblood.Node.from_raw(std.ffi.MutPtr.null()) }
+    assert s.leader() == ""
+    assert s.record("Ada", 3) == 3 && s.record("Bo", 5) == 5
+    assert s.leader() == "Bo"
+    assert s.record("Ada", 4) == 7
+    assert s.leader() == "Ada"
+}

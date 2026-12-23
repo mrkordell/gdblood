@@ -1,0 +1,194 @@
+namespace gdblood
+
+/// The service extension code names in `needs { gdblood.Godot }` when it calls the engine.
+pub bundle Godot = { gdblood_sys.GdExtensionDispatch }
+
+/// A Godot value held by Blood, on its way into or out of a property, method or signal.
+pub enum Value {
+    Nil
+    Bool { value: bool }
+    Int { value: i64 }
+    Float { value: f64 }
+    Text { value: str }
+    Vector2 { value: Vector2 }
+    Vector3 { value: Vector3 }
+    Color { value: Color }
+    Object { value: Object }
+}
+
+/// A Blood type that can be an exported property, a method argument or result, or a signal argument.
+pub trait GodotType {
+    fn variant_type() -> gdblood_sys.VariantType
+    fn to_value(x: Self) -> Value
+    fn from_value(move value: Value) -> Option<Self>
+}
+
+impl GodotType for () {
+    fn variant_type() -> gdblood_sys.VariantType { .Nil }
+    fn to_value(x: ()) -> Value { .Nil }
+    fn from_value(move value: Value) -> Option<()> { .Some(()) }
+}
+
+impl GodotType for bool {
+    fn variant_type() -> gdblood_sys.VariantType { .Bool }
+    fn to_value(x: bool) -> Value { .Bool { value: x } }
+    fn from_value(move value: Value) -> Option<bool> {
+        if value is .Bool { value: v } { .Some(v) } else { .None }
+    }
+}
+
+impl GodotType for i64 {
+    fn variant_type() -> gdblood_sys.VariantType { .Int }
+    fn to_value(x: i64) -> Value { .Int { value: x } }
+    fn from_value(move value: Value) -> Option<i64> {
+        if value is .Int { value: v } { .Some(v) } else { .None }
+    }
+}
+
+/// Refuses a Godot integer that does not fit instead of cutting it down.
+impl GodotType for i32 {
+    fn variant_type() -> gdblood_sys.VariantType { .Int }
+    fn to_value(x: i32) -> Value { .Int { value: x.to_i64() } }
+    fn from_value(move value: Value) -> Option<i32> {
+        if value is .Int { value: v } && v.to_i32().to_i64() == v { .Some(v.to_i32()) } else { .None }
+    }
+}
+
+impl GodotType for f64 {
+    fn variant_type() -> gdblood_sys.VariantType { .Float }
+    fn to_value(x: f64) -> Value { .Float { value: x } }
+    fn from_value(move value: Value) -> Option<f64> {
+        if value is .Float { value: v } { .Some(v) } else { .None }
+    }
+}
+
+impl GodotType for f32 {
+    fn variant_type() -> gdblood_sys.VariantType { .Float }
+    fn to_value(x: f32) -> Value { .Float { value: x.to_f64() } }
+    fn from_value(move value: Value) -> Option<f32> {
+        if value is .Float { value: v } { .Some(v.to_f32()) } else { .None }
+    }
+}
+
+impl GodotType for str {
+    fn variant_type() -> gdblood_sys.VariantType { .String }
+    fn to_value(x: str) -> Value { .Text { value: x.clone() } }
+    fn from_value(move value: Value) -> Option<str> {
+        match move value {
+            .Text { value: v } => .Some(v)
+            _ => .None
+        }
+    }
+}
+
+impl GodotType for Vector2 {
+    fn variant_type() -> gdblood_sys.VariantType { .Vector2 }
+    fn to_value(x: Vector2) -> Value { .Vector2 { value: x } }
+    fn from_value(move value: Value) -> Option<Vector2> {
+        if value is .Vector2 { value: v } { .Some(v) } else { .None }
+    }
+}
+
+impl GodotType for Vector3 {
+    fn variant_type() -> gdblood_sys.VariantType { .Vector3 }
+    fn to_value(x: Vector3) -> Value { .Vector3 { value: x } }
+    fn from_value(move value: Value) -> Option<Vector3> {
+        if value is .Vector3 { value: v } { .Some(v) } else { .None }
+    }
+}
+
+impl GodotType for Color {
+    fn variant_type() -> gdblood_sys.VariantType { .Color }
+    fn to_value(x: Color) -> Value { .Color { value: x } }
+    fn from_value(move value: Value) -> Option<Color> {
+        if value is .Color { value: v } { .Some(v) } else { .None }
+    }
+}
+
+/// Any engine object, or null (`object.raw.is_null()`); `Node2D.from_raw(object.raw)` and its siblings give it a class.
+impl GodotType for Object {
+    fn variant_type() -> gdblood_sys.VariantType { .Object }
+    fn to_value(x: Object) -> Value { .Object { value: x } }
+    fn from_value(move value: Value) -> Option<Object> {
+        if value is .Object { value: v } { .Some(v) } else { .None }
+    }
+}
+
+/// Reads argument `index` of the callback being served, or reports the mismatch to Godot.
+priv fn read_value(index: i64, wanted: gdblood_sys.VariantType) -> Option<Value> needs { Godot } {
+    let tag = wanted.to_raw_tag()
+    if gdblood_sys.GdExtensionDispatch.frame_arg_is(index, tag) == 0 { return .None }
+    .Some(match wanted {
+        .Bool => .Bool { value: gdblood_sys.GdExtensionDispatch.frame_arg_bool(index) != 0 }
+        .Int => .Int { value: gdblood_sys.GdExtensionDispatch.frame_arg_i64(index) }
+        .Float => .Float { value: gdblood_sys.GdExtensionDispatch.frame_arg_f64(index) }
+        .String => .Text { value: take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(index)) }
+        .Object => {
+            let object = gdblood_sys.GdExtensionDispatch.frame_arg_object(index) ?? std.ffi.MutPtr.null()
+            .Object { value: Object.from_raw(object) }
+        }
+        .Vector2 | .Vector3 | .Color => {
+            gdblood_sys.GdExtensionDispatch.frame_arg_floats(index, tag)
+            let x = gdblood_sys.GdExtensionDispatch.last_f32(0)
+            let y = gdblood_sys.GdExtensionDispatch.last_f32(1)
+            let z = gdblood_sys.GdExtensionDispatch.last_f32(2)
+            match wanted {
+                .Vector2 => .Vector2 { value: Vector2 { x, y } }
+                .Vector3 => .Vector3 { value: Vector3 { x, y, z } }
+                _ => .Color { value: Color { r: x, g: y, b: z, a: gdblood_sys.GdExtensionDispatch.last_f32(3) } }
+            }
+        }
+        _ => .Nil
+    })
+}
+
+/// Reads argument `index` as `A`, or reports the mismatch to Godot.
+priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
+    let wanted = GodotType.variant_type<A>()
+    let .Some(value) = read_value(index, wanted) else { return .None }
+    let read: Option<A> = GodotType.from_value<A>(move value)
+    if read is .None { refuse_argument(index, wanted) }
+    read
+}
+
+priv fn refuse_argument(index: i64, wanted: gdblood_sys.VariantType) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.frame_fail(
+        gdblood_sys.CallErrorType.InvalidArgument.to_raw_tag(),
+        index.to_i32(),
+        wanted.to_raw_tag(),
+    )
+}
+
+/// Hands `value` back to Godot as the result of the callback being served.
+priv fn write_result(value: Value) needs { Godot } {
+    match value {
+        .Nil => {}
+        .Bool { value: v } => gdblood_sys.GdExtensionDispatch.frame_return_bool(if v { 1 } else { 0 })
+        .Int { value: v } => gdblood_sys.GdExtensionDispatch.frame_return_i64(v)
+        .Float { value: v } => gdblood_sys.GdExtensionDispatch.frame_return_f64(v)
+        .Text { value: v } => gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(v).view_of())
+        .Vector2 { value: v } => write_floats(.Vector2, v.x, v.y, 0.0, 0.0)
+        .Vector3 { value: v } => write_floats(.Vector3, v.x, v.y, v.z, 0.0)
+        .Color { value: v } => write_floats(.Color, v.r, v.g, v.b, v.a)
+        .Object { value: v } => gdblood_sys.GdExtensionDispatch.frame_return_object(if v.raw.is_null() { .None } else { .Some(v.raw) })
+    }
+}
+
+priv fn write_floats(kind: gdblood_sys.VariantType, a: f32, b: f32, c: f32, d: f32) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.frame_return_floats(kind.to_raw_tag(), a, b, c, d)
+}
+
+/// Adds `value` to the signal being emitted.
+priv fn push_signal_value(value: Value) needs { Godot } {
+    match value {
+        .Nil => emit_arg_object_raw(std.ffi.MutPtr.null())
+        .Bool { value: v } => emit_arg_bool(v)
+        .Int { value: v } => emit_arg_i64(v)
+        .Float { value: v } => emit_arg_f64(v)
+        .Text { value: v } => emit_arg_str(v)
+        .Vector2 { value: v } => emit_arg_vector2(v)
+        .Vector3 { value: v } => emit_arg_vector3(v)
+        .Color { value: v } => emit_arg_color(v)
+        .Object { value: v } => emit_arg_object_raw(v.raw)
+    }
+}
