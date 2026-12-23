@@ -191,6 +191,7 @@ int64_t gdblood_sys_ptrcall_commit_string_name_last(void);
 
 // Staged generic ptrcall (supports multi-arg, static, String, StringName, Object, Color).
 void gdblood_sys_ptrcall_begin(void *method_bind, void *object_ptr);
+void gdblood_sys_ptrcall_begin_static(void *method_bind);
 void gdblood_sys_ptrcall_push_bool(uint8_t value);
 void gdblood_sys_ptrcall_push_i64(int64_t value);
 void gdblood_sys_ptrcall_push_f64(double value);
@@ -336,6 +337,51 @@ int64_t gdblood_sys_slot_read_i64(const void *base, size_t byte_offset);
 void gdblood_sys_slot_write_i64(void *base, size_t byte_offset, int64_t value);
 uint8_t gdblood_sys_slot_read_u8(const void *base, size_t byte_offset);
 void gdblood_sys_slot_write_u8(void *base, size_t byte_offset, uint8_t value);
+
+// Plain value types up to 64 bytes, the value stack used to build Variants bottom-up,
+// and boxed Variants owned by Blood. See the comments in gdextension_dispatch.c.
+void gdblood_sys_stage_f32x4(int32_t first_index, float a, float b, float c, float d);
+void gdblood_sys_stage_i32x4(int32_t first_index, int32_t a, int32_t b, int32_t c, int32_t d);
+int32_t gdblood_sys_last_i32(int32_t index);
+void gdblood_sys_load_pod(const void *src, int32_t byte_size);
+void gdblood_sys_store_staged_pod(void *dst, int32_t byte_size);
+void gdblood_sys_ptrcall_push_staged_pod(void);
+void gdblood_sys_ptrcall_commit_pod_last(void);
+void gdblood_sys_value_push_nil(void);
+void gdblood_sys_value_push_bool(uint8_t value);
+void gdblood_sys_value_push_i64(int64_t value);
+void gdblood_sys_value_push_f64(double value);
+void gdblood_sys_value_push_object(void *object_ptr);
+void gdblood_sys_value_push_rid(int64_t id);
+void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size_t len);
+void gdblood_sys_value_push_staged_pod(int32_t variant_type);
+void gdblood_sys_value_push_array(int64_t count);
+void gdblood_sys_value_push_dictionary(int64_t pair_count);
+void gdblood_sys_value_push_member( int32_t variant_type, void *object_ptr, const uint8_t *name, size_t name_len);
+void gdblood_sys_value_bind_callable(void);
+void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
+void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
+void gdblood_sys_value_push_packed_i64(const int64_t *data, size_t len);
+void gdblood_sys_value_push_packed_f64(const double *data, size_t len);
+void gdblood_sys_value_push_packed_f32(int32_t variant_type, const float *data, size_t len);
+void gdblood_sys_value_convert_array(int32_t variant_type);
+void gdblood_sys_ptrcall_push_value(int32_t variant_type);
+void gdblood_sys_value_pop_into(void *slot, int32_t variant_type);
+void gdblood_sys_variant_box_free(void *box);
+int64_t gdblood_sys_live_variant_boxes(void);
+void *gdblood_sys_ptrcall_commit_value(int32_t variant_type);
+void *gdblood_sys_object_call_values(void *method_bind, void *object_ptr, int64_t arg_count);
+void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type);
+int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
+void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
+void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
+void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
+void gdblood_sys_variant_copy_bytes_u8(const void *var_ptr, uint8_t *out, size_t len);
+void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);
+void gdblood_sys_variant_copy_bytes_i64(const void *var_ptr, int64_t *out, size_t len);
+void gdblood_sys_variant_copy_bytes_f32(const void *var_ptr, float *out, size_t len);
+void gdblood_sys_variant_copy_bytes_f64(const void *var_ptr, double *out, size_t len);
+void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
 
 #ifdef __cplusplus
 }
