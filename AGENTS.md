@@ -21,6 +21,7 @@ language (`0.0.19`+) to Godot `4.8` via GDExtension.
   `4.8.stable.official.6b1d9928d`.
 - `scripts/check_invariants.py` — Automated repository invariant checker (including callback typedef parity).
 - `scripts/verify.sh` — Full local verification gate script.
+- `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
 ## Rules
