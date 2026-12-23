@@ -27,11 +27,10 @@ Godot's `extension_api.json`:
 
 - `build_configuration`: `"float_64"` (standard 64-bit pointer, single-precision
   vector/color layout)
-- `global_enums`: `Side`, `Corner`, `Orientation`, `Error`, `PropertyHint`,
-  `PropertyUsageFlags`, `MethodFlags`
-- `math_builtins`: `Vector2`, `Vector2i`, `Rect2`, `Rect2i`, `Vector3`,
-  `Vector3i`, `Vector4`, `Vector4i`, `Color`
-- `engine_classes`: `Object`, `Node`, `CanvasItem`, `Node2D`, `Node3D`, `Engine`
+- `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.*`
+- `math_builtins`: all 16 plain value types, `Vector2` through `Projection`
+- `engine_classes`: the scene tree, every `Control`, and what they need: style
+  boxes, themes, fonts, textures, input events, tweens (179 classes)
 - `emit_global_constants`: `true`
 - `emit_class_enums`: `true`
 
@@ -41,7 +40,7 @@ Godot's `extension_api.json`:
 blood run gdblood_codegen.main -- \
   [--check] \
   [--build-config <cfg>] \
-  [--classes <ClassA,ClassB>] \
+  [--classes <ClassA,ClassB|all>] \
   [--no-global-constants] \
   [--no-class-enums] \
   [<extension_api.json> [<output_dir>]]
@@ -51,7 +50,16 @@ blood run gdblood_codegen.main -- \
   file in `<output_dir>` differs byte-for-byte.
 - `--build-config` selects the `builtin_class_sizes` /
   `builtin_class_member_offsets` configuration (defaults to `float_64`).
-- `--classes` overrides the emitted `engine_classes` allowlist.
+- `--classes` overrides the emitted `engine_classes` allowlist; `all` binds every
+  class. `Object`, `RefCounted` and `Node` are always added, because
+  `pkg/gdblood` is written on top of them.
+
+The summary lists every method that got no binding, grouped by reason, and
+`godot_engine_classes.blood` has a `// not bound:` comment where the method would
+be. With the default classes that is 25 of 4,787 methods, all because they mention
+a class outside the list; with `all` it is 3 of 15,385, which take raw C pointers.
+Utility functions and the methods of builtin types (`Vector2.length`, ...) are not
+generated.
 
 Before emitting files, `verify_math_builtin_offsets` checks every computed
 `@repr(C)` member offset and total struct size against `extension_api.json` and
@@ -63,7 +71,48 @@ aborts if any mismatch is found.
 |---|---|
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
-| `pkg/gdblood/generated/godot_engine_classes.blood` | Class handle structs, `as_gd`/`from_gd` bridges to `Gd<T>`, transitive `as_<parent>` upcasts, `<Singleton>.singleton()` accessors, class constants/enums, `VIRTUAL_HASH_*` constants, and typed `ptrcall` bindings (direct fast path for common 0/1-arg scalars; staged generic `ptrcall` for multi-arg, static, `Vector2`/`Vector3`/`Color`/`String`/`StringName`/`Object` methods) |
+| `pkg/gdblood/generated/godot_engine_classes.blood` | For each class: a handle struct, `new()` or `singleton()`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs) |
+
+## How Godot types map to Blood
+
+| Godot | Parameter | Result |
+|---|---|---|
+| `int`, enum, bitfield | `i64` | `i64` |
+| `String`, `StringName`, `NodePath` | `str` | `str` |
+| `Vector2` ... `Projection`, `Color`, `RID` | same-named struct | same |
+| `Packed*Array` | `Vec<T>` | `Vec<T>` |
+| `Array[T]` | `Vec<T>` | `Vec<T>`, or `Held<Vec<T>>` for `RefCounted` elements |
+| `Variant`, `Array`, `Dictionary`, `Callable` | `Variant`, `Vec<Variant>`, `Vec<DictionaryEntry>`, `Callable` | the same in `Held<...>` |
+| object | handle, or `T.none()` for null | `Option<T>` |
+| `RefCounted` object | handle | `Option<Ref<T>>` |
+
+- **Null.** Any object result can be null, so all of them are `Option`. The API
+  dump doesn't say which parameters accept null, so a parameter is a plain handle
+  and `T.none()` is the null one.
+- **Ownership.** `Ref<T>` owns one reference and `Held<T>` keeps a returned value
+  alive while its objects are in use. Both are `linear`: forgetting to `release`
+  one, or releasing it twice, is a compile error. Parameters only borrow, since
+  Godot takes its own reference if it keeps the object.
+- **Nodes** are not reference counted. `T.new()` returns a plain handle that
+  belongs to its parent once it is added to one.
+- **Defaults** become Blood defaults and are positional: Blood `0.0.19` has no
+  labeled arguments for scalar parameters.
+- **Names** that Blood or the generator already uses get a trailing underscore:
+  `TextEdit.copy` is `TextEdit.copy_`.
+- **`Basis`** has fields `row_x`, `row_y`, `row_z`. That is what is in memory;
+  `basis.x` in GDScript is a column.
+
+## How many classes to generate
+
+Unused bindings don't reach the library, so its size doesn't depend on this.
+Building `examples/hello_ui` with 3 jobs on a busy 16-core machine:
+
+| Classes | Generated source | Cold build | Rebuild after an edit | `blood check` |
+|---|---|---|---|---|
+| 179 (default) | 2.7 MB | 2.9 s | 1.0 s | 3.3 s |
+| 400 | 4.5 MB | 3.9 s | 1.1 s | 4.8 s |
+| 700 | 7.3 MB | 4.3 s | 0.9 s | 6.5 s |
+| 1,036 (`all`) | 10.0 MB | 5.2 s | 1.1 s | 10.9 s |
 
 ## Supported Godot versions
 
@@ -77,9 +126,9 @@ extension runs on its API version or newer, never older; when a method's
 signature changes, Godot keeps accepting the old hash through
 `hash_compatibility`. `godot-rust` and `godot-cpp` follow the same rule and also
 let users select an API version (`api-4-x` features, `api_version`). `gdblood`
-does not need that yet: between 4.7 and 4.8 the allowlisted output differs by
-one new `PropertyHint` value, the C header by one unused typedef, and every
-interface function the C shim loads exists in 4.7. A selector would double the
+does not need that yet: every method the default classes have in 4.7 still
+resolves in 4.8, which adds 75 more, the C header differs by one unused typedef,
+and every interface function the C shim loads exists in 4.7. A selector would double the
 builds to test and gain nothing until a newer API is worth requiring.
 
 4.7 is the floor because the C shim uses `classdb_construct_object3` and

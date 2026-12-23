@@ -6,7 +6,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 ## Repository map
 
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
-  `pkg/gdblood_codegen`, `pkg/gdblood`, and `examples/hello_gdblood`.
+  `pkg/gdblood_codegen`, `pkg/gdblood`, `examples/hello_gdblood`, and `examples/hello_ui`.
 - `pkg/gdblood_sys/` — C11 dispatch shim (`gdextension_dispatch.{h,c}`),
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.
@@ -17,6 +17,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   under `pkg/gdblood/generated/`.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and headless verifier `godot_project/main_verifier.gd`.
+- `examples/hello_ui/` — UI built from Blood, plus the ownership and `Variant`
+  checks for the generated bindings (`binding_checks.blood`).
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
   `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
 - `third_party/godot/4.8-stable/` — Unmodified dumps from Godot
@@ -45,7 +47,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
    - `blood check && blood lint && blood test`
-   - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`
+   - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,
+     and the same for `hello_ui`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
 7. Keep GitCafe (`origin`, `git.cafe`) as the primary remote and GitHub
    (`github`, `github.com/Den1zzDev/gdblood`) as the mirror.

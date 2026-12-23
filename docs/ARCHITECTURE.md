@@ -72,6 +72,19 @@ Blood `cdylib` builds enforce two strict contracts at the C boundary:
   for 0-arg calls, `ret` for `void` virtuals) are either omitted from the Blood
   `@export` signature or replaced with a non-null sentinel pointer in the C
   forwarder (`examples/hello_gdblood/hello_callbacks.c`).
+- **Null through an `extern service`:** Blood also assumes that a plain `Ptr` or
+  `MutPtr` passed to or returned from C is never null. Breaking that traps, or in
+  an optimized build silently removes null checks, so `is_null()` returns `false`
+  for a null pointer. Every `GdExtensionDispatch` parameter or result that can be
+  null is therefore an `Option`. `ptr_array_get` is not: read an argument only when
+  the method has one.
+
+### Calls that come back
+
+Godot calls into Blood while a Blood call is still running: `add_child` runs
+`_ready`, and setting a property can run `_draw` or a signal handler. Arguments
+are staged in thread-local storage, so `ptrcall_*` and `emit_signal_commit` move
+them to the C stack before calling Godot.
 
 ### Instance state without `std.Unsafe`
 

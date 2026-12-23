@@ -17,6 +17,7 @@ Experimental GDExtension bindings connecting the [Blood](https://github.com/anom
 - **Blood-native `extension_api.json` codegen (`pkg/gdblood_codegen`).** Uses Blood's zero-copy `std.json.Cursor` to parse all 10 top-level sections of Godot 4.7's `extension_api.json` (1,036 classes, 38 builtins, 22 global enums, 41 singletons, 114 utility functions), validates `@repr(C)` struct offsets against the API dump, supports `--check` / `--classes` / `--build-config` CLI flags, and emits allowlisted Blood bindings (including transitive upcasts, `Gd<T>` bridges, singleton accessors, class enums/constants, global constants, multi-arg and static `ptrcall` methods).
 - **Typed runtime layer (`pkg/gdblood`).** Provides `Gd<T>`, `InstanceSlotTable<T>`, `Variant` readers/writers (`bool`, `i64`, `f64`, `str`, `StringName`, `Vector2`, `Vector3`, `Color`, raw `Object*`), `String`/`StringName` helpers, `ClassRegistration` helpers, Godot logging, ABI precision check, and generated bindings in `pkg/gdblood/generated/`.
 - **Runnable demo (`examples/hello_gdblood`).** Registers a custom `HelloSpinner` (`Node2D`) node in Blood with `_ready`, `_process` (driving `Node2D.set_rotation` through the generated binding), an exported `spin_speed` property, a callable `spin_burst(multiplier)` method, and a `burst_triggered(new_speed, total_bursts)` signal.
+- **UI demo (`examples/hello_ui`).** Builds a styled panel from Blood with a button that updates a counter through a signal, a `Tween`, and a custom `Control` with `_draw`, `_gui_input` and `_get_minimum_size`. Its verifier also round-trips every `Variant` type and checks that nothing leaks.
 
 ## Quick start
 
@@ -37,7 +38,7 @@ cd gdblood
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 
 # 2. Run the full verification gate (invariants, C11 dispatch + ASan/UBSan mock tests,
-#    codegen --check, blood check/lint/test, hello_gdblood cdylib build).
+#    codegen --check, blood check/lint/test, example cdylib builds).
 ./scripts/verify.sh
 
 # Or pass GODOT to also import the extension and run the headless verifier
@@ -66,7 +67,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 ## Current limitations
 
 - **No proc-macros:** Unlike `godot-rust`'s `#[derive(GodotClass)]` / `#[godot_api]`, classes, methods, properties, and signals are registered explicitly through `gdblood` registration calls.
-- **Allowlisted v1 output:** Codegen parses the full Godot 4.7 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits `Object`, `Node`, `CanvasItem`, `Node2D`, `Node3D`, `Engine`, core math builtins, and core global enums for fast compiles.
+- **Allowlisted v1 output:** Codegen parses the full Godot 4.7 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits 179 classes by default: the scene tree, the `Control` family and what they use. `--classes all` binds everything.
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **Tiny C forwarder per extension:** Because of those `0.0.19` constraints, `examples/hello_gdblood/hello_callbacks.c` forwards Godot's C callback slots to Blood `@export` functions.
 - **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI).

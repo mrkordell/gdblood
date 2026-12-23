@@ -37,7 +37,7 @@ The only requirement is honesty:
 
 Never hand-edit files in `pkg/gdblood/generated/`. To expand coverage, edit
 `pkg/gdblood_codegen/allowlist_config.blood` or
-`pkg/gdblood_codegen/blood_binding_emitter.blood` and re-run codegen:
+`pkg/gdblood_codegen/engine_class_emitter.blood` and re-run codegen:
 
 ```sh
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
