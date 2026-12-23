@@ -324,7 +324,7 @@ func _check_row_handlers() -> void:
 	list.get_child(2).get_child(1).pressed.emit()
 	list.get_child(0).get_child(2).pressed.emit()
 	list.get_child(0).get_child(0).text_submitted.emit("Ada")
-	_expect_heard(list, ["cut 10", "move 10 up", "move 0 down", "renamed 10 Ada"], "rows")
+	_expect_heard(list, ["cut 10", "move 10 up", "move 0 down", "retitled 10 Ada"], "rows")
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 3, "the list has %d rows" % list.get_child_count())
 

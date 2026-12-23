@@ -15,7 +15,7 @@ pub struct RowChosen {
 
 const CUT: gdblood.Handler<RowList, (), i64> = gdblood.Handler { name: "cut" }
 const MOVE: gdblood.Handler<RowList, (), (i64, str)> = gdblood.Handler { name: "move" }
-const RENAMED: gdblood.Handler<RowList, str, i64> = gdblood.Handler { name: "renamed" }
+const RETITLED: gdblood.Handler<RowList, str, i64> = gdblood.Handler { name: "retitled" }
 const CELL_PRESSED: gdblood.Handler<RowList, (), Cell> = gdblood.Handler { name: "cell_pressed" }
 const STYLED: gdblood.Handler<RowList, (), (gdblood.StyleBox, i64)> = gdblood.Handler { name: "styled" }
 const POINTED: gdblood.Handler<RowList, (), gdblood.Node2D> = gdblood.Handler { name: "pointed" }
@@ -33,7 +33,7 @@ pub struct RowList {
 pub fn RowList.members(mut m: gdblood.Members<RowList>) needs { gdblood.Godot } {
     m.handler0_with(CUT, RowList.cut)
     m.handler0_with2(MOVE, RowList.move_row)
-    m.handler1_with(RENAMED, RowList.renamed)
+    m.handler1_with(RETITLED, RowList.retitled)
     m.handler0_with(CELL_PRESSED) { me, cell => note_row(me, "cell ${cell.row} ${cell.column} ${cell.weight}") }
     m.handler0_with2(STYLED) { me, style, row => note_row(me, "styled $row ${style.get_content_margin(gdblood.SIDE_LEFT)}") }
     m.handler0_with(POINTED) { me, target => note_row(me, "pointed ${target.is_null()} ${target.is_alive()}") }
@@ -102,7 +102,7 @@ pub fn RowList.build(me: gdblood.Instance<RowList>) needs { gdblood.Godot } {
         let line = gdblood.HBoxContainer.new()
         let name = gdblood.LineEdit.new()
         name.set_text("row $row")
-        name.on_text_submitted(me, RENAMED.with(row))
+        name.on_text_submitted(me, RETITLED.with(row))
         line.add_child(name)
         add_button(line, "Up").on_pressed(me, MOVE.with2(row, "up"))
         add_button(line, "Down").on_pressed(me, MOVE.with2(row, "down"))
@@ -144,8 +144,8 @@ pub fn RowList.move_row(me: gdblood.Instance<RowList>, row: i64, direction: str)
     RowList.build(me)
 }
 
-pub fn RowList.renamed(me: gdblood.Instance<RowList>, text: str, row: i64) needs { gdblood.Godot } {
-    note_row(me, "renamed $row $text")
+pub fn RowList.retitled(me: gdblood.Instance<RowList>, text: str, row: i64) needs { gdblood.Godot } {
+    note_row(me, "retitled $row $text")
     RowList.build(me)
 }
 
