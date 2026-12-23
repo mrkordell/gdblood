@@ -113,6 +113,12 @@ and `search.on_text_changed(me, SEARCH_CHANGED)` both use the constant, so mista
 reference to the method itself would be shorter, but Blood 0.0.19 cannot keep a function in a value,
 and the connection has to outlive the call.
 
+A handler can take values that come with the connection, such as a row's number:
+`button.on_pressed(me, CUT_PLAYER.with(7))`. They are a third type of the constant, so the compiler checks
+them too, and Godot's `Callable.bindv` carries them. `with` returns the plain handler that `on_pressed`
+takes, so the generated connectors know nothing about values. See
+[Building a list](../GETTING_STARTED.md#building-a-list).
+
 `Object.connect` still takes names. It reports a method that does not exist at once, with the class
 and the signal.
 
