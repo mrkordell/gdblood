@@ -196,7 +196,7 @@ pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Inst
 }
 
 priv fn create_instance<T: Class + std.Storable + std.Portable>() -> i64 needs { Godot } {
-    let object = Object.from_raw(gdblood_sys.GdExtensionDispatch.frame_object())
+    let object = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_object())
     match std.hot.try_box_new_shared_with_key<T>(Class.create<T>(object), Class.box_key<T>()) {
         .Ok(handle) => handle.to_i64()
         .Err(_) => {
@@ -567,7 +567,7 @@ pub fn push_value<T: GodotType>(mut out: Vec<Variant>, value: T) { out.push(Godo
 pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
     let values: Vec<Variant> = []
     Signal.values<S>(signal, mut values)
-    begin_emit_signal(obj.raw, Signal.signal_name<S>())
+    begin_emit_signal(obj.id, Signal.signal_name<S>())
     for value in values {
         push_value_variant(value)
         gdblood_sys.GdExtensionDispatch.emit_signal_push_value()

@@ -135,43 +135,45 @@ void gdblood_sys_variant_to_vector3(const void *var_ptr, float *out_x, float *ou
 void gdblood_sys_variant_from_color(void *out_var, float r, float g, float b, float a);
 void gdblood_sys_variant_to_color(
     const void *var_ptr, float *out_r, float *out_g, float *out_b, float *out_a);
-void gdblood_sys_variant_from_object(void *out_var, void *object_ptr);
-void *gdblood_sys_variant_to_object(const void *var_ptr);
+void gdblood_sys_variant_from_object(void *out_var, uint64_t object_id);
+uint64_t gdblood_sys_variant_to_object(const void *var_ptr);
 
-// ClassDB and Object interaction.
-void *gdblood_sys_get_singleton(const uint8_t *name, size_t name_len);
+// ClassDB and Object interaction. An object is its Godot instance id, 0 for null. A call on or
+// with an object that has been freed is reported and does nothing.
+uint64_t gdblood_sys_get_singleton(const uint8_t *name, size_t name_len);
 void *gdblood_sys_get_method_bind(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *method_name, size_t method_len,
     int64_t hash);
-void *gdblood_sys_construct_object(const uint8_t *class_name, size_t class_len);
-void gdblood_sys_object_destroy(void *object_ptr);
+uint64_t gdblood_sys_construct_object(const uint8_t *class_name, size_t class_len);
+void gdblood_sys_object_destroy(uint64_t object_id);
+uint8_t gdblood_sys_object_is_alive(uint64_t object_id);
 void gdblood_sys_object_set_instance(
     void *object_ptr,
     const uint8_t *class_name, size_t class_len,
     void *instance);
 
 // Typed ptrcall helpers for generated bindings (float params are double in GDExtension ptrcall).
-void gdblood_sys_ptrcall_void_0(void *method_bind, void *object_ptr);
-void gdblood_sys_ptrcall_void_f64(void *method_bind, void *object_ptr, double value);
-double gdblood_sys_ptrcall_f64_0(void *method_bind, void *object_ptr);
-void gdblood_sys_ptrcall_void_i64(void *method_bind, void *object_ptr, int64_t value);
-int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, void *object_ptr);
-void gdblood_sys_ptrcall_void_bool(void *method_bind, void *object_ptr, uint8_t value);
-uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, void *object_ptr);
-void gdblood_sys_ptrcall_void_vec2(void *method_bind, void *object_ptr, float x, float y);
-void gdblood_sys_ptrcall_vec2_0(void *method_bind, void *object_ptr, float *out_x, float *out_y);
-void gdblood_sys_ptrcall_void_vec3(void *method_bind, void *object_ptr, float x, float y, float z);
+void gdblood_sys_ptrcall_void_0(void *method_bind, uint64_t object_id);
+void gdblood_sys_ptrcall_void_f64(void *method_bind, uint64_t object_id, double value);
+double gdblood_sys_ptrcall_f64_0(void *method_bind, uint64_t object_id);
+void gdblood_sys_ptrcall_void_i64(void *method_bind, uint64_t object_id, int64_t value);
+int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, uint64_t object_id);
+void gdblood_sys_ptrcall_void_bool(void *method_bind, uint64_t object_id, uint8_t value);
+uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, uint64_t object_id);
+void gdblood_sys_ptrcall_void_vec2(void *method_bind, uint64_t object_id, float x, float y);
+void gdblood_sys_ptrcall_vec2_0(void *method_bind, uint64_t object_id, float *out_x, float *out_y);
+void gdblood_sys_ptrcall_void_vec3(void *method_bind, uint64_t object_id, float x, float y, float z);
 void gdblood_sys_ptrcall_vec3_0(
-    void *method_bind, void *object_ptr, float *out_x, float *out_y, float *out_z);
-void gdblood_sys_ptrcall_void_color(void *method_bind, void *object_ptr, float r, float g, float b, float a);
+    void *method_bind, uint64_t object_id, float *out_x, float *out_y, float *out_z);
+void gdblood_sys_ptrcall_void_color(void *method_bind, uint64_t object_id, float r, float g, float b, float a);
 void gdblood_sys_ptrcall_color_0(
-    void *method_bind, void *object_ptr, float *out_r, float *out_g, float *out_b, float *out_a);
-void gdblood_sys_ptrcall_void_string_name(void *method_bind, void *object_ptr, const void *sn_ptr);
-void gdblood_sys_ptrcall_string_name_0(void *method_bind, void *object_ptr, void *out_sn);
-void gdblood_sys_ptrcall_string_0(void *method_bind, void *object_ptr, void *out_string);
-void *gdblood_sys_ptrcall_obj_0(void *method_bind, void *object_ptr);
-void gdblood_sys_ptrcall_void_obj(void *method_bind, void *object_ptr, void *arg_object);
+    void *method_bind, uint64_t object_id, float *out_r, float *out_g, float *out_b, float *out_a);
+void gdblood_sys_ptrcall_void_string_name(void *method_bind, uint64_t object_id, const void *sn_ptr);
+void gdblood_sys_ptrcall_string_name_0(void *method_bind, uint64_t object_id, void *out_sn);
+void gdblood_sys_ptrcall_string_0(void *method_bind, uint64_t object_id, void *out_string);
+uint64_t gdblood_sys_ptrcall_obj_0(void *method_bind, uint64_t object_id);
+void gdblood_sys_ptrcall_void_obj(void *method_bind, uint64_t object_id, uint64_t argument_id);
 
 // Staged return-value accessors (thread-local; avoids raw stack-addr pointers in Blood).
 float gdblood_sys_last_f32(int32_t index);
@@ -190,7 +192,7 @@ int64_t gdblood_sys_ptrcall_commit_string_last(void);
 int64_t gdblood_sys_ptrcall_commit_string_name_last(void);
 
 // Staged generic ptrcall (supports multi-arg, static, String, StringName, Object, Color).
-void gdblood_sys_ptrcall_begin(void *method_bind, void *object_ptr);
+void gdblood_sys_ptrcall_begin(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_begin_static(void *method_bind);
 void gdblood_sys_ptrcall_push_bool(uint8_t value);
 void gdblood_sys_ptrcall_push_i64(int64_t value);
@@ -198,7 +200,7 @@ void gdblood_sys_ptrcall_push_f64(double value);
 void gdblood_sys_ptrcall_push_vec2(float x, float y);
 void gdblood_sys_ptrcall_push_vec3(float x, float y, float z);
 void gdblood_sys_ptrcall_push_color(float r, float g, float b, float a);
-void gdblood_sys_ptrcall_push_obj(void *object_ptr);
+void gdblood_sys_ptrcall_push_obj(uint64_t object_id);
 void gdblood_sys_ptrcall_push_string_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_ptrcall_push_string_name_utf8(const uint8_t *utf8, size_t len);
 uint8_t gdblood_sys_ptrcall_commit_void(void);
@@ -208,7 +210,7 @@ uint8_t gdblood_sys_ptrcall_commit_bool(void);
 void gdblood_sys_ptrcall_commit_vec2(float *out_x, float *out_y);
 void gdblood_sys_ptrcall_commit_vec3(float *out_x, float *out_y, float *out_z);
 void gdblood_sys_ptrcall_commit_color(float *out_r, float *out_g, float *out_b, float *out_a);
-void *gdblood_sys_ptrcall_commit_obj(void);
+uint64_t gdblood_sys_ptrcall_commit_obj(void);
 int64_t gdblood_sys_ptrcall_commit_string_utf8(uint8_t *out_buf, size_t max_len);
 void gdblood_sys_ptrcall_commit_string_raw(void *out_string);
 void gdblood_sys_ptrcall_commit_string_name_raw(void *out_sn);
@@ -302,7 +304,7 @@ int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).
 void gdblood_sys_emit_signal_begin(
-    void *object_ptr,
+    uint64_t object_id,
     const uint8_t *signal_name, size_t signal_len);
 void gdblood_sys_emit_signal_push_bool(uint8_t value);
 void gdblood_sys_emit_signal_push_i64(int64_t value);
@@ -311,7 +313,7 @@ void gdblood_sys_emit_signal_push_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_emit_signal_push_vector2(float x, float y);
 void gdblood_sys_emit_signal_push_vector3(float x, float y, float z);
 void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a);
-void gdblood_sys_emit_signal_push_object(void *object_ptr);
+void gdblood_sys_emit_signal_push_object(uint64_t object_id);
 void gdblood_sys_emit_signal_push_value(void);
 int32_t gdblood_sys_emit_signal_commit(void);
 
@@ -352,13 +354,13 @@ void gdblood_sys_value_push_nil(void);
 void gdblood_sys_value_push_bool(uint8_t value);
 void gdblood_sys_value_push_i64(int64_t value);
 void gdblood_sys_value_push_f64(double value);
-void gdblood_sys_value_push_object(void *object_ptr);
+void gdblood_sys_value_push_object(uint64_t object_id);
 void gdblood_sys_value_push_rid(int64_t id);
 void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size_t len);
 void gdblood_sys_value_push_staged_pod(int32_t variant_type);
 void gdblood_sys_value_push_array(int64_t count);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
-void gdblood_sys_value_push_member(int32_t variant_type, void *object_ptr, const uint8_t *name, size_t name_len);
+void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
 void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
 void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
@@ -371,7 +373,7 @@ void gdblood_sys_value_pop_into(void *slot, int32_t variant_type);
 void gdblood_sys_variant_box_free(void *box);
 int64_t gdblood_sys_live_variant_boxes(void);
 void *gdblood_sys_ptrcall_commit_value(int32_t variant_type);
-void *gdblood_sys_object_call_values(void *method_bind, void *object_ptr, int64_t arg_count);
+void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int64_t arg_count);
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type);
 int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
@@ -420,7 +422,7 @@ uint8_t gdblood_sys_class_inherits(
 int64_t gdblood_sys_live_instances(void);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.
-void *gdblood_sys_frame_object(void);
+uint64_t gdblood_sys_frame_object(void);
 // Replaces the message of the trap that is about to end this callback.
 void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
 // Tracks which object states this thread has checked out.
@@ -428,6 +430,12 @@ void gdblood_sys_state_hold(uint64_t handle);
 // Returns 1 when the object was freed meanwhile, so its state must be dropped, not put back.
 uint8_t gdblood_sys_state_release(void);
 int32_t gdblood_sys_state_conflict(uint64_t handle);
+// Makes the object keep a reference to each of these RefCounted objects, and to no others, until
+// it is freed. Returns 1 when some were dropped; release those once the state is back.
+uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count);
+void gdblood_sys_state_release_dropped(void);
+// Takes over one reference to a RefCounted object, given back when the callback returns.
+void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);
 uint32_t gdblood_sys_frame_virtual_hash(void);
 void gdblood_sys_frame_fail(int32_t error, int32_t argument, int32_t expected);
@@ -438,7 +446,7 @@ uint8_t gdblood_sys_frame_arg_is(int64_t index, int32_t wanted);
 uint8_t gdblood_sys_frame_arg_bool(int64_t index);
 int64_t gdblood_sys_frame_arg_i64(int64_t index);
 double gdblood_sys_frame_arg_f64(int64_t index);
-void *gdblood_sys_frame_arg_object(int64_t index);
+uint64_t gdblood_sys_frame_arg_object(int64_t index);
 int64_t gdblood_sys_frame_arg_utf8(int64_t index);
 void gdblood_sys_frame_arg_floats(int64_t index, int32_t type);
 void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted);
@@ -446,9 +454,9 @@ void gdblood_sys_frame_arg_pod(int64_t index, int32_t byte_size);
 void gdblood_sys_frame_return_bool(uint8_t value);
 void gdblood_sys_frame_return_i64(int64_t value);
 void gdblood_sys_frame_return_f64(double value);
-void gdblood_sys_frame_return_object(void *object);
+void gdblood_sys_frame_return_object(uint64_t object_id);
 void gdblood_sys_frame_return_value(int32_t type);
-void gdblood_sys_frame_return_ref(void *object);
+void gdblood_sys_frame_return_ref(uint64_t object_id);
 void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d);
 

@@ -279,7 +279,7 @@ priv fn read_frame_variant(index: i64, wanted: Option<gdblood_sys.VariantType>) 
         .Int => .Int(gdblood_sys.GdExtensionDispatch.frame_arg_i64(index))
         .Float => .Float(gdblood_sys.GdExtensionDispatch.frame_arg_f64(index))
         .String => .String(take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(index)))
-        .Object => .Object(Object.from_raw(frame_object_raw(index)))
+        .Object => .Object(Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(index)))
         .Vector2 => {
             gdblood_sys.GdExtensionDispatch.frame_arg_floats(index, tag)
             .Vector2(last_vector2())
@@ -299,11 +299,6 @@ priv fn read_frame_variant(index: i64, wanted: Option<gdblood_sys.VariantType>) 
             move value
         }
     })
-}
-
-/// Object argument `index` of the callback being served; it may be null.
-priv fn frame_object_raw(index: i64) -> std.ffi.MutPtr<u8> needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.frame_arg_object(index) ?? std.ffi.MutPtr.null()
 }
 
 /// Reads argument `index` as `A`, or reports the mismatch to Godot.
@@ -343,7 +338,7 @@ priv fn write_declared_result(value: Variant, declared: Option<gdblood_sys.Varia
         .Vector2(v) => write_floats(.Vector2, v.x, v.y, 0.0, 0.0)
         .Vector3(v) => write_floats(.Vector3, v.x, v.y, v.z, 0.0)
         .Color(v) => write_floats(.Color, v.r, v.g, v.b, v.a)
-        .Object(v) => gdblood_sys.GdExtensionDispatch.frame_return_object(optional_pointer(v.raw))
+        .Object(v) => gdblood_sys.GdExtensionDispatch.frame_return_object(v.id)
         _ => {
             push_value_variant(value)
             gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(declared))

@@ -1,20 +1,12 @@
 namespace gdblood
 
-/// Turns a possibly null pointer into what the C boundary takes.
-///
-/// Blood assumes a plain pointer that crosses an extern is never null. Passing or
-/// returning null that way traps, or silently skips null checks in an optimized build.
-pub fn optional_pointer(raw: std.ffi.MutPtr<u8>) -> Option<std.ffi.MutPtr<u8>> {
-    if raw.is_null() { .None } else { .Some(raw) }
-}
-
 /// Tells an object that its construction is finished.
 ///
 /// Godot leaves this to the extension. Skipping it leaves a `Control` without its
 /// theme cache, so it draws and measures as if it had no theme.
-pub fn notify_postinitialize(object_raw: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
-    if !object_raw.is_null() {
-        Object.from_raw(object_raw).notification(OBJECT_NOTIFICATION_POSTINITIALIZE)
+pub fn notify_postinitialize(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+    if id != 0 {
+        Object.from_id(id).notification(OBJECT_NOTIFICATION_POSTINITIALIZE)
     }
 }
 
@@ -23,22 +15,20 @@ pub fn notify_postinitialize(object_raw: std.ffi.MutPtr<u8>) needs { gdblood_sys
 /// A `Node` belongs to whoever frees it: its parent, `queue_free`, or `destroy_object`.
 /// A `RefCounted` object arrives with one reference, which the caller owns.
 pub fn construct_by_name(class_name: str) -> Option<Object> needs { gdblood_sys.GdExtensionDispatch } {
-    let raw = construct_raw(class_name)
-    if raw.is_null() { .None } else { .Some(Object { raw }) }
+    let id = construct_id(class_name)
+    if id == 0 { .None } else { .Some(Object { id }) }
 }
 
 /// Backs the generated `new` functions, whose classes always exist.
-priv fn construct_raw(class_name: str) -> std.ffi.MutPtr<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let .Some(raw) = gdblood_sys.GdExtensionDispatch.construct_object(std.bytes.of_str(class_name).view_of()) else {
-        return std.ffi.MutPtr.null()
-    }
-    notify_postinitialize(raw)
-    raw
+priv fn construct_id(class_name: str) -> u64 needs { gdblood_sys.GdExtensionDispatch } {
+    let id = gdblood_sys.GdExtensionDispatch.construct_object(std.bytes.of_str(class_name).view_of())
+    notify_postinitialize(id)
+    id
 }
 
 /// Frees an object that is not reference counted, now. Use `Node.queue_free` for a node that may be in use.
 pub fn destroy_object(obj: Object) needs { gdblood_sys.GdExtensionDispatch } {
     if !obj.is_null() {
-        gdblood_sys.GdExtensionDispatch.object_destroy(obj.raw)
+        gdblood_sys.GdExtensionDispatch.object_destroy(obj.id)
     }
 }

@@ -31,7 +31,7 @@ priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
     let .Struct { fields: inner, .. } = std.meta.def_info(s, def).shape else { fail refuse("node", expected) }
     let is_engine_class = std.meta.def_info(s, def).path.starts_with("gdblood.")
         && inner.len() == 1
-        && inner[0].name == "raw"
+        && inner[0].name == "id"
     if !is_engine_class { fail refuse("node", expected) }
     def
 }
@@ -78,11 +78,11 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     }
 
     let object = std.meta.param(mut b, 0)
-    let raw = std.meta.field_expr(mut b, object, "raw")
-    let create = quote { $(s.target) { node: $base { raw: $raw } } }
+    let id = std.meta.field_expr(mut b, object, "id")
+    let create = quote { $(s.target) { node: $base { id: $id } } }
     let object_type = std.meta.declared_use(s, "gdblood.Object")?
-    let self_raw = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "raw")
-    let object_of = quote { $object_type { raw: $self_raw } }
+    let self_id = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "id")
+    let object_of = quote { $object_type { id: $self_id } }
     let nothing = std.meta.unit(mut b)
     let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
     let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [std.meta.read_arg(nothing)])

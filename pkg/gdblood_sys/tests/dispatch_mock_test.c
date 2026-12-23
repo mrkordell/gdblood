@@ -29,7 +29,36 @@ static GDExtensionClassMethodPtrCall g_last_method_ptrcall_fn = NULL;
 static uint32_t g_last_default_arg_count = 0;
 static int g_ptrcall_cb_invocations = 0;
 static int g_error_reports = 0;
+static int g_ptrcalls = 0;
 static int g_nested_call_ok = 0;
+
+// Objects are their address, which is also their instance id: a node, and resources that count
+// the references Variants hold.
+#define MOCK_NODE 0x1000
+#define MOCK_RESOURCE 0x4000
+#define MOCK_RESOURCE_COUNT 3
+static int g_resource_references[MOCK_RESOURCE_COUNT];
+static int g_node_freed = 0;
+
+static int *mock_references(const void *object) {
+    uintptr_t index = ((uintptr_t)object - MOCK_RESOURCE) / 0x10;
+    return (uintptr_t)object >= MOCK_RESOURCE && index < MOCK_RESOURCE_COUNT ? &g_resource_references[index] : NULL;
+}
+static void mock_reference(const void *object, int change) {
+    int *references = mock_references(object);
+    if (references) {
+        assert(*references > 0);
+        *references += change;
+    }
+}
+static GDExtensionObjectPtr mock_get_instance_from_id(GDObjectInstanceID id) {
+    void *object = (void *)(uintptr_t)id;
+    const int *references = mock_references(object);
+    return (id == MOCK_NODE && g_node_freed) || (references && *references == 0) ? NULL : object;
+}
+static GDObjectInstanceID mock_get_instance_id(GDExtensionConstObjectPtr object) {
+    return (GDObjectInstanceID)(uintptr_t)object;
+}
 
 // Interned mock StringName table so pointer identity matches Godot 4.8 semantics.
 #define MOCK_SN_CAP 128
@@ -224,6 +253,9 @@ static void mock_variant_new_copy(GDExtensionUninitializedVariantPtr r_dest, GDE
     mock_variant_t *dst = mock_var_alloc(r_dest, src ? src->type : GDEXTENSION_VARIANT_TYPE_NIL);
     if (src) {
         dst->data = src->data;
+        if (src->type == GDEXTENSION_VARIANT_TYPE_OBJECT) {
+            mock_reference(src->data.obj, 1);
+        }
         if (mock_is_list(src->type)) {
             dst->data.list = mock_list_copy(src->data.list);
         }
@@ -244,6 +276,9 @@ static void mock_variant_destroy(GDExtensionVariantPtr p_self) {
         }
         if (mock_is_list(mv->type)) {
             mock_list_free(mv->data.list);
+        }
+        if (mv->type == GDEXTENSION_VARIANT_TYPE_OBJECT) {
+            mock_reference(mv->data.obj, -1);
         }
         free(mv);
         mv = NULL;
@@ -338,11 +373,17 @@ static void mock_to_color(GDExtensionTypePtr r_dest, GDExtensionVariantPtr p_src
 static void mock_from_object(GDExtensionUninitializedVariantPtr r_dest, GDExtensionTypePtr p_src) {
     mock_variant_t *mv = mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_OBJECT);
     memcpy(&mv->data.obj, p_src, sizeof(void *));
+    mock_reference(mv->data.obj, 1);
 }
 static void mock_to_object(GDExtensionTypePtr r_dest, GDExtensionVariantPtr p_src) {
     const mock_variant_t *mv = NULL; memcpy(&mv, p_src, sizeof(mv));
     void *obj = mv ? mv->data.obj : NULL;
     memcpy(r_dest, &obj, sizeof(void *));
+}
+
+static GDObjectInstanceID mock_variant_get_object_id(GDExtensionConstVariantPtr p_self) {
+    const mock_variant_t *mv = NULL; memcpy(&mv, p_self, sizeof(mv));
+    return mv && mv->type == GDEXTENSION_VARIANT_TYPE_OBJECT ? mock_get_instance_id(mv->data.obj) : 0;
 }
 
 static void mock_new_list(GDExtensionUninitializedTypePtr r_dest, const GDExtensionConstTypePtr *p_args) {
@@ -546,12 +587,13 @@ static void mock_object_destroy(GDExtensionObjectPtr obj) {
 }
 // ClassDB.class_exists, which the shim asks before it registers a class.
 #define GDBLOOD_TEST_CLASS_EXISTS_HASH 2619796661LL
+#define GDBLOOD_TEST_UNREFERENCE_HASH 2240911060LL
 static GDExtensionBool g_name_taken = 0;
 static void mock_object_ptrcall(
     GDExtensionMethodBindPtr mb, GDExtensionObjectPtr obj,
     const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
-    (void)obj;
     uintptr_t tag = (uintptr_t)mb;
+    g_ptrcalls++;
     if (tag == (0x2000 + 0x10) && ret) {
         float v[2] = {3.5f, -7.25f};
         memcpy(ret, v, sizeof(v));
@@ -565,7 +607,7 @@ static void mock_object_ptrcall(
     } else if (tag == (0x2000 + 0x40)) {
         // Like Node.add_child running _ready: the callee makes its own staged call
         // before it has finished with the arguments of this one.
-        gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x50), (void *)(uintptr_t)0x1000);
+        gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x50), MOCK_NODE);
         gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"inner", 5);
         gdblood_sys_ptrcall_commit_void();
         const char *outer = NULL;
@@ -580,6 +622,8 @@ static void mock_object_ptrcall(
         mock_list_t *copy = mock_list_copy(arg);
         memcpy(ret, &copy, sizeof(copy));
 
+    } else if (tag == (0x2000 + (GDBLOOD_TEST_UNREFERENCE_HASH & 0xff))) {
+        mock_reference(obj, -1);
     } else if (tag == (0x2000 + (GDBLOOD_TEST_CLASS_EXISTS_HASH & 0xff)) && ret) {
         memcpy(ret, &g_name_taken, sizeof(g_name_taken));
     }
@@ -630,6 +674,9 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "classdb_register_extension_class_property") == 0) return MOCK_FN(mock_register_property);
     if (strcmp(p_name, "classdb_register_extension_class_signal") == 0) return MOCK_FN(mock_register_signal);
     if (strcmp(p_name, "classdb_unregister_extension_class") == 0) return MOCK_FN(mock_unregister_class);
+    if (strcmp(p_name, "object_get_instance_from_id") == 0) return MOCK_FN(mock_get_instance_from_id);
+    if (strcmp(p_name, "object_get_instance_id") == 0) return MOCK_FN(mock_get_instance_id);
+    if (strcmp(p_name, "variant_get_object_instance_id") == 0) return MOCK_FN(mock_variant_get_object_id);
     if (strcmp(p_name, "object_set_instance") == 0) return MOCK_FN(mock_object_set_instance);
     if (strcmp(p_name, "object_destroy") == 0) return MOCK_FN(mock_object_destroy);
     if (strcmp(p_name, "object_method_bind_ptrcall") == 0) return MOCK_FN(mock_object_ptrcall);
@@ -695,7 +742,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             gdblood_sys_listen_notifications(1, 3);
             return 0;
         case GDBLOOD_EVENT_CREATE:
-            assert(class_id == 1 && gdblood_sys_frame_object() != NULL);
+            assert(class_id == 1 && gdblood_sys_frame_object() == MOCK_NODE);
             return g_create_fails ? 0 : 77;
         case GDBLOOD_EVENT_FREE:
             assert(instance == 77);
@@ -729,6 +776,17 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
                 return 0;
             }
+            if (member == 5) {
+                // Makes a resource and returns it, giving up its own reference.
+                g_resource_references[0] = 1;
+                gdblood_sys_frame_take_reference(MOCK_RESOURCE);
+                assert(g_resource_references[0] == 1);
+                g_trapped = g_trap_next_call;
+                if (!g_trapped) {
+                    gdblood_sys_frame_return_object(MOCK_RESOURCE);
+                }
+                return 0;
+            }
             assert(member == 1);
             if (!gdblood_sys_frame_begin_call(2, GDEXTENSION_VARIANT_TYPE_INT)) {
                 return 0;
@@ -745,7 +803,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 !gdblood_sys_frame_arg_is(1, GDEXTENSION_VARIANT_TYPE_INT)) {
                 return 0;
             }
-            gdblood_sys_emit_signal_begin((void *)(uintptr_t)0x1000, (const uint8_t *)"added", 5);
+            gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"added", 5);
             gdblood_sys_emit_signal_push_i64(1);
             int sent_before = g_signals_sent;
             assert(gdblood_sys_emit_signal_commit() == GDEXTENSION_CALL_OK);
@@ -761,6 +819,90 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         default:
             return 0;
     }
+}
+
+static void expect_refused(const char *message) {
+    if (strcmp(g_last_error, message) != 0) {
+        fprintf(stderr, "expected `%s`, got `%s`\n", message, g_last_error);
+        abort();
+    }
+}
+
+// A call on or with a freed object is reported with the method's name and never reaches Godot.
+static void test_freed_objects(void) {
+    void *set_x = gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"set_x", 5, 0x70);
+    assert(gdblood_sys_object_is_alive(MOCK_NODE) && !gdblood_sys_object_is_alive(0));
+    gdblood_variant_t variant;
+    gdblood_sys_variant_from_object(&variant, MOCK_NODE);
+    assert(gdblood_sys_variant_to_object(&variant) == MOCK_NODE);
+
+    g_node_freed = 1;
+    int calls = g_ptrcalls, signals = g_signals_sent, destroyed = g_objects_destroyed;
+    assert(!gdblood_sys_object_is_alive(MOCK_NODE));
+    assert(gdblood_sys_variant_to_object(&variant) == 0);
+    mock_variant_destroy(&variant);
+    gdblood_sys_ptrcall_void_f64(set_x, MOCK_NODE, 1.0);
+    expect_refused("`Node2D.set_x` called on a freed object");
+    assert(gdblood_sys_ptrcall_obj_0(set_x, MOCK_NODE) == 0);
+    gdblood_sys_ptrcall_begin(set_x, MOCK_NODE);
+    gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"text", 4);
+    assert(gdblood_sys_ptrcall_commit_void() == 0);
+    gdblood_sys_ptrcall_void_obj(set_x, 0x3000, MOCK_NODE);
+    expect_refused("`Node2D.set_x` not called: argument 1 is a freed object");
+    gdblood_sys_ptrcall_begin(set_x, 0x3000);
+    gdblood_sys_ptrcall_push_i64(1);
+    gdblood_sys_ptrcall_push_obj(MOCK_NODE);
+    assert(gdblood_sys_ptrcall_commit_void() == 0);
+    expect_refused("`Node2D.set_x` not called: argument 2 is a freed object");
+    gdblood_sys_ptrcall_begin(set_x, 0x3000);
+    gdblood_sys_value_push_object(MOCK_NODE);
+    gdblood_sys_ptrcall_push_value(GDEXTENSION_VARIANT_TYPE_NIL);
+    assert(gdblood_sys_ptrcall_commit_void() == 0);
+    expect_refused("`Node2D.set_x` not called: an argument holds a freed object");
+    gdblood_sys_variant_box_free(gdblood_sys_object_call_values(set_x, MOCK_NODE, 0));
+    expect_refused("`Node2D.set_x` called on a freed object");
+    gdblood_sys_object_destroy(MOCK_NODE);
+    expect_refused("`free` called on a freed object");
+    gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"moved", 5);
+    gdblood_sys_emit_signal_push_i64(1);
+    assert(gdblood_sys_emit_signal_commit() != GDEXTENSION_CALL_OK);
+    expect_refused("signal `moved` emitted on a freed object");
+    assert(g_ptrcalls == calls && g_signals_sent == signals && g_objects_destroyed == destroyed);
+
+    // Null stays an allowed argument, and one refusal does not spoil the next call.
+    gdblood_sys_ptrcall_void_obj(set_x, 0x3000, 0);
+    assert(g_ptrcalls == calls + 1);
+    g_node_freed = 0;
+    gdblood_sys_ptrcall_void_f64(set_x, MOCK_NODE, 1.0);
+    assert(g_ptrcalls == calls + 2);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+}
+
+// The resources in an object's state are referenced from here, whatever happens to the state.
+static void test_kept_resources(void *class_tag) {
+    const uint64_t a = MOCK_RESOURCE, b = MOCK_RESOURCE + 0x10, c = MOCK_RESOURCE + 0x20;
+    int *references = g_resource_references;
+    references[0] = references[1] = references[2] = 1;
+    assert(gdblood_sys_state_keep(77, NULL, 0) == 0);
+    assert(gdblood_sys_state_keep(77, (const uint64_t[]){a, b, b}, 3) == 0);
+    assert(references[0] == 2 && references[1] == 3);
+    assert(gdblood_sys_state_keep(77, (const uint64_t[]){a, b, b}, 3) == 0);
+    assert(references[0] == 2 && references[1] == 3);
+
+    // Dropped references wait until the state is back; one that only moved never reaches zero.
+    mock_reference((void *)(uintptr_t)b, -1);
+    assert(gdblood_sys_state_keep(77, (const uint64_t[]){b, c}, 2) == 1);
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 1 && references[1] == 1 && references[2] == 2);
+    assert(gdblood_sys_state_keep(77, (const uint64_t[]){c}, 1) == 1);
+    gdblood_sys_state_release_dropped();
+    assert(references[1] == 0 && !gdblood_sys_object_is_alive(b));
+    // A freed object in the state is no reason to fail.
+    assert(gdblood_sys_state_keep(77, (const uint64_t[]){c, b}, 2) == 0);
+
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    assert(references[0] == 1 && references[2] == 1 && g_live_variants == 0);
+    references[0] = references[2] = 0;
 }
 
 static void test_blood_classes(void) {
@@ -858,7 +1000,20 @@ static void test_blood_classes(void) {
     g_seen_handle = 0;
     g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
     assert(g_seen_handle == 0);
-    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    // A resource made by a method lives until its result is Godot's, and not past a trap.
+    gdblood_variant_t made;
+    GDExtensionCallError made_error;
+    g_last_method_call_fn((void *)(intptr_t)5, g_last_instance, NULL, 0, &made, &made_error);
+    assert(gdblood_sys_variant_to_object(&made) == MOCK_RESOURCE && g_resource_references[0] == 1);
+    mock_variant_destroy(&made);
+    assert(g_resource_references[0] == 0);
+    g_trap_next_call = 1;
+    g_last_method_call_fn((void *)(intptr_t)5, g_last_instance, NULL, 0, &made, &made_error);
+    mock_variant_destroy(&made);
+    assert(g_resource_references[0] == 0);
+    g_trap_next_call = 0;
+
+    test_kept_resources(class_tag);
     assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
 
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
@@ -887,11 +1042,11 @@ int main(void) {
     assert(gdblood_sys_method_bind_cache_hits() == 1);
 
     // 4. Staged emit_signal cleans up live Variants when aborted before commit.
-    gdblood_sys_emit_signal_begin((void *)(uintptr_t)0x1000, (const uint8_t *)"sig", 3);
+    gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"sig", 3);
     gdblood_sys_emit_signal_push_f64(1.5);
     gdblood_sys_emit_signal_push_utf8((const uint8_t *)"abc", 3);
     assert(g_live_variants == 2);
-    gdblood_sys_emit_signal_begin((void *)(uintptr_t)0x1000, (const uint8_t *)"sig2", 4);
+    gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"sig2", 4);
     assert(g_live_variants == 0);
 
     // 5. Overflowing emit_signal returns error instead of silently dropping args.
@@ -924,13 +1079,13 @@ int main(void) {
 
     // 8. Staged generic ptrcall returns Vector2, String, and multi-arg scalar.
     void *mb_v2 = gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"get_pos", 7, 0x10);
-    gdblood_sys_ptrcall_begin(mb_v2, (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin(mb_v2, MOCK_NODE);
     gdblood_sys_ptrcall_commit_vec2_last();
     assert(fabsf(gdblood_sys_last_f32(0) - 3.5f) < 1e-6f);
     assert(fabsf(gdblood_sys_last_f32(1) + 7.25f) < 1e-6f);
 
     void *mb_str = gdblood_sys_get_method_bind((const uint8_t *)"Node", 4, (const uint8_t *)"label", 5, 0x20);
-    gdblood_sys_ptrcall_begin(mb_str, (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin(mb_str, MOCK_NODE);
     int64_t slen = gdblood_sys_ptrcall_commit_string_last();
     assert(slen == 11);
     uint8_t sbuf[32] = {0};
@@ -938,7 +1093,7 @@ int main(void) {
     assert(memcmp(sbuf, "hello-godot", 11) == 0);
 
     void *mb_sum = gdblood_sys_get_method_bind((const uint8_t *)"Math", 4, (const uint8_t *)"sum", 3, 0x30);
-    gdblood_sys_ptrcall_begin(mb_sum, (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin(mb_sum, MOCK_NODE);
     gdblood_sys_ptrcall_push_f64(1.25);
     gdblood_sys_ptrcall_push_i64(4);
     assert(fabs(gdblood_sys_ptrcall_commit_f64() - 5.25) < 1e-9);
@@ -959,7 +1114,7 @@ int main(void) {
     assert(gdblood_sys_deref_i64(raw_buf + 11) == -987654321LL);
 
     // 11. A call made while another call is running leaves the outer arguments intact.
-    gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x40), (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x40), MOCK_NODE);
     gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"outer", 5);
     assert(gdblood_sys_ptrcall_commit_void() == 1);
     assert(g_nested_call_ok == 1);
@@ -967,16 +1122,16 @@ int main(void) {
 
     // 12. A missing method or a null object is reported, not called.
     int errors_before = g_error_reports;
-    gdblood_sys_ptrcall_begin(NULL, (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin(NULL, MOCK_NODE);
     gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"x", 1);
     assert(gdblood_sys_ptrcall_commit_void() == 0);
-    gdblood_sys_ptrcall_begin(mb_str, NULL);
+    gdblood_sys_ptrcall_begin(mb_str, 0);
     assert(gdblood_sys_ptrcall_commit_void() == 0);
     assert(g_error_reports == errors_before + 2);
     assert(g_live_strings == 0);
 
     // 13. Array argument and boxed Array result, read back element by element.
-    gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x60), (void *)(uintptr_t)0x1000);
+    gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x60), MOCK_NODE);
     gdblood_sys_value_push_i64(7);
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"two", 3);
     gdblood_sys_value_push_array(2);
@@ -997,7 +1152,7 @@ int main(void) {
     const int32_t numbers[3] = {1, -2, 3};
     int32_t copied[3] = {0};
     gdblood_sys_value_push_packed_i32(numbers, 3);
-    void *echo = gdblood_sys_object_call_values((void *)(uintptr_t)0x2000, (void *)(uintptr_t)0x1000, 1);
+    void *echo = gdblood_sys_object_call_values((void *)(uintptr_t)0x2000, MOCK_NODE, 1);
     assert(gdblood_sys_variant_get_type(echo) == GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY);
     void *bytes = gdblood_sys_variant_call_box(echo, (const uint8_t *)"to_byte_array", 13);
     gdblood_sys_variant_copy_bytes_i32(bytes, copied, 3);
@@ -1006,7 +1161,7 @@ int main(void) {
     gdblood_sys_variant_box_free(echo);
     gdblood_sys_value_push_packed_i32(NULL, 0);
     gdblood_sys_variant_box_free(
-        gdblood_sys_object_call_values((void *)(uintptr_t)0x2000, (void *)(uintptr_t)0x1000, 1));
+        gdblood_sys_object_call_values((void *)(uintptr_t)0x2000, MOCK_NODE, 1));
     assert(g_live_variants == 0 && g_live_lists == 0);
 
     // 15. Plain value types up to 64 bytes survive staging; out-of-range indices are ignored.
@@ -1026,6 +1181,8 @@ int main(void) {
     assert(g_error_reports == errors_before + 1);
     assert(gdblood_sys_variant_get_type(&nil_slot) == GDEXTENSION_VARIANT_TYPE_NIL);
     mock_variant_destroy(&nil_slot);
+
+    test_freed_objects();
 
     // 17. Classes written in Blood go through one dispatch export.
     test_blood_classes();
