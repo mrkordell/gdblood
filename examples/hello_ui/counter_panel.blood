@@ -15,6 +15,9 @@ pub struct CountChanged {
     pub count: i64
 }
 
+priv const ADD_ONE: gdblood.Handler<CounterPanel, ()> = gdblood.Handler { name: "add_one" }
+priv const COUNT_PICKED: gdblood.Handler<CounterPanel, CountPicked> = gdblood.Handler { name: "count_picked" }
+
 /// A panel that builds its own interface and counts button presses.
 @derive(gdblood.Class)
 pub struct CounterPanel {
@@ -22,13 +25,14 @@ pub struct CounterPanel {
     pub count: i64 = 0
     // The scene tree owns the children, so plain handles to them are enough.
     pub count_label: gdblood.Label = gdblood.Label.none()
-    pub meter: gdblood.Node = gdblood.Node.none()
+    pub meter: gdblood.Control = gdblood.Control.none()
 }
 
 pub fn CounterPanel.members(mut m: gdblood.Members<CounterPanel>) needs { gdblood.Godot } {
-    m.ready() { me => CounterPanel.build(me) }
-    m.method0("add_one") { me => CounterPanel.set_count(me, me.read() { s => s.count } + 1) }
-    m.method1("set_count", "count") { me, count: i64 => CounterPanel.set_count(me, count) }
+    m.ready(CounterPanel.build)
+    m.handler0(ADD_ONE, CounterPanel.add_one)
+    m.signal_handler(COUNT_PICKED, CounterPanel.count_picked)
+    m.method1("set_count", "count", CounterPanel.set_count)
     m.method0("get_count") { me => me.read() { s => s.count } }
     m.signals.add<CountChanged>()
 }
@@ -37,96 +41,93 @@ pub fn clamp_count(count: i64) -> i64 {
     std.num.clamp(count, 0, COUNT_LIMIT)
 }
 
-/// Builds a flat, rounded box. The caller releases it; a control that uses it holds its own reference.
+/// Builds a flat, rounded box. A control that uses it holds its own reference.
 priv fn flat_box(
     background: gdblood.Color,
     border: gdblood.Color,
     radius: i64,
     margin: f64,
-) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } {
-    let style = gdblood.StyleBoxFlat.new()
-    style.object.set_bg_color(background)
-    style.object.set_border_color(border)
-    style.object.set_border_width_all(1)
-    style.object.set_corner_radius_all(radius)
-    style.object.as_style_box().set_content_margin_all(margin)
-    move style
+) -> gdblood.StyleBoxFlat needs { gdblood.Godot } {
+    let style = gdblood.StyleBoxFlat.new().until_return()
+    style.set_bg_color(background)
+    style.set_border_color(border)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(radius)
+    style.set_content_margin_all(margin)
+    style
 }
 
 priv fn style_button(button: gdblood.Button) needs { gdblood.Godot } {
-    let control = button.as_control()
     let normal = flat_box(COLOR_ACCENT, COLOR_ACCENT, 6, 10.0)
-    defer normal.release()
-    let pressed = flat_box(COLOR_ACCENT_DARK, COLOR_ACCENT, 6, 10.0)
-    defer pressed.release()
-    control.add_theme_stylebox_override("normal", normal.object.as_style_box())
-    control.add_theme_stylebox_override("hover", normal.object.as_style_box())
-    control.add_theme_stylebox_override("pressed", pressed.object.as_style_box())
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", normal)
+    button.add_theme_stylebox_override("pressed", flat_box(COLOR_ACCENT_DARK, COLOR_ACCENT, 6, 10.0))
     for name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"] {
-        control.add_theme_color_override(name, COLOR_INK)
+        button.add_theme_color_override(name, COLOR_INK)
     }
 }
 
 /// Builds the whole interface below the panel.
 pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
     let panel = me.read() { s => s.node }
-
-    let background = flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0)
-    defer background.release()
-    panel.as_control().add_theme_stylebox_override("panel", background.object.as_style_box())
+    panel.add_theme_stylebox_override("panel", flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0))
 
     let column = gdblood.VBoxContainer.new()
-    column.as_control().add_theme_constant_override("separation", 14)
-    panel.as_node().add_child(column.as_node())
+    column.add_theme_constant_override("separation", 14)
+    panel.add_child(column)
 
     let title = gdblood.Label.new()
-    title.as_node().set_name("Title")
+    title.set_name("Title")
     title.set_text("Built in Blood")
-    title.as_control().add_theme_font_size_override("font_size", 28)
-    title.as_control().add_theme_color_override("font_color", COLOR_TEXT)
-    column.as_node().add_child(title.as_node())
+    title.add_theme_font_size_override("font_size", 28)
+    title.add_theme_color_override("font_color", COLOR_TEXT)
+    column.add_child(title)
 
-    let .Some(meter_object) = gdblood.construct_by_name("CounterMeter") else {
-        return
-    }
-    let meter = gdblood.Control.from_id(meter_object.id)
-    meter.as_node().set_name("Meter")
-    column.as_node().add_child(meter.as_node())
+    let meter = gdblood.Instance.new<CounterMeter>()
+    let bar = meter.read() { s => s.node }
+    bar.set_name("Meter")
+    column.add_child(bar)
 
     let row = gdblood.HBoxContainer.new()
-    row.as_control().add_theme_constant_override("separation", 16)
-    column.as_node().add_child(row.as_node())
+    row.add_theme_constant_override("separation", 16)
+    column.add_child(row)
 
     let button = gdblood.Button.new()
-    button.as_node().set_name("AddButton")
+    button.set_name("AddButton")
     button.set_text("Add one")
     style_button(button)
-    row.as_node().add_child(button.as_node())
+    row.add_child(button)
 
     let count_label = gdblood.Label.new()
-    count_label.as_node().set_name("CountLabel")
-    count_label.as_control().add_theme_color_override("font_color", COLOR_TEXT)
-    count_label.as_control().set_v_size_flags(gdblood.CONTROL_SIZE_SHRINK_CENTER)
-    row.as_node().add_child(count_label.as_node())
+    count_label.set_name("CountLabel")
+    count_label.add_theme_color_override("font_color", COLOR_TEXT)
+    count_label.set_v_size_flags(gdblood.CONTROL_SIZE_SHRINK_CENTER)
+    row.add_child(count_label)
 
-    me.edit() { mut s => s.count_label = count_label; s.meter = meter.as_node() }
+    me.edit() { mut s => s.count_label = count_label; s.meter = bar }
 
-    let owner = panel.as_object()
-    let _ = button.as_object().connect(
-        gdblood.SIGNAL_BASE_BUTTON_PRESSED,
-        gdblood.Callable.new(owner, "add_one"),
-    )
-    let _ = meter.as_object().connect("count_picked", gdblood.Callable.new(owner, "set_count"))
+    button.on_pressed(me, ADD_ONE)
+    meter.on(me, COUNT_PICKED)
     CounterPanel.set_count(me, 0)
 }
 
+pub fn CounterPanel.add_one(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
+    CounterPanel.set_count(me, me.read() { s => s.count } + 1)
+}
+
+pub fn CounterPanel.count_picked(
+    me: gdblood.Instance<CounterPanel>,
+    picked: CountPicked,
+) needs { gdblood.Godot } {
+    CounterPanel.set_count(me, picked.count)
+}
+
 /// Animates the meter's `fill` property with a `Tween`.
-priv fn glide_fill(meter: gdblood.Node, fill: f64) needs { gdblood.Godot } {
+priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
     let .Some(tween) = meter.create_tween() else {
         return
     }
-    defer tween.release()
-    if tween.object.tween_property(meter.as_object(), "fill", .Float(fill), 0.2) is .Some(step) {
+    if tween.until_return().tween_property(meter, "fill", .Float(fill), 0.2) is .Some(step) {
         step.release()
     }
 }

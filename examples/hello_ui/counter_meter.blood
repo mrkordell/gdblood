@@ -20,10 +20,10 @@ pub struct CounterMeter {
 }
 
 pub fn CounterMeter.members(mut m: gdblood.Members<CounterMeter>) needs { gdblood.Godot } {
-    m.draw() { me => CounterMeter.draw(me) }
-    m.gui_input() { me, event => CounterMeter.pick_count(me, event) }
+    m.draw(CounterMeter.draw)
+    m.gui_input(CounterMeter.pick_count)
     m.get_minimum_size() { _me => gdblood.Vector2.new(320.0, 48.0) }
-    m.method1("set_fill", "fill") { me, fill: f64 => CounterMeter.set_fill(me, fill) }
+    m.method1("set_fill", "fill", CounterMeter.set_fill)
     m.method0("get_fill") { me => me.read() { s => s.fill } }
     m.property("fill", .Float, "0.0,10.0,0.1")
     m.method0("get_draw_count") { me => me.read() { s => s.draw_count } }
@@ -47,36 +47,35 @@ pub fn count_at(x: f32, width: f32) -> i64 {
 
 pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
     let control = me.edit() { mut s => s.fill = fill; s.node }
-    control.as_canvas_item().queue_redraw()
+    control.queue_redraw()
 }
 
 /// Draws the segments with a caption below them.
 pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
     let (control, exact_fill) = me.edit() { mut s => s.draw_count += 1; (s.node, s.fill) }
-    let canvas = control.as_canvas_item()
     let fill = exact_fill.to_f32()
     let size = control.get_size()
 
-    let .Some(font) = control.get_theme_default_font() else {
+    let .Some(owned_font) = control.get_theme_default_font() else {
         return
     }
-    defer font.release()
-    let line_height = font.object.get_height(CAPTION_FONT_SIZE).to_f32()
+    let font = owned_font.until_return()
+    let line_height = font.get_height(CAPTION_FONT_SIZE).to_f32()
     let bar_height = size.y - line_height - 6.0
 
     for i in 0..COUNT_LIMIT {
         let segment = segment_rect(i, size.x, bar_height)
-        canvas.draw_rect(segment, COLOR_SEGMENT_OFF)
+        control.draw_rect(segment, COLOR_SEGMENT_OFF)
         let covered = std.num.clamp(fill - i.to_f32(), 0.0, 1.0)
         if covered > 0.0 {
             segment.size.x = segment.size.x * covered
-            canvas.draw_rect(segment, COLOR_ACCENT)
+            control.draw_rect(segment, COLOR_ACCENT)
         }
     }
 
-    let baseline = bar_height + 6.0 + font.object.get_ascent(CAPTION_FONT_SIZE).to_f32()
-    canvas.draw_string(
-        font.object,
+    let baseline = bar_height + 6.0 + font.get_ascent(CAPTION_FONT_SIZE).to_f32()
+    control.draw_string(
+        font,
         gdblood.Vector2.new(0.0, baseline),
         "Drawn by _draw(). Click to set the count.",
         gdblood.HORIZONTAL_ALIGNMENT_LEFT,
@@ -98,7 +97,7 @@ pub fn CounterMeter.pick_count(
         return
     }
     let control = me.read() { s => s.node }
-    let position = click.as_input_event_mouse().get_position()
+    let position = click.get_position()
     control.accept_event()
     me.emit(CountPicked { count: count_at(position.x, control.get_size().x) })
 }

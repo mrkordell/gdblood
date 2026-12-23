@@ -11,9 +11,7 @@ pub fn BindingChecks.members(mut m: gdblood.Members<BindingChecks>) needs { gdbl
     m.method1("echo", "value") { _me, value: gdblood.Variant => value }
     m.method0("run") { _me => run_binding_checks() }
     m.method0("released_style_box_id") { _me => released_style_box_id() }
-    m.method1("basis_row_x", "node") { _me, node: gdblood.Object =>
-        gdblood.Node3D.from_id(node.id).get_basis().row_x
-    }
+    m.method1("basis_row_x", "node") { _me, node: gdblood.Node3D => node.get_basis().row_x }
     m.method0("live_held_values") { _me => gdblood.live_held_values() }
 }
 
@@ -37,7 +35,7 @@ priv fn check_style_box_ownership() -> str needs { gdblood.Godot } {
     }
 
     let control = gdblood.Control.new()
-    control.add_theme_stylebox_override("panel", style.object.as_style_box())
+    control.add_theme_stylebox_override("panel", style.object)
     let while_used = reference_count(counted)
     let .Some(returned) = control.get_theme_stylebox("panel") else {
         return "a style box override was not found"
