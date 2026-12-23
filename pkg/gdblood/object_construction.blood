@@ -10,11 +10,18 @@ pub fn notify_postinitialize(id: u64) needs { gdblood_sys.GdExtensionDispatch } 
     }
 }
 
-/// Constructs an object of an engine or extension class, or `.None` if there is no such class.
+/// Constructs an object of a class known only by name, or `.None` if there is no such class.
+/// Otherwise use `Button.new()`, or `Instance.new<T>()` for a class written in Blood.
 ///
-/// A `Node` belongs to whoever frees it: its parent, `queue_free`, or `destroy_object`.
-/// A `RefCounted` object arrives with one reference, which the caller owns.
-pub fn construct_by_name(class_name: str) -> Option<Object> needs { gdblood_sys.GdExtensionDispatch } {
+/// It belongs to whoever frees it: its parent, `queue_free`, or `destroy_object`.
+///
+/// A class that extends `RefCounted` is refused with an error, because a plain `Object` cannot own the
+/// reference. `ClassDB.singleton().instantiate(name)` makes one of those by name.
+pub fn construct_by_name(class_name: str) -> Option<Object> needs { Godot } {
+    if class_inherits(class_name, "RefCounted") {
+        print_error("`$class_name` extends RefCounted: create it with its `new`, `Instance.new_counted`, or `ClassDB.instantiate`", "construct_by_name", "gdblood", 0)
+        return .None
+    }
     let id = construct_id(class_name)
     if id == 0 { .None } else { .Some(Object { id }) }
 }

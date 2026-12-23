@@ -114,6 +114,8 @@ pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.
         me.edit() { mut s => s.recipe = recipe }
     } }
     m.method0("kept_servings") { me => me.read() { s => s.recipe }.read() { r => r.servings } }
+    m.method0("recipe_references") { _me => recipe_references() }
+    m.method0("cook_by_name") { _me => gdblood.construct_by_name("Recipe") is .Some(_) }
     m.method0("cook_uncounted") { _me => gdblood.Instance.new<Recipe>().read() { s => s.servings } }
     m.method8("sum", "a", "b", "c", "d", "e", "f", "g", "h") {
         _me, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64 => a + b + c + d + e + f + g + h
@@ -167,6 +169,26 @@ pub fn Switchboard.lamp_switched(me: gdblood.Instance<Switchboard>, signal: Lamp
 /// Called by the lamp, which the board itself may have called: both states are in their boxes.
 pub fn Switchboard.lamp_called(me: gdblood.Instance<Switchboard>, lamp: gdblood.Instance<Lamp>) needs { gdblood.Godot } {
     note(me, "called ${Lamp.times(lamp)}")
+}
+
+/// The references to a counted Blood object: new, shared, back to one owner, held by the engine too,
+/// and by the engine alone. Last, whether it outlived them all.
+priv fn recipe_references() -> Vec<i64> needs { gdblood.Godot } {
+    let recipe = gdblood.Instance.new_counted<Recipe>()
+    let counted = recipe.object.read() { s => s.node }
+    let counts: Vec<i64> = [counted.get_reference_count()]
+    let second = recipe.share()
+    counts.push(counted.get_reference_count())
+    second.release()
+    counts.push(counted.get_reference_count())
+    let holder = gdblood.Object.new()
+    holder.set_meta("recipe", .Object(counted.as_object()))
+    counts.push(counted.get_reference_count())
+    recipe.release()
+    counts.push(counted.get_reference_count())
+    gdblood.destroy_object(holder)
+    counts.push(if counted.is_alive() { 1 } else { 0 })
+    counts
 }
 
 priv fn cook() -> i64 needs { gdblood.Godot } {
