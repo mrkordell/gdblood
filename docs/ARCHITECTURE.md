@@ -83,11 +83,16 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 - On create, C constructs the engine object and asks Blood for a box handle. If
   Blood refuses, C destroys the object again. The handle carries a generation
   and type, so a stale or foreign one is rejected.
-- A method takes the struct out of the box, runs, and puts it back. Nothing is
-  copied but the struct's own fields, and a second call meanwhile finds the box
-  empty and is refused.
-- On free, Blood drops the struct once. If a method of that object is still
-  running, the running method drops its own value when it returns.
+- A method receives `Instance<T>`, a handle. `read` and `edit` take the struct
+  out of the box for the length of a closure. Outside them the box is full, so
+  Godot can call the same object back.
+- C keeps the handles each thread has out. That tells a call back into an open
+  closure (an error) from another thread's turn (wait), and it lets every engine
+  call made inside a closure be reported.
+- On free, Blood drops the struct once. If a closure still has it out, the
+  closure drops it when it ends.
+- A trap inside a closure loses the struct. C remembers the handle, so later
+  uses say so instead of waiting for it.
 - C counts live objects and warns at unload if any were never freed.
 
 ### One dispatch export
@@ -96,8 +101,9 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 `gdblood_dispatch(event, class_id, member, instance)`. `gdblood.Extension` and
 `gdblood.Members` list classes and methods as functions, because Blood has no
 globals to keep a table in; a class or member's number is its place in the list.
-Property accessors use the negative numbers. Signals emitted inside a frame wait
-until it ends, and a trap is reported through Godot's error log.
+Property accessors use the negative numbers. The checks are inlined, so both
+lists compile to a jump. Errors and traps go to Godot's log under the name of the
+class and member, and the failed call returns a zero of its declared type.
 
 ### Thread-local caching and interning
 

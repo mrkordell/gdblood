@@ -15,17 +15,20 @@ pub struct ScoreKeeper {
 }
 
 pub fn ScoreKeeper.members(mut m: gdblood.Members<ScoreKeeper>) needs { gdblood.Godot } {
-    m.ready() { mut s => s.ready_count += 1 }
-    m.method2("add", "a", "b") { mut _, a: i64, b: i64 => a + b }
-    m.method1("add_points", "points") { mut s, points: i64 => s.add_points(points) }
-    m.method0("ready_count") { mut s => s.ready_count }
-    m.method1("standings_text", "rows") { mut _, rows: i64 => standings_text(rows) }
-    m.method2("standing_field", "row", "field") { mut _, row: i64, field: i64 => standing_field(row, field) }
+    m.ready() { me => me.edit() { mut s => s.ready_count += 1 } }
+    m.method2("add", "a", "b") { _, a: i64, b: i64 => a + b }
+    m.method1("add_points", "points") { me, points: i64 => ScoreKeeper.add_points(me, points) }
+    m.method0("ready_count") { me => me.read() { s => s.ready_count } }
+    m.method1("standings_text", "rows") { _, rows: i64 => standings_text(rows) }
+    m.method2("standing_field", "row", "field") { _, row: i64, field: i64 => standing_field(row, field) }
     m.signals.add<ScoreChanged>()
 }
 
-pub fn ScoreKeeper.add_points(mut s: ScoreKeeper, points: i64) -> i64 needs { gdblood.Godot } {
-    s.score += points
-    s.node.as_object().emit(ScoreChanged { score: s.score, label: s.label.clone() })
-    s.score
+pub fn ScoreKeeper.add_points(me: gdblood.Instance<ScoreKeeper>, points: i64) -> i64 needs { gdblood.Godot } {
+    let changed = me.edit() { mut s =>
+        s.score += points
+        ScoreChanged { score: s.score, label: s.label.clone() }
+    }
+    me.emit(changed)
+    changed.score
 }

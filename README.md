@@ -68,7 +68,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 ## Current limitations
 
 - **Methods are listed by hand:** `@derive(gdblood.Class)` and `@derive(gdblood.Signal)` cover classes, exported properties, state, and signals. Blood traits cannot call the engine, so methods and overrides are listed in a `members` function.
-- **One method at a time per object, and 65,535 live objects per extension:** see [Extensions written only in Blood](docs/proposals/no-extension-c.md).
+- **No engine calls inside `read` or `edit` closures, and 65,535 live objects per extension:** see [Extensions written only in Blood](docs/proposals/no-extension-c.md).
 - **Allowlisted v1 output:** Codegen parses the full Godot 4.7 schema, while `pkg/gdblood_codegen/allowlist_config.blood` emits `Object`, `Node`, `CanvasItem`, `Node2D`, `Node3D`, `Engine`, core math builtins, and core global enums for fast compiles.
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **One copied entry file per extension:** Because dependency `@export`s are not emitted, each extension carries a copy of `gdblood_entry.blood` with its own namespace. Extensions need no C.

@@ -196,6 +196,7 @@ pub enum CallbackEvent {
     Free
     FindVirtual
     Call
+    Describe
 }
 
 /// Reads a `GDBLOOD_EVENT_*` tag from gdextension_dispatch.h.
@@ -207,7 +208,26 @@ pub fn CallbackEvent.from_raw_tag(tag: i32) -> Option<CallbackEvent> {
         3 => .Some(.Free)
         4 => .Some(.FindVirtual)
         5 => .Some(.Call)
+        6 => .Some(.Describe)
         _ => .None
+    }
+}
+
+/// Why an object's state could not be checked out.
+@derive(Copy, Eq)
+pub enum StateConflict {
+    /// By another thread, for a moment.
+    HeldElsewhere
+    HeldHere
+    Lost
+}
+
+/// Reads a `GDBLOOD_STATE_*` tag from gdextension_dispatch.h.
+pub fn StateConflict.from_raw_tag(tag: i32) -> StateConflict {
+    match tag {
+        0 => .HeldElsewhere
+        1 => .HeldHere
+        _ => .Lost
     }
 }
 

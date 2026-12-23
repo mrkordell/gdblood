@@ -13,9 +13,15 @@ pub struct HelloSpinner {
 }
 
 pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdblood.Godot } {
-    m.process() { mut s, delta => s.process(delta) }
-    m.method1("spin_burst", "multiplier") { mut s, multiplier: f64 => s.spin_burst(multiplier) }
+    m.process() { me, delta => HelloSpinner.process(me, delta) }
+    m.method1("spin_burst", "multiplier") { me, multiplier: f64 => HelloSpinner.spin_burst(me, multiplier) }
     m.signals.add<BurstTriggered>()
+}
+
+pub fn HelloSpinner.spin_burst(me: gdblood.Instance<HelloSpinner>, multiplier: f64) -> f64 needs { gdblood.Godot } {
+    let burst = me.edit() { mut s => s.burst(multiplier) }  // game rules, with no engine in them
+    me.emit(burst)
+    burst.new_speed
 }
 ```
 
@@ -24,9 +30,9 @@ pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdbloo
 | | Before | After |
 |---|---|---|
 | Callback glue | 306 Blood + 124 C | 7 |
-| The class | 121 | 60, with its unit test |
+| The class | 121 | 65, with its unit test |
 | Manifest | 23 | 12 |
-| **Total** | **574** | **79** |
+| **Total** | **574** | **84** |
 
 There is also `gdblood_entry.blood`, 22 lines copied into every extension with only the namespace changed.
 
@@ -45,6 +51,37 @@ twice or using it afterwards is refused, not undefined. Structs can own strings,
 properties. `@derive(gdblood.Signal)` turns a struct into a signal. A field with no default
 or an exported type Godot does not have is a compile error at the `@derive`.
 `Members` is the other half: a list of methods, run once to register them and again for each call.
+
+## Why methods get a handle, not the state
+
+Godot calls back into an object while that object is calling Godot. In the first version of this
+branch a method held the state until it returned, so those calls were refused. Trying a `Control`
+and a `Button` written in Blood showed how ordinary that is. All of these lost a call, each with an
+error in the log:
+
+- `_ready` adds a child whose own `_ready` calls its parent
+- setting a slider whose `value_changed` is connected to the object
+- resizing, hiding or renaming itself with `resized`, `visibility_changed` or `renamed` connected
+- measuring itself with `_get_minimum_size` overridden
+- notifying a child that calls its parent back
+- a button setting itself pressed with `_toggled` overridden
+
+Only `queue_redraw` was safe, because Godot draws later. Now a method receives
+`me: gdblood.Instance<T>`, and the state is out only inside `me.read() { s => .. }` or
+`me.edit() { mut s => .. }`. All of the cases above work, and signals are delivered at once, as in
+GDScript and C#.
+
+The alternatives:
+
+- **Lend the state back around each engine call**, as godot-rust's `base_mut()` does. It works in
+  Blood, but every engine line has to be wrapped, and a line without it is right or wrong depending on
+  what a scene connects later.
+- **Queue the call** until the method ends. It cannot answer calls that return a value, and it
+  changes the order of events without saying so.
+- **A box for each field.** Boxes are limited to 65,535, so this runs out quickly.
+
+The cost is that engine objects kept in the state are copied out first:
+`let (slider, level) = me.read() { s => (s.slider, s.level) }`.
 
 ## Why the entry file exists
 
@@ -68,15 +105,16 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
 
 ## Rules an author will meet
 
-- **One method at a time per object.** While a method runs it owns the struct. Calling the same
-  object again from inside is refused with a message; use `call_deferred()`.
-- **Signals leave when the method returns**, so handlers can use the object that emitted them. This
-  differs from GDScript, where handlers run in the middle of the method.
-- **A trap breaks one object, not the game.** Godot logs the Blood file and line, the call returns
-  zero (null if untyped), and that object refuses later calls. Freeing it still works, but whatever
-  memory the struct owned is lost. If the trap was on another thread than the free, the object also
-  keeps its place in the limit below. Running out of stack is not a trap: endless recursion ends the
-  game.
+- **No engine calls inside `read` or `edit`.** Blood cannot refuse this at compile time, so gdblood
+  reports it every time it happens, naming the class and method, whether or not Godot called back.
+  The engine call still runs. A call back into the object fails with its own error.
+- **A trap ends one call, not the game.** Godot logs the Blood file and line, and the call returns
+  zero. A trap inside `edit` or `read` also loses that object's state: later uses of it say so.
+  Freeing it still works, but the memory the state owned is lost, and so is the object's place in the
+  limit below. Running out of stack is not a trap: endless recursion ends the game.
+- **Using `me` after the object was freed** ends the call with an error.
+- **Threads** take turns on one object. Do not open one object's `edit` inside another's if two
+  threads might do it in opposite order.
 - **65,535 live objects per extension**, a `std.hot` limit. Creating one more logs an error and
   returns null. Keep bullets and particles as plain data inside one object.
 - **Every field needs a default**, because Godot creates objects with no arguments.
@@ -89,16 +127,27 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
 
 ## Cost
 
-An untyped `get_burst_count()` from GDScript takes about 470 ns, against about 100 ns before; a
-typed call takes about 300 ns. Before, a typed call crashed Godot. Most games call `_process` once per
-object per frame, so this matters only for very chatty APIs. A large list in
-the state does not slow it down.
+Time for an untyped `get_burst_count()` from GDScript, best of 15 runs taken in turn on one machine:
+
+| | |
+|---|---|
+| Original, state at byte offsets in C | 60 ns |
+| First version of this branch | 210 to 250 ns |
+| Now | 137 ns |
+| A built-in method, `get_child_count()` | 52 ns |
+
+Most of the loss was `std.hot` hashing the type each time a box was opened; the derive now works that
+key out at compile time. The class list was also walked on every call. It now compiles to a jump, so
+the 65th class costs the same as the 6th. What remains is the handle check, the frame that makes
+callbacks and errors safe, and Blood's trap guard. A large list in the state costs nothing extra.
 
 ## Fixed on the way
 
 - Typed GDScript calls (`var s: HelloSpinner`) crashed: methods had no `ptrcall_func`.
 - A signal handler that emitted its own signal overwrote the outer signal's arguments. Generated
   engine calls had the same fault.
+- A call that failed on the untyped path returned nil. Typed GDScript had already reserved an `int`, so
+  later arithmetic gave nonsense. It now returns a zero of the declared type.
 - Godot expects the extension to send `NOTIFICATION_POSTINITIALIZE`; nothing did.
 
 ## Open questions
@@ -108,4 +157,5 @@ the state does not slow it down.
 2. Blood traps when an extern returns NULL as a plain `MutPtr`. Generated getters such as
    `Node.find_child` do this whenever nothing is found. They should return `Option`, which needs a
    generator change.
-3. The C file finds the Blood exports through weak symbols. That is tested on Linux only.
+3. Classes cannot receive `_notification` yet. Custom controls will want it.
+4. The C file finds the Blood exports through weak symbols. That is tested on Linux only.
