@@ -95,6 +95,7 @@ func _ready() -> void:
 	_check_conversions()
 	await _check_resources()
 	_check_missing_objects()
+	_check_switchboard()
 	_check_threads()
 	_expect_errors([], "the whole run")
 	OS.remove_logger(_log)
@@ -314,3 +315,91 @@ func _check_threads() -> void:
 	_expect(node.bump() == 80001, "four threads counted %d" % (node.bump() - 2))
 	node.free()
 	_expect_errors([], "threads")
+
+
+func _expect_noted(board: Switchboard, wanted: Array[String]) -> void:
+	var seen: Array = Array(board.take_seen())
+	_expect(seen == wanted, "the board noted %s, not %s" % [seen, wanted])
+
+
+func _check_switchboard() -> void:
+	var board := Switchboard.new()
+	add_child(board)
+	_expect_errors([], "building a board with inherited methods")
+	_expect(board.get_child_count() == 4, "the board has %d children" % board.get_child_count())
+
+	board.get_node("Press").pressed.emit()
+	board.get_node("Field").text_changed.emit("abc")
+	board.get_node("Table").columns = 2
+	var item: TreeItem = board.get_node("Table").create_item()
+	item.set_text(1, "Ada")
+	board.get_node("Table").button_clicked.emit(item, 1, 7, MOUSE_BUTTON_RIGHT)
+	_expect_noted(board, ["pressed", "typed abc", "cell Ada 7 2"])
+
+	# The board calls the lamp, which calls the board and then emits a signal the board handles.
+	_expect(board.toggle_lamp() == 1, "toggle_lamp did not return the lamp's count")
+	_expect_noted(board, ["called 1", "signal true 1 0.5 lamp 2.0 Lamp"])
+	var lamp: Lamp = board.get_child(3)
+	_expect(lamp.toggle() == 2 and board.lamp_times(lamp) == 2, "the lamp has two states")
+	_expect_noted(board, ["called 2", "signal false 2 0.5 lamp 2.0 Lamp"])
+	_expect_errors([], "typed calls between Blood objects")
+
+	# Inside `edit` the board's own state is out, but the lamp's is not.
+	_expect(board.read_lamp_in_edit() == 2, "reading another object inside `edit` failed")
+	_expect_errors([], "reading another object inside `edit`")
+	board.toggle_lamp_in_edit()
+	_expect_errors(["`read` or `edit` closure is still running"], "calling back into an object inside its `edit`")
+
+	# A failed assert ends the method that made the call too, and leaves both objects usable.
+	var after := Switchboard.new()
+	add_child(after)
+	after.fail_in_lamp()
+	_expect_errors(["assert"], "a failing typed call")
+	_expect(after.toggle_lamp() == 1, "the board did not survive a failing typed call")
+
+	after.use_no_lamp()
+	_expect_errors(["`Instance.none()` is no object"], "calling no object")
+	after.free_lamp()
+	_expect_errors(["the object has been freed"], "calling a freed object")
+	after.toggle_lamp()
+	_expect_errors(["the object has been freed"], "calling an object freed earlier")
+	_expect(after.lamp_times(after) == -1 and after.lamp_times(null) == -1, "`downcast` found a lamp that is none")
+	_expect(after.lamp_times(self) == -1, "`downcast` found a lamp in a GDScript object")
+
+	after.connect_unlisted()
+	_expect_errors(["cannot connect it to `Button.pressed`: `Switchboard` has no method `never_listed`"], "connecting an unlisted handler")
+	_expect(after.connect_misspelled() == ERR_METHOD_NOT_FOUND, "a misspelled method was connected")
+	_expect_errors(["cannot connect it to `Button.pressed`: `Switchboard` has no method `presed`"], "connecting a misspelled method")
+
+	_expect(after.cook() == 8, "a counted Blood object lost its state")
+	after.cook_uncounted()
+	_expect_errors(["create it with `Instance.new_counted`"], "creating a counted object without its reference")
+	_expect(after.sum(1, 2, 3, 4, 5, 6, 7, 8) == 36, "a method with eight arguments")
+
+	# Godot would pass any object; Blood takes only the declared class.
+	var button := Button.new()
+	button.text = "here"
+	_expect(after.text_of(button) == "here" and after.text_of(null) == "none", "an engine class as an argument")
+	var untyped: Variant = after
+	_expect_errors([], "an engine class as an argument")
+	after.set("partner", button)
+	_expect(after.partner == null, "a property took an object of the wrong class")
+	_log.take()
+	button.free()
+	untyped.callv("text_of", [self])
+	_expect(_log.take().size() == 1, "an argument of the wrong class was not refused")
+
+	after.free()
+	board.free()
+	_expect_errors([], "freeing the boards")
+
+	# A few objects stay in Godot's own caches; a leak would grow with every round.
+	var live := Performance.get_monitor(Performance.OBJECT_COUNT)
+	for i in 100:
+		var used := Switchboard.new()
+		add_child(used)
+		used.toggle_lamp()
+		used.cook()
+		used.free()
+	var left := Performance.get_monitor(Performance.OBJECT_COUNT) - live
+	_expect(left < 10, "100 rounds left %d objects" % left)

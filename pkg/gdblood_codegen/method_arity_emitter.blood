@@ -62,11 +62,13 @@ priv fn emit_handler_arity(mut out: std.bytes.Bytes, argc: u64) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
     let types: Vec<str> = []
     let received = "Instance<T>"
+    let passed = "_me"
     let names = ""
     for i in 0..argc {
         let letter = argument_letter(i)
         bounds.push("${letter}: GodotType")
         received.push(", ${letter}")
+        passed.push(", _${i}")
         types.push(letter)
         names.push(", \"argument${i + 1}\"")
     }
@@ -75,5 +77,5 @@ priv fn emit_handler_arity(mut out: std.bytes.Bytes, argc: u64) {
     out.push_str("@inline(always)\npub fn Members.handler${argc}<${std.text.join(bounds, ", ")}>(\n")
     out.push_str("    mut m: Members<T>,\n    handler: Handler<T, ${argument_tuple(types)}>,\n")
     out.push_str("    body: |${received}| -> R,\n) needs { Godot } {\n")
-    out.push_str("    m.method${argc}(handler.name${names}, body)\n}\n\n")
+    out.push_str("    m.method${argc}(handler.name${names}) { ${passed} => body(${passed}) }\n}\n\n")
 }
