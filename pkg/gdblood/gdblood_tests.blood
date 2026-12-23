@@ -49,3 +49,54 @@ test "generated float_64 math builtins match expected C ABI sizes and alignments
     assert std.mem.size_of<Color>() == 16
     assert std.mem.align_of<Color>() == 4
 }
+
+@derive(Signal)
+priv struct DoorOpened {
+    pub by: str
+    pub count: i32
+}
+
+@derive(Class)
+priv struct TestDoor {
+    pub node: Node2D
+    @Class(export, range: "0,10,0.5") pub width: f64 = 2.0
+    pub times_opened: i64 = 0
+    @Class(export, options: "Wood,Steel") pub material: i32 = 1
+    @Class(export) pub label: str = "door"
+    pub visitors: Vec<str> = []
+}
+
+test "a derived class knows its names, defaults and exported fields" {
+    assert Class.class_name<TestDoor>() == "TestDoor"
+    assert Class.base_name<TestDoor>() == "Node2D"
+    let door: TestDoor = Class.create<TestDoor>(Object.from_raw(std.ffi.MutPtr.null()))
+    assert door.width == 2.0 && door.times_opened == 0 && door.visitors.len() == 0
+    let properties: Vec<Property> = []
+    Class.properties<TestDoor>(mut properties)
+    assert properties.len() == 3
+    assert properties[0].name == "width" && properties[0].hint_string == "0,10,0.5"
+    assert properties[1].name == "material" && properties[1].hint.to_i64() == PROPERTY_HINT_ENUM
+    assert properties[2].name == "label" && properties[2].variant_type is .String
+}
+
+test "a derived class reads and writes exported fields by number and refuses the wrong type" {
+    let door: TestDoor = Class.create<TestDoor>(Object.from_raw(std.ffi.MutPtr.null()))
+    assert Class.set_property<TestDoor>(mut door, 0, .Float { value: 4.5 }) && door.width == 4.5
+    assert Class.set_property<TestDoor>(mut door, 2, .Text { value: "gate" }) && door.label == "gate"
+    assert !Class.set_property<TestDoor>(mut door, 0, .Text { value: "wide" }) && door.width == 4.5
+    assert !Class.set_property<TestDoor>(mut door, 1, .Int { value: 5000000000 }) && door.material == 1
+    assert !Class.set_property<TestDoor>(mut door, 3, .Nil)
+    assert Class.get_property<TestDoor>(door, 0) is .Float { value } && value == 4.5
+    assert Class.get_property<TestDoor>(door, 9) is .Nil
+}
+
+test "a derived signal takes its name and arguments from the struct" {
+    assert Signal.signal_name<DoorOpened>() == "door_opened"
+    let arguments: Vec<SignalArgument> = []
+    Signal.arguments<DoorOpened>(mut arguments)
+    assert arguments.len() == 2 && arguments[0].name == "by" && arguments[1].variant_type is .Int
+    let values: Vec<Value> = []
+    Signal.values<DoorOpened>(DoorOpened { by: "Ada", count: 3 }, mut values)
+    assert values.len() == 2
+    assert values[1] is .Int { value } && value == 3
+}
