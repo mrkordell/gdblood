@@ -13,6 +13,7 @@
 #define GDBLOOD_HASH_UTILITY_PRINT 2648703342LL
 #define GDBLOOD_HASH_OBJECT_EMIT_SIGNAL 4047867050LL
 #define GDBLOOD_HASH_OBJECT_NOTIFICATION 4023243586LL
+#define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 
 #define GDBLOOD_MAX_STAGED_ARGS 16
 #define GDBLOOD_MAX_NAME_BYTES 128
@@ -2642,12 +2643,33 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
     return 1;
 }
 
+static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len) {
+    void *class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
+    void *class_exists = gdblood_sys_get_method_bind(
+        (const uint8_t *)"ClassDB", 7, (const uint8_t *)"class_exists", 12, GDBLOOD_HASH_CLASSDB_CLASS_EXISTS);
+    if (!class_db || !class_exists) {
+        return 0;
+    }
+    gdblood_sys_ptrcall_begin(class_exists, class_db);
+    gdblood_sys_ptrcall_push_string_name_utf8(class_name, class_len);
+    return gdblood_sys_ptrcall_commit_bool();
+}
+
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
     const uint8_t *parent_name, size_t parent_len) {
     if (class_id <= 0 || class_id >= GDBLOOD_MAX_CLASSES) {
         gdblood_report_internal_error("too many classes in one extension", "gdblood_sys_register_blood_class");
+        return 0;
+    }
+    // Godot would refuse the class but still add its methods to the one that has the name, whose
+    // instances belong to a different struct.
+    if (gdblood_class_exists(class_name, class_len)) {
+        char text[GDBLOOD_MAX_NAME_BYTES + 96];
+        snprintf(text, sizeof(text), "cannot register `%.*s`: Godot already has a class with that name",
+            (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES), (const char *)class_name);
+        gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
         return 0;
     }
     gdblood_class_t *cls = &g_classes[class_id];
@@ -2660,6 +2682,12 @@ uint8_t gdblood_sys_register_blood_class(
     }
     gdblood_sys_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, 0);
     return 1;
+}
+
+void gdblood_sys_unregister_blood_class(int64_t class_id) {
+    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].name) {
+        gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
+    }
 }
 
 int64_t gdblood_sys_live_instances(void) {

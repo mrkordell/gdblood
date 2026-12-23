@@ -355,6 +355,8 @@ uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
     const uint8_t *parent_name, size_t parent_len);
+// Does nothing for a class that `gdblood_sys_register_blood_class` refused.
+void gdblood_sys_unregister_blood_class(int64_t class_id);
 int64_t gdblood_sys_live_instances(void);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.

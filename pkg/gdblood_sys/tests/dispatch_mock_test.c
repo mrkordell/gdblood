@@ -371,6 +371,9 @@ static GDObjectInstanceID mock_object_get_instance_id(GDExtensionConstObjectPtr 
 static GDExtensionObjectPtr mock_object_get_instance_from_id(GDObjectInstanceID id) {
     return g_object_alive ? (GDExtensionObjectPtr)(uintptr_t)id : NULL;
 }
+// ClassDB.class_exists, which the shim asks before it registers a class.
+#define GDBLOOD_TEST_CLASS_EXISTS_HASH 2619796661LL
+static GDExtensionBool g_name_taken = 0;
 static void mock_object_ptrcall(
     GDExtensionMethodBindPtr mb, GDExtensionObjectPtr obj,
     const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
@@ -386,6 +389,8 @@ static void mock_object_ptrcall(
         int64_t b = *(const int64_t *)args[1];
         double sum = a + (double)b;
         memcpy(ret, &sum, sizeof(sum));
+    } else if (tag == (0x2000 + (GDBLOOD_TEST_CLASS_EXISTS_HASH & 0xff)) && ret) {
+        memcpy(ret, &g_name_taken, sizeof(g_name_taken));
     }
 }
 static void mock_object_call(
@@ -472,6 +477,11 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_LOAD:
             assert(gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4) == 1);
             assert(gdblood_sys_register_blood_class(GDBLOOD_MAX_CLASSES, (const uint8_t *)"X", 1, (const uint8_t *)"Node", 4) == 0);
+            int registered = g_register_class_calls;
+            g_name_taken = 1;
+            assert(gdblood_sys_register_blood_class(2, (const uint8_t *)"Timer", 5, (const uint8_t *)"Node", 4) == 0);
+            g_name_taken = 0;
+            assert(g_register_class_calls == registered);
             gdblood_sys_method_spec_begin((const uint8_t *)"Adder", 5, (const uint8_t *)"add", 3, 1, 1, 0, 2);
             assert(gdblood_sys_method_spec_commit() == 0);
             return 0;
