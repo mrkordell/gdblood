@@ -42,8 +42,8 @@ extension code and typed and untyped GDScript calls take the same path. Virtuals
 twice or using it afterwards is refused, not undefined. Structs can own strings, vectors and maps.
 
 **Registration.** `@derive(gdblood.Class)` writes the pure half: names, defaults, exported
-properties. `@derive(gdblood.Signal)` turns a struct into a signal. Mistakes are compile errors at
-the author's field, such as a field with no default or an exported type Godot does not have.
+properties. `@derive(gdblood.Signal)` turns a struct into a signal. A field with no default
+or an exported type Godot does not have is a compile error at the `@derive`.
 `Members` is the other half: a list of methods, run once to register them and again for each call.
 
 ## Why the entry file exists
@@ -73,11 +73,18 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
 - **Signals leave when the method returns**, so handlers can use the object that emitted them. This
   differs from GDScript, where handlers run in the middle of the method.
 - **A trap breaks one object, not the game.** Godot logs the Blood file and line, the call returns
-  zero, and that object refuses later calls. Freeing it still works, but whatever memory the struct
-  owned is lost.
+  zero (null if untyped), and that object refuses later calls. Freeing it still works, but whatever
+  memory the struct owned is lost. If the trap was on another thread than the free, the object also
+  keeps its place in the limit below. Running out of stack is not a trap: endless recursion ends the
+  game.
 - **65,535 live objects per extension**, a `std.hot` limit. Creating one more logs an error and
   returns null. Keep bullets and particles as plain data inside one object.
 - **Every field needs a default**, because Godot creates objects with no arguments.
+- **A class name must be free in Godot.** A class named like an engine class or like one from another
+  extension is refused at startup with an error. An exported `name` hides `Node.name`.
+- **`_ready` and `_process` also run inside the editor** for nodes in the open scene.
+- **`Members.virtual0` and `virtual1` trust the types you give them.** A wrong argument type reads
+  the wrong memory and can crash Godot. `ready`, `process` and the other named overrides are checked.
 - One Blood class cannot yet extend another. GDScript can extend a Blood class.
 
 ## Cost
