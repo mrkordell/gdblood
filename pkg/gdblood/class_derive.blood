@@ -80,6 +80,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let object = std.meta.param(mut b, 0)
     let raw = std.meta.field_expr(mut b, object, "raw")
     let create = quote { $(s.target) { node: $base { raw: $raw } } }
+    let object_type = std.meta.declared_use(s, "gdblood.Object")?
+    let self_raw = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "raw")
+    let object_of = quote { $object_type { raw: $self_raw } }
     let nothing = std.meta.unit(mut b)
     let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
     let nil = std.meta.trait_call(mut b, godot_type, "to_value", [std.meta.read_arg(nothing)])
@@ -90,14 +93,26 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let property_type = choose(mut b, 0, types, nil_type)
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
-    std.meta.emit(b, [
+
+    // Hashing the type is most of the cost of opening a box, so the key is worked out once, here.
+    let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let key_struct = std.meta.declared_use(s, "std.hot.BoxKey")?
+    let key_type = std.meta.push_ty(mut b, .Named { def: key_struct, args: [class_type] })
+    let key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
+    let box_key = std.meta.push_expr(mut b, .Def { target: std.meta.emitted_def(0) })
+    std.meta.items(b, [
+        .Const { name: "${std.meta.def_info(s, s.target).name}_BOX_KEY", ty: key_type, value: key }
+        .Impl { trait_def: s.trait_def, self_type: class_type, fns: [
         member("class_name", class_name)
+        member("box_key", box_key)
         member("base_name", base_name)
         member("create", create)
+        member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
         member("get_property", get_property)
         member("set_property", set_property)
+        ] }
     ])
 }
 

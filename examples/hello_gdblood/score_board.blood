@@ -21,17 +21,21 @@ pub struct ScoreBoard {
 }
 
 pub fn ScoreBoard.members(mut m: gdblood.Members<ScoreBoard>) needs { gdblood.Godot } {
-    m.method2("add_points", "player", "points") { mut s, player: str, points: i64 => s.add_points(player, points) }
-    m.method0("leader") { mut s => s.leader() }
-    m.method0("player_count") { mut s => s.rows.len().to_i64() }
+    m.method2("add_points", "player", "points") { me, player: str, points: i64 =>
+        ScoreBoard.add_points(me, player, points)
+    }
+    m.method0("leader") { me => me.read() { s => s.leader() } }
+    m.method0("player_count") { me => me.read() { s => s.rows.len().to_i64() } }
     m.signals.add<LeaderChanged>()
 }
 
-pub fn ScoreBoard.add_points(mut s: ScoreBoard, player: str, points: i64) -> i64 needs { gdblood.Godot } {
-    let before = s.leader()
-    let total = s.record(player, points)
-    let after = s.leader()
-    if after != before { s.node.as_object().emit(LeaderChanged { leader: after, points: total }) }
+pub fn ScoreBoard.add_points(
+    me: gdblood.Instance<ScoreBoard>,
+    player: str,
+    points: i64,
+) -> i64 needs { gdblood.Godot } {
+    let (before, total, after) = me.edit() { mut s => (s.leader(), s.record(player, points), s.leader()) }
+    if after != before { me.emit(LeaderChanged { leader: after, points: total }) }
     total
 }
 

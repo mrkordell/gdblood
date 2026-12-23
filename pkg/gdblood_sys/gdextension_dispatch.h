@@ -348,6 +348,14 @@ enum {
     GDBLOOD_EVENT_FREE = 3,
     GDBLOOD_EVENT_FIND_VIRTUAL = 4,
     GDBLOOD_EVENT_CALL = 5,
+    GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
+};
+
+// Why an object's state could not be checked out.
+enum {
+    GDBLOOD_STATE_HELD_ELSEWHERE = 0,  // By another thread, for a moment: try again.
+    GDBLOOD_STATE_HELD_HERE = 1,
+    GDBLOOD_STATE_LOST = 2,
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -359,11 +367,19 @@ int64_t gdblood_sys_live_instances(void);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.
 void *gdblood_sys_frame_object(void);
-uint8_t gdblood_sys_frame_instance_broken(void);
+// Replaces the message of the trap that is about to end this callback.
+void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
+// Tracks which object states this thread has checked out.
+void gdblood_sys_state_hold(uint64_t handle);
+// Returns 1 when the object was freed meanwhile, so its state must be dropped, not put back.
+uint8_t gdblood_sys_state_release(void);
+int32_t gdblood_sys_state_conflict(uint64_t handle);
 const void *gdblood_sys_frame_virtual_name(void);
 uint32_t gdblood_sys_frame_virtual_hash(void);
 void gdblood_sys_frame_fail(int32_t error, int32_t argument, int32_t expected);
-uint8_t gdblood_sys_frame_expect_args(int64_t count);
+// Checks the argument count and declares the result type, so that a call which fails before
+// returning gives a zero of that type.
+uint8_t gdblood_sys_frame_begin_call(int64_t count, int32_t result_type);
 uint8_t gdblood_sys_frame_arg_is(int64_t index, int32_t wanted);
 uint8_t gdblood_sys_frame_arg_bool(int64_t index);
 int64_t gdblood_sys_frame_arg_i64(int64_t index);
@@ -371,8 +387,6 @@ double gdblood_sys_frame_arg_f64(int64_t index);
 void *gdblood_sys_frame_arg_object(int64_t index);
 int64_t gdblood_sys_frame_arg_utf8(int64_t index);
 void gdblood_sys_frame_arg_floats(int64_t index, int32_t type);
-// Zeroes a typed result, so a call that fails half way does not return whatever was there.
-void gdblood_sys_frame_reset_result(int32_t type);
 void gdblood_sys_frame_return_bool(uint8_t value);
 void gdblood_sys_frame_return_i64(int64_t value);
 void gdblood_sys_frame_return_f64(double value);

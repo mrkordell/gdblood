@@ -22,7 +22,8 @@ static GDExtensionClassMethodCall g_last_method_call_fn = NULL;
 static void *g_last_instance = NULL;
 static int g_objects_destroyed = 0;
 static int g_signals_sent = 0;
-static int g_object_alive = 1;
+static char g_last_error[256];
+static char g_last_error_function[256];
 static GDExtensionClassMethodPtrCall g_last_method_ptrcall_fn = NULL;
 static uint32_t g_last_default_arg_count = 0;
 static int g_ptrcall_cb_invocations = 0;
@@ -59,7 +60,9 @@ static void mock_get_godot_version2(GDExtensionGodotVersion2 *r_ver) {
 
 static void mock_print_error(
     const char *p_desc, const char *p_func, const char *p_file, int32_t p_line, GDExtensionBool p_notify) {
-    (void)p_desc; (void)p_func; (void)p_file; (void)p_line; (void)p_notify;
+    (void)p_file; (void)p_line; (void)p_notify;
+    snprintf(g_last_error, sizeof(g_last_error), "%s", p_desc);
+    snprintf(g_last_error_function, sizeof(g_last_error_function), "%s", p_func);
     g_error_reports++;
 }
 
@@ -365,12 +368,6 @@ static void mock_object_destroy(GDExtensionObjectPtr obj) {
     (void)obj;
     g_objects_destroyed++;
 }
-static GDObjectInstanceID mock_object_get_instance_id(GDExtensionConstObjectPtr obj) {
-    return (GDObjectInstanceID)(uintptr_t)obj;
-}
-static GDExtensionObjectPtr mock_object_get_instance_from_id(GDObjectInstanceID id) {
-    return g_object_alive ? (GDExtensionObjectPtr)(uintptr_t)id : NULL;
-}
 static void mock_object_ptrcall(
     GDExtensionMethodBindPtr mb, GDExtensionObjectPtr obj,
     const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
@@ -430,8 +427,6 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "classdb_unregister_extension_class") == 0) return MOCK_FN(mock_unregister_class);
     if (strcmp(p_name, "object_set_instance") == 0) return MOCK_FN(mock_object_set_instance);
     if (strcmp(p_name, "object_destroy") == 0) return MOCK_FN(mock_object_destroy);
-    if (strcmp(p_name, "object_get_instance_id") == 0) return MOCK_FN(mock_object_get_instance_id);
-    if (strcmp(p_name, "object_get_instance_from_id") == 0) return MOCK_FN(mock_object_get_instance_from_id);
     if (strcmp(p_name, "object_method_bind_ptrcall") == 0) return MOCK_FN(mock_object_ptrcall);
     if (strcmp(p_name, "object_method_bind_call") == 0) return MOCK_FN(mock_object_call);
     if (strcmp(p_name, "global_get_singleton") == 0) return MOCK_FN(mock_get_singleton);
@@ -461,6 +456,8 @@ static int g_trap_next_call = 0;
 static int g_trapped = 0;
 static int g_free_events = 0;
 static int g_free_during_call = 0;
+static int g_hold_during_call = 0;
+static int g_freed_while_held = 0;
 static uint64_t g_seen_handle = 0;
 
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
@@ -481,6 +478,13 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_FREE:
             assert(instance == 77);
             g_free_events++;
+            if (g_hold_during_call) {
+                assert(gdblood_sys_state_conflict(instance) == GDBLOOD_STATE_HELD_HERE);
+            }
+            return 0;
+        case GDBLOOD_EVENT_DESCRIBE:
+            g_trapped = 0;
+            gdblood_sys_frame_explain((const uint8_t *)"add", 3);
             return 0;
         case GDBLOOD_EVENT_FIND_VIRTUAL:
             return gdblood_sys_string_name_equals_utf8(
@@ -492,13 +496,18 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 return 0;
             }
             assert(member == 1);
-            gdblood_sys_frame_reset_result(GDEXTENSION_VARIANT_TYPE_INT);
+            if (!gdblood_sys_frame_begin_call(2, GDEXTENSION_VARIANT_TYPE_INT)) {
+                return 0;
+            }
+            if (g_hold_during_call) {
+                gdblood_sys_state_hold(instance);
+                assert(gdblood_sys_state_conflict(instance) == GDBLOOD_STATE_HELD_HERE);
+            }
             if (g_trap_next_call) {
                 g_trapped = 1;
                 return 0;
             }
-            if (!gdblood_sys_frame_expect_args(2) ||
-                !gdblood_sys_frame_arg_is(0, GDEXTENSION_VARIANT_TYPE_INT) ||
+            if (!gdblood_sys_frame_arg_is(0, GDEXTENSION_VARIANT_TYPE_INT) ||
                 !gdblood_sys_frame_arg_is(1, GDEXTENSION_VARIANT_TYPE_INT)) {
                 return 0;
             }
@@ -506,10 +515,12 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             gdblood_sys_emit_signal_push_i64(1);
             int sent_before = g_signals_sent;
             assert(gdblood_sys_emit_signal_commit() == GDEXTENSION_CALL_OK);
-            assert(g_signals_sent == sent_before);
+            assert(g_signals_sent == sent_before + 1);
             if (g_free_during_call) {
                 g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance);
-                g_object_alive = 0;
+            }
+            if (g_hold_during_call) {
+                g_freed_while_held = gdblood_sys_state_release();
             }
             gdblood_sys_frame_return_i64(gdblood_sys_frame_arg_i64(0) + gdblood_sys_frame_arg_i64(1));
             return 0;
@@ -544,7 +555,7 @@ static void test_blood_classes(void) {
     assert(g_seen_handle == 77);
     gdblood_sys_string_name_destroy(&ready);
 
-    // Typed calls pass raw values; the signal goes out once the method has returned.
+    // Typed calls pass raw values; the signal goes out at once.
     int64_t a = 40, b = 2, sum = 0;
     const void *typed[2] = {&a, &b};
     int signals = g_signals_sent;
@@ -562,29 +573,38 @@ static void test_blood_classes(void) {
     mock_variant_destroy(&result);
     g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 1, &result, &error);
     assert(error.error == GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS && error.expected == 2);
+    mock_variant_destroy(&result);
     mock_variant_destroy(&args[1]);
     gdblood_sys_string_set_variant(&args[1], (const uint8_t *)"four", 4);
     g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 2, &result, &error);
     assert(error.error == GDEXTENSION_CALL_ERROR_INVALID_ARGUMENT && error.argument == 1);
     assert(error.expected == GDEXTENSION_VARIANT_TYPE_INT);
+    // Typed GDScript trusts the declared type even when the call failed.
+    assert(gdblood_sys_variant_get_type(&result) == GDEXTENSION_VARIANT_TYPE_INT);
+    mock_variant_destroy(&result);
     mock_variant_destroy(&args[0]);
     mock_variant_destroy(&args[1]);
 
-    // A method may free its own object: one free, and its signal is dropped with it.
+    // A method may free its own object, even while it has the state out: one free, and the
+    // method learns that it must drop the state. The signal it emits meanwhile is reported.
     g_free_during_call = 1;
-    signals = g_signals_sent;
+    g_hold_during_call = 1;
+    int errors = g_error_reports;
     g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
-    assert(sum == 42 && g_free_events == 1 && g_signals_sent == signals);
+    assert(sum == 42 && g_free_events == 1 && g_freed_while_held == 1);
+    assert(g_error_reports == errors + 1 && strcmp(g_last_error_function, "Adder.add") == 0);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0);
     g_free_during_call = 0;
-    g_object_alive = 1;
 
-    // A trap is reported once, returns zero, and stops later virtuals.
+    // A trap that loses the state is reported once, returns zero, and stops later virtuals.
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
-    int errors = g_error_reports;
+    errors = g_error_reports;
     g_trap_next_call = 1;
     g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
     assert(sum == 0 && g_error_reports == errors + 1);
+    assert(strcmp(g_last_error, "trap: mock") == 0);
+    assert(gdblood_sys_state_conflict(77) == GDBLOOD_STATE_LOST);
+    g_hold_during_call = 0;
     g_trap_next_call = 0;
     g_seen_handle = 0;
     g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
