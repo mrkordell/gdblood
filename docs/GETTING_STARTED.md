@@ -1,10 +1,10 @@
 # Starting an extension
 
-You need Blood 0.0.19, clang and Godot 4.7 or newer. No C, and no build system besides Blood.
+You need Blood 0.0.19, Clang 16 to 18 and Godot 4.7 or newer. No C, and no build system besides Blood.
 
 ```sh
 cp -r /path/to/gdblood/starter my-game && cd my-game
-git init && git submodule add https://git.cafe/den1zz/gdblood.git gdblood
+git init && git submodule add https://github.com/mrkordell/gdblood.git gdblood
 ./build.sh
 godot --path godot          # a button that counts its clicks
 blood test --release my_game

@@ -138,7 +138,7 @@ blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
 
 Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
 `PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
-missing, and the generator lists those. The 53-player roster screen this was tried on needs 36
+missing, and the generator lists those. The 53-row table screen this was tried on needs 36
 classes; a new field then takes 3.1 s instead of 7.5 s, and a new function 1.2 s instead of 5.6 s.
 
 A derive that declares named items would make every edit as slow as a new field. `@derive(gdblood.Class)`

@@ -1,5 +1,8 @@
 # Contributing to gdblood
 
+This is a fork of [Den1zzDev/gdblood](https://github.com/Den1zzDev/gdblood). Issues and
+pull requests opened here reach this fork only; open pull requests against `dev`.
+
 Anyone is welcome to contribute: expanding codegen coverage, tightening C-ABI
 dispatch checks, improving `gdblood` ergonomics, adding Godot demos, testing on
 additional platforms, or improving documentation.
@@ -8,12 +11,13 @@ Both Blood and `gdblood` are highly experimental, and this repository is a
 proof-of-concept. Expect breaking changes before 1.0.
 
 By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-Report security issues privately using [SECURITY.md](SECURITY.md), not a public
-issue.
+Report security issues as [SECURITY.md](SECURITY.md) describes, and keep their
+details out of public issues.
 
 ## Code origin and AI disclosure
 
-Most of the initial code in this project was written with AI assistance. You can
+Most of the original project's initial code was written with AI assistance, and
+the work added in this fork was written by AI agents (Claude). You can
 write a pull request by hand, use an LLM to scaffold it, or have a coding agent
 generate the implementation. All three are accepted.
 
@@ -29,7 +33,7 @@ The only requirement is honesty:
 ### Requirements
 
 - **Blood** `0.0.19`+ (with precompiled `std-store`)
-- **Clang** 16+ (tested with `clang 23.1.7`)
+- **Clang** 16 to 18 (tested with 18.1.3); [newer versions can corrupt float arguments](docs/PLATFORMS.md#clang-19-and-newer-can-corrupt-float-arguments)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
 

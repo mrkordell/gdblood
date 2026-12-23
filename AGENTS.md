@@ -63,5 +63,5 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,
      and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
-7. Keep GitCafe (`origin`, `git.cafe`) as the primary remote and GitHub
-   (`github`, `github.com/Den1zzDev/gdblood`) as the mirror.
+7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.
+   The original is `github.com/Den1zzDev/gdblood`; send nothing there unless this fork's maintainer asks.

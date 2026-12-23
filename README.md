@@ -1,96 +1,149 @@
 # gdblood
 
-[![CI](https://github.com/Den1zzDev/gdblood/actions/workflows/ci.yml/badge.svg)](https://github.com/Den1zzDev/gdblood/actions/workflows/ci.yml)
+[![CI](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Experimental GDExtension bindings connecting the [Blood](https://github.com/anomalyco/blood) programming language to Godot `4.7`+ without `godot-cpp`.
+Write Godot nodes in [Blood](https://github.com/anomalyco/blood), a new systems language. gdblood is a
+GDExtension binding for Godot 4.7 and newer, without `godot-cpp`.
 
-> **Experimental proof-of-concept:** Both Blood and `gdblood` are **HIGHLY experimental**, and this project is a proof-of-concept. APIs will break, edges are rough, and nobody is putting a gun to your head not to test it yourself.
+**This is a fork** of [gdblood by Den1zz](https://github.com/Den1zzDev/gdblood) (MIT), whose original home is
+[GitCafe](https://git.cafe/den1zz/gdblood). The C layer, the code generator and the first runtime come from
+there. The fork is maintained separately, and Den1zz has not reviewed or endorsed it.
+Please report problems with this version [here](https://github.com/mrkordell/gdblood/issues), not there.
 
-**Primary repository:** [GitCafe (`git.cafe/den1zz/gdblood`)](https://git.cafe/den1zz/gdblood) *(mirror: [GitHub (`github.com/Den1zzDev/gdblood`)](https://github.com/Den1zzDev/gdblood))*
+![A panel with a title, a meter filled to 7 of 10 and an "Add one" button](docs/hello_ui.png)
 
-## What it does
+*[`examples/hello_ui`](examples/hello_ui) in Godot 4.7.2. The panel, its styling and the meter are written in Blood.*
 
-`gdblood` follows the same three-layer design as `godot-rust` (`gdext`), skipping `godot-cpp` and talking directly to Godot's C GDExtension interface (`gdextension_interface.h`):
+## Should you use it?
 
-- **Minimal C11 ABI dispatch + Blood `@repr(C)` ABI mirrors (`pkg/gdblood_sys`).** Resolves Godot function pointers via `get_proc_address` (validating required procs), constructs `GDExtensionClassCreationInfo6` structs against Godot's official header, mirrors Godot's core ABI structs in pure Blood (`gdextension_abi.blood`, cross-checked by both Blood `size_of`/`align_of` tests and C11 `_Static_assert`s), caches `MethodBind*` lookups and interned `StringName`s in `_Thread_local` tables, stages method/signal/generic-`ptrcall` specs with overflow and `Variant` cleanup guarantees, provides alignment-safe `memcpy` slot accessors so extension code stays free of `std.Unsafe`, and includes a standalone ASan/UBSan mock test harness (`tests/dispatch_mock_test.c`).
-- **Blood-native `extension_api.json` codegen (`pkg/gdblood_codegen`).** Uses Blood's zero-copy `std.json.Cursor` to parse all 10 top-level sections of Godot 4.7's `extension_api.json` (1,036 classes, 38 builtins, 22 global enums, 41 singletons, 114 utility functions), validates `@repr(C)` struct offsets against the API dump, supports `--check` / `--classes` / `--build-config` CLI flags, and emits Blood bindings for every class of a running game (including inherited methods, checked signal connectors, transitive upcasts, `Gd<T>` bridges, singleton accessors, class enums/constants, global constants, multi-arg and static `ptrcall` methods).
-- **Typed runtime layer (`pkg/gdblood`).** Provides `Gd<T>`, `InstanceSlotTable<T>`, a `Variant` enum for every Godot type, `String`/`StringName` helpers, `@derive(gdblood.Class)` / `@derive(gdblood.Signal)` with the `Members` list, `ClassRegistration` helpers, Godot logging, ABI precision check, and generated bindings in `pkg/gdblood/generated/`.
-- **Runnable demo (`examples/hello_gdblood`).** Registers a custom `HelloSpinner` (`Node2D`) node in Blood with `_ready`, `_process` (driving `Node2D.set_rotation` through the generated binding), an exported `spin_speed` property, a callable `spin_burst(multiplier)` method, and a `burst_triggered(new_speed, total_bursts)` signal. A second class, `ScoreBoard`, keeps strings and a list in its state.
-- **UI demo (`examples/hello_ui`).** Builds a styled panel from Blood with a button that updates a counter through a signal, a `Tween`, and a custom `Control` with `_draw`, `_gui_input` and `_get_minimum_size`. Its verifier also round-trips every `Variant` type and checks that nothing leaks.
-- **Callback checks (`examples/callback_checks`).** Objects that Godot calls back while they are calling Godot, failing or being freed.
+To try Blood in Godot, yes. For a game you need to ship, not yet: gdblood is experimental, Blood is
+pre-alpha, and both will break your code.
 
-## Quick start
+It has been run on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8, using Blood 0.0.19. It has not been run on
+Windows or macOS; [Platforms](docs/PLATFORMS.md) says how far each one gets.
 
-### Requirements
+## Get a Blood node on screen
 
-- **Blood** `0.0.19`+ (tested with `blood 0.0.19`)
-- **Clang** 16+ (tested with `clang 23.1.7`)
-- **Python 3** for repository invariant checks
-- **Godot** `4.7` or newer (`linux.x86_64`; tested with `4.7.stable`, `4.7.2.stable` and `4.8.stable`)
+You need Linux x86-64 and:
 
-### Build and verify
+- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.19
+- Clang 16 to 18. Newer versions can [corrupt float arguments](docs/PLATFORMS.md#clang-19-and-newer-can-corrupt-float-arguments) on some systems
+- Godot 4.7 or newer, as `godot` on your `PATH`
 
 ```sh
-git clone https://git.cafe/den1zz/gdblood.git
-cd gdblood
-
-# 1. Regenerate Godot bindings using Blood codegen.
-blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
-
-# 2. Run the full verification gate (invariants, C11 dispatch + ASan/UBSan mock tests,
-#    codegen --check, blood check/lint/test, example cdylib builds).
-./scripts/verify.sh
-
-# Or pass GODOT to also import the extension and run the headless verifier
-# (one binary, or several separated by colons):
-GODOT=/path/to/Godot_v4.7-stable_linux.x86_64:/path/to/Godot_v4.8-stable_linux.x86_64 ./scripts/verify.sh
+git clone https://github.com/mrkordell/gdblood.git my-game/gdblood
+cp -r my-game/gdblood/starter/. my-game/
+cd my-game
+./build.sh
+godot --path godot
 ```
 
-Expected output from the verification scene:
+A window opens with a button that counts its clicks. This is the class behind it,
+[`my_game/click_counter.blood`](starter/my_game/click_counter.blood):
 
-```text
-HelloSpinner._ready executed in Blood
-GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
+```blood
+namespace my_game
+
+priv const CLICKED: gdblood.Handler<ClickCounter, ()> = gdblood.Handler { name: "clicked" }
+
+/// A button that counts its clicks.
+@derive(gdblood.Class)
+pub struct ClickCounter {
+    pub node: gdblood.CenterContainer
+    pub clicks: i64 = 0
+    pub button: gdblood.Button = gdblood.Button.none()
+}
+
+pub fn ClickCounter.members(mut m: gdblood.Members<ClickCounter>) needs { gdblood.Godot } {
+    m.ready(ClickCounter.build)
+    m.handler0(CLICKED, ClickCounter.clicked)
+}
+
+pub fn ClickCounter.build(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+    let button = gdblood.Button.new()
+    button.set_text("Click me")
+    button.on_pressed(me, CLICKED)
+    let screen = me.edit() { mut s => s.button = button; s.node }
+    screen.add_child(button)
+}
+
+pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+    let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
+    button.set_text(click_text(clicks))
+}
+
+pub fn click_text(clicks: i64) -> str {
+    if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
+}
 ```
 
-### Start your own extension
+After an edit, run `./build.sh` and start the game again.
+[Starting an extension](docs/GETTING_STARTED.md) continues from here.
 
-Copy [`starter/`](starter/) out of this repository and follow [Starting an extension](docs/GETTING_STARTED.md).
+## What this fork adds
+
+Compared with the original at the point where the fork began, commit `e05b783` of 2026-12-23:
+
+- **Godot 4.7.** The original targets 4.8. One build of this fork runs on both.
+- **Extensions with no C of their own.** A class is a Blood struct with `@derive(gdblood.Class)`, and a signal is one
+  with `@derive(gdblood.Signal)`. The original needs a C file and hand-written callbacks in each extension.
+- **Every class of a running game**, with inherited methods, signals and overrides. The original generates six by default.
+  Signal handlers and overrides are checked when you compile.
+- **Every `Variant` type** in methods, properties and signals.
+- **Safer calls.** Godot can call an object back while one of its methods runs. A call on a freed object logs an
+  error, and a resource kept in a Blood object stays alive.
+- **A starter project and more examples:** [a UI](examples/hello_ui), [callbacks and errors](examples/callback_checks),
+  and [Blood called from C#](examples/csharp_interop).
+- **Guides** to starting an extension, using it from C#, and building Linux libraries for Steam's runtime.
+
+## Known limits
+
+- **No hot reload.** Restart the game, and the editor if it is open, after each build.
+- **Methods are listed by hand** in a `members` function, as above.
+- **No engine calls inside `read` or `edit`.** The compiler cannot catch this; gdblood logs an error when it happens.
+- **A Blood class cannot extend another Blood class**, and an extension can have 65,535 live objects.
+- **Two pieces of fixed code remain:** a C layer inside gdblood, and a `gdblood_entry.blood` copied into each
+  extension. [Architecture](docs/ARCHITECTURE.md) explains why Blood 0.0.19 needs them.
+- **`godot --headless --import` can crash as it exits** in a project with an extension
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). The starter's `build.sh` makes this
+  rare, but not impossible: run the import again. Playing the game is not affected.
+- **CI covers only the C layer and repository rules.** The Blood tests and Godot scenes are run by hand with
+  `scripts/verify.sh`.
+
+[Rules an author will meet](docs/proposals/no-extension-c.md#rules-an-author-will-meet) has the full list.
 
 ## Documentation
 
-- [Starting an extension](docs/GETTING_STARTED.md): the starter project, finding engine methods, and building a screen
-- [Architecture](docs/ARCHITECTURE.md): layer split, C11 dispatch rationale, Blood `cdylib` aliasing contracts, and instance storage
-- [Extensions written only in Blood](docs/proposals/no-extension-c.md): how game classes are written, and the rules they follow
-- [Using a Blood extension from C#](docs/CSHARP.md): what works, what does not, and what each call costs
-- [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, class selection, generated files, and supported Godot versions
-- [Platforms](docs/PLATFORMS.md): what works on Linux, Windows and macOS, and how to build a Linux library that loads on Steam
-- [Contributing](CONTRIBUTING.md): local checks, repository boundaries, and pull request workflow
-- [Security](SECURITY.md): reporting vulnerabilities and the C-ABI boundary model
-- [Agent Guide](AGENTS.md): concise repository map and invariants
-- [Third-Party Licenses](THIRD_PARTY_LICENSES.md): Godot headers/API dumps and toolchain licensing
-- [Code of Conduct](CODE_OF_CONDUCT.md): community standards
+- [Starting an extension](docs/GETTING_STARTED.md): the starter, finding engine methods, building a screen
+- [Extensions written only in Blood](docs/proposals/no-extension-c.md): how classes work, their rules and costs
+- [Using a Blood extension from C#](docs/CSHARP.md)
+- [Platforms](docs/PLATFORMS.md): Linux, Windows, macOS and Steam
+- [Code generation](docs/CODEGEN.md): type mapping, choosing classes, supported Godot versions
+- [Architecture](docs/ARCHITECTURE.md): the layers and the C boundary
 
-## Current limitations
+## Working on gdblood
 
-- **Methods are listed by hand:** `@derive(gdblood.Class)` and `@derive(gdblood.Signal)` cover classes, exported properties, state, and signals. Blood traits cannot call the engine, so methods and overrides are listed in a `members` function.
-- **No engine calls inside `read` or `edit` closures, and 65,535 live objects per extension:** see [Extensions written only in Blood](docs/proposals/no-extension-c.md).
-- **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
-- **One copied entry file per extension:** Because dependency `@export`s are not emitted, each extension carries a copy of `gdblood_entry.blood` with its own namespace. Extensions need no C.
-- **First headless import can crash Godot:** Without a `.godot/` folder, `godot --headless --import` segfaults on exit for any GDExtension that registers an exposed class ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645); seen on `4.7.2` and `4.8`). Write the extension's `res://` path to `.godot/extension_list.cfg` before that import, as `scripts/verify.sh` does.
-- **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI). Libraries for players need an extra build step, and Windows and macOS are not ready: see [Platforms](docs/PLATFORMS.md).
+`scripts/verify.sh` runs every check, and needs Python 3 as well. Give it Godot to run the example scenes too:
+
+```sh
+GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh
+```
+
+See [Contributing](CONTRIBUTING.md), the [agent guide](AGENTS.md), [Security](SECURITY.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Transparency about AI
 
-Most of the initial code and documentation in this repository was written with AI assistance. The maintainer directed the architecture, target version, naming constraints, proof-of-concept milestone, and live verification, while coding agents generated the implementation and scaffolding.
+The original project says that most of its initial code and documentation was written with AI assistance, with
+its maintainer directing the architecture, target version, naming, milestone and live verification.
 
-Contributions are welcome whether they are written by hand, scaffolded with models, or a mix of both.
+The work added in this fork was written by AI agents (Claude) under the direction of the fork's maintainer, and
+reviewed by separate AI agents.
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). The only rule is honesty: in your pull request description, state whether you used AI to help write the code, or if you wrote it yourself.
+Contributions are welcome whether they are written by hand, with models, or both. The one rule is to say which
+in the pull request.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+MIT, as the original. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

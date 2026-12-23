@@ -51,8 +51,10 @@ an individual is officially representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainer at `deniz@den1zz.dev`. All complaints will be
-reviewed and investigated promptly and fairly.
+reported to the maintainer of this fork, [mrkordell](https://github.com/mrkordell):
+open an issue that asks for a private contact and leaves the details out. You can
+also use GitHub's "Report content" on the comment or issue itself. All complaints
+will be reviewed and investigated promptly and fairly.
 
 ## Enforcement Guidelines
 
