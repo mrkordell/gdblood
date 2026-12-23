@@ -101,6 +101,7 @@ typedef struct {
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
     GDExtensionInterfaceObjectGetInstanceId object_get_instance_id;
     GDExtensionInterfaceObjectGetInstanceFromId object_get_instance_from_id;
+    GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
 
     // Cached destructors and variant converters.
     GDExtensionPtrDestructor destroy_string;
@@ -616,6 +617,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_id, "object_get_instance_id");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_from_id, "object_get_instance_from_id");
+    gdblood_load_symbol((void **)&g_rt.variant_get_object_instance_id, "variant_get_object_instance_id");
 
     if (!g_rt.get_godot_version2 || !g_rt.mem_alloc2 || !g_rt.mem_free2 ||
         !g_rt.string_new_utf8 || !g_rt.string_to_utf8 || !g_rt.string_name_new_utf8 ||
@@ -1028,6 +1030,10 @@ void gdblood_sys_variant_from_object(void *out_var, void *object_ptr) {
 void *gdblood_sys_variant_to_object(const void *var_ptr) {
     if (!var_ptr || !g_rt.to_type[GDEXTENSION_VARIANT_TYPE_OBJECT]) {
         return NULL;
+    }
+    // A Variant keeps the address of an object that has been freed; only its id tells.
+    if (g_rt.variant_get_object_instance_id && g_rt.object_get_instance_from_id) {
+        return g_rt.object_get_instance_from_id(g_rt.variant_get_object_instance_id(var_ptr));
     }
     void *obj = NULL;
     g_rt.to_type[GDEXTENSION_VARIANT_TYPE_OBJECT](&obj, (GDExtensionVariantPtr)var_ptr);
