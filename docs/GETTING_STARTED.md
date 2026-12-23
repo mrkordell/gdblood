@@ -19,7 +19,6 @@ or a package outside the workspace.
 |---|---|
 | `my_game/click_counter.blood` | A class: its state, the list of its methods, and the methods |
 | `my_game/extension.blood` | The list of classes. Add yours here |
-| `my_game/gdblood_entry.blood` | Fixed; the two symbols Godot calls. Leave it alone |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
 
 To rename `my_game`, change the folder, the `.gdextension` file, and the name inside the files:

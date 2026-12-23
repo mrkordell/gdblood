@@ -12,7 +12,8 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
-  8. Extensions contain no C, and their gdblood_entry.blood differs only in its namespace.
+  8. Extensions contain no C. The examples share one workspace and still carry their own
+     gdblood_entry.blood, which differs only in its namespace.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ REQUIRED_FILES = [
     "pkg/gdblood_sys/package.blood",
     "pkg/gdblood_codegen/package.blood",
     "pkg/gdblood/package.blood",
+    "pkg/gdblood_entry/package.blood",
     "examples/hello_gdblood/package.blood",
     "examples/hello_ui/package.blood",
 ]
@@ -241,7 +243,7 @@ def check_extensions_are_blood_only(errors: list[str]) -> None:
         return
     # Members of one Blood workspace share namespaces, so each entry file needs its own.
     expected = without_namespace(entry)
-    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood"), *(ROOT / "starter").glob("*/gdblood_entry.blood")]):
+    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood")]):
         if without_namespace(other) != expected:
             errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
 
