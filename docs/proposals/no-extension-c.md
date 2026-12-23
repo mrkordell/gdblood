@@ -182,9 +182,8 @@ Time for an untyped `get_burst_count()` from GDScript, best of 15 runs taken in 
 | A built-in method, `get_child_count()` | 52 ns |
 
 The last step back is on purpose. `std.hot` needs a hash of the type each time a box is opened. The
-derive can keep it in a constant, but then every edit to a file with a class rebuilds the whole
-workspace, one to four seconds instead of half of one. The class list was also walked on every call. It now compiles to a jump, so
-the 65th class costs the same as the 6th. What remains is the handle check, the frame that makes
+derive can keep it in a constant, but then Blood loads every package again after any edit to a file
+with a class. The class list was also walked on every call. It now compiles to a jump, so the 65th class costs the same as the 6th. What remains is the handle check, the frame that makes
 callbacks and errors safe, and Blood's trap guard.
 
 Looking an object up by its id makes a short engine call about a tenth slower: 2 to 10 ns on calls of

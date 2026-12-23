@@ -30,7 +30,7 @@ Godot's `extension_api.json`:
 - `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.*`
 - `math_builtins`: all 16 plain value types, `Vector2` through `Projection`
 - `engine_classes`: empty, which means every class a running game has, 954 in Godot 4.7. Only the
-  classes of the editor itself are left out
+  classes of the editor itself are left out. See [How many classes to generate](#how-many-classes-to-generate)
 - `emit_global_constants`: `true`
 - `emit_class_enums`: `true`
 
@@ -110,25 +110,39 @@ aborts if any mismatch is found.
 - **`Basis`** has fields `row_x`, `row_y`, `row_z`. That is what is in memory;
   `basis.x` in GDScript is a column.
 
-## Why every class is generated
+## How many classes to generate
 
-Unused bindings don't reach the library: `hello_ui` is 383 KB either way. What they could cost is
-time, so this is what an edit in `examples/hello_ui` costs, with 3 jobs on a busy 16-core machine:
+Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. Unused
+bindings don't reach the library: `hello_ui` is about 400 KB either way. They do cost build time.
+Medians for `examples/hello_gdblood` with 3 jobs on a busy 16-core machine, all taken in turn:
 
-| Classes | Inherited methods | Files | Build after an edit | Cold build | Cold `blood check` |
-|---|---|---|---|---|---|
-| 954 | yes | one per class (default) | 0.5 s | 8 to 11 s | 25 to 30 s |
-| 954 | yes | one | 1.0 to 1.3 s | | |
-| 954 | no | one | 0.75 s | 6 s | 10 s |
+| Classes | Inherited methods | Edit in a function | New field | New function |
+|---|---|---|---|---|
+| 954 (default) | yes | 1.1 s | 6.9 s | 5.3 s |
+| 954 | no | 0.8 s | 3.3 s | 2.4 s |
+| 179: the scene tree, every `Control`, what they use | yes | 0.9 s | 3.0 s | 2.1 s |
 
-`blood check` after an edit takes 0.1 to 0.2 s in all of them. A cold check needs 2.6 GB of memory. The
-source is 30 MB on disk and 2.3 MB compressed.
+An edit inside a function costs little at any size, and `blood check` then takes 0.1 to 0.2 s. After a
+new field, function or constant, Blood 0.0.19 loads every package again, generated ones included.
+With all classes, a build from nothing takes about 10 s, and a first `blood check` 25 to 30 s and 2.6 GB of
+memory. The source is 30 MB on disk and 2.3 MB compressed.
 
-One thing makes edits slow regardless of size: a derive that declares named items makes Blood
-0.0.19 load every package again when a file that uses it changes. `@derive(gdblood.Class)` therefore writes only an
-`impl`, and works its box key out at run time.
+If that is too slow for your project, generate only the classes it names. In your project:
 
-A project that wants fewer classes can generate its own set with `--classes`.
+```sh
+classes=$(grep -rhoE 'gdblood\.[A-Z][A-Za-z0-9]+' my_game --include='*.blood' | cut -d. -f2 | sort -u | paste -sd,)
+cd gdblood
+git checkout -- pkg/gdblood/generated     # the generator needs a gdblood that compiles
+blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
+```
+
+Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
+`PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
+missing, and the generator lists those. The 53-player roster screen this was tried on needs 36
+classes; a new field then takes 3.1 s instead of 7.5 s, and a new function 1.2 s instead of 5.6 s.
+
+A derive that declares named items would make every edit as slow as a new field. `@derive(gdblood.Class)`
+therefore writes only an `impl`, and works its box key out at run time.
 
 ## Supported Godot versions
 
