@@ -113,6 +113,8 @@ typedef struct {
 
     GDExtensionInterfaceObjectDestroy object_destroy;
     GDExtensionInterfaceObjectSetInstance object_set_instance;
+    GDExtensionInterfaceObjectSetInstanceBinding object_set_instance_binding;
+    GDExtensionInterfaceObjectGetInstanceBinding object_get_instance_binding;
     GDExtensionInterfaceObjectMethodBindPtrcall object_ptrcall;
     GDExtensionInterfaceObjectMethodBindCall object_call;
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
@@ -712,6 +714,8 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.variant_can_convert_strict, "variant_can_convert_strict");
     gdblood_load_symbol((void **)&g_rt.object_destroy, "object_destroy");
     gdblood_load_symbol((void **)&g_rt.object_set_instance, "object_set_instance");
+    gdblood_load_symbol((void **)&g_rt.object_set_instance_binding, "object_set_instance_binding");
+    gdblood_load_symbol((void **)&g_rt.object_get_instance_binding, "object_get_instance_binding");
     gdblood_load_symbol((void **)&g_rt.object_ptrcall, "object_method_bind_ptrcall");
     gdblood_load_symbol((void **)&g_rt.object_call, "object_method_bind_call");
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
@@ -731,7 +735,8 @@ uint8_t gdblood_sys_init(
         !g_rt.classdb_register_class6 || !g_rt.classdb_register_method ||
         !g_rt.classdb_register_property || !g_rt.classdb_register_signal ||
         !g_rt.classdb_unregister_class ||
-        !g_rt.object_set_instance || !g_rt.object_ptrcall ||
+        !g_rt.object_set_instance || !g_rt.object_set_instance_binding ||
+        !g_rt.object_get_instance_binding || !g_rt.object_ptrcall ||
         !g_rt.object_call || !g_rt.global_get_singleton) {
         return 0;
     }
@@ -3242,6 +3247,9 @@ static void *gdblood_blood_create(int64_t class_id, uint8_t notify_postinitializ
     instance->broken = 0;
     atomic_fetch_add(&g_live_instances, 1);
     gdblood_sys_object_set_instance(object, (const uint8_t *)cls->name, cls->name_len, instance);
+    // Lets gdblood_sys_object_state find the struct again. The record is freed with the object.
+    static const GDExtensionInstanceBindingCallbacks no_callbacks = {NULL, NULL, NULL};
+    g_rt.object_set_instance_binding(object, g_rt.library, instance, &no_callbacks);
     if (notify_postinitialize) {
         // Godot leaves this to the extension; Control and others finish their setup in it.
         void *notification = gdblood_sys_get_method_bind(
@@ -3452,6 +3460,16 @@ void gdblood_sys_listen_notifications(int64_t class_id, int64_t member) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
         g_classes[class_id].notification_member = member;
     }
+}
+
+uint64_t gdblood_sys_object_state(void *object, const uint8_t *class_name, size_t class_len) {
+    const gdblood_instance_t *instance = object
+        ? (const gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    if (!instance) {
+        return 0;
+    }
+    const gdblood_class_t *cls = &g_classes[instance->class_id];
+    return cls->name_len == class_len && memcmp(cls->name, class_name, class_len) == 0 ? instance->handle : 0;
 }
 
 int64_t gdblood_sys_live_instances(void) {

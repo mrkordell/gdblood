@@ -418,6 +418,8 @@ void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);
 int64_t gdblood_sys_live_instances(void);
+// Handle of the struct behind an object of the class `class_name`, or 0 if it is not one.
+uint64_t gdblood_sys_object_state(void *object, const uint8_t *class_name, size_t class_len);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.
 void *gdblood_sys_frame_object(void);

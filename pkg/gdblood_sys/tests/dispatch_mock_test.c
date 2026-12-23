@@ -540,6 +540,21 @@ static void mock_object_set_instance(
     (void)obj; (void)cls;
     g_last_instance = inst;
 }
+static void *g_bound_object = NULL;
+static void *g_bound_instance = NULL;
+static void mock_object_set_instance_binding(
+    GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks) {
+    (void)token;
+    assert(callbacks);
+    g_bound_object = obj;
+    g_bound_instance = binding;
+}
+static void *mock_object_get_instance_binding(
+    GDExtensionObjectPtr obj, void *token, const GDExtensionInstanceBindingCallbacks *callbacks) {
+    (void)token;
+    assert(!callbacks);  // With callbacks Godot would create a binding.
+    return obj == g_bound_object ? g_bound_instance : NULL;
+}
 static void mock_object_destroy(GDExtensionObjectPtr obj) {
     (void)obj;
     g_objects_destroyed++;
@@ -631,6 +646,8 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "classdb_register_extension_class_signal") == 0) return MOCK_FN(mock_register_signal);
     if (strcmp(p_name, "classdb_unregister_extension_class") == 0) return MOCK_FN(mock_unregister_class);
     if (strcmp(p_name, "object_set_instance") == 0) return MOCK_FN(mock_object_set_instance);
+    if (strcmp(p_name, "object_set_instance_binding") == 0) return MOCK_FN(mock_object_set_instance_binding);
+    if (strcmp(p_name, "object_get_instance_binding") == 0) return MOCK_FN(mock_object_get_instance_binding);
     if (strcmp(p_name, "object_destroy") == 0) return MOCK_FN(mock_object_destroy);
     if (strcmp(p_name, "object_method_bind_ptrcall") == 0) return MOCK_FN(mock_object_ptrcall);
     if (strcmp(p_name, "object_method_bind_call") == 0) return MOCK_FN(mock_object_call);
@@ -776,8 +793,15 @@ static void test_blood_classes(void) {
     assert(g_last_class_info.create_instance_func(class_tag, 1) == NULL);
     assert(g_objects_destroyed == 1 && gdblood_sys_live_instances() == 0);
     g_create_fails = 0;
-    assert(g_last_class_info.create_instance_func(class_tag, 1) != NULL);
+    void *object = g_last_class_info.create_instance_func(class_tag, 1);
+    assert(object != NULL);
     assert(gdblood_sys_live_instances() == 1);
+
+    // The struct is found again from its object, but only as its own class.
+    assert(gdblood_sys_object_state(object, (const uint8_t *)"Adder", 5) == 77);
+    assert(gdblood_sys_object_state(object, (const uint8_t *)"Other", 5) == 0);
+    assert(gdblood_sys_object_state(&init, (const uint8_t *)"Adder", 5) == 0);
+    assert(gdblood_sys_object_state(NULL, (const uint8_t *)"Adder", 5) == 0);
 
     // Virtuals resolve once by name and hash, then call by member number.
     gdblood_string_name_t ready = {{0}};
