@@ -144,7 +144,7 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   return zero or `.None`, and log "`Node2D.set_rotation` called on a freed object" against your method.
   Ask with `is_alive()`. A call with a freed object as an argument is not made either. A signal is
   still sent, with null in its place. As in GDScript, nothing protects a call from another thread that
-  frees the object at that moment.
+  frees the object at that moment: Godot can crash.
 - **A resource kept in the state stays alive**, also inside an `Option`, `Vec`, `Map` value, `Variant`
   or a struct or enum of your own. It is let go when the field changes, when the object is freed, and
   after a trap once the object is freed. Two objects that keep each other are never freed, as in
@@ -168,7 +168,13 @@ Time for an untyped `get_burst_count()` from GDScript, best of 15 runs taken in 
 Most of the loss was `std.hot` hashing the type each time a box was opened; the derive now works that
 key out at compile time. The class list was also walked on every call. It now compiles to a jump, so
 the 65th class costs the same as the 6th. What remains is the handle check, the frame that makes
-callbacks and errors safe, and Blood's trap guard. A large list in the state costs nothing extra.
+callbacks and errors safe, and Blood's trap guard.
+
+Looking an object up by its id makes a short engine call about a tenth slower: 2 to 10 ns on calls of
+40 to 90 ns, with both versions taking turns in one process. After `edit` and after a property is set,
+the state is searched for resources, so a large list costs time there if its type can hold objects:
+0.3 to 0.4 µs for 1,000 nodes and 1.5 to 2.4 µs for 1,000 `Variant`s. Lists of numbers, text or plain
+structs cost nothing extra, and neither does `read`.
 
 ## Fixed on the way
 
