@@ -1,0 +1,232 @@
+namespace hello_ui
+
+// Every instance buffer starts with the Godot object that owns it.
+priv const OFFSET_OWNER: u64 = 0
+
+// Must match the switch in ui_callbacks.c.
+priv const VIRTUAL_SLOT_NONE: i32 = 0
+priv const VIRTUAL_SLOT_PANEL_READY: i32 = 1
+priv const VIRTUAL_SLOT_METER_DRAW: i32 = 2
+priv const VIRTUAL_SLOT_METER_MINIMUM_SIZE: i32 = 3
+priv const VIRTUAL_SLOT_METER_GUI_INPUT: i32 = 4
+
+/// The Godot object behind an instance buffer.
+pub fn read_owner(instance: std.ffi.MutPtr<u8>) -> gdblood.Object needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood.Object.from_raw(
+        gdblood_sys.GdExtensionDispatch.slot_read_ptr(std.ffi.Ptr.as_const(instance), OFFSET_OWNER) ?? std.ffi.MutPtr.null(),
+    )
+}
+
+priv extern service UiCallbacks {
+    fn bootstrap(
+        get_proc_address: std.ffi.MutPtr<u8>,
+        library: std.ffi.MutPtr<u8>,
+        r_initialization: std.ffi.MutPtr<u8>,
+    ) -> u8 = "gdblood_ui_bootstrap"
+}
+
+/// GDExtension entry symbol referenced by `hello_ui.gdextension`.
+@export("gdblood_ui_library_init")
+pub fn gdblood_ui_library_init(
+    get_proc_address: std.ffi.MutPtr<u8>,
+    library: std.ffi.MutPtr<u8>,
+    r_initialization: std.ffi.MutPtr<u8>,
+) -> u8 needs { UiCallbacks } {
+    UiCallbacks.bootstrap(get_proc_address, library, r_initialization)
+}
+
+@export("gdblood_ui_on_init")
+pub fn gdblood_ui_on_init(level: i32) needs { gdblood_sys.GdExtensionDispatch } {
+    if gdblood_sys.InitializationLevel.from_raw_tag(level) is .Some(.Scene) {
+        if !gdblood.is_single_precision_abi() {
+            gdblood.print_error(
+                "gdblood requires a single-precision (float_64) Godot build",
+                "gdblood_ui_on_init",
+                "extension_entry.blood",
+                43,
+            )
+            return
+        }
+        register_counter_meter()
+        register_counter_panel()
+        register_binding_checks()
+    }
+}
+
+@export("gdblood_ui_on_deinit")
+pub fn gdblood_ui_on_deinit(level: i32) needs { gdblood_sys.GdExtensionDispatch } {
+    if gdblood_sys.InitializationLevel.from_raw_tag(level) is .Some(.Scene) {
+        if gdblood.is_single_precision_abi() {
+            gdblood.unregister_class(CHECKS_CLASS_NAME)
+            gdblood.unregister_class(PANEL_CLASS_NAME)
+            gdblood.unregister_class(METER_CLASS_NAME)
+        }
+    }
+}
+
+/// Constructs the engine parent and attaches a zeroed instance buffer to it.
+@export("gdblood_ui_create_instance")
+pub fn gdblood_ui_create_instance(
+    class_tag: i64,
+    notify_postinitialize: u8,
+) -> std.ffi.MutPtr<u8> needs { gdblood_sys.GdExtensionDispatch } {
+    let class_name = PANEL_CLASS_NAME
+    let parent_name = "PanelContainer"
+    let buffer_bytes = PANEL_BUFFER_BYTES
+    if class_tag == METER_CLASS_TAG {
+        class_name = METER_CLASS_NAME
+        parent_name = "Control"
+        buffer_bytes = METER_BUFFER_BYTES
+    } else if class_tag == CHECKS_CLASS_TAG {
+        class_name = CHECKS_CLASS_NAME
+        parent_name = "Object"
+        buffer_bytes = CHECKS_BUFFER_BYTES
+    }
+
+    let .Some(owner) = gdblood_sys.GdExtensionDispatch.construct_object(std.bytes.of_str(parent_name).view_of()) else {
+        return std.ffi.MutPtr.null()
+    }
+    let instance = gdblood_sys.GdExtensionDispatch.mem_alloc(buffer_bytes)
+    if instance.is_null() {
+        gdblood_sys.GdExtensionDispatch.object_destroy(owner)
+        return std.ffi.MutPtr.null()
+    }
+    for offset in 0..buffer_bytes / 8 {
+        gdblood_sys.GdExtensionDispatch.slot_write_i64(instance, offset * 8, 0)
+    }
+    gdblood_sys.GdExtensionDispatch.slot_write_ptr(instance, OFFSET_OWNER, owner)
+    gdblood_sys.GdExtensionDispatch.object_set_instance(
+        owner,
+        std.bytes.of_str(class_name).view_of(),
+        instance,
+    )
+    // A Control needs this for its theme. When the flag is off, whoever constructs the
+    // object sends it, as `gdblood.construct_engine_object` does.
+    if notify_postinitialize != 0 {
+        gdblood.notify_postinitialize(owner)
+    }
+    owner
+}
+
+@export("gdblood_ui_free_instance")
+pub fn gdblood_ui_free_instance(
+    class_tag: i64,
+    instance: std.ffi.MutPtr<u8>,
+) needs { gdblood_sys.GdExtensionDispatch } {
+    let _ = class_tag
+    if !instance.is_null() {
+        gdblood_sys.GdExtensionDispatch.mem_free(instance)
+    }
+}
+
+/// Returns which virtual callback slot `ui_callbacks.c` should hand to Godot.
+@export("gdblood_ui_select_virtual")
+pub fn gdblood_ui_select_virtual(
+    class_tag: i64,
+    name_sn: std.ffi.Ptr<u8>,
+    hash: u32,
+) -> i32 needs { gdblood_sys.GdExtensionDispatch } {
+    if class_tag == PANEL_CLASS_TAG {
+        if hash == gdblood.VIRTUAL_HASH_NODE_READY && gdblood.string_name_ptr_equals(name_sn, "_ready") {
+            return VIRTUAL_SLOT_PANEL_READY
+        }
+    }
+    if class_tag == METER_CLASS_TAG {
+        if hash == gdblood.VIRTUAL_HASH_CANVAS_ITEM_DRAW && gdblood.string_name_ptr_equals(name_sn, "_draw") {
+            return VIRTUAL_SLOT_METER_DRAW
+        }
+        if hash == gdblood.VIRTUAL_HASH_CONTROL_GET_MINIMUM_SIZE && gdblood.string_name_ptr_equals(name_sn, "_get_minimum_size") {
+            return VIRTUAL_SLOT_METER_MINIMUM_SIZE
+        }
+        if hash == gdblood.VIRTUAL_HASH_CONTROL_GUI_INPUT && gdblood.string_name_ptr_equals(name_sn, "_gui_input") {
+            return VIRTUAL_SLOT_METER_GUI_INPUT
+        }
+    }
+    VIRTUAL_SLOT_NONE
+}
+
+@export("gdblood_ui_panel_ready")
+pub fn gdblood_ui_panel_ready(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
+    if !instance.is_null() {
+        build_panel(instance)
+    }
+}
+
+@export("gdblood_ui_meter_draw")
+pub fn gdblood_ui_meter_draw(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
+    if !instance.is_null() {
+        draw_meter(instance)
+    }
+}
+
+@export("gdblood_ui_meter_minimum_size")
+pub fn gdblood_ui_meter_minimum_size(
+    instance: std.ffi.MutPtr<u8>,
+    ret: std.ffi.MutPtr<u8>,
+) needs { gdblood_sys.GdExtensionDispatch } {
+    let _ = instance
+    gdblood.virtual_return_vector2(ret, meter_minimum_size())
+}
+
+@export("gdblood_ui_meter_gui_input")
+pub fn gdblood_ui_meter_gui_input(
+    instance: std.ffi.MutPtr<u8>,
+    args: std.ffi.Ptr<u8>,
+) needs { gdblood_sys.GdExtensionDispatch } {
+    if gdblood.virtual_arg_object_raw(args, 0) is .Some(event) {
+        meter_gui_input(instance, gdblood.InputEvent.from_raw(event))
+    }
+}
+
+priv fn method_takes_argument(method_tag: i64) -> bool {
+    method_tag == METHOD_PANEL_SET_COUNT || method_tag == METHOD_METER_SET_FILL
+        || method_tag == METHOD_CHECKS_ECHO || method_tag == METHOD_CHECKS_BASIS_ROW_X
+}
+
+/// Dispatches every registered method of the three classes.
+@export("gdblood_ui_method_call")
+pub fn gdblood_ui_method_call(
+    method_tag: i64,
+    instance: std.ffi.MutPtr<u8>,
+    args: std.ffi.Ptr<u8>,
+    arg_count: i64,
+    ret_var: std.ffi.MutPtr<u8>,
+) -> i32 needs { gdblood_sys.GdExtensionDispatch } {
+    if instance.is_null() {
+        return gdblood_sys.CallErrorType.InstanceIsNull.to_raw_tag()
+    }
+    // Godot passes null for a call without arguments, so an argument is read only by the
+    // methods that take one.
+    if method_takes_argument(method_tag) && arg_count < 1 {
+        return gdblood_sys.CallErrorType.TooFewArguments.to_raw_tag()
+    }
+    let result: gdblood.Variant = .Nil
+    if method_tag == METHOD_PANEL_ADD_ONE {
+        set_count(instance, read_count(instance) + 1)
+    } else if method_tag == METHOD_PANEL_SET_COUNT {
+        set_count(instance, gdblood.read_variant_i64(gdblood_sys.GdExtensionDispatch.ptr_array_get(args, 0)))
+    } else if method_tag == METHOD_PANEL_GET_COUNT {
+        result = .Int(read_count(instance))
+    } else if method_tag == METHOD_METER_SET_FILL {
+        write_fill(instance, gdblood.read_variant_f64(gdblood_sys.GdExtensionDispatch.ptr_array_get(args, 0)))
+    } else if method_tag == METHOD_METER_GET_FILL {
+        result = .Float(read_fill(instance))
+    } else if method_tag == METHOD_METER_GET_DRAW_COUNT {
+        result = .Int(read_draw_count(instance))
+    } else if method_tag == METHOD_CHECKS_ECHO {
+        result = gdblood.read_variant(gdblood_sys.GdExtensionDispatch.ptr_array_get(args, 0))
+    } else if method_tag == METHOD_CHECKS_RUN {
+        result = .String(run_binding_checks())
+    } else if method_tag == METHOD_CHECKS_RELEASED_ID {
+        result = .Int(released_style_box_id())
+    } else if method_tag == METHOD_CHECKS_BASIS_ROW_X {
+        let node = gdblood.Node3D.from_raw(gdblood.read_variant_object_raw(gdblood_sys.GdExtensionDispatch.ptr_array_get(args, 0)))
+        result = .Vector3(node.get_basis().row_x)
+    } else if method_tag == METHOD_CHECKS_LIVE_VALUES {
+        result = .Int(gdblood.live_held_values())
+    } else {
+        return gdblood_sys.CallErrorType.InvalidMethod.to_raw_tag()
+    }
+    gdblood.write_variant(ret_var, result)
+    gdblood_sys.CallErrorType.Ok.to_raw_tag()
+}

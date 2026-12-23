@@ -1,0 +1,142 @@
+namespace hello_ui
+
+pub const METER_CLASS_NAME: str = "CounterMeter"
+pub const METER_CLASS_TAG: i64 = 2
+pub const METHOD_METER_SET_FILL: i64 = 20
+pub const METHOD_METER_GET_FILL: i64 = 21
+pub const METHOD_METER_GET_DRAW_COUNT: i64 = 22
+pub const SIGNAL_METER_COUNT_PICKED: str = "count_picked"
+
+priv const METER_OFFSET_FILL: u64 = 8
+priv const METER_OFFSET_DRAW_COUNT: u64 = 16
+pub const METER_BUFFER_BYTES: u64 = 24
+
+priv const SEGMENT_GAP: f32 = 4.0
+priv const CAPTION_FONT_SIZE: i64 = 14
+priv const COLOR_SEGMENT_OFF: gdblood.Color = gdblood.Color { r: 0.16, g: 0.18, b: 0.24, a: 1.0 }
+priv const COLOR_CAPTION: gdblood.Color = gdblood.Color { r: 0.62, g: 0.66, b: 0.75, a: 1.0 }
+
+/// Rectangle of one of the `COUNT_LIMIT` segments in a bar of the given size.
+pub fn segment_rect(index: i64, width: f32, height: f32) -> gdblood.Rect2 {
+    let count = COUNT_LIMIT.to_f32()
+    let segment = (width - SEGMENT_GAP * (count - 1.0)) / count
+    gdblood.Rect2.new(index.to_f32() * (segment + SEGMENT_GAP), 0.0, segment, height)
+}
+
+/// Count selected by a click at `x`: everything up to and including that segment.
+pub fn count_at(x: f32, width: f32) -> i64 {
+    if width <= 0.0 {
+        return 0
+    }
+    clamp_count((x / width * COUNT_LIMIT.to_f32()).to_i64() + 1)
+}
+
+pub fn read_fill(instance: std.ffi.MutPtr<u8>) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.slot_read_f64(std.ffi.Ptr.as_const(instance), METER_OFFSET_FILL)
+}
+
+pub fn write_fill(instance: std.ffi.MutPtr<u8>, fill: f64) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.slot_write_f64(instance, METER_OFFSET_FILL, fill)
+    gdblood.CanvasItem.from_raw(read_owner(instance).raw).queue_redraw()
+}
+
+pub fn read_draw_count(instance: std.ffi.MutPtr<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.slot_read_i64(std.ffi.Ptr.as_const(instance), METER_OFFSET_DRAW_COUNT)
+}
+
+/// `CounterMeter._get_minimum_size`
+pub fn meter_minimum_size() -> gdblood.Vector2 {
+    gdblood.Vector2.new(320.0, 48.0)
+}
+
+/// `CounterMeter._draw`: a segmented bar with a caption below it.
+pub fn draw_meter(instance: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
+    let control = gdblood.Control.from_raw(read_owner(instance).raw)
+    let canvas = control.as_canvas_item()
+    let fill = read_fill(instance).to_f32()
+    let size = control.get_size()
+
+    let .Some(font) = control.get_theme_default_font() else {
+        return
+    }
+    defer font.release()
+    let line_height = font.object.get_height(CAPTION_FONT_SIZE).to_f32()
+    let bar_height = size.y - line_height - 6.0
+
+    for i in 0..COUNT_LIMIT {
+        let segment = segment_rect(i, size.x, bar_height)
+        canvas.draw_rect(segment, COLOR_SEGMENT_OFF)
+        let covered = std.num.clamp(fill - i.to_f32(), 0.0, 1.0)
+        if covered > 0.0 {
+            segment.size.x = segment.size.x * covered
+            canvas.draw_rect(segment, COLOR_ACCENT)
+        }
+    }
+
+    let baseline = bar_height + 6.0 + font.object.get_ascent(CAPTION_FONT_SIZE).to_f32()
+    canvas.draw_string(
+        font.object,
+        gdblood.Vector2.new(0.0, baseline),
+        "Drawn by _draw(). Click to set the count.",
+        gdblood.HORIZONTAL_ALIGNMENT_LEFT,
+        size.x.to_f64(),
+        CAPTION_FONT_SIZE,
+        COLOR_CAPTION,
+    )
+    let draws = read_draw_count(instance) + 1
+    gdblood_sys.GdExtensionDispatch.slot_write_i64(instance, METER_OFFSET_DRAW_COUNT, draws)
+}
+
+/// `CounterMeter._gui_input`: a left click picks a count.
+pub fn meter_gui_input(instance: std.ffi.MutPtr<u8>, event: gdblood.InputEvent) needs { gdblood_sys.GdExtensionDispatch } {
+    let .Some(click) = gdblood.InputEventMouseButton.downcast(event.as_object()) else {
+        return
+    }
+    if !event.is_pressed() || click.get_button_index() != gdblood.MOUSE_BUTTON_LEFT {
+        return
+    }
+    let control = gdblood.Control.from_raw(read_owner(instance).raw)
+    let position = click.as_input_event_mouse().get_position()
+    control.accept_event()
+    gdblood.begin_emit_signal(control.raw, SIGNAL_METER_COUNT_PICKED)
+    gdblood.emit_arg_i64(count_at(position.x, control.get_size().x))
+    let _ = gdblood.finish_emit_signal()
+}
+
+pub fn register_counter_meter() needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood.register_class(gdblood.ClassRegistration {
+        class_name: METER_CLASS_NAME
+        parent_name: "Control"
+        class_tag: METER_CLASS_TAG
+    })
+    gdblood.begin_method(METER_CLASS_NAME, "set_fill", METHOD_METER_SET_FILL, .None)
+    gdblood.add_method_arg("fill", .Float)
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(METER_CLASS_NAME, "get_fill", METHOD_METER_GET_FILL, .Some(.Float))
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(METER_CLASS_NAME, "get_draw_count", METHOD_METER_GET_DRAW_COUNT, .Some(.Int))
+    let _ = gdblood.finish_method()
+    gdblood.register_exported_property(
+        METER_CLASS_NAME,
+        "fill",
+        .Float,
+        gdblood.PROPERTY_HINT_RANGE.to_u32(),
+        "0.0,10.0,0.1",
+        "set_fill",
+        "get_fill",
+    )
+    gdblood.begin_signal(METER_CLASS_NAME, SIGNAL_METER_COUNT_PICKED)
+    gdblood.add_signal_arg("count", .Int)
+    let _ = gdblood.finish_signal()
+}
+
+test "segments span the bar and clicks map to their segment" {
+    let first = segment_rect(0, 136.0, 20.0)
+    let last = segment_rect(COUNT_LIMIT - 1, 136.0, 20.0)
+    assert first.position.x == 0.0
+    assert first.size.x == 10.0
+    assert last.position.x + last.size.x == 136.0
+    assert count_at(0.0, 100.0) == 1
+    assert count_at(99.0, 100.0) == COUNT_LIMIT
+    assert count_at(5.0, 0.0) == 0
+}

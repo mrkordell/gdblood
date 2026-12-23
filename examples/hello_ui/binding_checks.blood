@@ -1,0 +1,199 @@
+namespace hello_ui
+
+// Calls into the bindings that the verifier scene can't make from GDScript itself:
+// ownership of references, held values, and every Variant type in both directions.
+
+pub const CHECKS_CLASS_NAME: str = "BindingChecks"
+pub const CHECKS_CLASS_TAG: i64 = 3
+pub const CHECKS_BUFFER_BYTES: u64 = 8
+pub const METHOD_CHECKS_ECHO: i64 = 30
+pub const METHOD_CHECKS_RUN: i64 = 31
+pub const METHOD_CHECKS_RELEASED_ID: i64 = 32
+pub const METHOD_CHECKS_BASIS_ROW_X: i64 = 33
+pub const METHOD_CHECKS_LIVE_VALUES: i64 = 34
+
+priv fn reference_count(obj: gdblood.RefCounted) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+    obj.get_reference_count()
+}
+
+/// A style box is freed by its last owner, whoever that is.
+priv fn check_style_box_ownership() -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let style = gdblood.StyleBoxFlat.new()
+    defer style.release()
+    let counted = style.object.as_ref_counted()
+    if reference_count(counted) != 1 {
+        return "a new StyleBoxFlat has ${reference_count(counted)} references, not 1"
+    }
+    let second = style.share()
+    let shared = reference_count(counted)
+    second.release()
+    if shared != 2 || reference_count(counted) != 1 {
+        return "share and release did not balance"
+    }
+
+    let control = gdblood.Control.new()
+    control.add_theme_stylebox_override("panel", style.object.as_style_box())
+    let while_used = reference_count(counted)
+    let .Some(returned) = control.get_theme_stylebox("panel") else {
+        return "a style box override was not found"
+    }
+    let while_returned = reference_count(counted)
+    let same = returned.object.raw.raw() == style.object.raw.raw()
+    returned.release()
+    let after_return = reference_count(counted)
+    gdblood.destroy_object(control.as_object())
+    if while_used != 2 || while_returned != 3 || after_return != 2 || !same {
+        return "override references: ${while_used}, ${while_returned}, ${after_return}"
+    }
+    if reference_count(counted) != 1 {
+        return "freeing the control left ${reference_count(counted)} references"
+    }
+    ""
+}
+
+/// Lookups that find nothing return `.None`, and null is accepted where Godot allows it.
+priv fn check_missing_objects() -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let control = gdblood.Control.new()
+    defer gdblood.destroy_object(control.as_object())
+    let node = control.as_node()
+    if node.find_child("Nobody") is .Some(_) {
+        return "find_child found a child that does not exist"
+    }
+    if node.get_parent() is .Some(_) || node.find_parent("Nobody") is .Some(_) || node.get_node_or_null("Nobody") is .Some(_) {
+        return "a lone node has relatives"
+    }
+    let child = gdblood.Node.new()
+    child.set_name("Somebody")
+    node.add_child(child)
+    let .Some(found) = node.find_child("Somebody", true, false) else {
+        return "find_child missed an existing child"
+    }
+    if found.as_object().get_instance_id() != child.as_object().get_instance_id() {
+        return "find_child found the wrong child"
+    }
+
+    control.set_theme(gdblood.Theme.none())
+    if control.get_theme() is .Some(theme) {
+        theme.release()
+        return "a control without a theme returned one"
+    }
+    ""
+}
+
+/// Objects inside a returned array live as long as the `Held` value, or longer when retained.
+priv fn check_held_objects() -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let events = gdblood.InputMap.singleton().action_get_events("ui_accept")
+    if events.value.is_empty() {
+        events.release()
+        return "ui_accept has no events"
+    }
+    let kept = events.value[0].retain()
+    defer kept.release()
+    events.release()
+    if kept.object.as_text().is_empty() {
+        return "a retained event lost its text"
+    }
+
+    let holder = gdblood.Object.new()
+    defer gdblood.destroy_object(holder)
+    let label = gdblood.LabelSettings.new()
+    let label_id = label.object.as_object().get_instance_id()
+    holder.set_meta("only_owner", .Object(label.object.as_object()))
+    label.release()
+    let held = holder.get_meta("only_owner")
+    holder.remove_meta("only_owner")
+    let alive = match held.value {
+        .Object(obj) => obj.get_instance_id() == label_id
+        _ => false
+    }
+    held.release()
+    if alive { "" } else { "a held Variant did not keep its object alive" }
+}
+
+/// Packed arrays, typed arrays, static methods and vararg calls.
+priv fn check_arrays_and_calls() -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let pixels: Vec<u8> = [255, 0, 0, 255, 0, 128, 0, 255]
+    let .Some(image) = gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, pixels) else {
+        return "no image from valid pixels"
+    }
+    defer image.release()
+    if image.object.get_data() != pixels || image.object.get_pixel(0, 0).r != 1.0 {
+        return "image bytes changed on the way"
+    }
+
+    let gradient = gdblood.Gradient.new()
+    defer gradient.release()
+    gradient.object.set_offsets([0.0, 0.25, 1.0])
+    gradient.object.set_colors([
+        gdblood.Color.rgb(1.0, 0.0, 0.0)
+        gdblood.Color.rgb(0.0, 1.0, 0.0)
+        gdblood.Color.rgb(0.0, 0.0, 1.0)
+    ])
+    let offsets = gradient.object.get_offsets()
+    let colors = gradient.object.get_colors()
+    if offsets.len() != 3 || offsets[1] != 0.25 || colors.len() != 3 || colors[1].g != 1.0 {
+        return "gradient points changed on the way"
+    }
+
+    let font = gdblood.SystemFont.new()
+    defer font.release()
+    font.object.set_font_names(["Serif", "Ünïcode"])
+    if font.object.get_font_names() != ["Serif", "Ünïcode"] {
+        return "font names changed on the way"
+    }
+
+    let holder = gdblood.Object.new()
+    defer gdblood.destroy_object(holder)
+    let set_result = holder.call("set_meta", [.StringName("answer"), .Int(42)])
+    set_result.release()
+    let result = holder.call("get_meta", [.StringName("answer")])
+    let answer = match result.value {
+        .Int(v) => v
+        _ => -1
+    }
+    result.release()
+    if answer == 42 { "" } else { "a vararg call returned ${answer}" }
+}
+
+/// Runs the ownership and conversion checks; an empty result means they all passed.
+pub fn run_binding_checks() -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let failure = check_style_box_ownership()
+    if failure.is_empty() {
+        failure = check_missing_objects()
+    }
+    if failure.is_empty() {
+        failure = check_held_objects()
+    }
+    if failure.is_empty() {
+        failure = check_arrays_and_calls()
+    }
+    failure
+}
+
+/// Creates and releases a style box; its id must no longer be valid afterwards.
+pub fn released_style_box_id() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+    let style = gdblood.StyleBoxFlat.new()
+    let id = style.object.as_object().get_instance_id()
+    style.release()
+    id
+}
+
+pub fn register_binding_checks() needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood.register_class(gdblood.ClassRegistration {
+        class_name: CHECKS_CLASS_NAME
+        parent_name: "Object"
+        class_tag: CHECKS_CLASS_TAG
+    })
+    gdblood.begin_method(CHECKS_CLASS_NAME, "echo", METHOD_CHECKS_ECHO, .Some(.Nil))
+    gdblood.add_method_arg_ex("value", .Nil, "", 0, "", gdblood.PROPERTY_USAGE_NIL_IS_VARIANT.to_u32())
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(CHECKS_CLASS_NAME, "run", METHOD_CHECKS_RUN, .Some(.String))
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(CHECKS_CLASS_NAME, "released_style_box_id", METHOD_CHECKS_RELEASED_ID, .Some(.Int))
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(CHECKS_CLASS_NAME, "basis_row_x", METHOD_CHECKS_BASIS_ROW_X, .Some(.Vector3))
+    gdblood.add_method_arg("node", .Object)
+    let _ = gdblood.finish_method()
+    gdblood.begin_method(CHECKS_CLASS_NAME, "live_held_values", METHOD_CHECKS_LIVE_VALUES, .Some(.Int))
+    let _ = gdblood.finish_method()
+}

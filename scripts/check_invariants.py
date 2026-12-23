@@ -47,6 +47,7 @@ REQUIRED_FILES = [
     "pkg/gdblood_codegen/package.blood",
     "pkg/gdblood/package.blood",
     "examples/hello_gdblood/package.blood",
+    "examples/hello_ui/package.blood",
 ]
 
 # Oldest first. Bindings and the vendored header are generated from the first

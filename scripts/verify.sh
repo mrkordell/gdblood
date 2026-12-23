@@ -18,6 +18,9 @@ done
 clang -std=c11 -Wall -Wextra -Werror -fPIC \
   -c examples/hello_gdblood/hello_callbacks.c \
   -o /tmp/hello_callbacks.o
+clang -std=c11 -Wall -Wextra -Werror -fPIC \
+  -c examples/hello_ui/ui_callbacks.c \
+  -o /tmp/ui_callbacks.o
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
 for godot_dump in third_party/godot/*/; do
@@ -49,11 +52,13 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" lint
 "$BLOOD" test
 
-echo "[6/7] Build hello_gdblood cdylib"
-mkdir -p examples/hello_gdblood/godot_project/bin
-"$BLOOD" build hello_gdblood \
-  --emit cdylib \
-  -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
+echo "[6/7] Build example cdylibs"
+for example in hello_gdblood hello_ui; do
+  mkdir -p "examples/$example/godot_project/bin"
+  "$BLOOD" build "$example" \
+    --emit cdylib \
+    -o "examples/$example/godot_project/bin/lib$example.so"
+done
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
@@ -61,6 +66,8 @@ if [[ -n "${GODOT:-}" ]]; then
     echo "[7/7] Run headless verifier on Godot $("$godot" --version)"
     "$godot" --headless --import --path examples/hello_gdblood/godot_project
     "$godot" --headless --path examples/hello_gdblood/godot_project --quit-after 30
+    "$godot" --headless --import --path examples/hello_ui/godot_project
+    "$godot" --headless --path examples/hello_ui/godot_project
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"
