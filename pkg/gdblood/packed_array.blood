@@ -1,0 +1,202 @@
+namespace gdblood
+
+// Packed arrays cross the boundary as one block of scalars and are copied both ways.
+
+priv const TAG_PACKED_FLOAT32_ARRAY: i32 = 32
+priv const TAG_PACKED_STRING_ARRAY: i32 = 34
+priv const TAG_PACKED_VECTOR2_ARRAY: i32 = 35
+priv const TAG_PACKED_VECTOR3_ARRAY: i32 = 36
+priv const TAG_PACKED_COLOR_ARRAY: i32 = 37
+priv const TAG_PACKED_VECTOR4_ARRAY: i32 = 38
+
+priv fn push_value_packed_byte_array(items: Vec<u8>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_packed_u8(items)
+}
+
+priv fn push_value_packed_int32_array(items: Vec<i32>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_packed_i32(items)
+}
+
+priv fn push_value_packed_int64_array(items: Vec<i64>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_packed_i64(items)
+}
+
+priv fn push_value_packed_float64_array(items: Vec<f64>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f64(items)
+}
+
+priv fn push_value_packed_float32_array(items: Vec<f32>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_FLOAT32_ARRAY, items)
+}
+
+priv fn push_value_packed_string_array(items: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
+    for item in items {
+        push_value_str(item)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
+    gdblood_sys.GdExtensionDispatch.value_convert_array(TAG_PACKED_STRING_ARRAY)
+}
+
+priv fn push_value_packed_vector2_array(items: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } {
+    let flat: Vec<f32> = Vec.with_capacity(items.len() * 2)
+    for item in items {
+        flat.push(item.x)
+        flat.push(item.y)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_VECTOR2_ARRAY, flat)
+}
+
+priv fn push_value_packed_vector3_array(items: Vec<Vector3>) needs { gdblood_sys.GdExtensionDispatch } {
+    let flat: Vec<f32> = Vec.with_capacity(items.len() * 3)
+    for item in items {
+        flat.push(item.x)
+        flat.push(item.y)
+        flat.push(item.z)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_VECTOR3_ARRAY, flat)
+}
+
+priv fn push_value_packed_color_array(items: Vec<Color>) needs { gdblood_sys.GdExtensionDispatch } {
+    let flat: Vec<f32> = Vec.with_capacity(items.len() * 4)
+    for item in items {
+        flat.push(item.r)
+        flat.push(item.g)
+        flat.push(item.b)
+        flat.push(item.a)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_COLOR_ARRAY, flat)
+}
+
+priv fn push_value_packed_vector4_array(items: Vec<Vector4>) needs { gdblood_sys.GdExtensionDispatch } {
+    let flat: Vec<f32> = Vec.with_capacity(items.len() * 4)
+    for item in items {
+        flat.push(item.x)
+        flat.push(item.y)
+        flat.push(item.z)
+        flat.push(item.w)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_VECTOR4_ARRAY, flat)
+}
+
+/// Converts any packed array to the boxed `PackedByteArray` behind it.
+priv fn packed_bytes_box(var_ptr: std.ffi.Ptr<u8>) -> std.ffi.MutPtr<u8> needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str("to_byte_array").view_of())
+}
+
+/// Reads a `PackedInt32Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_int32_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
+    let bytes = packed_bytes_box(var_ptr)
+    let count = read_variant_len(std.ffi.Ptr.as_const(bytes)) / 4
+    let out: Vec<i32> = Vec.with_capacity(count)
+    for _ in 0..count {
+        out.push(0)
+    }
+    if count > 0 {
+        gdblood_sys.GdExtensionDispatch.variant_copy_bytes_i32(std.ffi.Ptr.as_const(bytes), mut out.items.slice_mut(0, count))
+    }
+    gdblood_sys.GdExtensionDispatch.variant_box_free(bytes)
+    out
+}
+
+/// Reads a `PackedInt64Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_int64_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<i64> needs { gdblood_sys.GdExtensionDispatch } {
+    let bytes = packed_bytes_box(var_ptr)
+    let count = read_variant_len(std.ffi.Ptr.as_const(bytes)) / 8
+    let out: Vec<i64> = Vec.with_capacity(count)
+    for _ in 0..count {
+        out.push(0)
+    }
+    if count > 0 {
+        gdblood_sys.GdExtensionDispatch.variant_copy_bytes_i64(std.ffi.Ptr.as_const(bytes), mut out.items.slice_mut(0, count))
+    }
+    gdblood_sys.GdExtensionDispatch.variant_box_free(bytes)
+    out
+}
+
+/// Reads a `PackedFloat32Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_float32_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<f32> needs { gdblood_sys.GdExtensionDispatch } {
+    let bytes = packed_bytes_box(var_ptr)
+    let count = read_variant_len(std.ffi.Ptr.as_const(bytes)) / 4
+    let out: Vec<f32> = Vec.with_capacity(count)
+    for _ in 0..count {
+        out.push(0.0)
+    }
+    if count > 0 {
+        gdblood_sys.GdExtensionDispatch.variant_copy_bytes_f32(std.ffi.Ptr.as_const(bytes), mut out.items.slice_mut(0, count))
+    }
+    gdblood_sys.GdExtensionDispatch.variant_box_free(bytes)
+    out
+}
+
+/// Reads a `PackedFloat64Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_float64_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<f64> needs { gdblood_sys.GdExtensionDispatch } {
+    let bytes = packed_bytes_box(var_ptr)
+    let count = read_variant_len(std.ffi.Ptr.as_const(bytes)) / 8
+    let out: Vec<f64> = Vec.with_capacity(count)
+    for _ in 0..count {
+        out.push(0.0)
+    }
+    if count > 0 {
+        gdblood_sys.GdExtensionDispatch.variant_copy_bytes_f64(std.ffi.Ptr.as_const(bytes), mut out.items.slice_mut(0, count))
+    }
+    gdblood_sys.GdExtensionDispatch.variant_box_free(bytes)
+    out
+}
+
+/// Reads a `PackedByteArray` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_byte_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
+    let count = read_variant_len(var_ptr)
+    let out: Vec<u8> = Vec.with_capacity(count)
+    for _ in 0..count {
+        out.push(0)
+    }
+    if count > 0 {
+        gdblood_sys.GdExtensionDispatch.variant_copy_bytes_u8(var_ptr, mut out.items.slice_mut(0, count))
+    }
+    out
+}
+
+/// Reads a `PackedStringArray` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_string_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
+    read_variant_elements(var_ptr) { element => read_variant_str(element) }
+}
+
+/// Reads a `PackedVector2Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_vector2_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
+    let flat = read_variant_packed_float32_array(var_ptr)
+    let out: Vec<Vector2> = Vec.with_capacity(flat.len() / 2)
+    for i in 0..flat.len() / 2 {
+        out.push(Vector2 { x: flat[i * 2], y: flat[i * 2 + 1] })
+    }
+    out
+}
+
+/// Reads a `PackedVector3Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_vector3_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
+    let flat = read_variant_packed_float32_array(var_ptr)
+    let out: Vec<Vector3> = Vec.with_capacity(flat.len() / 3)
+    for i in 0..flat.len() / 3 {
+        out.push(Vector3 { x: flat[i * 3], y: flat[i * 3 + 1], z: flat[i * 3 + 2] })
+    }
+    out
+}
+
+/// Reads a `PackedColorArray` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_color_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Color> needs { gdblood_sys.GdExtensionDispatch } {
+    let flat = read_variant_packed_float32_array(var_ptr)
+    let out: Vec<Color> = Vec.with_capacity(flat.len() / 4)
+    for i in 0..flat.len() / 4 {
+        out.push(Color { r: flat[i * 4], g: flat[i * 4 + 1], b: flat[i * 4 + 2], a: flat[i * 4 + 3] })
+    }
+    out
+}
+
+/// Reads a `PackedVector4Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_packed_vector4_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Vector4> needs { gdblood_sys.GdExtensionDispatch } {
+    let flat = read_variant_packed_float32_array(var_ptr)
+    let out: Vec<Vector4> = Vec.with_capacity(flat.len() / 4)
+    for i in 0..flat.len() / 4 {
+        out.push(Vector4 { x: flat[i * 4], y: flat[i * 4 + 1], z: flat[i * 4 + 2], w: flat[i * 4 + 3] })
+    }
+    out
+}

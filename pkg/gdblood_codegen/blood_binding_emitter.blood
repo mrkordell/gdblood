@@ -80,6 +80,7 @@ priv fn meta_to_blood_type(meta: str) -> Option<str> {
         "Vector3i" => .Some("Vector3i")
         "Vector4" => .Some("Vector4")
         "Vector4i" => .Some("Vector4i")
+        "Basis" => .Some("Basis")
         _ => .None
     }
 }
@@ -96,6 +97,7 @@ priv fn meta_size_bytes(meta: str) -> Option<u64> {
         "Vector3i" => .Some(12)
         "Vector4" => .Some(16)
         "Vector4i" => .Some(16)
+        "Basis" => .Some(36)
         _ => .None
     }
 }
@@ -112,6 +114,7 @@ priv fn meta_align_bytes(meta: str) -> Option<u64> {
         "Vector3i" => .Some(4)
         "Vector4" => .Some(4)
         "Vector4i" => .Some(4)
+        "Basis" => .Some(4)
         _ => .None
     }
 }
@@ -191,12 +194,15 @@ pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str 
                 continue
             }
             out.push_str("    pub ")
-            out.push_str(escape_blood_ident(m.member))
+            out.push_str(math_builtin_field(name, m.member))
             out.push_str(": ")
             out.push_str(btype)
             out.push_str("\n")
         }
         out.push_str("}\n\n")
+        if math_builtin_tag(name) is .Some(variant_tag) {
+            push_math_transfer_functions(mut out, api, allowlist, name, variant_tag)
+        }
     }
 
     if allowlist.includes_math_builtin("Vector2") {
@@ -210,429 +216,12 @@ pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str 
         out.push_str("pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0, y: 0.0, z: 0.0 } }\n")
         out.push_str("pub fn Vector3.add(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }\n\n")
     }
+    if allowlist.includes_math_builtin("Rect2") {
+        out.push_str("pub fn Rect2.new(x: f32, y: f32, width: f32, height: f32) -> Rect2 { Rect2 { position: Vector2 { x, y }, size: Vector2 { x: width, y: height } } }\n\n")
+    }
     if allowlist.includes_math_builtin("Color") {
         out.push_str("pub fn Color.rgba(r: f32, g: f32, b: f32, a: f32) -> Color { Color { r, g, b, a } }\n")
         out.push_str("pub fn Color.rgb(r: f32, g: f32, b: f32) -> Color { Color { r, g, b, a: 1.0 } }\n\n")
-    }
-
-    out.into_str_lossy()
-}
-
-/// Checks whether a Godot type string can be marshaled by generated `ptrcall` wrappers.
-priv fn map_ptrcall_type(godot_type: str, allowlist: AllowlistConfig) -> Option<str> {
-    match godot_type {
-        "float" => .Some("f64")
-        "int" => .Some("i64")
-        "bool" => .Some("bool")
-        "Vector2" => if allowlist.includes_math_builtin("Vector2") { .Some("Vector2") } else { .None }
-        "Vector3" => if allowlist.includes_math_builtin("Vector3") { .Some("Vector3") } else { .None }
-        "Color" => if allowlist.includes_math_builtin("Color") { .Some("Color") } else { .None }
-        "String" => .Some("str")
-        "StringName" => .Some("str")
-        _ => {
-            if allowlist.includes_engine_class(godot_type) {
-                .Some(godot_type.clone())
-            } else {
-                .None
-            }
-        }
-    }
-}
-
-priv fn should_skip_method_name(name: str) -> bool {
-    name == "free" || name == "new" || name == "get_class" || name == "to_string" || name == "clone" ||
-        name == "from_raw" || name == "as_gd" || name == "from_gd" || name == "singleton"
-}
-
-priv fn sanitize_param_name(name: str) -> str {
-    if name == "obj" {
-        return "arg_obj"
-    }
-    escape_blood_ident(name)
-}
-
-priv fn is_singleton_class(api: ExtensionApi, class_name: str) -> bool {
-    for s in api.singletons {
-        if s.name == class_name && s.godot_type == class_name {
-            return true
-        }
-    }
-    false
-}
-
-/// Checks whether a method can be emitted using direct fast-path or staged generic `ptrcall`.
-priv fn can_emit_method(m: ClassMethodSpec, allowlist: AllowlistConfig) -> bool {
-    if m.is_vararg || m.is_virtual {
-        return false
-    }
-    if m.arguments.len() > 16 {
-        return false
-    }
-    if m.return_type != "" && map_ptrcall_type(m.return_type, allowlist) is .None {
-        return false
-    }
-    for arg in m.arguments {
-        if map_ptrcall_type(arg.godot_type, allowlist) is .None {
-            return false
-        }
-    }
-    true
-}
-
-priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, godot_type: str, ident: str) {
-    match godot_type {
-        "float" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(")
-            out.push_str(ident)
-            out.push_str(")\n")
-        }
-        "int" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(")
-            out.push_str(ident)
-            out.push_str(")\n")
-        }
-        "bool" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if ")
-            out.push_str(ident)
-            out.push_str(" { 1 } else { 0 })\n")
-        }
-        "Vector2" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(")
-            out.push_str(ident)
-            out.push_str(".x, ")
-            out.push_str(ident)
-            out.push_str(".y)\n")
-        }
-        "Vector3" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(")
-            out.push_str(ident)
-            out.push_str(".x, ")
-            out.push_str(ident)
-            out.push_str(".y, ")
-            out.push_str(ident)
-            out.push_str(".z)\n")
-        }
-        "Color" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_color(")
-            out.push_str(ident)
-            out.push_str(".r, ")
-            out.push_str(ident)
-            out.push_str(".g, ")
-            out.push_str(ident)
-            out.push_str(".b, ")
-            out.push_str(ident)
-            out.push_str(".a)\n")
-        }
-        "String" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(")
-            out.push_str(ident)
-            out.push_str(").view_of())\n")
-        }
-        "StringName" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(")
-            out.push_str(ident)
-            out.push_str(").view_of())\n")
-        }
-        _ => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(")
-            out.push_str(ident)
-            out.push_str(".raw)\n")
-        }
-    }
-}
-
-priv fn emit_ptrcall_commit_return(mut out: std.bytes.Bytes, ret_type: str) {
-    match ret_type {
-        "" => {
-            out.push_str("    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()\n")
-        }
-        "float" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()\n")
-        }
-        "int" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()\n")
-        }
-        "bool" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0\n")
-        }
-        "Vector2" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_vec2_last()\n")
-            out.push_str("    Vector2 { x: gdblood_sys.GdExtensionDispatch.last_f32(0), y: gdblood_sys.GdExtensionDispatch.last_f32(1) }\n")
-        }
-        "Vector3" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_vec3_last()\n")
-            out.push_str("    Vector3 { x: gdblood_sys.GdExtensionDispatch.last_f32(0), y: gdblood_sys.GdExtensionDispatch.last_f32(1), z: gdblood_sys.GdExtensionDispatch.last_f32(2) }\n")
-        }
-        "Color" => {
-            out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_commit_color_last()\n")
-            out.push_str("    Color { r: gdblood_sys.GdExtensionDispatch.last_f32(0), g: gdblood_sys.GdExtensionDispatch.last_f32(1), b: gdblood_sys.GdExtensionDispatch.last_f32(2), a: gdblood_sys.GdExtensionDispatch.last_f32(3) }\n")
-        }
-        "String" => {
-            out.push_str("    let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()\n")
-            out.push_str("    take_last_utf8(_len)\n")
-        }
-        "StringName" => {
-            out.push_str("    let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()\n")
-            out.push_str("    take_last_utf8(_len)\n")
-        }
-        _ => {
-            out.push_str("    ")
-            out.push_str(ret_type)
-            out.push_str(".from_raw(gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj())\n")
-        }
-    }
-}
-
-/// Emits typed class handles, transitive upcasts, singleton accessors, class enums/constants,
-/// virtual method hashes, and `ClassDB` ptrcall bindings for allowlisted engine classes.
-pub fn emit_engine_classes(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
-    let out = std.bytes.Bytes.new()
-    push_header_banner(mut out, api, "classes")
-    out.push_str("namespace gdblood\n\n")
-
-    for class_name in allowlist.engine_classes {
-        let .Some(spec) = api.find_class_view(class_name) else {
-            continue
-        }
-        let class_upper = to_upper_snake_case(spec.name)
-
-        // Emit handle wrapper (thin typed view over Godot's object pointer).
-        out.push_str("/// Typed handle wrapper for Godot class `")
-        out.push_str(spec.name)
-        out.push_str("`")
-        if spec.inherits != "" {
-            out.push_str(" (inherits `")
-            out.push_str(spec.inherits)
-            out.push_str("`)")
-        }
-        out.push_str(".\n")
-        out.push_str("@derive(Copy)\n")
-        out.push_str("pub struct ")
-        out.push_str(spec.name)
-        out.push_str(" {\n")
-        out.push_str("    pub raw: std.ffi.MutPtr<u8>\n")
-        out.push_str("}\n\n")
-
-        out.push_str("pub const CLASS_NAME_")
-        out.push_str(class_upper)
-        out.push_str(": str = \"")
-        out.push_str(spec.name)
-        out.push_str("\"\n\n")
-
-        out.push_str("pub fn ")
-        out.push_str(spec.name)
-        out.push_str(".from_raw(raw: std.ffi.MutPtr<u8>) -> ")
-        out.push_str(spec.name)
-        out.push_str(" { ")
-        out.push_str(spec.name)
-        out.push_str(" { raw } }\n")
-        out.push_str("pub fn ")
-        out.push_str(spec.name)
-        out.push_str(".as_gd(obj: ")
-        out.push_str(spec.name)
-        out.push_str(") -> Gd<")
-        out.push_str(spec.name)
-        out.push_str("> { Gd.from_raw(obj.raw) }\n")
-        out.push_str("pub fn ")
-        out.push_str(spec.name)
-        out.push_str(".from_gd(handle: Gd<")
-        out.push_str(spec.name)
-        out.push_str(">) -> ")
-        out.push_str(spec.name)
-        out.push_str(" { ")
-        out.push_str(spec.name)
-        out.push_str(" { raw: handle.raw } }\n")
-
-        if is_singleton_class(api, spec.name) {
-            out.push_str("pub fn ")
-            out.push_str(spec.name)
-            out.push_str(".singleton() -> ")
-            out.push_str(spec.name)
-            out.push_str(" needs { gdblood_sys.GdExtensionDispatch } {\n")
-            out.push_str("    ")
-            out.push_str(spec.name)
-            out.push_str(".from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str(\"")
-            out.push_str(spec.name)
-            out.push_str("\").view_of()))\n}\n")
-        }
-
-        // Emit transitive upcasts along the inheritance chain within the allowlist.
-        let parent_name = spec.inherits.clone()
-        while parent_name != "" && allowlist.includes_engine_class(parent_name) {
-            out.push_str("pub fn ")
-            out.push_str(spec.name)
-            out.push_str(".as_")
-            out.push_str(to_lower_snake_case(parent_name))
-            out.push_str("(obj: ")
-            out.push_str(spec.name)
-            out.push_str(") -> ")
-            out.push_str(parent_name)
-            out.push_str(" { ")
-            out.push_str(parent_name)
-            out.push_str(" { raw: obj.raw } }\n")
-            let .Some(parent_spec) = api.find_class_view(parent_name) else {
-                break
-            }
-            parent_name = parent_spec.inherits.clone()
-        }
-        out.push_str("\n")
-
-        // Emit class constants and class-scoped enums.
-        if allowlist.emit_class_enums {
-            for c in spec.constants {
-                out.push_str("pub const ")
-                out.push_str(class_upper)
-                out.push_str("_")
-                out.push_str(c.name)
-                out.push_str(": i64 = ")
-                out.push_i64(c.value)
-                out.push_str("\n")
-            }
-            for en in spec.enums {
-                for ev in en.values {
-                    out.push_str("pub const ")
-                    out.push_str(class_upper)
-                    out.push_str("_")
-                    out.push_str(ev.name)
-                    out.push_str(": i64 = ")
-                    out.push_i64(ev.value)
-                    out.push_str("\n")
-                }
-            }
-        }
-
-        // Emit virtual hashes so custom classes never hardcode magic integers.
-        for m in spec.methods {
-            if m.is_virtual {
-                out.push_str("pub const VIRTUAL_HASH_")
-                out.push_str(class_upper)
-                out.push_str("_")
-                out.push_str(to_upper_snake_case(strip_leading_underscores(m.name)))
-                out.push_str(": u32 = ")
-                out.push_i64(m.hash)
-                out.push_str("\n")
-            }
-        }
-
-        // Emit ptrcall bindings (direct fast path for common 0/1-arg scalars; staged for all others).
-        for m in spec.methods {
-            if should_skip_method_name(m.name) || !can_emit_method(m, allowlist) {
-                continue
-            }
-            let method_ident = escape_blood_ident(m.name)
-            let argc = m.arguments.len()
-            let ret = m.return_type.clone()
-
-            out.push_str("pub fn ")
-            out.push_str(spec.name)
-            out.push_str(".")
-            out.push_str(method_ident)
-            out.push_str("(")
-            let wrote_param = false
-            if !m.is_static {
-                out.push_str("obj: ")
-                out.push_str(spec.name)
-                wrote_param = true
-            }
-            for ai in 0..argc {
-                if wrote_param {
-                    out.push_str(", ")
-                }
-                out.push_str(sanitize_param_name(m.arguments[ai].name))
-                out.push_str(": ")
-                out.push_str(map_ptrcall_type(m.arguments[ai].godot_type, allowlist) ?? "")
-                wrote_param = true
-            }
-            out.push_str(")")
-            if ret != "" {
-                out.push_str(" -> ")
-                out.push_str(map_ptrcall_type(ret, allowlist) ?? "")
-            }
-            out.push_str(" needs { gdblood_sys.GdExtensionDispatch } {\n")
-            out.push_str("    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str(\"")
-            out.push_str(spec.name)
-            out.push_str("\").view_of(), std.bytes.of_str(\"")
-            out.push_str(m.name)
-            out.push_str("\").view_of(), ")
-            out.push_i64(m.hash)
-            out.push_str(")\n")
-
-            if !m.is_static && argc == 0 && ret == "" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.raw)\n")
-            } else if !m.is_static && argc == 0 && ret == "float" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.raw)\n")
-            } else if !m.is_static && argc == 0 && ret == "int" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.raw)\n")
-            } else if !m.is_static && argc == 0 && ret == "bool" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.raw) != 0\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "float" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.raw, ")
-                out.push_str(sanitize_param_name(m.arguments[0].name))
-                out.push_str(")\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "int" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.raw, ")
-                out.push_str(sanitize_param_name(m.arguments[0].name))
-                out.push_str(")\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "bool" {
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.raw, if ")
-                out.push_str(sanitize_param_name(m.arguments[0].name))
-                out.push_str(" { 1 } else { 0 })\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "Vector2" {
-                let p0 = sanitize_param_name(m.arguments[0].name)
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.raw, ")
-                out.push_str(p0)
-                out.push_str(".x, ")
-                out.push_str(p0)
-                out.push_str(".y)\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "Vector3" {
-                let p0 = sanitize_param_name(m.arguments[0].name)
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.raw, ")
-                out.push_str(p0)
-                out.push_str(".x, ")
-                out.push_str(p0)
-                out.push_str(".y, ")
-                out.push_str(p0)
-                out.push_str(".z)\n")
-            } else if !m.is_static && argc == 1 && ret == "" && m.arguments[0].godot_type == "Color" {
-                let p0 = sanitize_param_name(m.arguments[0].name)
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.raw, ")
-                out.push_str(p0)
-                out.push_str(".r, ")
-                out.push_str(p0)
-                out.push_str(".g, ")
-                out.push_str(p0)
-                out.push_str(".b, ")
-                out.push_str(p0)
-                out.push_str(".a)\n")
-            } else if !m.is_static && argc == 1 && ret == "" && allowlist.includes_engine_class(m.arguments[0].godot_type) {
-                let p0 = sanitize_param_name(m.arguments[0].name)
-                out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.raw, ")
-                out.push_str(p0)
-                out.push_str(".raw)\n")
-            } else if !m.is_static && argc == 0 && allowlist.includes_engine_class(ret) {
-                out.push_str("    ")
-                out.push_str(ret)
-                out.push_str(".from_raw(gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.raw))\n")
-            } else {
-                // Staged generic ptrcall: handles vec2_0, vec3_0, color_0, string_0,
-                // string_name_0, void_string_name, void_string, multi-arg, and static methods.
-                if m.is_static {
-                    out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, std.ffi.MutPtr.null())\n")
-                } else {
-                    out.push_str("    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.raw)\n")
-                }
-                for ai in 0..argc {
-                    emit_ptrcall_push_arg(
-                        mut out,
-                        m.arguments[ai].godot_type,
-                        sanitize_param_name(m.arguments[ai].name),
-                    )
-                }
-                emit_ptrcall_commit_return(mut out, ret)
-            }
-            out.push_str("}\n")
-        }
-        out.push_str("\n")
     }
 
     out.into_str_lossy()

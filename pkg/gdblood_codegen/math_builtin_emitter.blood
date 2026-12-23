@@ -1,0 +1,122 @@
+namespace gdblood_codegen
+
+/// One scalar inside a plain value type, such as `size.x` of a `Rect2`.
+pub struct MathComponent {
+    pub path: str
+    pub is_float: bool
+}
+
+/// Field name for a builtin member.
+///
+/// Godot stores a `Basis` as rows, but its scripting properties `x`, `y` and `z` are
+/// columns. Naming the raw fields after the properties would transpose rotations.
+pub fn math_builtin_field(godot_type: str, member: str) -> str {
+    if godot_type == "Basis" { "row_${member}" } else { escape_blood_ident(member) }
+}
+
+/// Lists the scalars of a plain value type in memory order.
+pub fn math_builtin_components(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str) -> Vec<MathComponent> {
+    let out: Vec<MathComponent> = []
+    let .Some(table) = find_offset_table(api, allowlist.build_configuration, godot_type) else {
+        return out
+    }
+    for m in table.members {
+        let field = math_builtin_field(godot_type, m.member)
+        if m.meta == "float" || m.meta == "int32" {
+            out.push(MathComponent { path: field, is_float: m.meta == "float" })
+            continue
+        }
+        for inner in math_builtin_components(api, allowlist, m.meta) {
+            out.push(MathComponent { path: "${field}.${inner.path}", is_float: inner.is_float })
+        }
+    }
+    out
+}
+
+priv fn push_math_expression(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    godot_type: str,
+    scalars: Vec<str>,
+    mut next_scalar: u64,
+) {
+    let .Some(table) = find_offset_table(api, allowlist.build_configuration, godot_type) else {
+        return
+    }
+    out.push_str("${godot_type} { ")
+    for i in 0..table.members.len() {
+        if i > 0 {
+            out.push_str(", ")
+        }
+        out.push_str(math_builtin_field(godot_type, table.members[i].member))
+        out.push_str(": ")
+        if table.members[i].meta == "float" || table.members[i].meta == "int32" {
+            out.push_str(scalars[next_scalar])
+            next_scalar += 1
+        } else {
+            push_math_expression(mut out, api, allowlist, table.members[i].meta, scalars, mut next_scalar)
+        }
+    }
+    out.push_str(" }")
+}
+
+/// Builds a struct literal from one expression per scalar, in memory order.
+pub fn math_builtin_expression(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str, scalars: Vec<str>) -> str {
+    let out = std.bytes.Bytes.new()
+    let next_scalar: u64 = 0
+    push_math_expression(mut out, api, allowlist, godot_type, scalars, mut next_scalar)
+    out.into_str_lossy()
+}
+
+/// Emits the functions that move one plain value type across the C boundary.
+priv fn push_math_transfer_functions(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    godot_type: str,
+    variant_tag: i64,
+) {
+    let suffix = to_lower_snake_case(godot_type)
+    let components = math_builtin_components(api, allowlist, godot_type)
+    let needs = " needs { gdblood_sys.GdExtensionDispatch } {\n"
+
+    out.push_str("priv fn stage_${suffix}(v: ${godot_type})${needs}")
+    let i: u64 = 0
+    while i < components.len() {
+        let kind = if components[i].is_float { "f32x4" } else { "i32x4" }
+        out.push_str("    gdblood_sys.GdExtensionDispatch.stage_${kind}(${i}")
+        for k in i..i + 4 {
+            if k < components.len() {
+                out.push_str(", v.${components[k].path}")
+            } else {
+                out.push_str(if components[i].is_float { ", 0.0" } else { ", 0" })
+            }
+        }
+        out.push_str(")\n")
+        i += 4
+    }
+    out.push_str("}\n")
+
+    let scalars: Vec<str> = []
+    for k in 0..components.len() {
+        let kind = if components[k].is_float { "f32" } else { "i32" }
+        scalars.push("gdblood_sys.GdExtensionDispatch.last_${kind}(${k})")
+    }
+    out.push_str("priv fn last_${suffix}() -> ${godot_type}${needs}    ")
+    out.push_str(math_builtin_expression(api, allowlist, godot_type, scalars))
+    out.push_str("\n}\n")
+
+    out.push_str("priv fn push_value_${suffix}(v: ${godot_type})${needs}")
+    out.push_str("    stage_${suffix}(v)\n")
+    out.push_str("    gdblood_sys.GdExtensionDispatch.value_push_staged_pod(${variant_tag})\n}\n")
+
+    // variant.blood has these three readers already.
+    if godot_type != "Vector2" && godot_type != "Vector3" && godot_type != "Color" {
+        out.push_str("/// Reads a `${godot_type}` from a GDExtension `Variant*` pointer.\n")
+        out.push_str("pub fn read_variant_${suffix}(var_ptr: std.ffi.Ptr<u8>) -> ${godot_type}${needs}")
+        out.push_str("    gdblood_sys.GdExtensionDispatch.variant_load_pod(var_ptr, ${variant_tag})\n")
+        out.push_str("    last_${suffix}()\n}\n")
+    }
+    out.push_str("\n")
+}

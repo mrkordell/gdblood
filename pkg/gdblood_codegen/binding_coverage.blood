@@ -1,0 +1,48 @@
+namespace gdblood_codegen
+
+/// One method present in `extension_api.json` that got no binding.
+pub struct SkippedMethod {
+    pub class_name: str
+    pub method_name: str
+    pub reason: str
+}
+
+/// Counts what the emitter bound and records what it left out, so nothing disappears silently.
+///
+/// Virtual methods are not counted: Godot calls those, and each gets a `VIRTUAL_HASH_*`.
+pub struct BindingCoverage {
+    pub class_count: u64 = 0
+    pub method_count: u64 = 0
+    pub skipped: Vec<SkippedMethod> = []
+    /// Defaults the emitter could not translate; those parameters are required instead.
+    pub untranslated_defaults: Vec<str> = []
+}
+
+pub fn BindingCoverage.emitted_count(coverage: BindingCoverage) -> u64 {
+    coverage.method_count - coverage.skipped.len()
+}
+
+/// Human-readable summary: totals, then each reason with its count and first few methods.
+pub fn BindingCoverage.summary(coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("gdblood_codegen: ${coverage.emitted_count()} of ${coverage.method_count} methods bound in ${coverage.class_count} classes, ${coverage.skipped.len()} skipped\n")
+    let reasons: std.OrderedMap<str, Vec<str>> = std.OrderedMap.new()
+    for s in coverage.skipped {
+        let names = reasons.get_cloned(s.reason) ?? []
+        names.push("${s.class_name}.${s.method_name}")
+        reasons.insert(s.reason.clone(), move names)
+    }
+    reasons.for_each { reason, names =>
+        out.push_str("  skipped ${names.len()}: ${reason}: ")
+        let shown = std.num.min(names.len(), 3)
+        out.push_str(std.text.join(names.slice(0, shown), ", "))
+        if names.len() > shown {
+            out.push_str(", ...")
+        }
+        out.push_str("\n")
+    }
+    for d in coverage.untranslated_defaults {
+        out.push_str("  default not translated, parameter is required: ${d}\n")
+    }
+    out.into_str_lossy()
+}

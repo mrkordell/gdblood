@@ -1,0 +1,108 @@
+namespace gdblood_codegen
+
+/// How one Godot builtin type crosses the boundary.
+///
+/// `push_suffix` and `read_suffix` name the `push_value_*` and `read_variant_*`
+/// functions in `pkg/gdblood`; `variant_tag` is its `GDExtensionVariantType`.
+pub struct BuiltinTypeBinding {
+    pub blood_type: str
+    pub push_suffix: str
+    pub read_suffix: str
+    pub variant_tag: i64
+}
+
+priv fn binding(blood_type: str, suffix: str, variant_tag: i64) -> Option<BuiltinTypeBinding> {
+    .Some(BuiltinTypeBinding {
+        blood_type: blood_type.clone()
+        push_suffix: suffix.clone()
+        read_suffix: suffix.clone()
+        variant_tag
+    })
+}
+
+/// `GDExtensionVariantType` of a plain value type emitted into `godot_builtin_math.blood`.
+pub fn math_builtin_tag(godot_type: str) -> Option<i64> {
+    match godot_type {
+        "Vector2" => .Some(5)
+        "Vector2i" => .Some(6)
+        "Rect2" => .Some(7)
+        "Rect2i" => .Some(8)
+        "Vector3" => .Some(9)
+        "Vector3i" => .Some(10)
+        "Transform2D" => .Some(11)
+        "Vector4" => .Some(12)
+        "Vector4i" => .Some(13)
+        "Plane" => .Some(14)
+        "Quaternion" => .Some(15)
+        "AABB" => .Some(16)
+        "Basis" => .Some(17)
+        "Transform3D" => .Some(18)
+        "Projection" => .Some(19)
+        "Color" => .Some(20)
+        _ => .None
+    }
+}
+
+/// Returns `true` for `int` and for the enum and bitfield types Godot passes as `int`.
+pub fn is_integer_type(godot_type: str) -> bool {
+    godot_type == "int" || godot_type.starts_with("enum::") || godot_type.starts_with("bitfield::")
+}
+
+/// Looks up a builtin type. Classes, typed arrays and raw C pointers return `.None`.
+pub fn builtin_type_binding(godot_type: str) -> Option<BuiltinTypeBinding> {
+    if is_integer_type(godot_type) {
+        return binding("i64", "i64", 2)
+    }
+    if math_builtin_tag(godot_type) is .Some(tag) {
+        return binding(godot_type, to_lower_snake_case(godot_type), tag)
+    }
+    match godot_type {
+        "Variant" => binding("Variant", "variant", 0)
+        "bool" => binding("bool", "bool", 1)
+        "float" => binding("f64", "f64", 3)
+        "String" => binding("str", "str", 4)
+        "StringName" => .Some(BuiltinTypeBinding {
+            blood_type: "str"
+            push_suffix: "string_name"
+            read_suffix: "str"
+            variant_tag: 21
+        })
+        "NodePath" => .Some(BuiltinTypeBinding {
+            blood_type: "str"
+            push_suffix: "node_path"
+            read_suffix: "str"
+            variant_tag: 22
+        })
+        "RID" => binding("RID", "rid", 23)
+        "Callable" => binding("Callable", "callable", 25)
+        "Signal" => binding("Signal", "signal", 26)
+        "Dictionary" => binding("Vec<DictionaryEntry>", "dictionary", 27)
+        "Array" => binding("Vec<Variant>", "array", 28)
+        "PackedByteArray" => binding("Vec<u8>", "packed_byte_array", 29)
+        "PackedInt32Array" => binding("Vec<i32>", "packed_int32_array", 30)
+        "PackedInt64Array" => binding("Vec<i64>", "packed_int64_array", 31)
+        "PackedFloat32Array" => binding("Vec<f32>", "packed_float32_array", 32)
+        "PackedFloat64Array" => binding("Vec<f64>", "packed_float64_array", 33)
+        "PackedStringArray" => binding("Vec<str>", "packed_string_array", 34)
+        "PackedVector2Array" => binding("Vec<Vector2>", "packed_vector2_array", 35)
+        "PackedVector3Array" => binding("Vec<Vector3>", "packed_vector3_array", 36)
+        "PackedColorArray" => binding("Vec<Color>", "packed_color_array", 37)
+        "PackedVector4Array" => binding("Vec<Vector4>", "packed_vector4_array", 38)
+        _ => .None
+    }
+}
+
+/// `true` when a value of this type can hold the only reference to a `RefCounted` object.
+pub fn can_hold_objects(godot_type: str) -> bool {
+    godot_type == "Variant" || godot_type == "Array" || godot_type == "Dictionary" || godot_type == "Callable"
+}
+
+/// Element type of `typedarray::T`.
+pub fn typed_array_element(godot_type: str) -> Option<str> {
+    let prefix = "typedarray::"
+    if !godot_type.starts_with(prefix) {
+        return .None
+    }
+    let element: view str = godot_type[prefix.len()..]
+    .Some(element.to_owned())
+}

@@ -216,7 +216,8 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert math_src.contains("pub struct Vector2")
     assert math_src.contains("pub x: f32")
 
-    let classes_src = emit_engine_classes(api, allowlist)
+    let coverage = BindingCoverage {}
+    let classes_src = emit_engine_classes(api, allowlist, mut coverage)
     assert classes_src.contains("pub struct Node2D")
     assert classes_src.contains("pub fn Node2D.as_gd")
     assert classes_src.contains("pub fn Node2D.as_node")
@@ -224,7 +225,7 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert classes_src.contains("pub const NODE_PROCESS_MODE_INHERIT: i64 = 0")
     assert classes_src.contains("pub fn Node.set_name")
     assert classes_src.contains("pub fn Node.get_name")
-    assert classes_src.contains("pub fn Node.get_parent")
+    assert classes_src.contains("pub fn Node.get_parent(obj: Node) -> Option<Node> ")
     assert classes_src.contains("pub fn Node2D.set_rotation")
     assert classes_src.contains("pub fn Node2D.get_position")
     assert classes_src.contains("pub fn Node2D.move_xy(obj: Node2D, arg_obj: f64, r#type: i64)")
@@ -274,4 +275,79 @@ test "identifier casing helpers format Godot names cleanly" {
     assert strip_leading_underscores("_ready") == "ready"
     assert format_enum_constant_name("Side", "SIDE_LEFT") == "SIDE_LEFT"
     assert format_enum_constant_name("Error", "OK") == "GODOT_ERROR_OK"
+}
+
+test "emit_engine_classes binds object, array and vararg methods and records what it skips" {
+    let sample = """
+{
+  "header": {"version_major": 4, "version_minor": 7, "version_patch": 0, "version_full_name": "test"},
+  "builtin_class_member_offsets": [
+    {
+      "build_configuration": "float_64",
+      "classes": [
+        {"name": "Vector2", "members": [
+          {"member": "x", "offset": 0, "meta": "float"}, {"member": "y", "offset": 4, "meta": "float"}]},
+        {"name": "Rect2", "members": [
+          {"member": "position", "offset": 0, "meta": "Vector2"}, {"member": "size", "offset": 8, "meta": "Vector2"}]}
+      ]
+    }
+  ],
+  "classes": [
+    {"name": "Object", "is_refcounted": false, "is_instantiable": true, "methods": [
+      {"name": "call", "is_vararg": true, "hash": 1, "return_value": {"type": "Variant"},
+       "arguments": [{"name": "method", "type": "StringName"}]}
+    ]},
+    {"name": "RefCounted", "inherits": "Object", "is_refcounted": true, "is_instantiable": true},
+    {"name": "Font", "inherits": "RefCounted", "is_refcounted": true, "is_instantiable": false},
+    {"name": "Control", "inherits": "Object", "is_refcounted": false, "is_instantiable": true,
+     "signals": [{"name": "gui_input"}],
+     "methods": [
+      {"name": "_get_minimum_size", "is_virtual": true, "hash": 9, "return_value": {"type": "Vector2"}},
+      {"name": "get_font", "hash": 2, "return_value": {"type": "Font"}},
+      {"name": "get_fonts", "hash": 3, "return_value": {"type": "typedarray::Font"}},
+      {"name": "get_names", "hash": 4, "return_value": {"type": "PackedStringArray"}},
+      {"name": "copy", "hash": 5, "arguments": [
+        {"name": "area", "type": "Rect2", "default_value": "Rect2(0, 0, -1, 2.5)"},
+        {"name": "mode", "type": "enum::Control.Mode", "default_value": "1"},
+        {"name": "font", "type": "Font", "default_value": "null"}]},
+      {"name": "set_window", "hash": 6, "arguments": [{"name": "w", "type": "Window"}]},
+      {"name": "set_buffer", "hash": 7, "arguments": [{"name": "p", "type": "const void*"}]}
+    ]},
+    {"name": "Window", "inherits": "Object", "is_refcounted": false, "is_instantiable": true}
+  ]
+}
+"""
+    let api = parse_extension_api(std.bytes.of_str(sample).view_of())?
+    let allowlist = AllowlistConfig.default_v1()
+    allowlist.engine_classes = ["Object", "RefCounted", "Font", "Control"]
+    let coverage = BindingCoverage {}
+    let src = emit_engine_classes(api, allowlist, mut coverage)
+
+    assert src.contains("pub fn Control.get_font(obj: Control) -> Option<Ref<Font>> ")
+    assert src.contains("pub fn Control.get_fonts(obj: Control) -> Held<Vec<Font>> ")
+    assert src.contains("pub fn Control.get_names(obj: Control) -> Vec<str> ")
+    assert src.contains("pub fn Object.call(obj: Object, method: str, varargs: Vec<Variant> = []) -> Held<Variant> ")
+    assert src.contains("pub fn Control.copy_(obj: Control, area: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: -1.0, y: 2.5 } }, mode: i64 = 1, font: Font = Font { raw: std.ffi.MutPtr.null() })")
+    assert src.contains("pub fn Control.new() -> Control ")
+    assert src.contains("pub fn RefCounted.new() -> Ref<RefCounted> ")
+    assert !src.contains("pub fn Font.new()")
+    assert src.contains("pub const SIGNAL_CONTROL_GUI_INPUT: str = \"gui_input\"")
+    assert src.contains("pub const VIRTUAL_HASH_CONTROL_GET_MINIMUM_SIZE: u32 = 9")
+
+    assert src.contains("// not bound: Control.set_window needs class `Window`")
+    assert src.contains("// not bound: Control.set_buffer uses a raw C pointer")
+    assert coverage.method_count == 7
+    assert coverage.emitted_count() == 5
+    assert coverage.summary().contains("5 of 7 methods bound in 4 classes, 2 skipped")
+}
+
+test "default_value_literal gives up on a default it does not understand" {
+    let api = parse_extension_api(std.bytes.of_str("{}").view_of())?
+    let allowlist = AllowlistConfig.default_v1()
+    assert default_value_literal(api, allowlist, "StringName", "&\"Master\"") == .Some("\"Master\"")
+    assert default_value_literal(api, allowlist, "typedarray::RID", "Array[RID]([])") == .Some("[]")
+    assert default_value_literal(api, allowlist, "PackedByteArray", "PackedByteArray()") == .Some("[]")
+    assert default_value_literal(api, allowlist, "PackedScene", "null") == .Some("PackedScene { raw: std.ffi.MutPtr.null() }")
+    assert default_value_literal(api, allowlist, "Variant", "[1, 2]") is .None
+    assert default_value_literal(api, allowlist, "String", "\"a\\nb\"") is .None
 }

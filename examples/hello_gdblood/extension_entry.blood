@@ -12,7 +12,7 @@ priv const INSTANCE_BUFFER_BYTES: u64 = 48
 priv fn load_state(instance: std.ffi.MutPtr<u8>) -> HelloSpinnerState needs { gdblood_sys.GdExtensionDispatch } {
     let base = std.ffi.Ptr.as_const(instance)
     HelloSpinnerState {
-        owner_raw_addr: gdblood_sys.GdExtensionDispatch.slot_read_ptr(base, OFFSET_OWNER_PTR).raw()
+        owner_raw_addr: gdblood_sys.GdExtensionDispatch.slot_read_ptr(base, OFFSET_OWNER_PTR).map { move p => p.raw() }.unwrap_or(0)
         spin_speed: gdblood_sys.GdExtensionDispatch.slot_read_f64(base, OFFSET_SPIN_SPEED)
         burst_count: gdblood_sys.GdExtensionDispatch.slot_read_i64(base, OFFSET_BURST_COUNT)
         elapsed_seconds: gdblood_sys.GdExtensionDispatch.slot_read_f64(base, OFFSET_ELAPSED_SECONDS)
@@ -89,10 +89,9 @@ pub fn gdblood_hello_create_instance(
     if class_tag != CLASS_TAG {
         return std.ffi.MutPtr.null()
     }
-    let owner = gdblood_sys.GdExtensionDispatch.construct_object(
+    let .Some(owner) = gdblood_sys.GdExtensionDispatch.construct_object(
         std.bytes.of_str(PARENT_CLASS_NAME).view_of(),
-    )
-    if owner.is_null() {
+    ) else {
         return std.ffi.MutPtr.null()
     }
     let state_raw = gdblood_sys.GdExtensionDispatch.mem_alloc(INSTANCE_BUFFER_BYTES)
@@ -208,11 +207,10 @@ pub fn gdblood_hello_virtual_process(
     let state = load_state(instance)
     let next_rotation = state.on_process(delta)
     store_state(instance, state)
-    let owner_raw = gdblood_sys.GdExtensionDispatch.slot_read_ptr(
+    if gdblood_sys.GdExtensionDispatch.slot_read_ptr(
         std.ffi.Ptr.as_const(instance),
         OFFSET_OWNER_PTR,
-    )
-    if !owner_raw.is_null() {
+    ) is .Some(owner_raw) {
         let node = gdblood.Node2D.from_raw(owner_raw)
         node.set_rotation(next_rotation)
     }
@@ -261,11 +259,10 @@ pub fn gdblood_hello_method_call(
         let new_speed = state.apply_spin_burst(multiplier)
         let bursts = state.burst_count
         store_state(instance, state)
-        let owner_raw = gdblood_sys.GdExtensionDispatch.slot_read_ptr(
+        if gdblood_sys.GdExtensionDispatch.slot_read_ptr(
             std.ffi.Ptr.as_const(instance),
             OFFSET_OWNER_PTR,
-        )
-        if !owner_raw.is_null() {
+        ) is .Some(owner_raw) {
             gdblood.begin_emit_signal(owner_raw, "burst_triggered")
             gdblood.emit_arg_f64(new_speed)
             gdblood.emit_arg_i64(bursts)

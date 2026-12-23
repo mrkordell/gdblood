@@ -1,0 +1,386 @@
+namespace gdblood
+
+/// Opaque id of a resource owned by one of Godot's servers.
+@derive(Copy, Eq)
+pub struct RID {
+    pub id: i64 = 0
+}
+
+/// A method of an object, looked up by name when it is called.
+///
+/// This is what `Object.connect` takes. `method` is a method registered on `object`,
+/// by Godot or by the extension. `bound` values are passed after the caller's own arguments.
+pub struct Callable {
+    pub object: Object
+    pub method: str
+    pub bound: Vec<Variant> = []
+}
+
+pub fn Callable.new(object: Object, method: str) -> Callable {
+    Callable { object, method: method.clone() }
+}
+
+/// The empty callable Godot uses for "none".
+pub fn Callable.none() -> Callable {
+    Callable { object: Object { raw: std.ffi.MutPtr.null() }, method: "" }
+}
+
+/// A named signal of an object.
+pub struct Signal {
+    pub object: Object
+    pub name: str
+}
+
+pub struct DictionaryEntry {
+    pub key: Variant
+    pub value: Variant
+}
+
+/// A Godot `Variant` as a Blood value.
+///
+/// Containers are copied in both directions, so changing a `Variant` never changes the
+/// Godot array or dictionary it came from. An `Object` is a borrowed handle; a null
+/// object reads as `Nil`.
+pub enum Variant {
+    Nil
+    Bool(bool)
+    Int(i64)
+    Float(f64)
+    String(str)
+    StringName(str)
+    NodePath(str)
+    Vector2(Vector2)
+    Vector2i(Vector2i)
+    Rect2(Rect2)
+    Rect2i(Rect2i)
+    Vector3(Vector3)
+    Vector3i(Vector3i)
+    Transform2D(Transform2D)
+    Vector4(Vector4)
+    Vector4i(Vector4i)
+    Plane(Plane)
+    Quaternion(Quaternion)
+    AABB(AABB)
+    Basis(Basis)
+    Transform3D(Transform3D)
+    Projection(Projection)
+    Color(Color)
+    RID(RID)
+    Object(Object)
+    Callable(Callable)
+    Signal(Signal)
+    Dictionary(Vec<DictionaryEntry>)
+    Array(Vec<Variant>)
+    PackedByteArray(Vec<u8>)
+    PackedInt32Array(Vec<i32>)
+    PackedInt64Array(Vec<i64>)
+    PackedFloat32Array(Vec<f32>)
+    PackedFloat64Array(Vec<f64>)
+    PackedStringArray(Vec<str>)
+    PackedVector2Array(Vec<Vector2>)
+    PackedVector3Array(Vec<Vector3>)
+    PackedColorArray(Vec<Color>)
+    PackedVector4Array(Vec<Vector4>)
+}
+
+/// A returned value that can contain `RefCounted` objects, together with the Godot value
+/// that keeps those objects alive.
+///
+/// Like `Ref`, it is `linear`: read `value`, then `release` it. Object handles inside
+/// `value` are valid until then; use the class's `retain` to keep one longer.
+pub linear struct Held<T> {
+    pub value: T
+    priv owner: std.ffi.MutPtr<u8>
+}
+
+pub fn Held.release<T>(move held: Held<T>) needs { gdblood_sys.GdExtensionDispatch } {
+    let Held { value, owner } = move held
+    let _ = move value
+    gdblood_sys.GdExtensionDispatch.variant_box_free(owner)
+}
+
+/// Pairs a value read from a box with the box; used by generated returns.
+priv fn hold_value<T>(move value: T, owner: std.ffi.MutPtr<u8>) -> Held<T> {
+    Held { value: move value, owner }
+}
+
+priv const TAG_STRING: i32 = 4
+priv const TAG_STRING_NAME: i32 = 21
+priv const TAG_NODE_PATH: i32 = 22
+priv const TAG_CALLABLE: i32 = 25
+priv const TAG_SIGNAL: i32 = 26
+
+// `push_value_*` puts one Variant on the dispatch layer's value stack; a container
+// then consumes its elements, and a call or a return slot consumes the result.
+
+priv fn push_value_bool(value: bool) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_bool(if value { 1 } else { 0 })
+}
+
+priv fn push_value_i64(value: i64) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_i64(value)
+}
+
+priv fn push_value_f64(value: f64) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_f64(value)
+}
+
+priv fn push_value_str(value: str) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING, std.bytes.of_str(value).view_of())
+}
+
+priv fn push_value_string_name(value: str) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING_NAME, std.bytes.of_str(value).view_of())
+}
+
+priv fn push_value_node_path(value: str) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_NODE_PATH, std.bytes.of_str(value).view_of())
+}
+
+priv fn push_value_rid(value: RID) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_rid(value.id)
+}
+
+priv fn push_value_object_raw(object_raw: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_object(optional_pointer(object_raw))
+}
+
+priv fn push_value_callable(value: Callable) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_member(
+        TAG_CALLABLE,
+        optional_pointer(value.object.raw),
+        std.bytes.of_str(value.method).view_of(),
+    )
+    if !value.bound.is_empty() {
+        push_value_array(value.bound)
+        gdblood_sys.GdExtensionDispatch.value_bind_callable()
+    }
+}
+
+priv fn push_value_signal(value: Signal) needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.value_push_member(
+        TAG_SIGNAL,
+        optional_pointer(value.object.raw),
+        std.bytes.of_str(value.name).view_of(),
+    )
+}
+
+priv fn push_value_dictionary(entries: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
+    for entry in entries {
+        push_value_variant(entry.key)
+        push_value_variant(entry.value)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_dictionary(entries.len().to_i64())
+}
+
+priv fn push_value_array(items: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
+    for item in items {
+        push_value_variant(item)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
+}
+
+priv fn push_value_variant(value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
+    match value {
+        .Nil => gdblood_sys.GdExtensionDispatch.value_push_nil()
+        .Bool(v) => push_value_bool(v)
+        .Int(v) => push_value_i64(v)
+        .Float(v) => push_value_f64(v)
+        .String(v) => push_value_str(v)
+        .StringName(v) => push_value_string_name(v)
+        .NodePath(v) => push_value_node_path(v)
+        .Vector2(v) => push_value_vector2(v)
+        .Vector2i(v) => push_value_vector2i(v)
+        .Rect2(v) => push_value_rect2(v)
+        .Rect2i(v) => push_value_rect2i(v)
+        .Vector3(v) => push_value_vector3(v)
+        .Vector3i(v) => push_value_vector3i(v)
+        .Transform2D(v) => push_value_transform2d(v)
+        .Vector4(v) => push_value_vector4(v)
+        .Vector4i(v) => push_value_vector4i(v)
+        .Plane(v) => push_value_plane(v)
+        .Quaternion(v) => push_value_quaternion(v)
+        .AABB(v) => push_value_aabb(v)
+        .Basis(v) => push_value_basis(v)
+        .Transform3D(v) => push_value_transform3d(v)
+        .Projection(v) => push_value_projection(v)
+        .Color(v) => push_value_color(v)
+        .RID(v) => push_value_rid(v)
+        .Object(v) => push_value_object_raw(v.raw)
+        .Callable(v) => push_value_callable(v)
+        .Signal(v) => push_value_signal(v)
+        .Dictionary(v) => push_value_dictionary(v)
+        .Array(v) => push_value_array(v)
+        .PackedByteArray(v) => push_value_packed_byte_array(v)
+        .PackedInt32Array(v) => push_value_packed_int32_array(v)
+        .PackedInt64Array(v) => push_value_packed_int64_array(v)
+        .PackedFloat32Array(v) => push_value_packed_float32_array(v)
+        .PackedFloat64Array(v) => push_value_packed_float64_array(v)
+        .PackedStringArray(v) => push_value_packed_string_array(v)
+        .PackedVector2Array(v) => push_value_packed_vector2_array(v)
+        .PackedVector3Array(v) => push_value_packed_vector3_array(v)
+        .PackedColorArray(v) => push_value_packed_color_array(v)
+        .PackedVector4Array(v) => push_value_packed_vector4_array(v)
+    }
+}
+
+/// Reads a `RID` from a GDExtension `Variant*` pointer.
+pub fn read_variant_rid(var_ptr: std.ffi.Ptr<u8>) -> RID needs { gdblood_sys.GdExtensionDispatch } {
+    RID { id: gdblood_sys.GdExtensionDispatch.variant_to_rid(var_ptr) }
+}
+
+/// Calls a no-argument builtin method and reads its result before freeing it.
+priv fn read_member_object(var_ptr: std.ffi.Ptr<u8>, getter: str) -> Object needs { gdblood_sys.GdExtensionDispatch } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str(getter).view_of())
+    let raw = read_variant_object_raw(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    Object { raw }
+}
+
+priv fn read_member_name(var_ptr: std.ffi.Ptr<u8>, getter: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str(getter).view_of())
+    let name = read_variant_str(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    name
+}
+
+/// Reads a `Callable`. A GDScript lambda has no method name, so it reads as an empty one.
+pub fn read_variant_callable(var_ptr: std.ffi.Ptr<u8>) -> Callable needs { gdblood_sys.GdExtensionDispatch } {
+    let args = gdblood_sys.GdExtensionDispatch.variant_call_box(
+        var_ptr,
+        std.bytes.of_str("get_bound_arguments").view_of(),
+    )
+    let bound = read_variant_array(std.ffi.Ptr.as_const(args))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(args)
+    Callable {
+        object: read_member_object(var_ptr, "get_object")
+        method: read_member_name(var_ptr, "get_method")
+        bound
+    }
+}
+
+/// Reads a `Signal` from a GDExtension `Variant*` pointer.
+pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> Signal needs { gdblood_sys.GdExtensionDispatch } {
+    Signal {
+        object: read_member_object(var_ptr, "get_object")
+        name: read_member_name(var_ptr, "get_name")
+    }
+}
+
+/// Number of elements in any array-like `Variant`.
+priv fn read_variant_len(var_ptr: std.ffi.Ptr<u8>) -> u64 needs { gdblood_sys.GdExtensionDispatch } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str("size").view_of())
+    let len = read_variant_i64(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    if len > 0 { len.to_u64() } else { 0 }
+}
+
+/// Reads an array-like `Variant` with one reader per element.
+priv fn read_variant_elements<T: std.Storable>(
+    var_ptr: std.ffi.Ptr<u8>,
+    read_element: std.ffi.Ptr<u8> -> T from { read_element },
+) -> Vec<T> needs { gdblood_sys.GdExtensionDispatch } {
+    let out: Vec<T> = []
+    for i in 0..read_variant_len(var_ptr) {
+        let box = gdblood_sys.GdExtensionDispatch.variant_index_box(var_ptr, i.to_i64())
+        out.push(read_element(std.ffi.Ptr.as_const(box)))
+        gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    }
+    out
+}
+
+/// Pushes a list as an `Array` with one writer per element.
+priv fn push_value_elements<T>(
+    items: Vec<T>,
+    push_element: T -> () from { push_element },
+) needs { gdblood_sys.GdExtensionDispatch } {
+    for item in items {
+        push_element(item)
+    }
+    gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
+}
+
+/// Reads an `Array` from a GDExtension `Variant*` pointer.
+pub fn read_variant_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Variant> needs { gdblood_sys.GdExtensionDispatch } {
+    read_variant_elements(var_ptr) { element => read_variant(element) }
+}
+
+/// Reads a `Dictionary` from a GDExtension `Variant*` pointer, in insertion order.
+pub fn read_variant_dictionary(var_ptr: std.ffi.Ptr<u8>) -> Vec<DictionaryEntry> needs { gdblood_sys.GdExtensionDispatch } {
+    let keys = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str("keys").view_of())
+    let out: Vec<DictionaryEntry> = []
+    for i in 0..read_variant_len(std.ffi.Ptr.as_const(keys)) {
+        let key = gdblood_sys.GdExtensionDispatch.variant_index_box(std.ffi.Ptr.as_const(keys), i.to_i64())
+        let value = gdblood_sys.GdExtensionDispatch.variant_key_box(var_ptr, std.ffi.Ptr.as_const(key))
+        out.push(DictionaryEntry {
+            key: read_variant(std.ffi.Ptr.as_const(key))
+            value: read_variant(std.ffi.Ptr.as_const(value))
+        })
+        gdblood_sys.GdExtensionDispatch.variant_box_free(value)
+        gdblood_sys.GdExtensionDispatch.variant_box_free(key)
+    }
+    gdblood_sys.GdExtensionDispatch.variant_box_free(keys)
+    out
+}
+
+/// Reads any GDExtension `Variant*`, such as an argument of a registered method.
+pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { gdblood_sys.GdExtensionDispatch } {
+    let .Some(kind) = variant_ptr_type(var_ptr) else {
+        return .Nil
+    }
+    match kind {
+        .Nil => .Nil
+        .Bool => .Bool(read_variant_bool(var_ptr))
+        .Int => .Int(read_variant_i64(var_ptr))
+        .Float => .Float(read_variant_f64(var_ptr))
+        .String => .String(read_variant_str(var_ptr))
+        .StringName => .StringName(read_variant_str(var_ptr))
+        .NodePath => .NodePath(read_variant_str(var_ptr))
+        .Vector2 => .Vector2(read_variant_vector2(var_ptr))
+        .Vector2i => .Vector2i(read_variant_vector2i(var_ptr))
+        .Rect2 => .Rect2(read_variant_rect2(var_ptr))
+        .Rect2i => .Rect2i(read_variant_rect2i(var_ptr))
+        .Vector3 => .Vector3(read_variant_vector3(var_ptr))
+        .Vector3i => .Vector3i(read_variant_vector3i(var_ptr))
+        .Transform2D => .Transform2D(read_variant_transform2d(var_ptr))
+        .Vector4 => .Vector4(read_variant_vector4(var_ptr))
+        .Vector4i => .Vector4i(read_variant_vector4i(var_ptr))
+        .Plane => .Plane(read_variant_plane(var_ptr))
+        .Quaternion => .Quaternion(read_variant_quaternion(var_ptr))
+        .Aabb => .AABB(read_variant_aabb(var_ptr))
+        .Basis => .Basis(read_variant_basis(var_ptr))
+        .Transform3D => .Transform3D(read_variant_transform3d(var_ptr))
+        .Projection => .Projection(read_variant_projection(var_ptr))
+        .Color => .Color(read_variant_color(var_ptr))
+        .Rid => .RID(read_variant_rid(var_ptr))
+        .Object => {
+            let raw = read_variant_object_raw(var_ptr)
+            if raw.is_null() { .Nil } else { .Object(Object { raw }) }
+        }
+        .Callable => .Callable(read_variant_callable(var_ptr))
+        .Signal => .Signal(read_variant_signal(var_ptr))
+        .Dictionary => .Dictionary(read_variant_dictionary(var_ptr))
+        .Array => .Array(read_variant_array(var_ptr))
+        .PackedByteArray => .PackedByteArray(read_variant_packed_byte_array(var_ptr))
+        .PackedInt32Array => .PackedInt32Array(read_variant_packed_int32_array(var_ptr))
+        .PackedInt64Array => .PackedInt64Array(read_variant_packed_int64_array(var_ptr))
+        .PackedFloat32Array => .PackedFloat32Array(read_variant_packed_float32_array(var_ptr))
+        .PackedFloat64Array => .PackedFloat64Array(read_variant_packed_float64_array(var_ptr))
+        .PackedStringArray => .PackedStringArray(read_variant_packed_string_array(var_ptr))
+        .PackedVector2Array => .PackedVector2Array(read_variant_packed_vector2_array(var_ptr))
+        .PackedVector3Array => .PackedVector3Array(read_variant_packed_vector3_array(var_ptr))
+        .PackedColorArray => .PackedColorArray(read_variant_packed_color_array(var_ptr))
+        .PackedVector4Array => .PackedVector4Array(read_variant_packed_vector4_array(var_ptr))
+    }
+}
+
+/// Writes any value into an output GDExtension `Variant*` slot, such as a registered method's result.
+pub fn write_variant(out_var: std.ffi.MutPtr<u8>, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
+    push_value_variant(value)
+    gdblood_sys.GdExtensionDispatch.value_pop_into(out_var, 0)
+}
+
+/// Number of Godot values currently kept alive by unreleased `Held` results. `0` when nothing leaks.
+pub fn live_held_values() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.live_variant_boxes()
+}

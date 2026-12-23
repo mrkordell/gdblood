@@ -1,0 +1,137 @@
+namespace gdblood_codegen
+
+/// Text between the outer parentheses of `Name(...)`, or `.None` for another shape.
+priv fn constructor_arguments(text: str, name: str) -> Option<str> {
+    let open = "${name}("
+    if !text.starts_with(open) || !text.ends_with(")") {
+        return .None
+    }
+    let inner: view str = text[open.len()..text.len() - 1]
+    .Some(inner.to_owned())
+}
+
+/// Writes a decimal number so Blood reads it as a float.
+priv fn float_literal(number: str) -> str {
+    if number.contains(".") || number.contains("e") { number.clone() } else { "${number}.0" }
+}
+
+priv fn is_plain_number(text: str) -> bool {
+    if text.is_empty() {
+        return false
+    }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let ok = (c >= '0' && c <= '9') || c == '-' || c == '.' || c == 'e' || c == '+'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+/// Quotes text as a Blood string literal.
+priv fn quoted_literal(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('"')
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '"' || c == '\\' {
+            out.push_byte('\\')
+        }
+        out.push_byte(c)
+        if c == '$' {
+            out.push_byte('$')
+        }
+    }
+    out.push_byte('"')
+    out.into_str_lossy()
+}
+
+priv fn text_default(value: str) -> Option<str> {
+    let start: u64 = if value.starts_with("&") { 1 } else { 0 }
+    if value.len() < start + 2 || value.byte(start) != '"' || !value.ends_with("\"") {
+        return .None
+    }
+    let inner: view str = value[start + 1..value.len() - 1]
+    if inner.contains("\\") {
+        return .None
+    }
+    .Some(quoted_literal(inner.to_owned()))
+}
+
+/// Translates a default argument from `extension_api.json` to a Blood expression.
+///
+/// Returns `.None` for a value this function doesn't understand; the parameter is
+/// then emitted without a default instead of with a wrong one.
+pub fn default_value_literal(
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    godot_type: str,
+    value: str,
+) -> Option<str> {
+    if value == "" {
+        return .None
+    }
+    if is_integer_type(godot_type) {
+        return if is_plain_number(value) { .Some(value.clone()) } else { .None }
+    }
+    if typed_array_element(godot_type) is .Some(_) {
+        return if value == "[]" || value.ends_with("]([])") { .Some("[]") } else { .None }
+    }
+    if math_builtin_tag(godot_type) is .Some(_) {
+        let .Some(inner) = constructor_arguments(value, godot_type) else {
+            return .None
+        }
+        let numbers: Vec<str> = []
+        let float_components = math_builtin_components(api, allowlist, godot_type)
+        for part in inner.split(",") {
+            let number = part.trim()
+            if !is_plain_number(number) || numbers.len() >= float_components.len() {
+                return .None
+            }
+            if float_components[numbers.len()].is_float {
+                numbers.push(float_literal(number))
+            } else {
+                numbers.push(number)
+            }
+        }
+        if numbers.len() != float_components.len() {
+            return .None
+        }
+        return .Some(math_builtin_expression(api, allowlist, godot_type, numbers))
+    }
+    match godot_type {
+        "bool" => .Some(value.clone())
+        "float" => if is_plain_number(value) { .Some(float_literal(value)) } else { .None }
+        "String" => text_default(value)
+        "StringName" => text_default(value)
+        "NodePath" => {
+            let .Some(inner) = constructor_arguments(value, "NodePath") else {
+                return .None
+            }
+            text_default(inner)
+        }
+        "Variant" => {
+            if value == "null" {
+                .Some("Variant.Nil")
+            } else if is_plain_number(value) && !value.contains(".") {
+                .Some("Variant.Int(${value})")
+            } else {
+                .None
+            }
+        }
+        "Callable" => if value == "Callable()" { .Some("Callable.none()") } else { .None }
+        "RID" => if value == "RID()" { .Some("RID { id: 0 }") } else { .None }
+        "Array" => if value == "[]" { .Some("[]") } else { .None }
+        "Dictionary" => if value == "{}" { .Some("[]") } else { .None }
+        _ => {
+            if allowlist.includes_engine_class(godot_type) {
+                return if value == "null" { .Some("${godot_type} { raw: std.ffi.MutPtr.null() }") } else { .None }
+            }
+            if godot_type.starts_with("Packed") && value == "${godot_type}()" {
+                return .Some("[]")
+            }
+            .None
+        }
+    }
+}

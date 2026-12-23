@@ -22,8 +22,11 @@ priv fn check_file_matches(path: str, expected: str) -> bool needs { std.sys.Fs 
 /// CLI entry point: parses Godot's `extension_api.json` and emits allowlisted
 /// Blood binding files into the requested output directory.
 ///
+/// `--classes all` binds every class in the API. The summary lists every method that got
+/// no binding, grouped by reason.
+///
 /// Usage:
-///   blood run gdblood_codegen.main -- [--check] [--build-config <cfg>] [--classes <a,b>] [<extension_api.json> [<output_dir>]]
+///   blood run gdblood_codegen.main -- [--check] [--build-config <cfg>] [--classes <a,b|all>] [<extension_api.json> [<output_dir>]]
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     let api_path = "third_party/godot/4.7-stable/extension_api.json"
@@ -71,6 +74,19 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         let raw_bytes = std.sys.Fs.read_regular_bounded(api_path, max_api_bytes)?
         let api = parse_extension_api(raw_bytes.view_of())?
 
+        if allowlist.engine_classes.len() == 1 && allowlist.engine_classes[0] == "all" {
+            allowlist.engine_classes.clear()
+            for spec in api.classes {
+                allowlist.engine_classes.push(spec.name.clone())
+            }
+        }
+        allowlist = (move allowlist).with_required_classes()
+        for class_name in allowlist.engine_classes {
+            if api.find_class_view(class_name) is .None {
+                std.sys.Stdio.eprintln("gdblood_codegen: class not in this Godot version: ${class_name}")
+            }
+        }
+
         let layout_errors = verify_math_builtin_offsets(api, allowlist)
         if !layout_errors.is_empty() {
             for err in layout_errors {
@@ -79,9 +95,10 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 1
         }
 
+        let coverage = BindingCoverage {}
         let enums_src = emit_global_enums(api, allowlist)
         let math_src = emit_math_builtins(api, allowlist)
-        let classes_src = emit_engine_classes(api, allowlist)
+        let classes_src = emit_engine_classes(api, allowlist, mut coverage)
 
         let enums_path = std.path.join(out_dir, "godot_global_enums.blood")
         let math_path = std.path.join(out_dir, "godot_builtin_math.blood")
@@ -117,6 +134,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
 
         let summary = "gdblood_codegen: parsed ${api.header.version_full_name} (${api.classes.len()} classes, ${api.builtin_classes.len()} builtins, ${api.global_enums.len()} global enums, ${api.singletons.len()} singletons, ${api.utility_functions.len()} utility functions) -> ${out_dir}\n"
         std.sys.Stdio.write_out(std.bytes.of_str(summary).view_of())?
+        std.sys.Stdio.write_out(std.bytes.of_str(coverage.summary()).view_of())?
         0
     } catch {
         std.sys.IoError { path, .. } => {

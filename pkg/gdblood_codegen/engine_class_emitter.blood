@@ -1,0 +1,469 @@
+namespace gdblood_codegen
+
+/// Result of mapping a Godot type to Blood: a type name, or why there is none.
+priv enum TypeMapping {
+    Mapped(str)
+    Unmapped(str)
+}
+
+priv fn is_refcounted_class(api: ExtensionApi, class_name: str) -> bool {
+    if api.find_class_view(class_name) is .Some(spec) { spec.is_refcounted } else { false }
+}
+
+/// Maps a parameter or array element type. Parameters are borrowed, so an object is its plain handle.
+priv fn map_borrowed_type(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str) -> TypeMapping {
+    if typed_array_element(godot_type) is .Some(element) {
+        return match map_borrowed_type(api, allowlist, element) {
+            .Mapped(t) => .Mapped("Vec<${t}>")
+            .Unmapped(reason) => .Unmapped(reason.clone())
+        }
+    }
+    if math_builtin_tag(godot_type) is .Some(_) && !allowlist.includes_math_builtin(godot_type) {
+        return .Unmapped("needs builtin `${godot_type}`, which is not in the builtin list")
+    }
+    if builtin_type_binding(godot_type) is .Some(b) {
+        return .Mapped(b.blood_type.clone())
+    }
+    if allowlist.includes_engine_class(godot_type) {
+        return .Mapped(godot_type.clone())
+    }
+    if godot_type.contains("*") {
+        return .Unmapped("uses a raw C pointer")
+    }
+    if api.find_class_view(godot_type) is .Some(_) {
+        return .Unmapped("needs class `${godot_type}`, which is not in the class list")
+    }
+    .Unmapped("uses unknown type `${godot_type}`")
+}
+
+/// `true` when the returned value must stay owned by the caller for its objects to stay valid.
+priv fn returns_held(api: ExtensionApi, godot_type: str) -> bool {
+    if typed_array_element(godot_type) is .Some(element) {
+        return is_refcounted_class(api, element) || returns_held(api, element)
+    }
+    can_hold_objects(godot_type)
+}
+
+priv fn map_return_type(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str) -> TypeMapping {
+    match map_borrowed_type(api, allowlist, godot_type) {
+        .Unmapped(reason) => .Unmapped(reason.clone())
+        .Mapped(t) => {
+            if returns_held(api, godot_type) {
+                .Mapped("Held<${t}>")
+            } else if is_refcounted_class(api, godot_type) {
+                .Mapped("Option<Ref<${t}>>")
+            } else if allowlist.includes_engine_class(godot_type) {
+                .Mapped("Option<${t}>")
+            } else {
+                .Mapped(t.clone())
+            }
+        }
+    }
+}
+
+/// Explains why a method can't be bound, or returns `.None` when it can.
+priv fn skip_reason(api: ExtensionApi, allowlist: AllowlistConfig, m: ClassMethodSpec) -> Option<str> {
+    if m.arguments.len() > 16 {
+        return .Some("takes more than 16 arguments")
+    }
+    if m.return_type != "" && map_return_type(api, allowlist, m.return_type) is .Unmapped(reason) {
+        return .Some(reason.clone())
+    }
+    for arg in m.arguments {
+        if map_borrowed_type(api, allowlist, arg.godot_type) is .Unmapped(reason) {
+            return .Some(reason.clone())
+        }
+    }
+    .None
+}
+
+/// Names the generator or Blood already uses on every class; Godot's version gets a trailing `_`.
+priv fn method_identifier(name: str) -> str {
+    match name {
+        "new" | "from_raw" | "as_gd" | "from_gd" | "singleton" | "none" | "is_null" | "downcast" | "retain" => "${name}_"
+        "clone" | "copy" | "free" | "to_string" => "${name}_"
+        _ => escape_blood_ident(name)
+    }
+}
+
+priv fn sanitize_param_name(name: str) -> str {
+    if name == "obj" {
+        return "arg_obj"
+    }
+    escape_blood_ident(name)
+}
+
+priv fn is_singleton_class(api: ExtensionApi, class_name: str) -> bool {
+    for s in api.singletons {
+        if s.name == class_name && s.godot_type == class_name {
+            return true
+        }
+    }
+    false
+}
+
+/// Statement that puts `expr` on the value stack as a Variant.
+priv fn push_value_statement(allowlist: AllowlistConfig, godot_type: str, expr: str) -> str {
+    if typed_array_element(godot_type) is .Some(element) {
+        let inner = push_value_statement(allowlist, element, "_e")
+        return "push_value_elements(${expr}) { _e => ${inner} }"
+    }
+    if builtin_type_binding(godot_type) is .Some(b) {
+        return "push_value_${b.push_suffix}(${expr})"
+    }
+    "push_value_object_raw(${expr}.raw)"
+}
+
+/// Expression that reads a Blood value from a `Variant*`.
+priv fn read_variant_expression(godot_type: str, ptr: str) -> str {
+    if typed_array_element(godot_type) is .Some(element) {
+        let inner = read_variant_expression(element, "_e")
+        return "read_variant_elements(${ptr}) { _e => ${inner} }"
+    }
+    if godot_type == "Variant" {
+        return "read_variant(${ptr})"
+    }
+    if builtin_type_binding(godot_type) is .Some(b) {
+        return "read_variant_${b.read_suffix}(${ptr})"
+    }
+    "${godot_type}.from_raw(read_variant_object_raw(${ptr}))"
+}
+
+priv fn push_dispatch_line(mut out: std.bytes.Bytes, call: str) {
+    out.push_str("    gdblood_sys.GdExtensionDispatch.${call}\n")
+}
+
+priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, allowlist: AllowlistConfig, godot_type: str, ident: str) {
+    if is_integer_type(godot_type) {
+        push_dispatch_line(mut out, "ptrcall_push_i64(${ident})")
+        return
+    }
+    match godot_type {
+        "float" => push_dispatch_line(mut out, "ptrcall_push_f64(${ident})")
+        "bool" => push_dispatch_line(mut out, "ptrcall_push_bool(if ${ident} { 1 } else { 0 })")
+        "Vector2" => push_dispatch_line(mut out, "ptrcall_push_vec2(${ident}.x, ${ident}.y)")
+        "Vector3" => push_dispatch_line(mut out, "ptrcall_push_vec3(${ident}.x, ${ident}.y, ${ident}.z)")
+        "Color" => push_dispatch_line(mut out, "ptrcall_push_color(${ident}.r, ${ident}.g, ${ident}.b, ${ident}.a)")
+        "RID" => push_dispatch_line(mut out, "ptrcall_push_i64(${ident}.id)")
+        "String" => push_dispatch_line(mut out, "ptrcall_push_string_utf8(std.bytes.of_str(${ident}).view_of())")
+        "StringName" => push_dispatch_line(mut out, "ptrcall_push_string_name_utf8(std.bytes.of_str(${ident}).view_of())")
+        _ => {
+            if math_builtin_tag(godot_type) is .Some(_) {
+                out.push_str("    stage_${to_lower_snake_case(godot_type)}(${ident})\n")
+                push_dispatch_line(mut out, "ptrcall_push_staged_pod()")
+                return
+            }
+            if allowlist.includes_engine_class(godot_type) {
+                push_dispatch_line(mut out, "ptrcall_push_obj(optional_pointer(${ident}.raw))")
+                return
+            }
+            // Typed arrays convert from the untyped Array (28) pushed here.
+            let tag: i64 = if builtin_type_binding(godot_type) is .Some(b) { b.variant_tag } else { 28 }
+            out.push_str("    ${push_value_statement(allowlist, godot_type, ident)}\n")
+            push_dispatch_line(mut out, "ptrcall_push_value(${tag})")
+        }
+    }
+}
+
+/// Emits the code that turns the Variant box `_box` into the method's result.
+priv fn emit_box_return(mut out: std.bytes.Bytes, api: ExtensionApi, godot_type: str) {
+    let value = read_variant_expression(godot_type, "std.ffi.Ptr.as_const(_box)")
+    if returns_held(api, godot_type) {
+        out.push_str("    hold_value(${value}, _box)\n")
+        return
+    }
+    out.push_str("    let _value = ${value}\n")
+    push_dispatch_line(mut out, "variant_box_free(_box)")
+    out.push_str("    _value\n")
+}
+
+/// Emits an object result: `.None` when Godot returned null.
+priv fn emit_object_return(mut out: std.bytes.Bytes, api: ExtensionApi, class_name: str, call: str) {
+    let handle = "${class_name}.from_raw(_raw)"
+    if is_refcounted_class(api, class_name) {
+        // Godot hands over one reference with the pointer.
+        handle = "adopt_ref(${handle}, _raw)"
+    }
+    out.push_str("    match gdblood_sys.GdExtensionDispatch.${call} {\n")
+    out.push_str("        .Some(_raw) => .Some(${handle})\n        .None => .None\n    }\n")
+}
+
+priv fn emit_ptrcall_commit_return(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    ret_type: str,
+) {
+    if is_integer_type(ret_type) {
+        push_dispatch_line(mut out, "ptrcall_commit_i64()")
+        return
+    }
+    match ret_type {
+        "" => out.push_str("    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()\n")
+        "float" => push_dispatch_line(mut out, "ptrcall_commit_f64()")
+        "bool" => push_dispatch_line(mut out, "ptrcall_commit_bool() != 0")
+        "RID" => out.push_str("    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }\n")
+        "String" => {
+            out.push_str("    let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()\n")
+            out.push_str("    take_last_utf8(_len)\n")
+        }
+        "StringName" => {
+            out.push_str("    let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()\n")
+            out.push_str("    take_last_utf8(_len)\n")
+        }
+        _ => {
+            if math_builtin_tag(ret_type) is .Some(_) {
+                push_dispatch_line(mut out, "ptrcall_commit_pod_last()")
+                out.push_str("    last_${to_lower_snake_case(ret_type)}()\n")
+                return
+            }
+            if allowlist.includes_engine_class(ret_type) {
+                emit_object_return(mut out, api, ret_type, "ptrcall_commit_obj()")
+                return
+            }
+            let tag: i64 = if builtin_type_binding(ret_type) is .Some(b) { b.variant_tag } else { 28 }
+            out.push_str("    let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(${tag})\n")
+            emit_box_return(mut out, api, ret_type)
+        }
+    }
+}
+
+/// Emits a call with no allocation and no staging when one scalar argument or result makes that possible.
+priv fn emit_direct_ptrcall(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    m: ClassMethodSpec,
+) -> bool {
+    if m.is_static {
+        return false
+    }
+    let ret = m.return_type
+    if m.arguments.is_empty() {
+        if ret == "" {
+            push_dispatch_line(mut out, "ptrcall_void_0(_mb, optional_pointer(obj.raw))")
+        } else if ret == "float" {
+            push_dispatch_line(mut out, "ptrcall_f64_0(_mb, optional_pointer(obj.raw))")
+        } else if is_integer_type(ret) {
+            push_dispatch_line(mut out, "ptrcall_i64_0(_mb, optional_pointer(obj.raw))")
+        } else if ret == "bool" {
+            push_dispatch_line(mut out, "ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0")
+        } else if allowlist.includes_engine_class(ret) {
+            emit_object_return(mut out, api, ret, "ptrcall_obj_0(_mb, optional_pointer(obj.raw))")
+        } else {
+            return false
+        }
+        return true
+    }
+    if m.arguments.len() != 1 || ret != "" {
+        return false
+    }
+    let p = sanitize_param_name(m.arguments[0].name)
+    let t = m.arguments[0].godot_type
+    if t == "float" {
+        push_dispatch_line(mut out, "ptrcall_void_f64(_mb, optional_pointer(obj.raw), ${p})")
+    } else if is_integer_type(t) {
+        push_dispatch_line(mut out, "ptrcall_void_i64(_mb, optional_pointer(obj.raw), ${p})")
+    } else if t == "bool" {
+        push_dispatch_line(mut out, "ptrcall_void_bool(_mb, optional_pointer(obj.raw), if ${p} { 1 } else { 0 })")
+    } else if t == "Vector2" {
+        push_dispatch_line(mut out, "ptrcall_void_vec2(_mb, optional_pointer(obj.raw), ${p}.x, ${p}.y)")
+    } else if t == "Vector3" {
+        push_dispatch_line(mut out, "ptrcall_void_vec3(_mb, optional_pointer(obj.raw), ${p}.x, ${p}.y, ${p}.z)")
+    } else if t == "Color" {
+        push_dispatch_line(mut out, "ptrcall_void_color(_mb, optional_pointer(obj.raw), ${p}.r, ${p}.g, ${p}.b, ${p}.a)")
+    } else if allowlist.includes_engine_class(t) {
+        push_dispatch_line(mut out, "ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(${p}.raw))")
+    } else {
+        return false
+    }
+    true
+}
+
+/// Emits a call through Variants, which is the only way to pass a variable number of arguments.
+priv fn emit_vararg_call(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, m: ClassMethodSpec) {
+    for arg in m.arguments {
+        out.push_str("    ${push_value_statement(allowlist, arg.godot_type, sanitize_param_name(arg.name))}\n")
+    }
+    out.push_str("    for _arg in varargs {\n        push_value_variant(_arg)\n    }\n")
+    out.push_str("    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), ${m.arguments.len()} + varargs.len().to_i64())\n")
+    if m.return_type == "" {
+        push_dispatch_line(mut out, "variant_box_free(_box)")
+    } else {
+        emit_box_return(mut out, api, m.return_type)
+    }
+}
+
+/// Emits one bound method. The caller has checked `skip_reason`.
+priv fn emit_method(
+    mut out: std.bytes.Bytes,
+    api: ExtensionApi,
+    allowlist: AllowlistConfig,
+    class_name: str,
+    m: ClassMethodSpec,
+    mut coverage: BindingCoverage,
+) {
+    // Only trailing parameters can have defaults, so translate from the end.
+    let argc = m.arguments.len()
+    let defaults: Vec<str> = []
+    while defaults.len() < argc {
+        let arg = m.arguments[argc - 1 - defaults.len()].clone()
+        if arg.default_value == "" {
+            break
+        }
+        let .Some(literal) = default_value_literal(api, allowlist, arg.godot_type, arg.default_value) else {
+            coverage.untranslated_defaults.push("${class_name}.${m.name} ${arg.name}: ${arg.godot_type} = ${arg.default_value}")
+            break
+        }
+        defaults.push(literal)
+    }
+
+    let params: Vec<str> = []
+    if !m.is_static {
+        params.push("obj: ${class_name}")
+    }
+    for ai in 0..argc {
+        let t = match map_borrowed_type(api, allowlist, m.arguments[ai].godot_type) {
+            .Mapped(t) => t.clone()
+            .Unmapped(_) => ""
+        }
+        let param = "${sanitize_param_name(m.arguments[ai].name)}: ${t}"
+        if argc - ai <= defaults.len() {
+            param.push(" = ${defaults[argc - 1 - ai]}")
+        }
+        params.push(param)
+    }
+    if m.is_vararg {
+        params.push("varargs: Vec<Variant> = []")
+    }
+
+    out.push_str("pub fn ${class_name}.${method_identifier(m.name)}(${std.text.join(params, ", ")})")
+    if m.return_type != "" && map_return_type(api, allowlist, m.return_type) is .Mapped(t) {
+        out.push_str(" -> ${t}")
+    }
+    out.push_str(" needs { gdblood_sys.GdExtensionDispatch } {\n")
+    out.push_str("    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str(\"${class_name}\").view_of(), std.bytes.of_str(\"${m.name}\").view_of(), ${m.hash})\n")
+    if m.is_vararg {
+        emit_vararg_call(mut out, api, allowlist, m)
+    } else if !emit_direct_ptrcall(mut out, api, allowlist, m) {
+        push_dispatch_line(mut out, if m.is_static { "ptrcall_begin_static(_mb)" } else { "ptrcall_begin(_mb, optional_pointer(obj.raw))" })
+        for arg in m.arguments {
+            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, sanitize_param_name(arg.name))
+        }
+        emit_ptrcall_commit_return(mut out, api, allowlist, m.return_type)
+    }
+    out.push_str("}\n")
+}
+
+/// Emits the handle struct with its conversions, constructor and casts.
+priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
+    let name = spec.name.clone()
+    let needs = " needs { gdblood_sys.GdExtensionDispatch } {\n"
+    out.push_str("/// Typed handle wrapper for Godot class `${name}`")
+    if spec.inherits != "" {
+        out.push_str(" (inherits `${spec.inherits}`)")
+    }
+    out.push_str(".\n@derive(Copy)\npub struct ${name} {\n    pub raw: std.ffi.MutPtr<u8>\n}\n\n")
+    out.push_str("pub const CLASS_NAME_${to_upper_snake_case(name)}: str = \"${name}\"\n\n")
+    out.push_str("pub fn ${name}.from_raw(raw: std.ffi.MutPtr<u8>) -> ${name} { ${name} { raw } }\n")
+    out.push_str("/// The null handle, for a parameter where Godot accepts no object.\n")
+    out.push_str("pub fn ${name}.none() -> ${name} { ${name} { raw: std.ffi.MutPtr.null() } }\n")
+    out.push_str("pub fn ${name}.is_null(obj: ${name}) -> bool { obj.raw.is_null() }\n")
+    out.push_str("pub fn ${name}.as_gd(obj: ${name}) -> Gd<${name}> { Gd.from_raw(obj.raw) }\n")
+    out.push_str("pub fn ${name}.from_gd(handle: Gd<${name}>) -> ${name} { ${name} { raw: handle.raw } }\n")
+
+    if is_singleton_class(api, name) {
+        out.push_str("pub fn ${name}.singleton() -> ${name}${needs}")
+        out.push_str("    ${name}.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str(\"${name}\").view_of()) ?? std.ffi.MutPtr.null())\n}\n")
+    } else if spec.is_instantiable && spec.is_refcounted {
+        out.push_str("pub fn ${name}.new() -> Ref<${name}>${needs}")
+        out.push_str("    let _raw = construct_raw(\"${name}\")\n")
+        out.push_str("    adopt_ref(${name}.from_raw(_raw), _raw)\n}\n")
+    } else if spec.is_instantiable {
+        out.push_str("pub fn ${name}.new() -> ${name}${needs}")
+        out.push_str("    ${name}.from_raw(construct_raw(\"${name}\"))\n}\n")
+    }
+    if spec.is_refcounted {
+        out.push_str("/// Takes an owned reference, so the object outlives the call or container it was borrowed from.\n")
+        out.push_str("pub fn ${name}.retain(obj: ${name}) -> Ref<${name}>${needs}")
+        out.push_str("    retain_refcounted(obj.raw)\n    adopt_ref(obj, obj.raw)\n}\n")
+    }
+    if name != "Object" {
+        out.push_str("/// Returns the object as `${name}` if it is one.\n")
+        out.push_str("pub fn ${name}.downcast(obj: Object) -> Option<${name}>${needs}")
+        out.push_str("    if !obj.is_null() && obj.is_class(\"${name}\") { .Some(${name} { raw: obj.raw }) } else { .None }\n}\n")
+    }
+
+    // Transitive upcasts along the inheritance chain within the allowlist.
+    let parent_name = spec.inherits.clone()
+    while parent_name != "" && allowlist.includes_engine_class(parent_name) {
+        out.push_str("pub fn ${name}.as_${to_lower_snake_case(parent_name)}(obj: ${name}) -> ${parent_name} { ${parent_name} { raw: obj.raw } }\n")
+        let .Some(parent_spec) = api.find_class_view(parent_name) else {
+            break
+        }
+        parent_name = parent_spec.inherits.clone()
+    }
+    out.push_str("\n")
+}
+
+/// Emits class constants, class-scoped enums, signal names and virtual method hashes.
+priv fn emit_class_constants(mut out: std.bytes.Bytes, allowlist: AllowlistConfig, spec: ClassSpec) {
+    let class_upper = to_upper_snake_case(spec.name)
+    if allowlist.emit_class_enums {
+        for c in spec.constants {
+            out.push_str("pub const ${class_upper}_${c.name}: i64 = ${c.value}\n")
+        }
+        for en in spec.enums {
+            for ev in en.values {
+                out.push_str("pub const ${class_upper}_${ev.name}: i64 = ${ev.value}\n")
+            }
+        }
+    }
+    for s in spec.signals {
+        out.push_str("pub const SIGNAL_${class_upper}_${to_upper_snake_case(s.name)}: str = \"${s.name}\"\n")
+    }
+    // Virtual hashes, so custom classes never hardcode magic integers.
+    for m in spec.methods {
+        if m.is_virtual {
+            out.push_str("pub const VIRTUAL_HASH_${class_upper}_${to_upper_snake_case(strip_leading_underscores(m.name))}: u32 = ${m.hash}\n")
+        }
+    }
+}
+
+/// Emits typed class handles, casts, singleton accessors, class enums/constants, virtual
+/// method hashes, and `ClassDB` bindings for allowlisted engine classes.
+///
+/// A method that can't be bound leaves a `// not bound:` comment and an entry in `coverage`.
+pub fn emit_engine_classes(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "classes")
+    out.push_str("namespace gdblood\n\n")
+
+    for class_name in allowlist.engine_classes {
+        let .Some(spec) = api.find_class_view(class_name) else {
+            continue
+        }
+        coverage.class_count += 1
+        emit_class_handle(mut out, api, allowlist, spec)
+        emit_class_constants(mut out, allowlist, spec)
+        for m in spec.methods {
+            if m.is_virtual {
+                continue
+            }
+            coverage.method_count += 1
+            if skip_reason(api, allowlist, m) is .Some(reason) {
+                out.push_str("// not bound: ${spec.name}.${m.name} ${reason}\n")
+                coverage.skipped.push(SkippedMethod {
+                    class_name: spec.name.clone()
+                    method_name: m.name.clone()
+                    reason
+                })
+                continue
+            }
+            emit_method(mut out, api, allowlist, spec.name, m, mut coverage)
+        }
+        out.push_str("\n")
+    }
+
+    out.into_str_lossy()
+}
