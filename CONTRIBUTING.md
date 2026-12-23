@@ -11,8 +11,8 @@ Both Blood and `gdblood` are highly experimental, and this repository is a
 proof-of-concept. Expect breaking changes before 1.0.
 
 By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-Report security issues as [SECURITY.md](SECURITY.md) describes, and keep their
-details out of public issues.
+Report security issues [privately](https://github.com/mrkordell/gdblood/security/advisories/new),
+not in a public issue. [SECURITY.md](SECURITY.md) has the details.
 
 ## Code origin and AI disclosure
 

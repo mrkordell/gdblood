@@ -11,14 +11,12 @@ snapshots do not receive backports.
 
 If you discover a security vulnerability in `gdblood` (for example, memory
 safety issues, buffer/bounds bugs, or ABI confusion across the GDExtension
-boundary), keep the details out of public issues and pull requests:
+boundary), report it privately:
 
-1. Open a [bug report](https://github.com/mrkordell/gdblood/issues/new?template=bug_report.yml)
-   that says only that you have a security problem to report. Write "withheld"
-   in the other required fields.
-2. The maintainer of this fork will answer there and arrange a private way to
-   send the details.
-3. Then send a clear description, reproduction steps, the affected package or
+1. Do not open a public issue or pull request.
+2. Use GitHub's [private report form](https://github.com/mrkordell/gdblood/security/advisories/new).
+   Only you and the maintainer of this fork can see the report.
+3. Include a clear description, reproduction steps, the affected package or
    file, and a minimal proof of concept where possible.
 4. Allow time for review and a coordinated fix before public disclosure.
 
