@@ -56,6 +56,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 
 - [Architecture](docs/ARCHITECTURE.md): layer split, C11 dispatch rationale, Blood `cdylib` aliasing contracts, and instance storage
 - [Extensions written only in Blood](docs/proposals/no-extension-c.md): how game classes are written, and the rules they follow
+- [Using a Blood extension from C#](docs/CSHARP.md): what works, what does not, and what each call costs
 - [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, allowlist policy, generated files, and supported Godot versions
 - [Contributing](CONTRIBUTING.md): local checks, repository boundaries, and pull request workflow
 - [Security](SECURITY.md): reporting vulnerabilities and the C-ABI boundary model

@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+
+/// <summary>Uses a Blood class from C# in every supported way and exits 0 when all of them work.</summary>
+public partial class Main : Node
+{
+    private int _failures;
+
+    private void Check(string name, bool ok)
+    {
+        if (!ok) _failures++;
+        GD.Print($"{(ok ? "PASS" : "FAIL")} {name}");
+    }
+
+    public override async void _Ready()
+    {
+        try { await Run(); }
+        catch (Exception e) { Check(e.ToString(), false); }
+        GD.Print($"INTEROP_{(_failures == 0 ? "PASS" : "FAIL")} failures={_failures}");
+        GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    private async Task Run()
+    {
+        var keeper = (Node)ClassDB.Instantiate("ScoreKeeper").AsGodotObject();
+        AddChild(keeper);
+        Check("instantiate a Blood class", keeper.GetClass() == "ScoreKeeper");
+        Check("Blood _ready ran", keeper.Call("ready_count").AsInt64() == 1);
+        Check("call a method", keeper.Call("add", 2, 40).AsInt64() == 42);
+        keeper.Set("score", 5);
+        keeper.Set("label", "Zürich 東京");
+        Check("set and get properties", keeper.Get("score").AsInt64() == 5 && keeper.Get("label").AsString() == "Zürich 東京");
+
+        (long Score, string Label, long Read) received = default;
+        keeper.Connect("score_changed", Callable.From((long score, string label) =>
+        {
+            received = (score, label, keeper.Get("score").AsInt64());
+        }));
+        keeper.Call("add_points", 3);
+        Check("receive a signal and read its sender", received == (8, "Zürich 東京", 8));
+        var signal = ToSignal(keeper, "score_changed");
+        Callable.From(() => keeper.Call("add_points", 1)).CallDeferred();
+        Check("await a signal", (await signal)[0].AsInt64() == 9);
+
+        var scripted = GetNode<KeeperScript>("ScriptedKeeper");
+        Check("C# script on a Blood node", scripted.ScoreWithBonus() == 15 && scripted.GetClass() == "ScoreKeeper");
+
+        var rows = new StandingRow[50];
+        await Task.Run(() => BloodInterop.FillStandings(rows));
+        Check("fill an array directly, on a worker thread", rows[49].TeamId == 49 && rows[49].Rating == 1549);
+        Check("a trap becomes an exception", Throws(() => BloodInterop.Add(long.MaxValue, 1)) && BloodInterop.Add(1, 1) == 2);
+
+        var checks = (Node)GD.Load<GDScript>("res://gdscript_checks.gd").New().AsGodotObject();
+        AddChild(checks);
+        Check("typed GDScript calls, properties and signals", checks.Call("run").AsBool());
+
+        if (!OS.GetCmdlineUserArgs().Contains("--bench")) return;
+        var unobserved = (Node)ClassDB.Instantiate("ScoreKeeper").AsGodotObject();
+        Bench.Run(unobserved);
+        unobserved.Free();
+    }
+
+    private static bool Throws(Action action)
+    {
+        try { action(); return false; }
+        catch (BloodTrapException) { return true; }
+    }
+}

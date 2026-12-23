@@ -6,7 +6,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 ## Repository map
 
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
-  `pkg/gdblood_codegen`, `pkg/gdblood`, and `examples/hello_gdblood`.
+  `pkg/gdblood_codegen`, `pkg/gdblood`, and the examples.
 - `pkg/gdblood_sys/` — C11 dispatch shim (`gdextension_dispatch.{h,c}`),
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.
@@ -21,6 +21,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   `godot_project/main_verifier.gd`, and leak test `godot_project/create_free_test.gd`.
   `gdblood_entry.blood` differs only in its namespace between extensions; game classes are listed in
   `extension.blood`.
+- `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
+  see `docs/CSHARP.md`).
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
   `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
 - `third_party/godot/4.8-stable/` — Unmodified dumps from Godot
