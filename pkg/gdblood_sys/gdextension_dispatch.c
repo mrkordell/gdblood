@@ -1244,53 +1244,62 @@ void gdblood_sys_object_set_instance(
     gdblood_destroy_string_name_safe(&cls_sn);
 }
 
+// A call that cannot run is reported, so a typo or a missing object does not pass for a result.
+static int gdblood_can_call(const void *method_bind, const void *object_ptr, uint8_t is_static) {
+    if (method_bind && (object_ptr || is_static) && g_rt.object_ptrcall) { return 1; }
+    gdblood_report_internal_error(
+        method_bind ? "method called on a null object" : "method not found in the running Godot version",
+        "gdblood_ptrcall");
+    return 0;
+}
+
 void gdblood_sys_ptrcall_void_0(void *method_bind, void *object_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, NULL);
 }
 
 void gdblood_sys_ptrcall_void_f64(void *method_bind, void *object_ptr, double value) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     GDExtensionConstTypePtr args[1] = {&value};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 double gdblood_sys_ptrcall_f64_0(void *method_bind, void *object_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0.0; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return 0.0; }
     double ret = 0.0;
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
 void gdblood_sys_ptrcall_void_i64(void *method_bind, void *object_ptr, int64_t value) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     GDExtensionConstTypePtr args[1] = {&value};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, void *object_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return 0; }
     int64_t ret = 0;
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
 void gdblood_sys_ptrcall_void_bool(void *method_bind, void *object_ptr, uint8_t value) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     GDExtensionBool v = value ? 1 : 0;
     GDExtensionConstTypePtr args[1] = {&v};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, void *object_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return 0; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return 0; }
     GDExtensionBool ret = 0;
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return (uint8_t)ret;
 }
 
 void gdblood_sys_ptrcall_void_vec2(void *method_bind, void *object_ptr, float x, float y) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     gdblood_vec2_t v = {x, y};
     GDExtensionConstTypePtr args[1] = {&v};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
@@ -1298,7 +1307,7 @@ void gdblood_sys_ptrcall_void_vec2(void *method_bind, void *object_ptr, float x,
 
 void gdblood_sys_ptrcall_vec2_0(void *method_bind, void *object_ptr, float *out_x, float *out_y) {
     gdblood_vec2_t ret = {0.0f, 0.0f};
-    if (g_rt.object_ptrcall && method_bind && object_ptr) {
+    if (gdblood_can_call(method_bind, object_ptr, 0)) {
         gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_x) { *out_x = ret.x; }
@@ -1306,7 +1315,7 @@ void gdblood_sys_ptrcall_vec2_0(void *method_bind, void *object_ptr, float *out_
 }
 
 void gdblood_sys_ptrcall_void_vec3(void *method_bind, void *object_ptr, float x, float y, float z) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     gdblood_vec3_t v = {x, y, z};
     GDExtensionConstTypePtr args[1] = {&v};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
@@ -1315,7 +1324,7 @@ void gdblood_sys_ptrcall_void_vec3(void *method_bind, void *object_ptr, float x,
 void gdblood_sys_ptrcall_vec3_0(
     void *method_bind, void *object_ptr, float *out_x, float *out_y, float *out_z) {
     gdblood_vec3_t ret = {0.0f, 0.0f, 0.0f};
-    if (g_rt.object_ptrcall && method_bind && object_ptr) {
+    if (gdblood_can_call(method_bind, object_ptr, 0)) {
         gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_x) { *out_x = ret.x; }
@@ -1325,7 +1334,7 @@ void gdblood_sys_ptrcall_vec3_0(
 
 void gdblood_sys_ptrcall_void_color(
     void *method_bind, void *object_ptr, float r, float g, float b, float a) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     gdblood_color_t c = {r, g, b, a};
     GDExtensionConstTypePtr args[1] = {&c};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
@@ -1334,7 +1343,7 @@ void gdblood_sys_ptrcall_void_color(
 void gdblood_sys_ptrcall_color_0(
     void *method_bind, void *object_ptr, float *out_r, float *out_g, float *out_b, float *out_a) {
     gdblood_color_t ret = {0.0f, 0.0f, 0.0f, 0.0f};
-    if (g_rt.object_ptrcall && method_bind && object_ptr) {
+    if (gdblood_can_call(method_bind, object_ptr, 0)) {
         gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     }
     if (out_r) { *out_r = ret.r; }
@@ -1344,30 +1353,30 @@ void gdblood_sys_ptrcall_color_0(
 }
 
 void gdblood_sys_ptrcall_void_string_name(void *method_bind, void *object_ptr, const void *sn_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !sn_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0) || !sn_ptr) { return; }
     GDExtensionConstTypePtr args[1] = {sn_ptr};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
 
 void gdblood_sys_ptrcall_string_name_0(void *method_bind, void *object_ptr, void *out_sn) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !out_sn) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0) || !out_sn) { return; }
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, out_sn);
 }
 
 void gdblood_sys_ptrcall_string_0(void *method_bind, void *object_ptr, void *out_string) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr || !out_string) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0) || !out_string) { return; }
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, out_string);
 }
 
 void *gdblood_sys_ptrcall_obj_0(void *method_bind, void *object_ptr) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return NULL; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return NULL; }
     void *ret = NULL;
     gdblood_engine_ptrcall(method_bind, object_ptr, NULL, &ret);
     return ret;
 }
 
 void gdblood_sys_ptrcall_void_obj(void *method_bind, void *object_ptr, void *arg_object) {
-    if (!g_rt.object_ptrcall || !method_bind || !object_ptr) { return; }
+    if (!gdblood_can_call(method_bind, object_ptr, 0)) { return; }
     GDExtensionConstTypePtr args[1] = {&arg_object};
     gdblood_engine_ptrcall(method_bind, object_ptr, args, NULL);
 }
@@ -1404,24 +1413,19 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
             (size_t)g_ptrcall_stage.arg_count * sizeof(gdblood_ptarg_t));
     gdblood_reset_ptrcall_stage();
 
-    const char *refused = NULL;
+    uint8_t called = 0;
     if (call.overflowed) {
-        refused = "staged ptrcall arguments do not fit (GDBLOOD_MAX_STAGED_ARGS)";
-    } else if (!call.method_bind) {
-        refused = "method not found in the running Godot version";
-    } else if (!call.object_ptr && !call.is_static) {
-        refused = "method called on a null object";
-    }
-    if (refused) {
-        gdblood_report_internal_error(refused, "gdblood_ptrcall_dispatch");
-    } else {
+        gdblood_report_internal_error(
+            "staged ptrcall arguments do not fit (GDBLOOD_MAX_STAGED_ARGS)", "gdblood_ptrcall");
+    } else if (gdblood_can_call(call.method_bind, call.object_ptr, call.is_static)) {
         GDExtensionConstTypePtr arg_ptrs[GDBLOOD_MAX_STAGED_ARGS];
         gdblood_ptrcall_build_arg_ptrs(&call, arg_ptrs);
         gdblood_engine_ptrcall(
             call.method_bind, call.object_ptr, call.arg_count > 0 ? arg_ptrs : NULL, ret_ptr);
+        called = 1;
     }
     gdblood_destroy_ptrcall_args(&call);
-    return refused ? 0 : 1;
+    return called;
 }
 
 void gdblood_sys_ptrcall_begin(void *method_bind, void *object_ptr) {
