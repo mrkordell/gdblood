@@ -6,41 +6,46 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PacketPeerDTLS` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct PacketPeerDTLS {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PACKET_PEER_DTLS: str = "PacketPeerDTLS"
 
-pub fn PacketPeerDTLS.from_raw(raw: std.ffi.MutPtr<u8>) -> PacketPeerDTLS { PacketPeerDTLS { raw } }
+pub fn PacketPeerDTLS.from_id(id: u64) -> PacketPeerDTLS { PacketPeerDTLS { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PacketPeerDTLS.none() -> PacketPeerDTLS { PacketPeerDTLS { raw: std.ffi.MutPtr.null() } }
-pub fn PacketPeerDTLS.is_null(obj: PacketPeerDTLS) -> bool { obj.raw.is_null() }
-pub fn PacketPeerDTLS.as_gd(obj: PacketPeerDTLS) -> Gd<PacketPeerDTLS> { Gd.from_raw(obj.raw) }
-pub fn PacketPeerDTLS.from_gd(handle: Gd<PacketPeerDTLS>) -> PacketPeerDTLS { PacketPeerDTLS { raw: handle.raw } }
+pub fn PacketPeerDTLS.none() -> PacketPeerDTLS { PacketPeerDTLS { id: 0 } }
+pub fn PacketPeerDTLS.is_null(obj: PacketPeerDTLS) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PacketPeerDTLS.is_alive(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PacketPeerDTLS.as_gd(obj: PacketPeerDTLS) -> Gd<PacketPeerDTLS> { Gd.from_id(obj.id) }
+pub fn PacketPeerDTLS.from_gd(handle: Gd<PacketPeerDTLS>) -> PacketPeerDTLS { PacketPeerDTLS { id: handle.id } }
 pub fn PacketPeerDTLS.new() -> Ref<PacketPeerDTLS> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PacketPeerDTLS")
-    adopt_ref(PacketPeerDTLS.from_raw(_raw), _raw)
+    let _id = construct_id("PacketPeerDTLS")
+    adopt_ref(PacketPeerDTLS.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PacketPeerDTLS.retain(obj: PacketPeerDTLS) -> Ref<PacketPeerDTLS> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PacketPeerDTLS` if it is one.
 pub fn PacketPeerDTLS.downcast(obj: Object) -> Option<PacketPeerDTLS> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PacketPeerDTLS") { .Some(PacketPeerDTLS { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PacketPeerDTLS") { .Some(PacketPeerDTLS { id: obj.id }) } else { .None }
 }
-pub fn PacketPeerDTLS.as_packet_peer(obj: PacketPeerDTLS) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn PacketPeerDTLS.as_ref_counted(obj: PacketPeerDTLS) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PacketPeerDTLS.as_object(obj: PacketPeerDTLS) -> Object { Object { raw: obj.raw } }
+pub fn PacketPeerDTLS.as_packet_peer(obj: PacketPeerDTLS) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn PacketPeerDTLS.as_ref_counted(obj: PacketPeerDTLS) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PacketPeerDTLS.as_object(obj: PacketPeerDTLS) -> Object { Object { id: obj.id } }
 
 impl IsObject for PacketPeerDTLS { fn to_object(x: PacketPeerDTLS) -> Object { PacketPeerDTLS.as_object(x) } }
 impl GodotType for PacketPeerDTLS {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PacketPeerDTLS" }
-    fn to_variant(x: PacketPeerDTLS) -> Variant { .Object(PacketPeerDTLS.as_object(x)) }
+    fn to_variant(move x: PacketPeerDTLS) -> Variant { .Object(PacketPeerDTLS.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PacketPeerDTLS> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerDTLS.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerDTLS.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -51,38 +56,38 @@ pub const PACKET_PEER_DTLS_STATUS_ERROR: i64 = 3
 pub const PACKET_PEER_DTLS_STATUS_ERROR_HOSTNAME_MISMATCH: i64 = 4
 pub fn PacketPeerDTLS.poll(obj: PacketPeerDTLS) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerDTLS").view_of(), std.bytes.of_str("poll").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
-pub fn PacketPeerDTLS.connect_to_peer<A0: IsPacketPeerUDP>(obj: PacketPeerDTLS, packet_peer: A0, hostname: str, client_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PacketPeerDTLS.connect_to_peer<A0: IsPacketPeerUDP>(obj: PacketPeerDTLS, packet_peer: A0, hostname: str, client_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _packet_peer = IsPacketPeerUDP.to_packet_peer_udp(packet_peer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerDTLS").view_of(), std.bytes.of_str("connect_to_peer").view_of(), 2880188099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_packet_peer.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_packet_peer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(hostname).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(client_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(client_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn PacketPeerDTLS.get_status(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerDTLS").view_of(), std.bytes.of_str("get_status").view_of(), 3248654679)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PacketPeerDTLS.disconnect_from_peer(obj: PacketPeerDTLS) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerDTLS").view_of(), std.bytes.of_str("disconnect_from_peer").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 
 // Inherited from PacketPeer.
-pub fn PacketPeerDTLS.get_var(obj: PacketPeerDTLS, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn PacketPeerDTLS.put_var(obj: PacketPeerDTLS, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn PacketPeerDTLS.get_packet(obj: PacketPeerDTLS) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.put_packet(obj: PacketPeerDTLS, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn PacketPeerDTLS.get_packet_error(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.get_available_packet_count(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.get_encode_buffer_max_size(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.set_encode_buffer_max_size(obj: PacketPeerDTLS, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn PacketPeerDTLS.get_var(obj: PacketPeerDTLS, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn PacketPeerDTLS.put_var(obj: PacketPeerDTLS, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn PacketPeerDTLS.get_packet(obj: PacketPeerDTLS) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerDTLS.put_packet(obj: PacketPeerDTLS, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn PacketPeerDTLS.get_packet_error(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerDTLS.get_available_packet_count(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerDTLS.get_encode_buffer_max_size(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerDTLS.set_encode_buffer_max_size(obj: PacketPeerDTLS, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn PacketPeerDTLS.init_ref(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.reference(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.unreference(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerDTLS.get_reference_count(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PacketPeerDTLS.init_ref(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerDTLS.reference(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerDTLS.unreference(obj: PacketPeerDTLS) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerDTLS.get_reference_count(obj: PacketPeerDTLS) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

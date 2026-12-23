@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TLSOptions` (inherits `RefCounted`).
 @derive(Copy)
 pub struct TLSOptions {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TLSOPTIONS: str = "TLSOptions"
 
-pub fn TLSOptions.from_raw(raw: std.ffi.MutPtr<u8>) -> TLSOptions { TLSOptions { raw } }
+pub fn TLSOptions.from_id(id: u64) -> TLSOptions { TLSOptions { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TLSOptions.none() -> TLSOptions { TLSOptions { raw: std.ffi.MutPtr.null() } }
-pub fn TLSOptions.is_null(obj: TLSOptions) -> bool { obj.raw.is_null() }
-pub fn TLSOptions.as_gd(obj: TLSOptions) -> Gd<TLSOptions> { Gd.from_raw(obj.raw) }
-pub fn TLSOptions.from_gd(handle: Gd<TLSOptions>) -> TLSOptions { TLSOptions { raw: handle.raw } }
+pub fn TLSOptions.none() -> TLSOptions { TLSOptions { id: 0 } }
+pub fn TLSOptions.is_null(obj: TLSOptions) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TLSOptions.is_alive(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TLSOptions.as_gd(obj: TLSOptions) -> Gd<TLSOptions> { Gd.from_id(obj.id) }
+pub fn TLSOptions.from_gd(handle: Gd<TLSOptions>) -> TLSOptions { TLSOptions { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn TLSOptions.retain(obj: TLSOptions) -> Ref<TLSOptions> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `TLSOptions` if it is one.
 pub fn TLSOptions.downcast(obj: Object) -> Option<TLSOptions> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TLSOptions") { .Some(TLSOptions { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TLSOptions") { .Some(TLSOptions { id: obj.id }) } else { .None }
 }
-pub fn TLSOptions.as_ref_counted(obj: TLSOptions) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn TLSOptions.as_object(obj: TLSOptions) -> Object { Object { raw: obj.raw } }
+pub fn TLSOptions.as_ref_counted(obj: TLSOptions) -> RefCounted { RefCounted { id: obj.id } }
+pub fn TLSOptions.as_object(obj: TLSOptions) -> Object { Object { id: obj.id } }
 
 /// `TLSOptions`, or a class that extends it.
 pub trait IsTLSOptions { fn to_tlsoptions(x: Self) -> TLSOptions }
@@ -36,81 +41,69 @@ impl IsObject for TLSOptions { fn to_object(x: TLSOptions) -> Object { TLSOption
 impl GodotType for TLSOptions {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TLSOptions" }
-    fn to_variant(x: TLSOptions) -> Variant { .Object(TLSOptions.as_object(x)) }
+    fn to_variant(move x: TLSOptions) -> Variant { .Object(TLSOptions.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TLSOptions> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TLSOptions.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TLSOptions.from_id(_x.id)) } else { .None }
     }
 }
 
-pub fn TLSOptions.client(trusted_chain: X509Certificate = X509Certificate.none(), common_name_override: str = "") -> Option<Ref<TLSOptions>> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TLSOptions.client(trusted_chain: X509Certificate = X509Certificate { id: 0 }, common_name_override: str = "") -> Option<Ref<TLSOptions>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("client").view_of(), 3565000357)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(trusted_chain.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(trusted_chain.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(common_name_override).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(TLSOptions.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(TLSOptions.from_id(_id), _id)) }
 }
-pub fn TLSOptions.client_unsafe(trusted_chain: X509Certificate = X509Certificate.none()) -> Option<Ref<TLSOptions>> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TLSOptions.client_unsafe(trusted_chain: X509Certificate = X509Certificate { id: 0 }) -> Option<Ref<TLSOptions>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("client_unsafe").view_of(), 2090251749)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(trusted_chain.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(TLSOptions.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(trusted_chain.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(TLSOptions.from_id(_id), _id)) }
 }
 pub fn TLSOptions.server<A0: IsCryptoKey, A1: IsX509Certificate>(key: A0, certificate: A1) -> Option<Ref<TLSOptions>> needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _certificate = IsX509Certificate.to_x509certificate(certificate)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("server").view_of(), 36969539)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_certificate.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(TLSOptions.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_certificate.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(TLSOptions.from_id(_id), _id)) }
 }
 pub fn TLSOptions.is_server(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("is_server").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TLSOptions.is_unsafe_client(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("is_unsafe_client").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TLSOptions.get_common_name_override(obj: TLSOptions) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("get_common_name_override").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TLSOptions.get_trusted_ca_chain(obj: TLSOptions) -> Option<Ref<X509Certificate>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("get_trusted_ca_chain").view_of(), 1120709175)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(X509Certificate.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(X509Certificate.from_id(_id), _id)) }
 }
 pub fn TLSOptions.get_private_key(obj: TLSOptions) -> Option<Ref<CryptoKey>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("get_private_key").view_of(), 2119971811)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(CryptoKey.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(CryptoKey.from_id(_id), _id)) }
 }
 pub fn TLSOptions.get_own_certificate(obj: TLSOptions) -> Option<Ref<X509Certificate>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TLSOptions").view_of(), std.bytes.of_str("get_own_certificate").view_of(), 1120709175)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(X509Certificate.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(X509Certificate.from_id(_id), _id)) }
 }
 
 // Inherited from RefCounted.
-pub fn TLSOptions.init_ref(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn TLSOptions.reference(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn TLSOptions.unreference(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn TLSOptions.get_reference_count(obj: TLSOptions) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn TLSOptions.init_ref(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn TLSOptions.reference(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn TLSOptions.unreference(obj: TLSOptions) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn TLSOptions.get_reference_count(obj: TLSOptions) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

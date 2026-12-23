@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GridMap` (inherits `Node3D`).
 @derive(Copy)
 pub struct GridMap {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GRID_MAP: str = "GridMap"
 
-pub fn GridMap.from_raw(raw: std.ffi.MutPtr<u8>) -> GridMap { GridMap { raw } }
+pub fn GridMap.from_id(id: u64) -> GridMap { GridMap { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GridMap.none() -> GridMap { GridMap { raw: std.ffi.MutPtr.null() } }
-pub fn GridMap.is_null(obj: GridMap) -> bool { obj.raw.is_null() }
-pub fn GridMap.as_gd(obj: GridMap) -> Gd<GridMap> { Gd.from_raw(obj.raw) }
-pub fn GridMap.from_gd(handle: Gd<GridMap>) -> GridMap { GridMap { raw: handle.raw } }
+pub fn GridMap.none() -> GridMap { GridMap { id: 0 } }
+pub fn GridMap.is_null(obj: GridMap) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GridMap.is_alive(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GridMap.as_gd(obj: GridMap) -> Gd<GridMap> { Gd.from_id(obj.id) }
+pub fn GridMap.from_gd(handle: Gd<GridMap>) -> GridMap { GridMap { id: handle.id } }
 pub fn GridMap.new() -> GridMap needs { gdblood_sys.GdExtensionDispatch } {
-    GridMap.from_raw(construct_raw("GridMap"))
+    GridMap.from_id(construct_id("GridMap"))
 }
 /// Returns the object as `GridMap` if it is one.
 pub fn GridMap.downcast(obj: Object) -> Option<GridMap> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GridMap") { .Some(GridMap { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GridMap") { .Some(GridMap { id: obj.id }) } else { .None }
 }
-pub fn GridMap.as_node3d(obj: GridMap) -> Node3D { Node3D { raw: obj.raw } }
-pub fn GridMap.as_node(obj: GridMap) -> Node { Node { raw: obj.raw } }
-pub fn GridMap.as_object(obj: GridMap) -> Object { Object { raw: obj.raw } }
+pub fn GridMap.as_node3d(obj: GridMap) -> Node3D { Node3D { id: obj.id } }
+pub fn GridMap.as_node(obj: GridMap) -> Node { Node { id: obj.id } }
+pub fn GridMap.as_object(obj: GridMap) -> Object { Object { id: obj.id } }
 
 impl IsNode for GridMap { fn to_node(x: GridMap) -> Node { GridMap.as_node(x) } }
 impl IsObject for GridMap { fn to_object(x: GridMap) -> Object { GridMap.as_object(x) } }
 impl GodotType for GridMap {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GridMap" }
-    fn to_variant(x: GridMap) -> Variant { .Object(GridMap.as_object(x)) }
+    fn to_variant(move x: GridMap) -> Variant { .Object(GridMap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GridMap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GridMap.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GridMap.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,134 +52,130 @@ pub const SIGNAL_GRID_MAP_CELL_SIZE_CHANGED: str = "cell_size_changed"
 pub const SIGNAL_GRID_MAP_CHANGED: str = "changed"
 pub fn GridMap.set_collision_layer(obj: GridMap, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_layer").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#layer)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#layer)
 }
 pub fn GridMap.get_collision_layer(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_layer").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GridMap.set_collision_mask(obj: GridMap, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_mask").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mask)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mask)
 }
 pub fn GridMap.get_collision_mask(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_mask").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GridMap.set_collision_mask_value(obj: GridMap, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_mask_value").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(layer_number)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if value { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GridMap.get_collision_mask_value(obj: GridMap, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_mask_value").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(layer_number)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn GridMap.set_collision_layer_value(obj: GridMap, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_layer_value").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(layer_number)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if value { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GridMap.get_collision_layer_value(obj: GridMap, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_layer_value").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(layer_number)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn GridMap.set_collision_priority(obj: GridMap, priority: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_priority").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), priority)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, priority)
 }
 pub fn GridMap.get_collision_priority(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_priority").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GridMap.set_collision_visibility_mode(obj: GridMap, visibility_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_collision_visibility_mode").view_of(), 4160694578)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), visibility_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, visibility_mode)
 }
 pub fn GridMap.get_collision_visibility_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_collision_visibility_mode").view_of(), 3729798365)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GridMap.set_physics_material<A0: IsPhysicsMaterial>(obj: GridMap, material: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsPhysicsMaterial.to_physics_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_physics_material").view_of(), 1784508650)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _material.id)
 }
 pub fn GridMap.get_physics_material(obj: GridMap) -> Option<Ref<PhysicsMaterial>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_physics_material").view_of(), 2521850424)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(PhysicsMaterial.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(PhysicsMaterial.from_id(_id), _id)) }
 }
 pub fn GridMap.set_bake_navigation(obj: GridMap, bake_navigation: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_bake_navigation").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if bake_navigation { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if bake_navigation { 1 } else { 0 })
 }
 pub fn GridMap.is_baking_navigation(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("is_baking_navigation").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GridMap.set_navigation_map(obj: GridMap, navigation_map: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_navigation_map").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(navigation_map.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GridMap.get_navigation_map(obj: GridMap) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_navigation_map").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn GridMap.set_mesh_library<A0: IsMeshLibrary>(obj: GridMap, mesh_library: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mesh_library = IsMeshLibrary.to_mesh_library(mesh_library)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_mesh_library").view_of(), 1488083439)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_mesh_library.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _mesh_library.id)
 }
 pub fn GridMap.get_mesh_library(obj: GridMap) -> Option<Ref<MeshLibrary>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_mesh_library").view_of(), 3350993772)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(MeshLibrary.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(MeshLibrary.from_id(_id), _id)) }
 }
 pub fn GridMap.set_cell_size(obj: GridMap, size: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_cell_size").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), size.x, size.y, size.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, size.x, size.y, size.z)
 }
 pub fn GridMap.get_cell_size(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_cell_size").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GridMap.set_cell_scale(obj: GridMap, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_cell_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
 }
 pub fn GridMap.get_cell_scale(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_cell_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GridMap.set_octant_size(obj: GridMap, size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_octant_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, size)
 }
 pub fn GridMap.get_octant_size(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_octant_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GridMap.set_cell_item(obj: GridMap, position: Vector3i, item: i64, orientation: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_cell_item").view_of(), 3449088946)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(item)
@@ -183,21 +184,21 @@ pub fn GridMap.set_cell_item(obj: GridMap, position: Vector3i, item: i64, orient
 }
 pub fn GridMap.get_cell_item(obj: GridMap, position: Vector3i) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_cell_item").view_of(), 3724960147)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GridMap.get_cell_item_orientation(obj: GridMap, position: Vector3i) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_cell_item_orientation").view_of(), 3724960147)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GridMap.get_cell_item_basis(obj: GridMap, position: Vector3i) -> Basis needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_cell_item_basis").view_of(), 3493604918)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -205,28 +206,28 @@ pub fn GridMap.get_cell_item_basis(obj: GridMap, position: Vector3i) -> Basis ne
 }
 pub fn GridMap.get_basis_with_orthogonal_index(obj: GridMap, index: i64) -> Basis needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_basis_with_orthogonal_index").view_of(), 2816196998)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_basis()
 }
 pub fn GridMap.get_orthogonal_index_from_basis(obj: GridMap, basis: Basis) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_orthogonal_index_from_basis").view_of(), 4210359952)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_basis(basis)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GridMap.local_to_map(obj: GridMap, local_position: Vector3) -> Vector3i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("local_to_map").view_of(), 1257687843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(local_position.x, local_position.y, local_position.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3i()
 }
 pub fn GridMap.map_to_local(obj: GridMap, map_position: Vector3i) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("map_to_local").view_of(), 1088329196)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(map_position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -235,39 +236,39 @@ pub fn GridMap.map_to_local(obj: GridMap, map_position: Vector3i) -> Vector3 nee
 pub fn GridMap.resource_changed<A0: IsResource>(obj: GridMap, resource: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _resource = IsResource.to_resource(resource)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("resource_changed").view_of(), 968641751)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_resource.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _resource.id)
 }
 pub fn GridMap.set_center_x(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_center_x").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GridMap.get_center_x(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_center_x").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GridMap.set_center_y(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_center_y").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GridMap.get_center_y(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_center_y").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GridMap.set_center_z(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("set_center_z").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GridMap.get_center_z(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_center_z").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GridMap.clear(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GridMap.get_used_cells(obj: GridMap) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_cells").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_vector3i(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -275,7 +276,7 @@ pub fn GridMap.get_used_cells(obj: GridMap) -> Vec<Vector3i> needs { gdblood_sys
 }
 pub fn GridMap.get_used_cells_by_item(obj: GridMap, item: i64) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_cells_by_item").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(item)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_vector3i(_e) }
@@ -284,7 +285,7 @@ pub fn GridMap.get_used_cells_by_item(obj: GridMap, item: i64) -> Vec<Vector3i> 
 }
 pub fn GridMap.get_used_octants(obj: GridMap) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_octants").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_vector3i(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -292,7 +293,7 @@ pub fn GridMap.get_used_octants(obj: GridMap) -> Vec<Vector3i> needs { gdblood_s
 }
 pub fn GridMap.get_used_octants_by_item(obj: GridMap, item: i64) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_octants_by_item").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(item)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_vector3i(_e) }
@@ -301,7 +302,7 @@ pub fn GridMap.get_used_octants_by_item(obj: GridMap, item: i64) -> Vec<Vector3i
 }
 pub fn GridMap.get_used_cells_in_octant(obj: GridMap, octant_coords: Vector3i) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_cells_in_octant").view_of(), 2658725580)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(octant_coords)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -311,7 +312,7 @@ pub fn GridMap.get_used_cells_in_octant(obj: GridMap, octant_coords: Vector3i) -
 }
 pub fn GridMap.get_used_cells_in_octant_by_item(obj: GridMap, octant_coords: Vector3i, item: i64) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_cells_in_octant_by_item").view_of(), 2384667821)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(octant_coords)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(item)
@@ -322,7 +323,7 @@ pub fn GridMap.get_used_cells_in_octant_by_item(obj: GridMap, octant_coords: Vec
 }
 pub fn GridMap.get_octants_in_bounds(obj: GridMap, bounds: AABB) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_octants_in_bounds").view_of(), 2489849902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_aabb(bounds)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -332,7 +333,7 @@ pub fn GridMap.get_octants_in_bounds(obj: GridMap, bounds: AABB) -> Vec<Vector3i
 }
 pub fn GridMap.get_used_octants_in_bounds(obj: GridMap, bounds: AABB) -> Vec<Vector3i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_used_octants_in_bounds").view_of(), 2489849902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_aabb(bounds)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -342,7 +343,7 @@ pub fn GridMap.get_used_octants_in_bounds(obj: GridMap, bounds: AABB) -> Vec<Vec
 }
 pub fn GridMap.get_octant_coords_from_cell_coords(obj: GridMap, cell_coords: Vector3i) -> Vector3i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_octant_coords_from_cell_coords").view_of(), 2075501597)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector3i(cell_coords)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -350,29 +351,29 @@ pub fn GridMap.get_octant_coords_from_cell_coords(obj: GridMap, cell_coords: Vec
 }
 pub fn GridMap.get_meshes(obj: GridMap) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_meshes").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GridMap.get_bake_meshes(obj: GridMap) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_bake_meshes").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GridMap.get_bake_mesh_instance(obj: GridMap, idx: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("get_bake_mesh_instance").view_of(), 937000113)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn GridMap.clear_baked_meshes(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("clear_baked_meshes").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GridMap.make_baked_meshes(obj: GridMap, gen_lightmap_uv: bool = false, lightmap_uv_texel_size: f64 = 0.1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GridMap").view_of(), std.bytes.of_str("make_baked_meshes").view_of(), 3609286057)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if gen_lightmap_uv { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(lightmap_uv_texel_size)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -395,195 +396,195 @@ pub fn GridMap.on_editor_description_changed<T: Class + std.Storable + std.Porta
 pub fn GridMap.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: GridMap, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GridMap.as_object(obj), "GridMap", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node3D.
-pub fn GridMap.set_transform(obj: GridMap, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn GridMap.get_transform(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_position(obj: GridMap, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn GridMap.get_position(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_rotation(obj: GridMap, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn GridMap.get_rotation(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_rotation_degrees(obj: GridMap, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn GridMap.get_rotation_degrees(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_rotation_order(obj: GridMap, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn GridMap.get_rotation_order(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_rotation_edit_mode(obj: GridMap, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn GridMap.get_rotation_edit_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_scale(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn GridMap.get_scale(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_quaternion(obj: GridMap, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn GridMap.get_quaternion(obj: GridMap) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_basis(obj: GridMap, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn GridMap.get_basis(obj: GridMap) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_global_transform(obj: GridMap, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn GridMap.get_global_transform(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.get_global_transform_interpolated(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_global_position(obj: GridMap, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn GridMap.get_global_position(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_global_basis(obj: GridMap, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn GridMap.get_global_basis(obj: GridMap) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_global_rotation(obj: GridMap, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn GridMap.get_global_rotation(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_global_rotation_degrees(obj: GridMap, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn GridMap.get_global_rotation_degrees(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.get_parent_node_3d(obj: GridMap) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_ignore_transform_notification(obj: GridMap, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn GridMap.set_as_top_level(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn GridMap.is_set_as_top_level(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_disable_scale(obj: GridMap, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn GridMap.is_scale_disabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.get_world_3d(obj: GridMap) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.force_update_transform(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_visibility_parent(obj: GridMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn GridMap.get_visibility_parent(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.update_gizmos(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.add_gizmo<A0: IsNode3DGizmo>(obj: GridMap, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn GridMap.get_gizmos(obj: GridMap) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.clear_gizmos(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: GridMap, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn GridMap.clear_subgizmo_selection(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_visible(obj: GridMap, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn GridMap.is_visible(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.is_visible_in_tree(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.show(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.hide(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_notify_local_transform(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn GridMap.is_local_transform_notification_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_notify_transform(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn GridMap.is_transform_notification_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.rotate(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn GridMap.global_rotate(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn GridMap.global_scale(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn GridMap.global_translate(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn GridMap.rotate_object_local(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn GridMap.scale_object_local(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn GridMap.translate_object_local(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn GridMap.rotate_x(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn GridMap.rotate_y(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn GridMap.rotate_z(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn GridMap.translate(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn GridMap.orthonormalize(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.set_identity(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn GridMap.look_at(obj: GridMap, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn GridMap.look_at_from_position(obj: GridMap, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn GridMap.to_local(obj: GridMap, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn GridMap.to_global(obj: GridMap, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn GridMap.set_transform(obj: GridMap, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn GridMap.get_transform(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_position(obj: GridMap, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn GridMap.get_position(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_rotation(obj: GridMap, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn GridMap.get_rotation(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_rotation_degrees(obj: GridMap, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn GridMap.get_rotation_degrees(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_rotation_order(obj: GridMap, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn GridMap.get_rotation_order(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_rotation_edit_mode(obj: GridMap, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn GridMap.get_rotation_edit_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_scale(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn GridMap.get_scale(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_quaternion(obj: GridMap, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn GridMap.get_quaternion(obj: GridMap) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_basis(obj: GridMap, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn GridMap.get_basis(obj: GridMap) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_global_transform(obj: GridMap, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn GridMap.get_global_transform(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn GridMap.get_global_transform_interpolated(obj: GridMap) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_global_position(obj: GridMap, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn GridMap.get_global_position(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_global_basis(obj: GridMap, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn GridMap.get_global_basis(obj: GridMap) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_global_rotation(obj: GridMap, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn GridMap.get_global_rotation(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_global_rotation_degrees(obj: GridMap, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn GridMap.get_global_rotation_degrees(obj: GridMap) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn GridMap.get_parent_node_3d(obj: GridMap) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_ignore_transform_notification(obj: GridMap, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn GridMap.set_as_top_level(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn GridMap.is_set_as_top_level(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_disable_scale(obj: GridMap, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn GridMap.is_scale_disabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn GridMap.get_world_3d(obj: GridMap) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn GridMap.force_update_transform(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_visibility_parent(obj: GridMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn GridMap.get_visibility_parent(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn GridMap.update_gizmos(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn GridMap.add_gizmo<A0: IsNode3DGizmo>(obj: GridMap, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn GridMap.get_gizmos(obj: GridMap) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn GridMap.clear_gizmos(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: GridMap, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn GridMap.clear_subgizmo_selection(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_visible(obj: GridMap, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn GridMap.is_visible(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn GridMap.is_visible_in_tree(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn GridMap.show(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn GridMap.hide(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_notify_local_transform(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn GridMap.is_local_transform_notification_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_notify_transform(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn GridMap.is_transform_notification_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn GridMap.rotate(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn GridMap.global_rotate(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn GridMap.global_scale(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn GridMap.global_translate(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn GridMap.rotate_object_local(obj: GridMap, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn GridMap.scale_object_local(obj: GridMap, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn GridMap.translate_object_local(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn GridMap.rotate_x(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn GridMap.rotate_y(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn GridMap.rotate_z(obj: GridMap, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn GridMap.translate(obj: GridMap, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn GridMap.orthonormalize(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn GridMap.set_identity(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn GridMap.look_at(obj: GridMap, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn GridMap.look_at_from_position(obj: GridMap, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn GridMap.to_local(obj: GridMap, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn GridMap.to_global(obj: GridMap, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn GridMap.add_sibling<A0: IsNode>(obj: GridMap, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn GridMap.set_name(obj: GridMap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn GridMap.get_name(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn GridMap.add_child<A0: IsNode>(obj: GridMap, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn GridMap.remove_child<A0: IsNode>(obj: GridMap, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn GridMap.reparent<A0: IsNode>(obj: GridMap, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn GridMap.get_child_count(obj: GridMap, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn GridMap.get_children(obj: GridMap, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn GridMap.get_child(obj: GridMap, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn GridMap.has_node(obj: GridMap, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn GridMap.get_node(obj: GridMap, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn GridMap.get_node_or_null(obj: GridMap, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn GridMap.get_parent(obj: GridMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn GridMap.find_child(obj: GridMap, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn GridMap.find_children(obj: GridMap, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn GridMap.find_parent(obj: GridMap, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn GridMap.has_node_and_resource(obj: GridMap, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GridMap.get_node_and_resource(obj: GridMap, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GridMap.is_inside_tree(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_part_of_edited_scene(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_ancestor_of<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn GridMap.is_greater_than<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn GridMap.get_path(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_path_to<A0: IsNode>(obj: GridMap, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn GridMap.add_to_group(obj: GridMap, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn GridMap.remove_from_group(obj: GridMap, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn GridMap.is_in_group(obj: GridMap, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn GridMap.move_child<A0: IsNode>(obj: GridMap, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn GridMap.get_groups(obj: GridMap) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_owner<A0: IsNode>(obj: GridMap, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn GridMap.get_owner(obj: GridMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_index(obj: GridMap, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn GridMap.print_tree(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn GridMap.print_tree_pretty(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_tree_string(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_tree_string_pretty(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_scene_file_path(obj: GridMap, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn GridMap.get_scene_file_path(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn GridMap.propagate_notification(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn GridMap.propagate_call(obj: GridMap, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn GridMap.set_physics_process(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.get_physics_process_delta_time(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_physics_processing(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_process_delta_time(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.set_process_priority(obj: GridMap, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GridMap.get_process_priority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_physics_process_priority(obj: GridMap, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GridMap.get_physics_process_priority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_processing(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_processing_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_shortcut_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_processing_shortcut_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_unhandled_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_processing_unhandled_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_unhandled_key_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_processing_unhandled_key_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn GridMap.get_process_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn GridMap.can_process(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_thread_group(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn GridMap.get_process_thread_group(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_thread_messages(obj: GridMap, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn GridMap.get_process_thread_messages(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_thread_group_order(obj: GridMap, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn GridMap.get_process_thread_group_order(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn GridMap.queue_accessibility_update(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_accessibility_element(obj: GridMap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_display_folded(obj: GridMap, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn GridMap.is_displayed_folded(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_process_internal(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_processing_internal(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_physics_process_internal(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_physics_processing_internal(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_physics_interpolation_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn GridMap.get_physics_interpolation_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_physics_interpolated(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_physics_interpolated_and_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn GridMap.reset_physics_interpolation(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_auto_translate_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn GridMap.get_auto_translate_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn GridMap.can_auto_translate(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_translation_domain_inherited(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_window(obj: GridMap) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_last_exclusive_window(obj: GridMap) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_tree(obj: GridMap) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn GridMap.create_tween(obj: GridMap) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn GridMap.duplicate(obj: GridMap, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn GridMap.replace_by<A0: IsNode>(obj: GridMap, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn GridMap.set_scene_instance_load_placeholder(obj: GridMap, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn GridMap.get_scene_instance_load_placeholder(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_editable_instance<A0: IsNode>(obj: GridMap, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn GridMap.is_editable_instance<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn GridMap.get_viewport(obj: GridMap) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn GridMap.queue_free(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn GridMap.request_ready(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_node_ready(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_multiplayer_authority(obj: GridMap, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn GridMap.get_multiplayer_authority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GridMap.is_multiplayer_authority(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GridMap.get_multiplayer(obj: GridMap) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn GridMap.rpc_config(obj: GridMap, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn GridMap.get_node_rpc_config(obj: GridMap) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_editor_description(obj: GridMap, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn GridMap.get_editor_description(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn GridMap.set_unique_name_in_owner(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn GridMap.is_unique_name_in_owner(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn GridMap.atr(obj: GridMap, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn GridMap.atr_n(obj: GridMap, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn GridMap.rpc(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn GridMap.rpc_id(obj: GridMap, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn GridMap.update_configuration_warnings(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn GridMap.call_deferred_thread_group(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn GridMap.set_deferred_thread_group(obj: GridMap, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn GridMap.notify_deferred_thread_group(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn GridMap.call_thread_safe(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn GridMap.set_thread_safe(obj: GridMap, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn GridMap.notify_thread_safe(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn GridMap.add_sibling<A0: IsNode>(obj: GridMap, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn GridMap.set_name(obj: GridMap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn GridMap.get_name(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn GridMap.add_child<A0: IsNode>(obj: GridMap, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn GridMap.remove_child<A0: IsNode>(obj: GridMap, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn GridMap.reparent<A0: IsNode>(obj: GridMap, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn GridMap.get_child_count(obj: GridMap, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn GridMap.get_children(obj: GridMap, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn GridMap.get_child(obj: GridMap, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn GridMap.has_node(obj: GridMap, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn GridMap.get_node(obj: GridMap, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn GridMap.get_node_or_null(obj: GridMap, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn GridMap.get_parent(obj: GridMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn GridMap.find_child(obj: GridMap, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn GridMap.find_children(obj: GridMap, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn GridMap.find_parent(obj: GridMap, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn GridMap.has_node_and_resource(obj: GridMap, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GridMap.get_node_and_resource(obj: GridMap, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GridMap.is_inside_tree(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn GridMap.is_part_of_edited_scene(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn GridMap.is_ancestor_of<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn GridMap.is_greater_than<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn GridMap.get_path(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn GridMap.get_path_to<A0: IsNode>(obj: GridMap, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn GridMap.add_to_group(obj: GridMap, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn GridMap.remove_from_group(obj: GridMap, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn GridMap.is_in_group(obj: GridMap, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn GridMap.move_child<A0: IsNode>(obj: GridMap, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn GridMap.get_groups(obj: GridMap) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn GridMap.set_owner<A0: IsNode>(obj: GridMap, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn GridMap.get_owner(obj: GridMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn GridMap.get_index(obj: GridMap, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn GridMap.print_tree(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn GridMap.print_tree_pretty(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn GridMap.get_tree_string(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn GridMap.get_tree_string_pretty(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn GridMap.set_scene_file_path(obj: GridMap, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn GridMap.get_scene_file_path(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn GridMap.propagate_notification(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn GridMap.propagate_call(obj: GridMap, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn GridMap.set_physics_process(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn GridMap.get_physics_process_delta_time(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn GridMap.is_physics_processing(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn GridMap.get_process_delta_time(obj: GridMap) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn GridMap.set_process(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn GridMap.set_process_priority(obj: GridMap, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn GridMap.get_process_priority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn GridMap.set_physics_process_priority(obj: GridMap, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn GridMap.get_physics_process_priority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn GridMap.is_processing(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_processing_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_shortcut_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_processing_shortcut_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_unhandled_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_processing_unhandled_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_unhandled_key_input(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_processing_unhandled_key_input(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn GridMap.get_process_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn GridMap.can_process(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_thread_group(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn GridMap.get_process_thread_group(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_thread_messages(obj: GridMap, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn GridMap.get_process_thread_messages(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_thread_group_order(obj: GridMap, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn GridMap.get_process_thread_group_order(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn GridMap.queue_accessibility_update(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn GridMap.get_accessibility_element(obj: GridMap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn GridMap.set_display_folded(obj: GridMap, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn GridMap.is_displayed_folded(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn GridMap.set_process_internal(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_processing_internal(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn GridMap.set_physics_process_internal(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_physics_processing_internal(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn GridMap.set_physics_interpolation_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn GridMap.get_physics_interpolation_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn GridMap.is_physics_interpolated(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn GridMap.is_physics_interpolated_and_enabled(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn GridMap.reset_physics_interpolation(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn GridMap.set_auto_translate_mode(obj: GridMap, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn GridMap.get_auto_translate_mode(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn GridMap.can_auto_translate(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn GridMap.set_translation_domain_inherited(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn GridMap.get_window(obj: GridMap) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn GridMap.get_last_exclusive_window(obj: GridMap) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn GridMap.get_tree(obj: GridMap) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn GridMap.create_tween(obj: GridMap) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn GridMap.duplicate(obj: GridMap, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn GridMap.replace_by<A0: IsNode>(obj: GridMap, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn GridMap.set_scene_instance_load_placeholder(obj: GridMap, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn GridMap.get_scene_instance_load_placeholder(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn GridMap.set_editable_instance<A0: IsNode>(obj: GridMap, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn GridMap.is_editable_instance<A0: IsNode>(obj: GridMap, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn GridMap.get_viewport(obj: GridMap) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn GridMap.queue_free(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn GridMap.request_ready(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn GridMap.is_node_ready(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn GridMap.set_multiplayer_authority(obj: GridMap, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn GridMap.get_multiplayer_authority(obj: GridMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GridMap.is_multiplayer_authority(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GridMap.get_multiplayer(obj: GridMap) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn GridMap.rpc_config(obj: GridMap, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn GridMap.get_node_rpc_config(obj: GridMap) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn GridMap.set_editor_description(obj: GridMap, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn GridMap.get_editor_description(obj: GridMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn GridMap.set_unique_name_in_owner(obj: GridMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn GridMap.is_unique_name_in_owner(obj: GridMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn GridMap.atr(obj: GridMap, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn GridMap.atr_n(obj: GridMap, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn GridMap.rpc(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn GridMap.rpc_id(obj: GridMap, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn GridMap.update_configuration_warnings(obj: GridMap) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn GridMap.call_deferred_thread_group(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn GridMap.set_deferred_thread_group(obj: GridMap, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn GridMap.notify_deferred_thread_group(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn GridMap.call_thread_safe(obj: GridMap, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn GridMap.set_thread_safe(obj: GridMap, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn GridMap.notify_thread_safe(obj: GridMap, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

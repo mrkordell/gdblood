@@ -6,93 +6,98 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MissingResource` (inherits `Resource`).
 @derive(Copy)
 pub struct MissingResource {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MISSING_RESOURCE: str = "MissingResource"
 
-pub fn MissingResource.from_raw(raw: std.ffi.MutPtr<u8>) -> MissingResource { MissingResource { raw } }
+pub fn MissingResource.from_id(id: u64) -> MissingResource { MissingResource { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MissingResource.none() -> MissingResource { MissingResource { raw: std.ffi.MutPtr.null() } }
-pub fn MissingResource.is_null(obj: MissingResource) -> bool { obj.raw.is_null() }
-pub fn MissingResource.as_gd(obj: MissingResource) -> Gd<MissingResource> { Gd.from_raw(obj.raw) }
-pub fn MissingResource.from_gd(handle: Gd<MissingResource>) -> MissingResource { MissingResource { raw: handle.raw } }
+pub fn MissingResource.none() -> MissingResource { MissingResource { id: 0 } }
+pub fn MissingResource.is_null(obj: MissingResource) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MissingResource.is_alive(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MissingResource.as_gd(obj: MissingResource) -> Gd<MissingResource> { Gd.from_id(obj.id) }
+pub fn MissingResource.from_gd(handle: Gd<MissingResource>) -> MissingResource { MissingResource { id: handle.id } }
 pub fn MissingResource.new() -> Ref<MissingResource> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("MissingResource")
-    adopt_ref(MissingResource.from_raw(_raw), _raw)
+    let _id = construct_id("MissingResource")
+    adopt_ref(MissingResource.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn MissingResource.retain(obj: MissingResource) -> Ref<MissingResource> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `MissingResource` if it is one.
 pub fn MissingResource.downcast(obj: Object) -> Option<MissingResource> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MissingResource") { .Some(MissingResource { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MissingResource") { .Some(MissingResource { id: obj.id }) } else { .None }
 }
-pub fn MissingResource.as_resource(obj: MissingResource) -> Resource { Resource { raw: obj.raw } }
-pub fn MissingResource.as_ref_counted(obj: MissingResource) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn MissingResource.as_object(obj: MissingResource) -> Object { Object { raw: obj.raw } }
+pub fn MissingResource.as_resource(obj: MissingResource) -> Resource { Resource { id: obj.id } }
+pub fn MissingResource.as_ref_counted(obj: MissingResource) -> RefCounted { RefCounted { id: obj.id } }
+pub fn MissingResource.as_object(obj: MissingResource) -> Object { Object { id: obj.id } }
 
 impl IsResource for MissingResource { fn to_resource(x: MissingResource) -> Resource { MissingResource.as_resource(x) } }
 impl IsObject for MissingResource { fn to_object(x: MissingResource) -> Object { MissingResource.as_object(x) } }
 impl GodotType for MissingResource {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MissingResource" }
-    fn to_variant(x: MissingResource) -> Variant { .Object(MissingResource.as_object(x)) }
+    fn to_variant(move x: MissingResource) -> Variant { .Object(MissingResource.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MissingResource> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MissingResource.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MissingResource.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn MissingResource.set_original_class(obj: MissingResource, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MissingResource").view_of(), std.bytes.of_str("set_original_class").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn MissingResource.get_original_class(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MissingResource").view_of(), std.bytes.of_str("get_original_class").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn MissingResource.set_recording_properties(obj: MissingResource, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MissingResource").view_of(), std.bytes.of_str("set_recording_properties").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn MissingResource.is_recording_properties(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MissingResource").view_of(), std.bytes.of_str("is_recording_properties").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn MissingResource.on_changed<T: Class + std.Storable + std.Portable>(obj: MissingResource, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MissingResource.as_object(obj), "MissingResource", "changed", me, handler.name, flags) }
 pub fn MissingResource.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: MissingResource, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MissingResource.as_object(obj), "MissingResource", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn MissingResource.set_path(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn MissingResource.take_over_path(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn MissingResource.get_path(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.set_path_cache(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn MissingResource.set_name(obj: MissingResource, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn MissingResource.get_name(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.get_rid(obj: MissingResource) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.set_local_to_scene(obj: MissingResource, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn MissingResource.is_local_to_scene(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.get_local_scene(obj: MissingResource) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.setup_local_to_scene(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.reset_state(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.set_id_for_path(obj: MissingResource, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn MissingResource.get_id_for_path(obj: MissingResource, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn MissingResource.is_built_in(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.set_scene_unique_id(obj: MissingResource, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn MissingResource.get_scene_unique_id(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.emit_changed(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn MissingResource.duplicate(obj: MissingResource, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn MissingResource.duplicate_deep(obj: MissingResource, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn MissingResource.copy_from_resource<A0: IsResource>(obj: MissingResource, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn MissingResource.set_path(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn MissingResource.take_over_path(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn MissingResource.get_path(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn MissingResource.set_path_cache(obj: MissingResource, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn MissingResource.set_name(obj: MissingResource, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn MissingResource.get_name(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn MissingResource.get_rid(obj: MissingResource) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn MissingResource.set_local_to_scene(obj: MissingResource, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn MissingResource.is_local_to_scene(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn MissingResource.get_local_scene(obj: MissingResource) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn MissingResource.setup_local_to_scene(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn MissingResource.reset_state(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn MissingResource.set_id_for_path(obj: MissingResource, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn MissingResource.get_id_for_path(obj: MissingResource, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn MissingResource.is_built_in(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn MissingResource.set_scene_unique_id(obj: MissingResource, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn MissingResource.get_scene_unique_id(obj: MissingResource) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn MissingResource.emit_changed(obj: MissingResource) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn MissingResource.duplicate(obj: MissingResource, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn MissingResource.duplicate_deep(obj: MissingResource, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn MissingResource.copy_from_resource<A0: IsResource>(obj: MissingResource, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn MissingResource.init_ref(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn MissingResource.reference(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn MissingResource.unreference(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn MissingResource.get_reference_count(obj: MissingResource) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn MissingResource.init_ref(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn MissingResource.reference(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn MissingResource.unreference(obj: MissingResource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn MissingResource.get_reference_count(obj: MissingResource) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,86 +6,89 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `WebSocketMultiplayerPeer` (inherits `MultiplayerPeer`).
 @derive(Copy)
 pub struct WebSocketMultiplayerPeer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WEB_SOCKET_MULTIPLAYER_PEER: str = "WebSocketMultiplayerPeer"
 
-pub fn WebSocketMultiplayerPeer.from_raw(raw: std.ffi.MutPtr<u8>) -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { raw } }
+pub fn WebSocketMultiplayerPeer.from_id(id: u64) -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn WebSocketMultiplayerPeer.none() -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { raw: std.ffi.MutPtr.null() } }
-pub fn WebSocketMultiplayerPeer.is_null(obj: WebSocketMultiplayerPeer) -> bool { obj.raw.is_null() }
-pub fn WebSocketMultiplayerPeer.as_gd(obj: WebSocketMultiplayerPeer) -> Gd<WebSocketMultiplayerPeer> { Gd.from_raw(obj.raw) }
-pub fn WebSocketMultiplayerPeer.from_gd(handle: Gd<WebSocketMultiplayerPeer>) -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { raw: handle.raw } }
+pub fn WebSocketMultiplayerPeer.none() -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { id: 0 } }
+pub fn WebSocketMultiplayerPeer.is_null(obj: WebSocketMultiplayerPeer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn WebSocketMultiplayerPeer.is_alive(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn WebSocketMultiplayerPeer.as_gd(obj: WebSocketMultiplayerPeer) -> Gd<WebSocketMultiplayerPeer> { Gd.from_id(obj.id) }
+pub fn WebSocketMultiplayerPeer.from_gd(handle: Gd<WebSocketMultiplayerPeer>) -> WebSocketMultiplayerPeer { WebSocketMultiplayerPeer { id: handle.id } }
 pub fn WebSocketMultiplayerPeer.new() -> Ref<WebSocketMultiplayerPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("WebSocketMultiplayerPeer")
-    adopt_ref(WebSocketMultiplayerPeer.from_raw(_raw), _raw)
+    let _id = construct_id("WebSocketMultiplayerPeer")
+    adopt_ref(WebSocketMultiplayerPeer.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn WebSocketMultiplayerPeer.retain(obj: WebSocketMultiplayerPeer) -> Ref<WebSocketMultiplayerPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `WebSocketMultiplayerPeer` if it is one.
 pub fn WebSocketMultiplayerPeer.downcast(obj: Object) -> Option<WebSocketMultiplayerPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("WebSocketMultiplayerPeer") { .Some(WebSocketMultiplayerPeer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("WebSocketMultiplayerPeer") { .Some(WebSocketMultiplayerPeer { id: obj.id }) } else { .None }
 }
-pub fn WebSocketMultiplayerPeer.as_multiplayer_peer(obj: WebSocketMultiplayerPeer) -> MultiplayerPeer { MultiplayerPeer { raw: obj.raw } }
-pub fn WebSocketMultiplayerPeer.as_packet_peer(obj: WebSocketMultiplayerPeer) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn WebSocketMultiplayerPeer.as_ref_counted(obj: WebSocketMultiplayerPeer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn WebSocketMultiplayerPeer.as_object(obj: WebSocketMultiplayerPeer) -> Object { Object { raw: obj.raw } }
+pub fn WebSocketMultiplayerPeer.as_multiplayer_peer(obj: WebSocketMultiplayerPeer) -> MultiplayerPeer { MultiplayerPeer { id: obj.id } }
+pub fn WebSocketMultiplayerPeer.as_packet_peer(obj: WebSocketMultiplayerPeer) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn WebSocketMultiplayerPeer.as_ref_counted(obj: WebSocketMultiplayerPeer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn WebSocketMultiplayerPeer.as_object(obj: WebSocketMultiplayerPeer) -> Object { Object { id: obj.id } }
 
 impl IsMultiplayerPeer for WebSocketMultiplayerPeer { fn to_multiplayer_peer(x: WebSocketMultiplayerPeer) -> MultiplayerPeer { WebSocketMultiplayerPeer.as_multiplayer_peer(x) } }
 impl IsObject for WebSocketMultiplayerPeer { fn to_object(x: WebSocketMultiplayerPeer) -> Object { WebSocketMultiplayerPeer.as_object(x) } }
 impl GodotType for WebSocketMultiplayerPeer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "WebSocketMultiplayerPeer" }
-    fn to_variant(x: WebSocketMultiplayerPeer) -> Variant { .Object(WebSocketMultiplayerPeer.as_object(x)) }
+    fn to_variant(move x: WebSocketMultiplayerPeer) -> Variant { .Object(WebSocketMultiplayerPeer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WebSocketMultiplayerPeer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WebSocketMultiplayerPeer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WebSocketMultiplayerPeer.from_id(_x.id)) } else { .None }
     }
 }
 
-pub fn WebSocketMultiplayerPeer.create_client(obj: WebSocketMultiplayerPeer, url: str, tls_client_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn WebSocketMultiplayerPeer.create_client(obj: WebSocketMultiplayerPeer, url: str, tls_client_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("create_client").view_of(), 1966198364)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(url).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(tls_client_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(tls_client_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn WebSocketMultiplayerPeer.create_server(obj: WebSocketMultiplayerPeer, port: i64, bind_address: str = "*", tls_server_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn WebSocketMultiplayerPeer.create_server(obj: WebSocketMultiplayerPeer, port: i64, bind_address: str = "*", tls_server_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("create_server").view_of(), 2400822951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(bind_address).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(tls_server_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(tls_server_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WebSocketMultiplayerPeer.get_peer(obj: WebSocketMultiplayerPeer, peer_id: i64) -> Option<Ref<WebSocketPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_peer").view_of(), 1381378851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(peer_id)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(WebSocketPeer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(WebSocketPeer.from_id(_id), _id)) }
 }
 pub fn WebSocketMultiplayerPeer.get_peer_address(obj: WebSocketMultiplayerPeer, id: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_peer_address").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn WebSocketMultiplayerPeer.get_peer_port(obj: WebSocketMultiplayerPeer, id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_peer_port").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WebSocketMultiplayerPeer.get_supported_protocols(obj: WebSocketMultiplayerPeer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_supported_protocols").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -93,14 +96,14 @@ pub fn WebSocketMultiplayerPeer.get_supported_protocols(obj: WebSocketMultiplaye
 }
 pub fn WebSocketMultiplayerPeer.set_supported_protocols(obj: WebSocketMultiplayerPeer, protocols: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_supported_protocols").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(protocols)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn WebSocketMultiplayerPeer.get_handshake_headers(obj: WebSocketMultiplayerPeer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_handshake_headers").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -108,77 +111,77 @@ pub fn WebSocketMultiplayerPeer.get_handshake_headers(obj: WebSocketMultiplayerP
 }
 pub fn WebSocketMultiplayerPeer.set_handshake_headers(obj: WebSocketMultiplayerPeer, protocols: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_handshake_headers").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(protocols)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn WebSocketMultiplayerPeer.get_inbound_buffer_size(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_inbound_buffer_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketMultiplayerPeer.set_inbound_buffer_size(obj: WebSocketMultiplayerPeer, buffer_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_inbound_buffer_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer_size)
 }
 pub fn WebSocketMultiplayerPeer.get_outbound_buffer_size(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_outbound_buffer_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketMultiplayerPeer.set_outbound_buffer_size(obj: WebSocketMultiplayerPeer, buffer_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_outbound_buffer_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer_size)
 }
 pub fn WebSocketMultiplayerPeer.get_handshake_timeout(obj: WebSocketMultiplayerPeer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_handshake_timeout").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn WebSocketMultiplayerPeer.set_handshake_timeout(obj: WebSocketMultiplayerPeer, timeout: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_handshake_timeout").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), timeout)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, timeout)
 }
 pub fn WebSocketMultiplayerPeer.set_max_queued_packets(obj: WebSocketMultiplayerPeer, max_queued_packets: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("set_max_queued_packets").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_queued_packets)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_queued_packets)
 }
 pub fn WebSocketMultiplayerPeer.get_max_queued_packets(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketMultiplayerPeer").view_of(), std.bytes.of_str("get_max_queued_packets").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketMultiplayerPeer.on_peer_connected<T: Class + std.Storable + std.Portable>(obj: WebSocketMultiplayerPeer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(WebSocketMultiplayerPeer.as_object(obj), "WebSocketMultiplayerPeer", "peer_connected", me, handler.name, flags) }
 pub fn WebSocketMultiplayerPeer.on_peer_disconnected<T: Class + std.Storable + std.Portable>(obj: WebSocketMultiplayerPeer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(WebSocketMultiplayerPeer.as_object(obj), "WebSocketMultiplayerPeer", "peer_disconnected", me, handler.name, flags) }
 
 // Inherited from MultiplayerPeer.
-pub fn WebSocketMultiplayerPeer.set_transfer_channel(obj: WebSocketMultiplayerPeer, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_transfer_channel(MultiplayerPeer.from_raw(obj.raw), channel) }
-pub fn WebSocketMultiplayerPeer.get_transfer_channel(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_transfer_channel(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.set_transfer_mode(obj: WebSocketMultiplayerPeer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_transfer_mode(MultiplayerPeer.from_raw(obj.raw), mode) }
-pub fn WebSocketMultiplayerPeer.get_transfer_mode(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_transfer_mode(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.set_target_peer(obj: WebSocketMultiplayerPeer, id: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_target_peer(MultiplayerPeer.from_raw(obj.raw), id) }
-pub fn WebSocketMultiplayerPeer.get_packet_peer(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_peer(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_packet_channel(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_channel(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_packet_mode(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_mode(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.poll(obj: WebSocketMultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.poll(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.close(obj: WebSocketMultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.close(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.disconnect_peer(obj: WebSocketMultiplayerPeer, peer: i64, force: bool = false) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.disconnect_peer(MultiplayerPeer.from_raw(obj.raw), peer, force) }
-pub fn WebSocketMultiplayerPeer.get_connection_status(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_connection_status(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_unique_id(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_unique_id(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.generate_unique_id(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.generate_unique_id(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.set_refuse_new_connections(obj: WebSocketMultiplayerPeer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_refuse_new_connections(MultiplayerPeer.from_raw(obj.raw), enable) }
-pub fn WebSocketMultiplayerPeer.is_refusing_new_connections(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.is_refusing_new_connections(MultiplayerPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.is_server_relay_supported(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.is_server_relay_supported(MultiplayerPeer.from_raw(obj.raw)) }
+pub fn WebSocketMultiplayerPeer.set_transfer_channel(obj: WebSocketMultiplayerPeer, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_transfer_channel(MultiplayerPeer.from_id(obj.id), channel) }
+pub fn WebSocketMultiplayerPeer.get_transfer_channel(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_transfer_channel(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.set_transfer_mode(obj: WebSocketMultiplayerPeer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_transfer_mode(MultiplayerPeer.from_id(obj.id), mode) }
+pub fn WebSocketMultiplayerPeer.get_transfer_mode(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_transfer_mode(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.set_target_peer(obj: WebSocketMultiplayerPeer, id: i64) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_target_peer(MultiplayerPeer.from_id(obj.id), id) }
+pub fn WebSocketMultiplayerPeer.get_packet_peer(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_peer(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_packet_channel(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_channel(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_packet_mode(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_packet_mode(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.poll(obj: WebSocketMultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.poll(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.close(obj: WebSocketMultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.close(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.disconnect_peer(obj: WebSocketMultiplayerPeer, peer: i64, force: bool = false) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.disconnect_peer(MultiplayerPeer.from_id(obj.id), peer, force) }
+pub fn WebSocketMultiplayerPeer.get_connection_status(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_connection_status(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_unique_id(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.get_unique_id(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.generate_unique_id(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.generate_unique_id(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.set_refuse_new_connections(obj: WebSocketMultiplayerPeer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.set_refuse_new_connections(MultiplayerPeer.from_id(obj.id), enable) }
+pub fn WebSocketMultiplayerPeer.is_refusing_new_connections(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.is_refusing_new_connections(MultiplayerPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.is_server_relay_supported(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { MultiplayerPeer.is_server_relay_supported(MultiplayerPeer.from_id(obj.id)) }
 
 // Inherited from PacketPeer.
-pub fn WebSocketMultiplayerPeer.get_var(obj: WebSocketMultiplayerPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn WebSocketMultiplayerPeer.put_var(obj: WebSocketMultiplayerPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn WebSocketMultiplayerPeer.get_packet(obj: WebSocketMultiplayerPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.put_packet(obj: WebSocketMultiplayerPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn WebSocketMultiplayerPeer.get_packet_error(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_available_packet_count(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_encode_buffer_max_size(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.set_encode_buffer_max_size(obj: WebSocketMultiplayerPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn WebSocketMultiplayerPeer.get_var(obj: WebSocketMultiplayerPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn WebSocketMultiplayerPeer.put_var(obj: WebSocketMultiplayerPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn WebSocketMultiplayerPeer.get_packet(obj: WebSocketMultiplayerPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.put_packet(obj: WebSocketMultiplayerPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn WebSocketMultiplayerPeer.get_packet_error(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_available_packet_count(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_encode_buffer_max_size(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.set_encode_buffer_max_size(obj: WebSocketMultiplayerPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn WebSocketMultiplayerPeer.init_ref(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.reference(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.unreference(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketMultiplayerPeer.get_reference_count(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn WebSocketMultiplayerPeer.init_ref(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.reference(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.unreference(obj: WebSocketMultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn WebSocketMultiplayerPeer.get_reference_count(obj: WebSocketMultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

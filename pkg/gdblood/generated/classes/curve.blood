@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Curve` (inherits `Resource`).
 @derive(Copy)
 pub struct Curve {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CURVE: str = "Curve"
 
-pub fn Curve.from_raw(raw: std.ffi.MutPtr<u8>) -> Curve { Curve { raw } }
+pub fn Curve.from_id(id: u64) -> Curve { Curve { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Curve.none() -> Curve { Curve { raw: std.ffi.MutPtr.null() } }
-pub fn Curve.is_null(obj: Curve) -> bool { obj.raw.is_null() }
-pub fn Curve.as_gd(obj: Curve) -> Gd<Curve> { Gd.from_raw(obj.raw) }
-pub fn Curve.from_gd(handle: Gd<Curve>) -> Curve { Curve { raw: handle.raw } }
+pub fn Curve.none() -> Curve { Curve { id: 0 } }
+pub fn Curve.is_null(obj: Curve) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Curve.is_alive(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Curve.as_gd(obj: Curve) -> Gd<Curve> { Gd.from_id(obj.id) }
+pub fn Curve.from_gd(handle: Gd<Curve>) -> Curve { Curve { id: handle.id } }
 pub fn Curve.new() -> Ref<Curve> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Curve")
-    adopt_ref(Curve.from_raw(_raw), _raw)
+    let _id = construct_id("Curve")
+    adopt_ref(Curve.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Curve.retain(obj: Curve) -> Ref<Curve> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Curve` if it is one.
 pub fn Curve.downcast(obj: Object) -> Option<Curve> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Curve") { .Some(Curve { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Curve") { .Some(Curve { id: obj.id }) } else { .None }
 }
-pub fn Curve.as_resource(obj: Curve) -> Resource { Resource { raw: obj.raw } }
-pub fn Curve.as_ref_counted(obj: Curve) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Curve.as_object(obj: Curve) -> Object { Object { raw: obj.raw } }
+pub fn Curve.as_resource(obj: Curve) -> Resource { Resource { id: obj.id } }
+pub fn Curve.as_ref_counted(obj: Curve) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Curve.as_object(obj: Curve) -> Object { Object { id: obj.id } }
 
 /// `Curve`, or a class that extends it.
 pub trait IsCurve { fn to_curve(x: Self) -> Curve }
@@ -42,9 +47,9 @@ impl IsObject for Curve { fn to_object(x: Curve) -> Object { Curve.as_object(x) 
 impl GodotType for Curve {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Curve" }
-    fn to_variant(x: Curve) -> Variant { .Object(Curve.as_object(x)) }
+    fn to_variant(move x: Curve) -> Variant { .Object(Curve.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Curve> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Curve.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Curve.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -55,15 +60,15 @@ pub const SIGNAL_CURVE_RANGE_CHANGED: str = "range_changed"
 pub const SIGNAL_CURVE_DOMAIN_CHANGED: str = "domain_changed"
 pub fn Curve.get_point_count(obj: Curve) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Curve.set_point_count(obj: Curve, count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_count").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), count)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, count)
 }
 pub fn Curve.add_point(obj: Curve, position: Vector2, left_tangent: f64 = 0.0, right_tangent: f64 = 0.0, left_mode: i64 = 0, right_mode: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("add_point").view_of(), 434072736)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(left_tangent)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(right_tangent)
@@ -73,152 +78,152 @@ pub fn Curve.add_point(obj: Curve, position: Vector2, left_tangent: f64 = 0.0, r
 }
 pub fn Curve.remove_point(obj: Curve, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("remove_point").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn Curve.clear_points(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("clear_points").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Curve.get_point_position(obj: Curve, index: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_position").view_of(), 2299179447)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Curve.set_point_value(obj: Curve, index: i64, y: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_value").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(y)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Curve.set_point_offset(obj: Curve, index: i64, offset: f64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_offset").view_of(), 3780573764)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Curve.sample(obj: Curve, offset: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("sample").view_of(), 3919130443)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Curve.sample_baked(obj: Curve, offset: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("sample_baked").view_of(), 3919130443)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Curve.get_point_left_tangent(obj: Curve, index: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_left_tangent").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Curve.get_point_right_tangent(obj: Curve, index: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_right_tangent").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Curve.get_point_left_mode(obj: Curve, index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_left_mode").view_of(), 426950354)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Curve.get_point_right_mode(obj: Curve, index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_point_right_mode").view_of(), 426950354)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Curve.set_point_left_tangent(obj: Curve, index: i64, tangent: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_left_tangent").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(tangent)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Curve.set_point_right_tangent(obj: Curve, index: i64, tangent: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_right_tangent").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(tangent)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Curve.set_point_left_mode(obj: Curve, index: i64, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_left_mode").view_of(), 1217242874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Curve.set_point_right_mode(obj: Curve, index: i64, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_point_right_mode").view_of(), 1217242874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Curve.get_min_value(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_min_value").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.set_min_value(obj: Curve, min: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_min_value").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), min)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, min)
 }
 pub fn Curve.get_max_value(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_max_value").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.set_max_value(obj: Curve, max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_max_value").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), max)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, max)
 }
 pub fn Curve.get_value_range(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_value_range").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.get_min_domain(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_min_domain").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.set_min_domain(obj: Curve, min: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_min_domain").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), min)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, min)
 }
 pub fn Curve.get_max_domain(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_max_domain").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.set_max_domain(obj: Curve, max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_max_domain").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), max)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, max)
 }
 pub fn Curve.get_domain_range(obj: Curve) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_domain_range").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Curve.clean_dupes(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("clean_dupes").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Curve.bake(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("bake").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Curve.get_bake_resolution(obj: Curve) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("get_bake_resolution").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Curve.set_bake_resolution(obj: Curve, resolution: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Curve").view_of(), std.bytes.of_str("set_bake_resolution").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), resolution)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, resolution)
 }
 /// Runs `handler` of `me` on every `range_changed()`.
 pub fn Curve.on_range_changed<T: Class + std.Storable + std.Portable>(obj: Curve, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Curve.as_object(obj), "Curve", "range_changed", me, handler.name, flags) }
@@ -228,30 +233,30 @@ pub fn Curve.on_changed<T: Class + std.Storable + std.Portable>(obj: Curve, me: 
 pub fn Curve.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Curve, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Curve.as_object(obj), "Curve", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Curve.set_path(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Curve.take_over_path(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Curve.get_path(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Curve.set_path_cache(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Curve.set_name(obj: Curve, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Curve.get_name(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Curve.get_rid(obj: Curve) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Curve.set_local_to_scene(obj: Curve, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Curve.is_local_to_scene(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Curve.get_local_scene(obj: Curve) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Curve.setup_local_to_scene(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Curve.reset_state(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Curve.set_id_for_path(obj: Curve, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Curve.get_id_for_path(obj: Curve, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Curve.is_built_in(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Curve.set_scene_unique_id(obj: Curve, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Curve.get_scene_unique_id(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Curve.emit_changed(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Curve.duplicate(obj: Curve, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Curve.duplicate_deep(obj: Curve, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Curve.copy_from_resource<A0: IsResource>(obj: Curve, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Curve.set_path(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Curve.take_over_path(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Curve.get_path(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Curve.set_path_cache(obj: Curve, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Curve.set_name(obj: Curve, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Curve.get_name(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Curve.get_rid(obj: Curve) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Curve.set_local_to_scene(obj: Curve, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Curve.is_local_to_scene(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Curve.get_local_scene(obj: Curve) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Curve.setup_local_to_scene(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Curve.reset_state(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Curve.set_id_for_path(obj: Curve, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Curve.get_id_for_path(obj: Curve, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Curve.is_built_in(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Curve.set_scene_unique_id(obj: Curve, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Curve.get_scene_unique_id(obj: Curve) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Curve.emit_changed(obj: Curve) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Curve.duplicate(obj: Curve, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Curve.duplicate_deep(obj: Curve, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Curve.copy_from_resource<A0: IsResource>(obj: Curve, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Curve.init_ref(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Curve.reference(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Curve.unreference(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Curve.get_reference_count(obj: Curve) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Curve.init_ref(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Curve.reference(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Curve.unreference(obj: Curve) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Curve.get_reference_count(obj: Curve) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

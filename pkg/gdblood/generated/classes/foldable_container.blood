@@ -6,29 +6,34 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `FoldableContainer` (inherits `Container`).
 @derive(Copy)
 pub struct FoldableContainer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FOLDABLE_CONTAINER: str = "FoldableContainer"
 
-pub fn FoldableContainer.from_raw(raw: std.ffi.MutPtr<u8>) -> FoldableContainer { FoldableContainer { raw } }
+pub fn FoldableContainer.from_id(id: u64) -> FoldableContainer { FoldableContainer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn FoldableContainer.none() -> FoldableContainer { FoldableContainer { raw: std.ffi.MutPtr.null() } }
-pub fn FoldableContainer.is_null(obj: FoldableContainer) -> bool { obj.raw.is_null() }
-pub fn FoldableContainer.as_gd(obj: FoldableContainer) -> Gd<FoldableContainer> { Gd.from_raw(obj.raw) }
-pub fn FoldableContainer.from_gd(handle: Gd<FoldableContainer>) -> FoldableContainer { FoldableContainer { raw: handle.raw } }
+pub fn FoldableContainer.none() -> FoldableContainer { FoldableContainer { id: 0 } }
+pub fn FoldableContainer.is_null(obj: FoldableContainer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn FoldableContainer.is_alive(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn FoldableContainer.as_gd(obj: FoldableContainer) -> Gd<FoldableContainer> { Gd.from_id(obj.id) }
+pub fn FoldableContainer.from_gd(handle: Gd<FoldableContainer>) -> FoldableContainer { FoldableContainer { id: handle.id } }
 pub fn FoldableContainer.new() -> FoldableContainer needs { gdblood_sys.GdExtensionDispatch } {
-    FoldableContainer.from_raw(construct_raw("FoldableContainer"))
+    FoldableContainer.from_id(construct_id("FoldableContainer"))
 }
 /// Returns the object as `FoldableContainer` if it is one.
 pub fn FoldableContainer.downcast(obj: Object) -> Option<FoldableContainer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("FoldableContainer") { .Some(FoldableContainer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("FoldableContainer") { .Some(FoldableContainer { id: obj.id }) } else { .None }
 }
-pub fn FoldableContainer.as_container(obj: FoldableContainer) -> Container { Container { raw: obj.raw } }
-pub fn FoldableContainer.as_control(obj: FoldableContainer) -> Control { Control { raw: obj.raw } }
-pub fn FoldableContainer.as_canvas_item(obj: FoldableContainer) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn FoldableContainer.as_node(obj: FoldableContainer) -> Node { Node { raw: obj.raw } }
-pub fn FoldableContainer.as_object(obj: FoldableContainer) -> Object { Object { raw: obj.raw } }
+pub fn FoldableContainer.as_container(obj: FoldableContainer) -> Container { Container { id: obj.id } }
+pub fn FoldableContainer.as_control(obj: FoldableContainer) -> Control { Control { id: obj.id } }
+pub fn FoldableContainer.as_canvas_item(obj: FoldableContainer) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn FoldableContainer.as_node(obj: FoldableContainer) -> Node { Node { id: obj.id } }
+pub fn FoldableContainer.as_object(obj: FoldableContainer) -> Object { Object { id: obj.id } }
 
 impl IsControl for FoldableContainer { fn to_control(x: FoldableContainer) -> Control { FoldableContainer.as_control(x) } }
 impl IsNode for FoldableContainer { fn to_node(x: FoldableContainer) -> Node { FoldableContainer.as_node(x) } }
@@ -36,9 +41,9 @@ impl IsObject for FoldableContainer { fn to_object(x: FoldableContainer) -> Obje
 impl GodotType for FoldableContainer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "FoldableContainer" }
-    fn to_variant(x: FoldableContainer) -> Variant { .Object(FoldableContainer.as_object(x)) }
+    fn to_variant(move x: FoldableContainer) -> Variant { .Object(FoldableContainer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FoldableContainer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FoldableContainer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FoldableContainer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,97 +52,95 @@ pub const FOLDABLE_CONTAINER_POSITION_BOTTOM: i64 = 1
 pub const SIGNAL_FOLDABLE_CONTAINER_FOLDING_CHANGED: str = "folding_changed"
 pub fn FoldableContainer.fold(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("fold").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FoldableContainer.expand(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("expand").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FoldableContainer.set_folded(obj: FoldableContainer, folded: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_folded").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if folded { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if folded { 1 } else { 0 })
 }
 pub fn FoldableContainer.is_folded(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("is_folded").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn FoldableContainer.set_foldable_group<A0: IsFoldableGroup>(obj: FoldableContainer, button_group: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _button_group = IsFoldableGroup.to_foldable_group(button_group)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_foldable_group").view_of(), 3001390597)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_button_group.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _button_group.id)
 }
 pub fn FoldableContainer.get_foldable_group(obj: FoldableContainer) -> Option<Ref<FoldableGroup>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_foldable_group").view_of(), 66499518)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(FoldableGroup.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(FoldableGroup.from_id(_id), _id)) }
 }
 pub fn FoldableContainer.set_title(obj: FoldableContainer, text: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_title").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FoldableContainer.get_title(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_title").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FoldableContainer.set_title_alignment(obj: FoldableContainer, alignment: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_title_alignment").view_of(), 2312603777)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), alignment)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, alignment)
 }
 pub fn FoldableContainer.get_title_alignment(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_title_alignment").view_of(), 341400642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FoldableContainer.set_language(obj: FoldableContainer, language: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_language").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FoldableContainer.get_language(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_language").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FoldableContainer.set_title_text_direction(obj: FoldableContainer, text_direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_title_text_direction").view_of(), 119160795)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), text_direction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, text_direction)
 }
 pub fn FoldableContainer.get_title_text_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_title_text_direction").view_of(), 797257663)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FoldableContainer.set_title_text_overrun_behavior(obj: FoldableContainer, overrun_behavior: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_title_text_overrun_behavior").view_of(), 1008890932)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), overrun_behavior)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, overrun_behavior)
 }
 pub fn FoldableContainer.get_title_text_overrun_behavior(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_title_text_overrun_behavior").view_of(), 3779142101)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FoldableContainer.set_title_position(obj: FoldableContainer, title_position: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("set_title_position").view_of(), 2276829442)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), title_position)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, title_position)
 }
 pub fn FoldableContainer.get_title_position(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("get_title_position").view_of(), 3028840207)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FoldableContainer.add_title_bar_control<A0: IsControl>(obj: FoldableContainer, control: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _control = IsControl.to_control(control)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("add_title_bar_control").view_of(), 1496901182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_control.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _control.id)
 }
 pub fn FoldableContainer.remove_title_bar_control<A0: IsControl>(obj: FoldableContainer, control: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _control = IsControl.to_control(control)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableContainer").view_of(), std.bytes.of_str("remove_title_bar_control").view_of(), 1496901182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_control.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _control.id)
 }
 /// Runs `handler` of `me` on every `folding_changed(is_folded)`.
 pub fn FoldableContainer.on_folding_changed<T: Class + std.Storable + std.Portable>(obj: FoldableContainer, me: Instance<T>, handler: Handler<T, bool>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FoldableContainer.as_object(obj), "FoldableContainer", "folding_changed", me, handler.name, flags) }
@@ -170,406 +173,406 @@ pub fn FoldableContainer.on_editor_description_changed<T: Class + std.Storable +
 pub fn FoldableContainer.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: FoldableContainer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FoldableContainer.as_object(obj), "FoldableContainer", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Container.
-pub fn FoldableContainer.queue_sort(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Container.queue_sort(Container.from_raw(obj.raw)) }
-pub fn FoldableContainer.fit_child_in_rect<A0: IsControl>(obj: FoldableContainer, child: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { Container.fit_child_in_rect(Container.from_raw(obj.raw), child, rect) }
-pub fn FoldableContainer.set_accessibility_region(obj: FoldableContainer, r#region: bool) needs { gdblood_sys.GdExtensionDispatch } { Container.set_accessibility_region(Container.from_raw(obj.raw), r#region) }
-pub fn FoldableContainer.is_accessibility_region(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Container.is_accessibility_region(Container.from_raw(obj.raw)) }
+pub fn FoldableContainer.queue_sort(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Container.queue_sort(Container.from_id(obj.id)) }
+pub fn FoldableContainer.fit_child_in_rect<A0: IsControl>(obj: FoldableContainer, child: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { Container.fit_child_in_rect(Container.from_id(obj.id), child, rect) }
+pub fn FoldableContainer.set_accessibility_region(obj: FoldableContainer, r#region: bool) needs { gdblood_sys.GdExtensionDispatch } { Container.set_accessibility_region(Container.from_id(obj.id), r#region) }
+pub fn FoldableContainer.is_accessibility_region(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Container.is_accessibility_region(Container.from_id(obj.id)) }
 
 // Inherited from Control.
-pub fn FoldableContainer.accept_event(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_combined_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_combined_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_propagate_maximum_size(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_propagating_maximum_size(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_bound_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_anchors_preset(obj: FoldableContainer, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn FoldableContainer.set_offsets_preset(obj: FoldableContainer, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn FoldableContainer.set_anchors_and_offsets_preset(obj: FoldableContainer, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn FoldableContainer.set_anchor(obj: FoldableContainer, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn FoldableContainer.get_anchor(obj: FoldableContainer, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn FoldableContainer.set_offset(obj: FoldableContainer, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn FoldableContainer.get_offset(obj: FoldableContainer, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn FoldableContainer.set_anchor_and_offset(obj: FoldableContainer, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn FoldableContainer.set_begin(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn FoldableContainer.set_end(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn FoldableContainer.set_position(obj: FoldableContainer, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn FoldableContainer.set_size(obj: FoldableContainer, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn FoldableContainer.reset_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_custom_maximum_size(obj: FoldableContainer, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn FoldableContainer.set_custom_minimum_size(obj: FoldableContainer, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn FoldableContainer.set_global_position(obj: FoldableContainer, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn FoldableContainer.set_rotation(obj: FoldableContainer, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn FoldableContainer.set_rotation_degrees(obj: FoldableContainer, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn FoldableContainer.set_scale(obj: FoldableContainer, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn FoldableContainer.set_pivot_offset(obj: FoldableContainer, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn FoldableContainer.set_pivot_offset_ratio(obj: FoldableContainer, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn FoldableContainer.get_begin(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_end(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_rotation(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_rotation_degrees(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_scale(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_pivot_offset(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_pivot_offset_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_combined_pivot_offset(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_custom_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_custom_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_parent_area_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_global_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_screen_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_global_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_focus_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_focus_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_focus_mode_with_override(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_focus_behavior_recursive(obj: FoldableContainer, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn FoldableContainer.get_focus_behavior_recursive(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.has_focus(obj: FoldableContainer, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn FoldableContainer.grab_focus(obj: FoldableContainer, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn FoldableContainer.release_focus(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.find_prev_valid_focus(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.find_next_valid_focus(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.find_valid_focus_neighbor(obj: FoldableContainer, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn FoldableContainer.set_h_size_flags(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn FoldableContainer.get_h_size_flags(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_stretch_ratio(obj: FoldableContainer, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn FoldableContainer.get_stretch_ratio(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_v_size_flags(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn FoldableContainer.get_v_size_flags(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_enabled(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn FoldableContainer.is_offset_transform_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_position(obj: FoldableContainer, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn FoldableContainer.get_offset_transform_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_position_ratio(obj: FoldableContainer, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn FoldableContainer.get_offset_transform_position_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_scale(obj: FoldableContainer, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn FoldableContainer.get_offset_transform_scale(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_rotation(obj: FoldableContainer, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn FoldableContainer.get_offset_transform_rotation(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_pivot(obj: FoldableContainer, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn FoldableContainer.get_offset_transform_pivot(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_pivot_ratio(obj: FoldableContainer, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn FoldableContainer.get_offset_transform_pivot_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_offset_transform_visual_only(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn FoldableContainer.is_offset_transform_visual_only(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_theme<A0: IsTheme>(obj: FoldableContainer, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn FoldableContainer.get_theme(obj: FoldableContainer) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_theme_type_variation(obj: FoldableContainer, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn FoldableContainer.get_theme_type_variation(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.begin_bulk_theme_override(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.end_bulk_theme_override(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.add_theme_icon_override<A1: IsTexture2D>(obj: FoldableContainer, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn FoldableContainer.add_theme_stylebox_override<A1: IsStyleBox>(obj: FoldableContainer, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn FoldableContainer.add_theme_font_override<A1: IsFont>(obj: FoldableContainer, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn FoldableContainer.add_theme_font_size_override(obj: FoldableContainer, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn FoldableContainer.add_theme_color_override(obj: FoldableContainer, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn FoldableContainer.add_theme_constant_override(obj: FoldableContainer, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn FoldableContainer.remove_theme_icon_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.remove_theme_stylebox_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.remove_theme_font_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.remove_theme_font_size_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.remove_theme_color_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.remove_theme_constant_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.get_theme_icon(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_stylebox(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_font(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_font_size(obj: FoldableContainer, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_color(obj: FoldableContainer, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_constant(obj: FoldableContainer, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_icon_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_stylebox_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_font_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_font_size_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_color_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_constant_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.has_theme_icon(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_stylebox(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_font(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_font_size(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_color(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.has_theme_constant(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn FoldableContainer.get_theme_default_base_scale(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_theme_default_font(obj: FoldableContainer) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_theme_default_font_size(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_parent_control(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_h_grow_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn FoldableContainer.get_h_grow_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_v_grow_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn FoldableContainer.get_v_grow_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_tooltip_auto_translate_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_tooltip_auto_translate_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_tooltip_text(obj: FoldableContainer, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn FoldableContainer.get_tooltip_text(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_tooltip(obj: FoldableContainer, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn FoldableContainer.set_translation_context(obj: FoldableContainer, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn FoldableContainer.get_translation_context(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_default_cursor_shape(obj: FoldableContainer, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn FoldableContainer.get_default_cursor_shape(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_cursor_shape(obj: FoldableContainer, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn FoldableContainer.set_focus_neighbor(obj: FoldableContainer, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn FoldableContainer.get_focus_neighbor(obj: FoldableContainer, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn FoldableContainer.set_focus_next(obj: FoldableContainer, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn FoldableContainer.get_focus_next(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_focus_previous(obj: FoldableContainer, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn FoldableContainer.get_focus_previous(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.force_drag<A1: IsControl>(obj: FoldableContainer, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn FoldableContainer.accessibility_drag(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.accessibility_drop(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_name(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn FoldableContainer.get_accessibility_name(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_description(obj: FoldableContainer, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn FoldableContainer.get_accessibility_description(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_live(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_accessibility_live(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_controls_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn FoldableContainer.get_accessibility_controls_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_described_by_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn FoldableContainer.get_accessibility_described_by_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_labeled_by_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn FoldableContainer.get_accessibility_labeled_by_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_accessibility_flow_to_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn FoldableContainer.get_accessibility_flow_to_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_mouse_filter(obj: FoldableContainer, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn FoldableContainer.get_mouse_filter(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_mouse_filter_with_override(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_mouse_behavior_recursive(obj: FoldableContainer, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn FoldableContainer.get_mouse_behavior_recursive(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_force_pass_scroll_events(obj: FoldableContainer, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn FoldableContainer.is_force_pass_scroll_events(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_clip_contents(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_clipping_contents(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.grab_click_focus(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_drag_forwarding(obj: FoldableContainer, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn FoldableContainer.set_drag_preview<A0: IsControl>(obj: FoldableContainer, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn FoldableContainer.is_drag_successful(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.warp_mouse(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn FoldableContainer.set_shortcut_context<A0: IsNode>(obj: FoldableContainer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn FoldableContainer.get_shortcut_context(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.update_maximum_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.update_minimum_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_layout_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn FoldableContainer.get_layout_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_layout_rtl(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_auto_translate(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_auto_translating(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_localize_numeral_system(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_localizing_numeral_system(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn FoldableContainer.accept_event(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_combined_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_combined_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_propagate_maximum_size(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_propagating_maximum_size(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_bound_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_anchors_preset(obj: FoldableContainer, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn FoldableContainer.set_offsets_preset(obj: FoldableContainer, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn FoldableContainer.set_anchors_and_offsets_preset(obj: FoldableContainer, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn FoldableContainer.set_anchor(obj: FoldableContainer, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn FoldableContainer.get_anchor(obj: FoldableContainer, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn FoldableContainer.set_offset(obj: FoldableContainer, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn FoldableContainer.get_offset(obj: FoldableContainer, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn FoldableContainer.set_anchor_and_offset(obj: FoldableContainer, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn FoldableContainer.set_begin(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn FoldableContainer.set_end(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn FoldableContainer.set_position(obj: FoldableContainer, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn FoldableContainer.set_size(obj: FoldableContainer, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn FoldableContainer.reset_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_custom_maximum_size(obj: FoldableContainer, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn FoldableContainer.set_custom_minimum_size(obj: FoldableContainer, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn FoldableContainer.set_global_position(obj: FoldableContainer, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn FoldableContainer.set_rotation(obj: FoldableContainer, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn FoldableContainer.set_rotation_degrees(obj: FoldableContainer, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn FoldableContainer.set_scale(obj: FoldableContainer, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn FoldableContainer.set_pivot_offset(obj: FoldableContainer, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn FoldableContainer.set_pivot_offset_ratio(obj: FoldableContainer, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn FoldableContainer.get_begin(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_end(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_rotation(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_rotation_degrees(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_scale(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_pivot_offset(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_pivot_offset_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_combined_pivot_offset(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_custom_maximum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_custom_minimum_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_parent_area_size(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_global_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_screen_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_global_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_focus_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_focus_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_focus_mode_with_override(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_focus_behavior_recursive(obj: FoldableContainer, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn FoldableContainer.get_focus_behavior_recursive(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn FoldableContainer.has_focus(obj: FoldableContainer, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn FoldableContainer.grab_focus(obj: FoldableContainer, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn FoldableContainer.release_focus(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn FoldableContainer.find_prev_valid_focus(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn FoldableContainer.find_next_valid_focus(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn FoldableContainer.find_valid_focus_neighbor(obj: FoldableContainer, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn FoldableContainer.set_h_size_flags(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn FoldableContainer.get_h_size_flags(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_stretch_ratio(obj: FoldableContainer, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn FoldableContainer.get_stretch_ratio(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_v_size_flags(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn FoldableContainer.get_v_size_flags(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_enabled(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn FoldableContainer.is_offset_transform_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_position(obj: FoldableContainer, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn FoldableContainer.get_offset_transform_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_position_ratio(obj: FoldableContainer, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn FoldableContainer.get_offset_transform_position_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_scale(obj: FoldableContainer, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn FoldableContainer.get_offset_transform_scale(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_rotation(obj: FoldableContainer, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn FoldableContainer.get_offset_transform_rotation(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_pivot(obj: FoldableContainer, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn FoldableContainer.get_offset_transform_pivot(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_pivot_ratio(obj: FoldableContainer, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn FoldableContainer.get_offset_transform_pivot_ratio(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_offset_transform_visual_only(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn FoldableContainer.is_offset_transform_visual_only(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_theme<A0: IsTheme>(obj: FoldableContainer, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn FoldableContainer.get_theme(obj: FoldableContainer) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_theme_type_variation(obj: FoldableContainer, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn FoldableContainer.get_theme_type_variation(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn FoldableContainer.begin_bulk_theme_override(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn FoldableContainer.end_bulk_theme_override(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn FoldableContainer.add_theme_icon_override<A1: IsTexture2D>(obj: FoldableContainer, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn FoldableContainer.add_theme_stylebox_override<A1: IsStyleBox>(obj: FoldableContainer, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn FoldableContainer.add_theme_font_override<A1: IsFont>(obj: FoldableContainer, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn FoldableContainer.add_theme_font_size_override(obj: FoldableContainer, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn FoldableContainer.add_theme_color_override(obj: FoldableContainer, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn FoldableContainer.add_theme_constant_override(obj: FoldableContainer, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn FoldableContainer.remove_theme_icon_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.remove_theme_stylebox_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.remove_theme_font_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.remove_theme_font_size_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.remove_theme_color_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.remove_theme_constant_override(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.get_theme_icon(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_stylebox(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_font(obj: FoldableContainer, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_font_size(obj: FoldableContainer, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_color(obj: FoldableContainer, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_constant(obj: FoldableContainer, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_icon_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_stylebox_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_font_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_font_size_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_color_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_constant_override(obj: FoldableContainer, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.has_theme_icon(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_stylebox(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_font(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_font_size(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_color(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.has_theme_constant(obj: FoldableContainer, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn FoldableContainer.get_theme_default_base_scale(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_theme_default_font(obj: FoldableContainer) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_theme_default_font_size(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_parent_control(obj: FoldableContainer) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_h_grow_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn FoldableContainer.get_h_grow_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_v_grow_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn FoldableContainer.get_v_grow_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_tooltip_auto_translate_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_tooltip_auto_translate_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_tooltip_text(obj: FoldableContainer, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn FoldableContainer.get_tooltip_text(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_tooltip(obj: FoldableContainer, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn FoldableContainer.set_translation_context(obj: FoldableContainer, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn FoldableContainer.get_translation_context(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_default_cursor_shape(obj: FoldableContainer, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn FoldableContainer.get_default_cursor_shape(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_cursor_shape(obj: FoldableContainer, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn FoldableContainer.set_focus_neighbor(obj: FoldableContainer, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn FoldableContainer.get_focus_neighbor(obj: FoldableContainer, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn FoldableContainer.set_focus_next(obj: FoldableContainer, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn FoldableContainer.get_focus_next(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_focus_previous(obj: FoldableContainer, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn FoldableContainer.get_focus_previous(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn FoldableContainer.force_drag<A1: IsControl>(obj: FoldableContainer, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn FoldableContainer.accessibility_drag(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn FoldableContainer.accessibility_drop(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_name(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn FoldableContainer.get_accessibility_name(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_description(obj: FoldableContainer, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn FoldableContainer.get_accessibility_description(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_live(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_accessibility_live(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_controls_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn FoldableContainer.get_accessibility_controls_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_described_by_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn FoldableContainer.get_accessibility_described_by_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_labeled_by_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn FoldableContainer.get_accessibility_labeled_by_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_accessibility_flow_to_nodes(obj: FoldableContainer, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn FoldableContainer.get_accessibility_flow_to_nodes(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_mouse_filter(obj: FoldableContainer, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn FoldableContainer.get_mouse_filter(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn FoldableContainer.get_mouse_filter_with_override(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_mouse_behavior_recursive(obj: FoldableContainer, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn FoldableContainer.get_mouse_behavior_recursive(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_force_pass_scroll_events(obj: FoldableContainer, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn FoldableContainer.is_force_pass_scroll_events(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_clip_contents(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_clipping_contents(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn FoldableContainer.grab_click_focus(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_drag_forwarding(obj: FoldableContainer, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn FoldableContainer.set_drag_preview<A0: IsControl>(obj: FoldableContainer, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn FoldableContainer.is_drag_successful(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn FoldableContainer.warp_mouse(obj: FoldableContainer, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn FoldableContainer.set_shortcut_context<A0: IsNode>(obj: FoldableContainer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn FoldableContainer.get_shortcut_context(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn FoldableContainer.update_maximum_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.update_minimum_size(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_layout_direction(obj: FoldableContainer, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn FoldableContainer.get_layout_direction(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn FoldableContainer.is_layout_rtl(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_auto_translate(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_auto_translating(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn FoldableContainer.set_localize_numeral_system(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_localizing_numeral_system(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn FoldableContainer.get_canvas_item(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_visible(obj: FoldableContainer, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn FoldableContainer.is_visible(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_visible_in_tree(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.show(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.hide(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.queue_redraw(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.move_to_front(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_as_top_level(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_set_as_top_level(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_light_mask(obj: FoldableContainer, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn FoldableContainer.get_light_mask(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_modulate(obj: FoldableContainer, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn FoldableContainer.get_modulate(obj: FoldableContainer) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_self_modulate(obj: FoldableContainer, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn FoldableContainer.get_self_modulate(obj: FoldableContainer) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_z_index(obj: FoldableContainer, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn FoldableContainer.get_z_index(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_z_as_relative(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_z_relative(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_y_sort_enabled(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn FoldableContainer.is_y_sort_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_draw_behind_parent(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_draw_behind_parent_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.draw_line(obj: FoldableContainer, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn FoldableContainer.draw_dashed_line(obj: FoldableContainer, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn FoldableContainer.draw_polyline(obj: FoldableContainer, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn FoldableContainer.draw_polyline_colors(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn FoldableContainer.draw_ellipse_arc(obj: FoldableContainer, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn FoldableContainer.draw_arc(obj: FoldableContainer, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn FoldableContainer.draw_multiline(obj: FoldableContainer, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn FoldableContainer.draw_multiline_colors(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn FoldableContainer.draw_rect(obj: FoldableContainer, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn FoldableContainer.draw_circle(obj: FoldableContainer, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn FoldableContainer.draw_ellipse(obj: FoldableContainer, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn FoldableContainer.draw_texture<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn FoldableContainer.draw_texture_rect<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn FoldableContainer.draw_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn FoldableContainer.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn FoldableContainer.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn FoldableContainer.draw_style_box<A0: IsStyleBox>(obj: FoldableContainer, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn FoldableContainer.draw_primitive(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn FoldableContainer.draw_polygon(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn FoldableContainer.draw_colored_polygon(obj: FoldableContainer, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn FoldableContainer.draw_string<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn FoldableContainer.draw_multiline_string<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn FoldableContainer.draw_string_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn FoldableContainer.draw_multiline_string_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn FoldableContainer.draw_char<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn FoldableContainer.draw_char_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn FoldableContainer.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: FoldableContainer, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn FoldableContainer.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: FoldableContainer, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn FoldableContainer.draw_set_transform(obj: FoldableContainer, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn FoldableContainer.draw_set_transform_matrix(obj: FoldableContainer, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn FoldableContainer.draw_animation_slice(obj: FoldableContainer, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn FoldableContainer.draw_end_animation(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_global_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_global_transform_with_canvas(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_viewport_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_viewport_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_canvas_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_screen_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_local_mouse_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_global_mouse_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_canvas(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_canvas_layer_node(obj: FoldableContainer) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_world_2d(obj: FoldableContainer) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_material<A0: IsMaterial>(obj: FoldableContainer, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn FoldableContainer.get_material(obj: FoldableContainer) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_instance_shader_parameter(obj: FoldableContainer, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn FoldableContainer.get_instance_shader_parameter(obj: FoldableContainer, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn FoldableContainer.set_use_parent_material(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.get_use_parent_material(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_notify_local_transform(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_local_transform_notification_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_notify_transform(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_transform_notification_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.force_update_transform(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.make_canvas_position_local(obj: FoldableContainer, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn FoldableContainer.make_input_local<A0: IsInputEvent>(obj: FoldableContainer, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn FoldableContainer.set_visibility_layer(obj: FoldableContainer, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn FoldableContainer.get_visibility_layer(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_visibility_layer_bit(obj: FoldableContainer, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn FoldableContainer.get_visibility_layer_bit(obj: FoldableContainer, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn FoldableContainer.set_texture_filter(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_texture_filter(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_texture_repeat(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_texture_repeat(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_clip_children_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_clip_children_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_oversampling_with_scale(obj: FoldableContainer, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn FoldableContainer.get_oversampling_with_scale(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn FoldableContainer.get_canvas_item(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_visible(obj: FoldableContainer, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn FoldableContainer.is_visible(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.is_visible_in_tree(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.show(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.hide(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.queue_redraw(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.move_to_front(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_as_top_level(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_set_as_top_level(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_light_mask(obj: FoldableContainer, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn FoldableContainer.get_light_mask(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_modulate(obj: FoldableContainer, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn FoldableContainer.get_modulate(obj: FoldableContainer) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_self_modulate(obj: FoldableContainer, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn FoldableContainer.get_self_modulate(obj: FoldableContainer) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_z_index(obj: FoldableContainer, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn FoldableContainer.get_z_index(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_z_as_relative(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_z_relative(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_y_sort_enabled(obj: FoldableContainer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn FoldableContainer.is_y_sort_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_draw_behind_parent(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_draw_behind_parent_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.draw_line(obj: FoldableContainer, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn FoldableContainer.draw_dashed_line(obj: FoldableContainer, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn FoldableContainer.draw_polyline(obj: FoldableContainer, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn FoldableContainer.draw_polyline_colors(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn FoldableContainer.draw_ellipse_arc(obj: FoldableContainer, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn FoldableContainer.draw_arc(obj: FoldableContainer, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn FoldableContainer.draw_multiline(obj: FoldableContainer, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn FoldableContainer.draw_multiline_colors(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn FoldableContainer.draw_rect(obj: FoldableContainer, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn FoldableContainer.draw_circle(obj: FoldableContainer, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn FoldableContainer.draw_ellipse(obj: FoldableContainer, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn FoldableContainer.draw_texture<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn FoldableContainer.draw_texture_rect<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn FoldableContainer.draw_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn FoldableContainer.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn FoldableContainer.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: FoldableContainer, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn FoldableContainer.draw_style_box<A0: IsStyleBox>(obj: FoldableContainer, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn FoldableContainer.draw_primitive(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn FoldableContainer.draw_polygon(obj: FoldableContainer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn FoldableContainer.draw_colored_polygon(obj: FoldableContainer, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn FoldableContainer.draw_string<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn FoldableContainer.draw_multiline_string<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn FoldableContainer.draw_string_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn FoldableContainer.draw_multiline_string_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn FoldableContainer.draw_char<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn FoldableContainer.draw_char_outline<A0: IsFont>(obj: FoldableContainer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn FoldableContainer.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: FoldableContainer, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn FoldableContainer.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: FoldableContainer, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn FoldableContainer.draw_set_transform(obj: FoldableContainer, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn FoldableContainer.draw_set_transform_matrix(obj: FoldableContainer, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn FoldableContainer.draw_animation_slice(obj: FoldableContainer, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn FoldableContainer.draw_end_animation(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_global_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_global_transform_with_canvas(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_viewport_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_viewport_rect(obj: FoldableContainer) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_canvas_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_screen_transform(obj: FoldableContainer) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_local_mouse_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_global_mouse_position(obj: FoldableContainer) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_canvas(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_canvas_layer_node(obj: FoldableContainer) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.get_world_2d(obj: FoldableContainer) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_material<A0: IsMaterial>(obj: FoldableContainer, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn FoldableContainer.get_material(obj: FoldableContainer) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_instance_shader_parameter(obj: FoldableContainer, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn FoldableContainer.get_instance_shader_parameter(obj: FoldableContainer, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn FoldableContainer.set_use_parent_material(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.get_use_parent_material(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_notify_local_transform(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_local_transform_notification_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_notify_transform(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_transform_notification_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.force_update_transform(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.make_canvas_position_local(obj: FoldableContainer, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn FoldableContainer.make_input_local<A0: IsInputEvent>(obj: FoldableContainer, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn FoldableContainer.set_visibility_layer(obj: FoldableContainer, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn FoldableContainer.get_visibility_layer(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_visibility_layer_bit(obj: FoldableContainer, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn FoldableContainer.get_visibility_layer_bit(obj: FoldableContainer, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn FoldableContainer.set_texture_filter(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_texture_filter(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_texture_repeat(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_texture_repeat(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_clip_children_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_clip_children_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn FoldableContainer.set_oversampling_with_scale(obj: FoldableContainer, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn FoldableContainer.get_oversampling_with_scale(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn FoldableContainer.add_sibling<A0: IsNode>(obj: FoldableContainer, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn FoldableContainer.set_name(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn FoldableContainer.get_name(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.add_child<A0: IsNode>(obj: FoldableContainer, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn FoldableContainer.remove_child<A0: IsNode>(obj: FoldableContainer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn FoldableContainer.reparent<A0: IsNode>(obj: FoldableContainer, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn FoldableContainer.get_child_count(obj: FoldableContainer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn FoldableContainer.get_children(obj: FoldableContainer, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn FoldableContainer.get_child(obj: FoldableContainer, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn FoldableContainer.has_node(obj: FoldableContainer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn FoldableContainer.get_node(obj: FoldableContainer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn FoldableContainer.get_node_or_null(obj: FoldableContainer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn FoldableContainer.get_parent(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.find_child(obj: FoldableContainer, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn FoldableContainer.find_children(obj: FoldableContainer, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn FoldableContainer.find_parent(obj: FoldableContainer, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn FoldableContainer.has_node_and_resource(obj: FoldableContainer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn FoldableContainer.get_node_and_resource(obj: FoldableContainer, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn FoldableContainer.is_inside_tree(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_part_of_edited_scene(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_ancestor_of<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn FoldableContainer.is_greater_than<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn FoldableContainer.get_path(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_path_to<A0: IsNode>(obj: FoldableContainer, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn FoldableContainer.add_to_group(obj: FoldableContainer, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn FoldableContainer.remove_from_group(obj: FoldableContainer, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn FoldableContainer.is_in_group(obj: FoldableContainer, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn FoldableContainer.move_child<A0: IsNode>(obj: FoldableContainer, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn FoldableContainer.get_groups(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_owner<A0: IsNode>(obj: FoldableContainer, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn FoldableContainer.get_owner(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_index(obj: FoldableContainer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn FoldableContainer.print_tree(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.print_tree_pretty(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_tree_string(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_tree_string_pretty(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_scene_file_path(obj: FoldableContainer, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn FoldableContainer.get_scene_file_path(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.propagate_notification(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn FoldableContainer.propagate_call(obj: FoldableContainer, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn FoldableContainer.set_physics_process(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.get_physics_process_delta_time(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_physics_processing(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_process_delta_time(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.set_process_priority(obj: FoldableContainer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn FoldableContainer.get_process_priority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_physics_process_priority(obj: FoldableContainer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn FoldableContainer.get_physics_process_priority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_processing(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_processing_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_shortcut_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_processing_shortcut_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_unhandled_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_processing_unhandled_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_unhandled_key_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_processing_unhandled_key_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_process_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.can_process(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_thread_group(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_process_thread_group(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_thread_messages(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn FoldableContainer.get_process_thread_messages(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_thread_group_order(obj: FoldableContainer, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn FoldableContainer.get_process_thread_group_order(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.queue_accessibility_update(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_accessibility_element(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_display_folded(obj: FoldableContainer, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn FoldableContainer.is_displayed_folded(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_process_internal(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_processing_internal(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_physics_process_internal(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_physics_processing_internal(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_physics_interpolation_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_physics_interpolation_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_physics_interpolated(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_physics_interpolated_and_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.reset_physics_interpolation(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_auto_translate_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn FoldableContainer.get_auto_translate_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.can_auto_translate(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_translation_domain_inherited(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_window(obj: FoldableContainer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_last_exclusive_window(obj: FoldableContainer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_tree(obj: FoldableContainer) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.create_tween(obj: FoldableContainer) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.duplicate(obj: FoldableContainer, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn FoldableContainer.replace_by<A0: IsNode>(obj: FoldableContainer, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn FoldableContainer.set_scene_instance_load_placeholder(obj: FoldableContainer, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn FoldableContainer.get_scene_instance_load_placeholder(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_editable_instance<A0: IsNode>(obj: FoldableContainer, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn FoldableContainer.is_editable_instance<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn FoldableContainer.get_viewport(obj: FoldableContainer) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.queue_free(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.request_ready(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_node_ready(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_multiplayer_authority(obj: FoldableContainer, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn FoldableContainer.get_multiplayer_authority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.is_multiplayer_authority(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.get_multiplayer(obj: FoldableContainer) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.rpc_config(obj: FoldableContainer, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn FoldableContainer.get_node_rpc_config(obj: FoldableContainer) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_editor_description(obj: FoldableContainer, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn FoldableContainer.get_editor_description(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.set_unique_name_in_owner(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn FoldableContainer.is_unique_name_in_owner(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.atr(obj: FoldableContainer, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn FoldableContainer.atr_n(obj: FoldableContainer, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn FoldableContainer.rpc(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn FoldableContainer.rpc_id(obj: FoldableContainer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn FoldableContainer.update_configuration_warnings(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn FoldableContainer.call_deferred_thread_group(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn FoldableContainer.set_deferred_thread_group(obj: FoldableContainer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn FoldableContainer.notify_deferred_thread_group(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn FoldableContainer.call_thread_safe(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn FoldableContainer.set_thread_safe(obj: FoldableContainer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn FoldableContainer.notify_thread_safe(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn FoldableContainer.add_sibling<A0: IsNode>(obj: FoldableContainer, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn FoldableContainer.set_name(obj: FoldableContainer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn FoldableContainer.get_name(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn FoldableContainer.add_child<A0: IsNode>(obj: FoldableContainer, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn FoldableContainer.remove_child<A0: IsNode>(obj: FoldableContainer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn FoldableContainer.reparent<A0: IsNode>(obj: FoldableContainer, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn FoldableContainer.get_child_count(obj: FoldableContainer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn FoldableContainer.get_children(obj: FoldableContainer, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn FoldableContainer.get_child(obj: FoldableContainer, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn FoldableContainer.has_node(obj: FoldableContainer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn FoldableContainer.get_node(obj: FoldableContainer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn FoldableContainer.get_node_or_null(obj: FoldableContainer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn FoldableContainer.get_parent(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn FoldableContainer.find_child(obj: FoldableContainer, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn FoldableContainer.find_children(obj: FoldableContainer, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn FoldableContainer.find_parent(obj: FoldableContainer, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn FoldableContainer.has_node_and_resource(obj: FoldableContainer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn FoldableContainer.get_node_and_resource(obj: FoldableContainer, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn FoldableContainer.is_inside_tree(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_part_of_edited_scene(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_ancestor_of<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn FoldableContainer.is_greater_than<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn FoldableContainer.get_path(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_path_to<A0: IsNode>(obj: FoldableContainer, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn FoldableContainer.add_to_group(obj: FoldableContainer, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn FoldableContainer.remove_from_group(obj: FoldableContainer, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn FoldableContainer.is_in_group(obj: FoldableContainer, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn FoldableContainer.move_child<A0: IsNode>(obj: FoldableContainer, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn FoldableContainer.get_groups(obj: FoldableContainer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_owner<A0: IsNode>(obj: FoldableContainer, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn FoldableContainer.get_owner(obj: FoldableContainer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_index(obj: FoldableContainer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn FoldableContainer.print_tree(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn FoldableContainer.print_tree_pretty(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_tree_string(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_tree_string_pretty(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_scene_file_path(obj: FoldableContainer, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn FoldableContainer.get_scene_file_path(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn FoldableContainer.propagate_notification(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn FoldableContainer.propagate_call(obj: FoldableContainer, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn FoldableContainer.set_physics_process(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.get_physics_process_delta_time(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_physics_processing(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_process_delta_time(obj: FoldableContainer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.set_process_priority(obj: FoldableContainer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn FoldableContainer.get_process_priority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_physics_process_priority(obj: FoldableContainer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn FoldableContainer.get_physics_process_priority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_processing(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_processing_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_shortcut_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_processing_shortcut_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_unhandled_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_processing_unhandled_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_unhandled_key_input(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_processing_unhandled_key_input(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_process_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn FoldableContainer.can_process(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_thread_group(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_process_thread_group(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_thread_messages(obj: FoldableContainer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn FoldableContainer.get_process_thread_messages(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_thread_group_order(obj: FoldableContainer, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn FoldableContainer.get_process_thread_group_order(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn FoldableContainer.queue_accessibility_update(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_accessibility_element(obj: FoldableContainer) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_display_folded(obj: FoldableContainer, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn FoldableContainer.is_displayed_folded(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_process_internal(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_processing_internal(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_physics_process_internal(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_physics_processing_internal(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_physics_interpolation_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_physics_interpolation_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_physics_interpolated(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_physics_interpolated_and_enabled(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn FoldableContainer.reset_physics_interpolation(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_auto_translate_mode(obj: FoldableContainer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn FoldableContainer.get_auto_translate_mode(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn FoldableContainer.can_auto_translate(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_translation_domain_inherited(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_window(obj: FoldableContainer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_last_exclusive_window(obj: FoldableContainer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_tree(obj: FoldableContainer) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn FoldableContainer.create_tween(obj: FoldableContainer) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn FoldableContainer.duplicate(obj: FoldableContainer, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn FoldableContainer.replace_by<A0: IsNode>(obj: FoldableContainer, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn FoldableContainer.set_scene_instance_load_placeholder(obj: FoldableContainer, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn FoldableContainer.get_scene_instance_load_placeholder(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_editable_instance<A0: IsNode>(obj: FoldableContainer, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn FoldableContainer.is_editable_instance<A0: IsNode>(obj: FoldableContainer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn FoldableContainer.get_viewport(obj: FoldableContainer) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn FoldableContainer.queue_free(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn FoldableContainer.request_ready(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_node_ready(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_multiplayer_authority(obj: FoldableContainer, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn FoldableContainer.get_multiplayer_authority(obj: FoldableContainer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn FoldableContainer.is_multiplayer_authority(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn FoldableContainer.get_multiplayer(obj: FoldableContainer) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn FoldableContainer.rpc_config(obj: FoldableContainer, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn FoldableContainer.get_node_rpc_config(obj: FoldableContainer) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_editor_description(obj: FoldableContainer, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn FoldableContainer.get_editor_description(obj: FoldableContainer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn FoldableContainer.set_unique_name_in_owner(obj: FoldableContainer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn FoldableContainer.is_unique_name_in_owner(obj: FoldableContainer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn FoldableContainer.atr(obj: FoldableContainer, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn FoldableContainer.atr_n(obj: FoldableContainer, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn FoldableContainer.rpc(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn FoldableContainer.rpc_id(obj: FoldableContainer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn FoldableContainer.update_configuration_warnings(obj: FoldableContainer) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn FoldableContainer.call_deferred_thread_group(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn FoldableContainer.set_deferred_thread_group(obj: FoldableContainer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn FoldableContainer.notify_deferred_thread_group(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn FoldableContainer.call_thread_safe(obj: FoldableContainer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn FoldableContainer.set_thread_safe(obj: FoldableContainer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn FoldableContainer.notify_thread_safe(obj: FoldableContainer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

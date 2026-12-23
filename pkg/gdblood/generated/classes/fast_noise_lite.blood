@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `FastNoiseLite` (inherits `Noise`).
 @derive(Copy)
 pub struct FastNoiseLite {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FAST_NOISE_LITE: str = "FastNoiseLite"
 
-pub fn FastNoiseLite.from_raw(raw: std.ffi.MutPtr<u8>) -> FastNoiseLite { FastNoiseLite { raw } }
+pub fn FastNoiseLite.from_id(id: u64) -> FastNoiseLite { FastNoiseLite { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn FastNoiseLite.none() -> FastNoiseLite { FastNoiseLite { raw: std.ffi.MutPtr.null() } }
-pub fn FastNoiseLite.is_null(obj: FastNoiseLite) -> bool { obj.raw.is_null() }
-pub fn FastNoiseLite.as_gd(obj: FastNoiseLite) -> Gd<FastNoiseLite> { Gd.from_raw(obj.raw) }
-pub fn FastNoiseLite.from_gd(handle: Gd<FastNoiseLite>) -> FastNoiseLite { FastNoiseLite { raw: handle.raw } }
+pub fn FastNoiseLite.none() -> FastNoiseLite { FastNoiseLite { id: 0 } }
+pub fn FastNoiseLite.is_null(obj: FastNoiseLite) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn FastNoiseLite.is_alive(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn FastNoiseLite.as_gd(obj: FastNoiseLite) -> Gd<FastNoiseLite> { Gd.from_id(obj.id) }
+pub fn FastNoiseLite.from_gd(handle: Gd<FastNoiseLite>) -> FastNoiseLite { FastNoiseLite { id: handle.id } }
 pub fn FastNoiseLite.new() -> Ref<FastNoiseLite> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("FastNoiseLite")
-    adopt_ref(FastNoiseLite.from_raw(_raw), _raw)
+    let _id = construct_id("FastNoiseLite")
+    adopt_ref(FastNoiseLite.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn FastNoiseLite.retain(obj: FastNoiseLite) -> Ref<FastNoiseLite> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `FastNoiseLite` if it is one.
 pub fn FastNoiseLite.downcast(obj: Object) -> Option<FastNoiseLite> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("FastNoiseLite") { .Some(FastNoiseLite { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("FastNoiseLite") { .Some(FastNoiseLite { id: obj.id }) } else { .None }
 }
-pub fn FastNoiseLite.as_noise(obj: FastNoiseLite) -> Noise { Noise { raw: obj.raw } }
-pub fn FastNoiseLite.as_resource(obj: FastNoiseLite) -> Resource { Resource { raw: obj.raw } }
-pub fn FastNoiseLite.as_ref_counted(obj: FastNoiseLite) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn FastNoiseLite.as_object(obj: FastNoiseLite) -> Object { Object { raw: obj.raw } }
+pub fn FastNoiseLite.as_noise(obj: FastNoiseLite) -> Noise { Noise { id: obj.id } }
+pub fn FastNoiseLite.as_resource(obj: FastNoiseLite) -> Resource { Resource { id: obj.id } }
+pub fn FastNoiseLite.as_ref_counted(obj: FastNoiseLite) -> RefCounted { RefCounted { id: obj.id } }
+pub fn FastNoiseLite.as_object(obj: FastNoiseLite) -> Object { Object { id: obj.id } }
 
 impl IsNoise for FastNoiseLite { fn to_noise(x: FastNoiseLite) -> Noise { FastNoiseLite.as_noise(x) } }
 impl IsResource for FastNoiseLite { fn to_resource(x: FastNoiseLite) -> Resource { FastNoiseLite.as_resource(x) } }
@@ -41,9 +46,9 @@ impl IsObject for FastNoiseLite { fn to_object(x: FastNoiseLite) -> Object { Fas
 impl GodotType for FastNoiseLite {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "FastNoiseLite" }
-    fn to_variant(x: FastNoiseLite) -> Variant { .Object(FastNoiseLite.as_object(x)) }
+    fn to_variant(move x: FastNoiseLite) -> Variant { .Object(FastNoiseLite.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FastNoiseLite> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FastNoiseLite.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FastNoiseLite.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -76,213 +81,213 @@ pub const FAST_NOISE_LITE_DOMAIN_WARP_FRACTAL_PROGRESSIVE: i64 = 1
 pub const FAST_NOISE_LITE_DOMAIN_WARP_FRACTAL_INDEPENDENT: i64 = 2
 pub fn FastNoiseLite.set_noise_type(obj: FastNoiseLite, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_noise_type").view_of(), 2624461392)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn FastNoiseLite.get_noise_type(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_noise_type").view_of(), 1458108610)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_seed(obj: FastNoiseLite, seed: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_seed").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), seed)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, seed)
 }
 pub fn FastNoiseLite.get_seed(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_seed").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_frequency(obj: FastNoiseLite, freq: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_frequency").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), freq)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, freq)
 }
 pub fn FastNoiseLite.get_frequency(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_frequency").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_offset(obj: FastNoiseLite, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_offset").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), offset.x, offset.y, offset.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, offset.x, offset.y, offset.z)
 }
 pub fn FastNoiseLite.get_offset(obj: FastNoiseLite) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_offset").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn FastNoiseLite.set_fractal_type(obj: FastNoiseLite, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_type").view_of(), 4132731174)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn FastNoiseLite.get_fractal_type(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_type").view_of(), 1036889279)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_fractal_octaves(obj: FastNoiseLite, octave_count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_octaves").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), octave_count)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, octave_count)
 }
 pub fn FastNoiseLite.get_fractal_octaves(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_octaves").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_fractal_lacunarity(obj: FastNoiseLite, lacunarity: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_lacunarity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), lacunarity)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, lacunarity)
 }
 pub fn FastNoiseLite.get_fractal_lacunarity(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_lacunarity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_fractal_gain(obj: FastNoiseLite, gain: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_gain").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), gain)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, gain)
 }
 pub fn FastNoiseLite.get_fractal_gain(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_gain").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_fractal_weighted_strength(obj: FastNoiseLite, weighted_strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_weighted_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), weighted_strength)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, weighted_strength)
 }
 pub fn FastNoiseLite.get_fractal_weighted_strength(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_weighted_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_fractal_ping_pong_strength(obj: FastNoiseLite, ping_pong_strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_fractal_ping_pong_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), ping_pong_strength)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ping_pong_strength)
 }
 pub fn FastNoiseLite.get_fractal_ping_pong_strength(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_fractal_ping_pong_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_cellular_distance_function(obj: FastNoiseLite, func: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_cellular_distance_function").view_of(), 1006013267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), func)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, func)
 }
 pub fn FastNoiseLite.get_cellular_distance_function(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_cellular_distance_function").view_of(), 2021274088)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_cellular_jitter(obj: FastNoiseLite, jitter: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_cellular_jitter").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), jitter)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, jitter)
 }
 pub fn FastNoiseLite.get_cellular_jitter(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_cellular_jitter").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_cellular_return_type(obj: FastNoiseLite, ret: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_cellular_return_type").view_of(), 2654169698)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), ret)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, ret)
 }
 pub fn FastNoiseLite.get_cellular_return_type(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_cellular_return_type").view_of(), 3699796343)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_enabled(obj: FastNoiseLite, domain_warp_enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if domain_warp_enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if domain_warp_enabled { 1 } else { 0 })
 }
 pub fn FastNoiseLite.is_domain_warp_enabled(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("is_domain_warp_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn FastNoiseLite.set_domain_warp_type(obj: FastNoiseLite, domain_warp_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_type").view_of(), 3629692980)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), domain_warp_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, domain_warp_type)
 }
 pub fn FastNoiseLite.get_domain_warp_type(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_type").view_of(), 2980162020)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_amplitude(obj: FastNoiseLite, domain_warp_amplitude: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_amplitude").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), domain_warp_amplitude)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, domain_warp_amplitude)
 }
 pub fn FastNoiseLite.get_domain_warp_amplitude(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_amplitude").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_frequency(obj: FastNoiseLite, domain_warp_frequency: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_frequency").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), domain_warp_frequency)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, domain_warp_frequency)
 }
 pub fn FastNoiseLite.get_domain_warp_frequency(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_frequency").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_fractal_type(obj: FastNoiseLite, domain_warp_fractal_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_fractal_type").view_of(), 3999408287)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), domain_warp_fractal_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, domain_warp_fractal_type)
 }
 pub fn FastNoiseLite.get_domain_warp_fractal_type(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_fractal_type").view_of(), 407716934)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_fractal_octaves(obj: FastNoiseLite, domain_warp_octave_count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_fractal_octaves").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), domain_warp_octave_count)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, domain_warp_octave_count)
 }
 pub fn FastNoiseLite.get_domain_warp_fractal_octaves(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_fractal_octaves").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_fractal_lacunarity(obj: FastNoiseLite, domain_warp_lacunarity: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_fractal_lacunarity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), domain_warp_lacunarity)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, domain_warp_lacunarity)
 }
 pub fn FastNoiseLite.get_domain_warp_fractal_lacunarity(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_fractal_lacunarity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.set_domain_warp_fractal_gain(obj: FastNoiseLite, domain_warp_gain: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("set_domain_warp_fractal_gain").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), domain_warp_gain)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, domain_warp_gain)
 }
 pub fn FastNoiseLite.get_domain_warp_fractal_gain(obj: FastNoiseLite) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FastNoiseLite").view_of(), std.bytes.of_str("get_domain_warp_fractal_gain").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn FastNoiseLite.on_changed<T: Class + std.Storable + std.Portable>(obj: FastNoiseLite, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FastNoiseLite.as_object(obj), "FastNoiseLite", "changed", me, handler.name, flags) }
 pub fn FastNoiseLite.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: FastNoiseLite, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FastNoiseLite.as_object(obj), "FastNoiseLite", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Noise.
-pub fn FastNoiseLite.get_noise_1d(obj: FastNoiseLite, x: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_1d(Noise.from_raw(obj.raw), x) }
-pub fn FastNoiseLite.get_noise_2d(obj: FastNoiseLite, x: f64, y: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_2d(Noise.from_raw(obj.raw), x, y) }
-pub fn FastNoiseLite.get_noise_2dv(obj: FastNoiseLite, v: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_2dv(Noise.from_raw(obj.raw), v) }
-pub fn FastNoiseLite.get_noise_3d(obj: FastNoiseLite, x: f64, y: f64, z: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_3d(Noise.from_raw(obj.raw), x, y, z) }
-pub fn FastNoiseLite.get_noise_3dv(obj: FastNoiseLite, v: Vector3) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_3dv(Noise.from_raw(obj.raw), v) }
-pub fn FastNoiseLite.get_image(obj: FastNoiseLite, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, normalize: bool = true) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_image(Noise.from_raw(obj.raw), width, height, invert, in_3d_space, normalize) }
-pub fn FastNoiseLite.get_seamless_image(obj: FastNoiseLite, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_seamless_image(Noise.from_raw(obj.raw), width, height, invert, in_3d_space, skirt, normalize) }
-pub fn FastNoiseLite.get_image_3d(obj: FastNoiseLite, width: i64, height: i64, depth: i64, invert: bool = false, normalize: bool = true) -> Held<Vec<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_image_3d(Noise.from_raw(obj.raw), width, height, depth, invert, normalize) }
-pub fn FastNoiseLite.get_seamless_image_3d(obj: FastNoiseLite, width: i64, height: i64, depth: i64, invert: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> Held<Vec<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_seamless_image_3d(Noise.from_raw(obj.raw), width, height, depth, invert, skirt, normalize) }
+pub fn FastNoiseLite.get_noise_1d(obj: FastNoiseLite, x: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_1d(Noise.from_id(obj.id), x) }
+pub fn FastNoiseLite.get_noise_2d(obj: FastNoiseLite, x: f64, y: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_2d(Noise.from_id(obj.id), x, y) }
+pub fn FastNoiseLite.get_noise_2dv(obj: FastNoiseLite, v: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_2dv(Noise.from_id(obj.id), v) }
+pub fn FastNoiseLite.get_noise_3d(obj: FastNoiseLite, x: f64, y: f64, z: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_3d(Noise.from_id(obj.id), x, y, z) }
+pub fn FastNoiseLite.get_noise_3dv(obj: FastNoiseLite, v: Vector3) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Noise.get_noise_3dv(Noise.from_id(obj.id), v) }
+pub fn FastNoiseLite.get_image(obj: FastNoiseLite, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, normalize: bool = true) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_image(Noise.from_id(obj.id), width, height, invert, in_3d_space, normalize) }
+pub fn FastNoiseLite.get_seamless_image(obj: FastNoiseLite, width: i64, height: i64, invert: bool = false, in_3d_space: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_seamless_image(Noise.from_id(obj.id), width, height, invert, in_3d_space, skirt, normalize) }
+pub fn FastNoiseLite.get_image_3d(obj: FastNoiseLite, width: i64, height: i64, depth: i64, invert: bool = false, normalize: bool = true) -> Held<Vec<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_image_3d(Noise.from_id(obj.id), width, height, depth, invert, normalize) }
+pub fn FastNoiseLite.get_seamless_image_3d(obj: FastNoiseLite, width: i64, height: i64, depth: i64, invert: bool = false, skirt: f64 = 0.1, normalize: bool = true) -> Held<Vec<Image>> needs { gdblood_sys.GdExtensionDispatch } { Noise.get_seamless_image_3d(Noise.from_id(obj.id), width, height, depth, invert, skirt, normalize) }
 
 // Inherited from Resource.
-pub fn FastNoiseLite.set_path(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn FastNoiseLite.take_over_path(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn FastNoiseLite.get_path(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.set_path_cache(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn FastNoiseLite.set_name(obj: FastNoiseLite, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn FastNoiseLite.get_name(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.get_rid(obj: FastNoiseLite) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.set_local_to_scene(obj: FastNoiseLite, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn FastNoiseLite.is_local_to_scene(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.get_local_scene(obj: FastNoiseLite) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.setup_local_to_scene(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.reset_state(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.set_id_for_path(obj: FastNoiseLite, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn FastNoiseLite.get_id_for_path(obj: FastNoiseLite, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn FastNoiseLite.is_built_in(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.set_scene_unique_id(obj: FastNoiseLite, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn FastNoiseLite.get_scene_unique_id(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.emit_changed(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn FastNoiseLite.duplicate(obj: FastNoiseLite, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn FastNoiseLite.duplicate_deep(obj: FastNoiseLite, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn FastNoiseLite.copy_from_resource<A0: IsResource>(obj: FastNoiseLite, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn FastNoiseLite.set_path(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn FastNoiseLite.take_over_path(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn FastNoiseLite.get_path(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.set_path_cache(obj: FastNoiseLite, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn FastNoiseLite.set_name(obj: FastNoiseLite, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn FastNoiseLite.get_name(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.get_rid(obj: FastNoiseLite) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.set_local_to_scene(obj: FastNoiseLite, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn FastNoiseLite.is_local_to_scene(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.get_local_scene(obj: FastNoiseLite) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.setup_local_to_scene(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.reset_state(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.set_id_for_path(obj: FastNoiseLite, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn FastNoiseLite.get_id_for_path(obj: FastNoiseLite, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn FastNoiseLite.is_built_in(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.set_scene_unique_id(obj: FastNoiseLite, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn FastNoiseLite.get_scene_unique_id(obj: FastNoiseLite) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.emit_changed(obj: FastNoiseLite) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn FastNoiseLite.duplicate(obj: FastNoiseLite, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn FastNoiseLite.duplicate_deep(obj: FastNoiseLite, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn FastNoiseLite.copy_from_resource<A0: IsResource>(obj: FastNoiseLite, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn FastNoiseLite.init_ref(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn FastNoiseLite.reference(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn FastNoiseLite.unreference(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn FastNoiseLite.get_reference_count(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn FastNoiseLite.init_ref(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn FastNoiseLite.reference(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn FastNoiseLite.unreference(obj: FastNoiseLite) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn FastNoiseLite.get_reference_count(obj: FastNoiseLite) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

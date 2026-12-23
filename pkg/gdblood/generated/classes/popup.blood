@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Popup` (inherits `Window`).
 @derive(Copy)
 pub struct Popup {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_POPUP: str = "Popup"
 
-pub fn Popup.from_raw(raw: std.ffi.MutPtr<u8>) -> Popup { Popup { raw } }
+pub fn Popup.from_id(id: u64) -> Popup { Popup { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Popup.none() -> Popup { Popup { raw: std.ffi.MutPtr.null() } }
-pub fn Popup.is_null(obj: Popup) -> bool { obj.raw.is_null() }
-pub fn Popup.as_gd(obj: Popup) -> Gd<Popup> { Gd.from_raw(obj.raw) }
-pub fn Popup.from_gd(handle: Gd<Popup>) -> Popup { Popup { raw: handle.raw } }
+pub fn Popup.none() -> Popup { Popup { id: 0 } }
+pub fn Popup.is_null(obj: Popup) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Popup.is_alive(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Popup.as_gd(obj: Popup) -> Gd<Popup> { Gd.from_id(obj.id) }
+pub fn Popup.from_gd(handle: Gd<Popup>) -> Popup { Popup { id: handle.id } }
 pub fn Popup.new() -> Popup needs { gdblood_sys.GdExtensionDispatch } {
-    Popup.from_raw(construct_raw("Popup"))
+    Popup.from_id(construct_id("Popup"))
 }
 /// Returns the object as `Popup` if it is one.
 pub fn Popup.downcast(obj: Object) -> Option<Popup> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Popup") { .Some(Popup { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Popup") { .Some(Popup { id: obj.id }) } else { .None }
 }
-pub fn Popup.as_window(obj: Popup) -> Window { Window { raw: obj.raw } }
-pub fn Popup.as_viewport(obj: Popup) -> Viewport { Viewport { raw: obj.raw } }
-pub fn Popup.as_node(obj: Popup) -> Node { Node { raw: obj.raw } }
-pub fn Popup.as_object(obj: Popup) -> Object { Object { raw: obj.raw } }
+pub fn Popup.as_window(obj: Popup) -> Window { Window { id: obj.id } }
+pub fn Popup.as_viewport(obj: Popup) -> Viewport { Viewport { id: obj.id } }
+pub fn Popup.as_node(obj: Popup) -> Node { Node { id: obj.id } }
+pub fn Popup.as_object(obj: Popup) -> Object { Object { id: obj.id } }
 
 impl IsNode for Popup { fn to_node(x: Popup) -> Node { Popup.as_node(x) } }
 impl IsObject for Popup { fn to_object(x: Popup) -> Object { Popup.as_object(x) } }
 impl GodotType for Popup {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Popup" }
-    fn to_variant(x: Popup) -> Variant { .Object(Popup.as_object(x)) }
+    fn to_variant(move x: Popup) -> Variant { .Object(Popup.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Popup> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Popup.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Popup.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -74,388 +79,388 @@ pub fn Popup.on_editor_description_changed<T: Class + std.Storable + std.Portabl
 pub fn Popup.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Popup, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Popup.as_object(obj), "Popup", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Window.
-pub fn Popup.set_title(obj: Popup, title: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_title(Window.from_raw(obj.raw), title) }
-pub fn Popup.get_title(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_title(Window.from_raw(obj.raw)) }
-pub fn Popup.set_initial_position(obj: Popup, initial_position: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_initial_position(Window.from_raw(obj.raw), initial_position) }
-pub fn Popup.get_initial_position(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_initial_position(Window.from_raw(obj.raw)) }
-pub fn Popup.set_current_screen(obj: Popup, index: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_current_screen(Window.from_raw(obj.raw), index) }
-pub fn Popup.get_current_screen(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_current_screen(Window.from_raw(obj.raw)) }
-pub fn Popup.set_position(obj: Popup, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_position(Window.from_raw(obj.raw), position) }
-pub fn Popup.get_position(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position(Window.from_raw(obj.raw)) }
-pub fn Popup.move_to_center(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_center(Window.from_raw(obj.raw)) }
-pub fn Popup.set_size(obj: Popup, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_size(Window.from_raw(obj.raw), size) }
-pub fn Popup.get_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size(Window.from_raw(obj.raw)) }
-pub fn Popup.reset_size(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.reset_size(Window.from_raw(obj.raw)) }
-pub fn Popup.get_position_with_decorations(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position_with_decorations(Window.from_raw(obj.raw)) }
-pub fn Popup.get_size_with_decorations(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size_with_decorations(Window.from_raw(obj.raw)) }
-pub fn Popup.set_max_size(obj: Popup, max_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_max_size(Window.from_raw(obj.raw), max_size) }
-pub fn Popup.get_max_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_max_size(Window.from_raw(obj.raw)) }
-pub fn Popup.set_min_size(obj: Popup, min_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_min_size(Window.from_raw(obj.raw), min_size) }
-pub fn Popup.get_min_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_min_size(Window.from_raw(obj.raw)) }
-pub fn Popup.set_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mode(Window.from_raw(obj.raw), mode) }
-pub fn Popup.get_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_mode(Window.from_raw(obj.raw)) }
-pub fn Popup.set_flag(obj: Popup, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_flag(Window.from_raw(obj.raw), flag, enabled) }
-pub fn Popup.get_flag(obj: Popup, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_flag(Window.from_raw(obj.raw), flag) }
-pub fn Popup.set_hdr_output_requested(obj: Popup, requested: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_hdr_output_requested(Window.from_raw(obj.raw), requested) }
-pub fn Popup.is_hdr_output_requested(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_hdr_output_requested(Window.from_raw(obj.raw)) }
-pub fn Popup.get_output_max_linear_value(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_output_max_linear_value(Window.from_raw(obj.raw)) }
-pub fn Popup.is_maximize_allowed(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_maximize_allowed(Window.from_raw(obj.raw)) }
-pub fn Popup.request_attention(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.request_attention(Window.from_raw(obj.raw)) }
-pub fn Popup.set_taskbar_progress_value(obj: Popup, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_value(Window.from_raw(obj.raw), value) }
-pub fn Popup.set_taskbar_progress_state(obj: Popup, state: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_state(Window.from_raw(obj.raw), state) }
-pub fn Popup.move_to_foreground(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_foreground(Window.from_raw(obj.raw)) }
-pub fn Popup.set_visible(obj: Popup, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_visible(Window.from_raw(obj.raw), visible) }
-pub fn Popup.is_visible(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_visible(Window.from_raw(obj.raw)) }
-pub fn Popup.hide(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.hide(Window.from_raw(obj.raw)) }
-pub fn Popup.show(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.show(Window.from_raw(obj.raw)) }
-pub fn Popup.set_transient(obj: Popup, transient: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient(Window.from_raw(obj.raw), transient) }
-pub fn Popup.is_transient(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient(Window.from_raw(obj.raw)) }
-pub fn Popup.set_transient_to_focused(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient_to_focused(Window.from_raw(obj.raw), enable) }
-pub fn Popup.is_transient_to_focused(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient_to_focused(Window.from_raw(obj.raw)) }
-pub fn Popup.set_exclusive(obj: Popup, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_exclusive(Window.from_raw(obj.raw), exclusive) }
-pub fn Popup.is_exclusive(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_exclusive(Window.from_raw(obj.raw)) }
-pub fn Popup.set_unparent_when_invisible(obj: Popup, unparent: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_unparent_when_invisible(Window.from_raw(obj.raw), unparent) }
-pub fn Popup.can_draw(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.can_draw(Window.from_raw(obj.raw)) }
-pub fn Popup.has_focus(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_focus(Window.from_raw(obj.raw)) }
-pub fn Popup.grab_focus(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.grab_focus(Window.from_raw(obj.raw)) }
-pub fn Popup.start_drag(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.start_drag(Window.from_raw(obj.raw)) }
-pub fn Popup.start_resize(obj: Popup, edge: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.start_resize(Window.from_raw(obj.raw), edge) }
-pub fn Popup.set_ime_active(obj: Popup, active: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_active(Window.from_raw(obj.raw), active) }
-pub fn Popup.set_ime_position(obj: Popup, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_position(Window.from_raw(obj.raw), position) }
-pub fn Popup.is_embedded(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_embedded(Window.from_raw(obj.raw)) }
-pub fn Popup.get_contents_minimum_size(obj: Popup) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Window.get_contents_minimum_size(Window.from_raw(obj.raw)) }
-pub fn Popup.set_force_native(obj: Popup, force_native: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_force_native(Window.from_raw(obj.raw), force_native) }
-pub fn Popup.get_force_native(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_force_native(Window.from_raw(obj.raw)) }
-pub fn Popup.set_content_scale_size(obj: Popup, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_size(Window.from_raw(obj.raw), size) }
-pub fn Popup.get_content_scale_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_size(Window.from_raw(obj.raw)) }
-pub fn Popup.set_content_scale_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_mode(Window.from_raw(obj.raw), mode) }
-pub fn Popup.get_content_scale_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_mode(Window.from_raw(obj.raw)) }
-pub fn Popup.set_content_scale_aspect(obj: Popup, aspect: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_aspect(Window.from_raw(obj.raw), aspect) }
-pub fn Popup.get_content_scale_aspect(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_aspect(Window.from_raw(obj.raw)) }
-pub fn Popup.set_content_scale_stretch(obj: Popup, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_stretch(Window.from_raw(obj.raw), stretch) }
-pub fn Popup.get_content_scale_stretch(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_stretch(Window.from_raw(obj.raw)) }
-pub fn Popup.set_nonclient_area(obj: Popup, area: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_nonclient_area(Window.from_raw(obj.raw), area) }
-pub fn Popup.get_nonclient_area(obj: Popup) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_nonclient_area(Window.from_raw(obj.raw)) }
-pub fn Popup.set_keep_title_visible(obj: Popup, title_visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_keep_title_visible(Window.from_raw(obj.raw), title_visible) }
-pub fn Popup.get_keep_title_visible(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_keep_title_visible(Window.from_raw(obj.raw)) }
-pub fn Popup.set_content_scale_factor(obj: Popup, factor: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_factor(Window.from_raw(obj.raw), factor) }
-pub fn Popup.get_content_scale_factor(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_factor(Window.from_raw(obj.raw)) }
-pub fn Popup.set_mouse_passthrough_polygon(obj: Popup, polygon: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mouse_passthrough_polygon(Window.from_raw(obj.raw), polygon) }
-pub fn Popup.get_mouse_passthrough_polygon(obj: Popup) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Window.get_mouse_passthrough_polygon(Window.from_raw(obj.raw)) }
-pub fn Popup.set_wrap_controls(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_wrap_controls(Window.from_raw(obj.raw), enable) }
-pub fn Popup.is_wrapping_controls(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_wrapping_controls(Window.from_raw(obj.raw)) }
-pub fn Popup.child_controls_changed(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.child_controls_changed(Window.from_raw(obj.raw)) }
-pub fn Popup.set_theme<A0: IsTheme>(obj: Popup, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme(Window.from_raw(obj.raw), theme) }
-pub fn Popup.get_theme(obj: Popup) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme(Window.from_raw(obj.raw)) }
-pub fn Popup.set_theme_type_variation(obj: Popup, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme_type_variation(Window.from_raw(obj.raw), theme_type) }
-pub fn Popup.get_theme_type_variation(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_type_variation(Window.from_raw(obj.raw)) }
-pub fn Popup.begin_bulk_theme_override(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.begin_bulk_theme_override(Window.from_raw(obj.raw)) }
-pub fn Popup.end_bulk_theme_override(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.end_bulk_theme_override(Window.from_raw(obj.raw)) }
-pub fn Popup.add_theme_icon_override<A1: IsTexture2D>(obj: Popup, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_icon_override(Window.from_raw(obj.raw), name, texture) }
-pub fn Popup.add_theme_stylebox_override<A1: IsStyleBox>(obj: Popup, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_stylebox_override(Window.from_raw(obj.raw), name, stylebox) }
-pub fn Popup.add_theme_font_override<A1: IsFont>(obj: Popup, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_override(Window.from_raw(obj.raw), name, font) }
-pub fn Popup.add_theme_font_size_override(obj: Popup, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_size_override(Window.from_raw(obj.raw), name, font_size) }
-pub fn Popup.add_theme_color_override(obj: Popup, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_color_override(Window.from_raw(obj.raw), name, color) }
-pub fn Popup.add_theme_constant_override(obj: Popup, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_constant_override(Window.from_raw(obj.raw), name, constant) }
-pub fn Popup.remove_theme_icon_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_icon_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.remove_theme_stylebox_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_stylebox_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.remove_theme_font_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.remove_theme_font_size_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_size_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.remove_theme_color_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_color_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.remove_theme_constant_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_constant_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.get_theme_icon(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_icon(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_stylebox(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_stylebox(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_font(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_font_size(obj: Popup, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font_size(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_color(obj: Popup, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_color(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_constant(obj: Popup, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_constant(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_icon_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_stylebox_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_font_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_font_size_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_color_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_constant_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant_override(Window.from_raw(obj.raw), name) }
-pub fn Popup.has_theme_icon(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_stylebox(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_font(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_font_size(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_color(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.has_theme_constant(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant(Window.from_raw(obj.raw), name, theme_type) }
-pub fn Popup.get_theme_default_base_scale(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_base_scale(Window.from_raw(obj.raw)) }
-pub fn Popup.get_theme_default_font(obj: Popup) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font(Window.from_raw(obj.raw)) }
-pub fn Popup.get_theme_default_font_size(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font_size(Window.from_raw(obj.raw)) }
-pub fn Popup.get_window_id(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_window_id(Window.from_raw(obj.raw)) }
-pub fn Popup.set_accessibility_name(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_name(Window.from_raw(obj.raw), name) }
-pub fn Popup.get_accessibility_name(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_name(Window.from_raw(obj.raw)) }
-pub fn Popup.set_accessibility_description(obj: Popup, description: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_description(Window.from_raw(obj.raw), description) }
-pub fn Popup.get_accessibility_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_description(Window.from_raw(obj.raw)) }
-pub fn Popup.set_layout_direction(obj: Popup, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_layout_direction(Window.from_raw(obj.raw), direction) }
-pub fn Popup.get_layout_direction(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_layout_direction(Window.from_raw(obj.raw)) }
-pub fn Popup.is_layout_rtl(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_layout_rtl(Window.from_raw(obj.raw)) }
-pub fn Popup.set_auto_translate(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_auto_translate(Window.from_raw(obj.raw), enable) }
-pub fn Popup.is_auto_translating(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_auto_translating(Window.from_raw(obj.raw)) }
-pub fn Popup.set_use_font_oversampling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_use_font_oversampling(Window.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_font_oversampling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_using_font_oversampling(Window.from_raw(obj.raw)) }
-pub fn Popup.popup(obj: Popup, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup(Window.from_raw(obj.raw), rect) }
-pub fn Popup.popup_on_parent(obj: Popup, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_on_parent(Window.from_raw(obj.raw), parent_rect) }
-pub fn Popup.popup_centered(obj: Popup, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered(Window.from_raw(obj.raw), minsize) }
-pub fn Popup.popup_centered_ratio(obj: Popup, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_ratio(Window.from_raw(obj.raw), ratio) }
-pub fn Popup.popup_centered_clamped(obj: Popup, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_clamped(Window.from_raw(obj.raw), minsize, fallback_ratio) }
-pub fn Popup.popup_exclusive<A0: IsNode>(obj: Popup, from_node: A0, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive(Window.from_raw(obj.raw), from_node, rect) }
-pub fn Popup.popup_exclusive_on_parent<A0: IsNode>(obj: Popup, from_node: A0, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_on_parent(Window.from_raw(obj.raw), from_node, parent_rect) }
-pub fn Popup.popup_exclusive_centered<A0: IsNode>(obj: Popup, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered(Window.from_raw(obj.raw), from_node, minsize) }
-pub fn Popup.popup_exclusive_centered_ratio<A0: IsNode>(obj: Popup, from_node: A0, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_ratio(Window.from_raw(obj.raw), from_node, ratio) }
-pub fn Popup.popup_exclusive_centered_clamped<A0: IsNode>(obj: Popup, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_clamped(Window.from_raw(obj.raw), from_node, minsize, fallback_ratio) }
+pub fn Popup.set_title(obj: Popup, title: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_title(Window.from_id(obj.id), title) }
+pub fn Popup.get_title(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_title(Window.from_id(obj.id)) }
+pub fn Popup.set_initial_position(obj: Popup, initial_position: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_initial_position(Window.from_id(obj.id), initial_position) }
+pub fn Popup.get_initial_position(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_initial_position(Window.from_id(obj.id)) }
+pub fn Popup.set_current_screen(obj: Popup, index: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_current_screen(Window.from_id(obj.id), index) }
+pub fn Popup.get_current_screen(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_current_screen(Window.from_id(obj.id)) }
+pub fn Popup.set_position(obj: Popup, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_position(Window.from_id(obj.id), position) }
+pub fn Popup.get_position(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position(Window.from_id(obj.id)) }
+pub fn Popup.move_to_center(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_center(Window.from_id(obj.id)) }
+pub fn Popup.set_size(obj: Popup, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_size(Window.from_id(obj.id), size) }
+pub fn Popup.get_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size(Window.from_id(obj.id)) }
+pub fn Popup.reset_size(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.reset_size(Window.from_id(obj.id)) }
+pub fn Popup.get_position_with_decorations(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position_with_decorations(Window.from_id(obj.id)) }
+pub fn Popup.get_size_with_decorations(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size_with_decorations(Window.from_id(obj.id)) }
+pub fn Popup.set_max_size(obj: Popup, max_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_max_size(Window.from_id(obj.id), max_size) }
+pub fn Popup.get_max_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_max_size(Window.from_id(obj.id)) }
+pub fn Popup.set_min_size(obj: Popup, min_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_min_size(Window.from_id(obj.id), min_size) }
+pub fn Popup.get_min_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_min_size(Window.from_id(obj.id)) }
+pub fn Popup.set_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mode(Window.from_id(obj.id), mode) }
+pub fn Popup.get_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_mode(Window.from_id(obj.id)) }
+pub fn Popup.set_flag(obj: Popup, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_flag(Window.from_id(obj.id), flag, enabled) }
+pub fn Popup.get_flag(obj: Popup, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_flag(Window.from_id(obj.id), flag) }
+pub fn Popup.set_hdr_output_requested(obj: Popup, requested: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_hdr_output_requested(Window.from_id(obj.id), requested) }
+pub fn Popup.is_hdr_output_requested(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_hdr_output_requested(Window.from_id(obj.id)) }
+pub fn Popup.get_output_max_linear_value(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_output_max_linear_value(Window.from_id(obj.id)) }
+pub fn Popup.is_maximize_allowed(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_maximize_allowed(Window.from_id(obj.id)) }
+pub fn Popup.request_attention(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.request_attention(Window.from_id(obj.id)) }
+pub fn Popup.set_taskbar_progress_value(obj: Popup, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_value(Window.from_id(obj.id), value) }
+pub fn Popup.set_taskbar_progress_state(obj: Popup, state: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_state(Window.from_id(obj.id), state) }
+pub fn Popup.move_to_foreground(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_foreground(Window.from_id(obj.id)) }
+pub fn Popup.set_visible(obj: Popup, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_visible(Window.from_id(obj.id), visible) }
+pub fn Popup.is_visible(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_visible(Window.from_id(obj.id)) }
+pub fn Popup.hide(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.hide(Window.from_id(obj.id)) }
+pub fn Popup.show(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.show(Window.from_id(obj.id)) }
+pub fn Popup.set_transient(obj: Popup, transient: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient(Window.from_id(obj.id), transient) }
+pub fn Popup.is_transient(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient(Window.from_id(obj.id)) }
+pub fn Popup.set_transient_to_focused(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient_to_focused(Window.from_id(obj.id), enable) }
+pub fn Popup.is_transient_to_focused(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient_to_focused(Window.from_id(obj.id)) }
+pub fn Popup.set_exclusive(obj: Popup, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_exclusive(Window.from_id(obj.id), exclusive) }
+pub fn Popup.is_exclusive(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_exclusive(Window.from_id(obj.id)) }
+pub fn Popup.set_unparent_when_invisible(obj: Popup, unparent: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_unparent_when_invisible(Window.from_id(obj.id), unparent) }
+pub fn Popup.can_draw(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.can_draw(Window.from_id(obj.id)) }
+pub fn Popup.has_focus(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_focus(Window.from_id(obj.id)) }
+pub fn Popup.grab_focus(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.grab_focus(Window.from_id(obj.id)) }
+pub fn Popup.start_drag(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.start_drag(Window.from_id(obj.id)) }
+pub fn Popup.start_resize(obj: Popup, edge: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.start_resize(Window.from_id(obj.id), edge) }
+pub fn Popup.set_ime_active(obj: Popup, active: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_active(Window.from_id(obj.id), active) }
+pub fn Popup.set_ime_position(obj: Popup, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_position(Window.from_id(obj.id), position) }
+pub fn Popup.is_embedded(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_embedded(Window.from_id(obj.id)) }
+pub fn Popup.get_contents_minimum_size(obj: Popup) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Window.get_contents_minimum_size(Window.from_id(obj.id)) }
+pub fn Popup.set_force_native(obj: Popup, force_native: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_force_native(Window.from_id(obj.id), force_native) }
+pub fn Popup.get_force_native(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_force_native(Window.from_id(obj.id)) }
+pub fn Popup.set_content_scale_size(obj: Popup, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_size(Window.from_id(obj.id), size) }
+pub fn Popup.get_content_scale_size(obj: Popup) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_size(Window.from_id(obj.id)) }
+pub fn Popup.set_content_scale_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_mode(Window.from_id(obj.id), mode) }
+pub fn Popup.get_content_scale_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_mode(Window.from_id(obj.id)) }
+pub fn Popup.set_content_scale_aspect(obj: Popup, aspect: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_aspect(Window.from_id(obj.id), aspect) }
+pub fn Popup.get_content_scale_aspect(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_aspect(Window.from_id(obj.id)) }
+pub fn Popup.set_content_scale_stretch(obj: Popup, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_stretch(Window.from_id(obj.id), stretch) }
+pub fn Popup.get_content_scale_stretch(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_stretch(Window.from_id(obj.id)) }
+pub fn Popup.set_nonclient_area(obj: Popup, area: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_nonclient_area(Window.from_id(obj.id), area) }
+pub fn Popup.get_nonclient_area(obj: Popup) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_nonclient_area(Window.from_id(obj.id)) }
+pub fn Popup.set_keep_title_visible(obj: Popup, title_visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_keep_title_visible(Window.from_id(obj.id), title_visible) }
+pub fn Popup.get_keep_title_visible(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_keep_title_visible(Window.from_id(obj.id)) }
+pub fn Popup.set_content_scale_factor(obj: Popup, factor: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_factor(Window.from_id(obj.id), factor) }
+pub fn Popup.get_content_scale_factor(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_factor(Window.from_id(obj.id)) }
+pub fn Popup.set_mouse_passthrough_polygon(obj: Popup, polygon: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mouse_passthrough_polygon(Window.from_id(obj.id), polygon) }
+pub fn Popup.get_mouse_passthrough_polygon(obj: Popup) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Window.get_mouse_passthrough_polygon(Window.from_id(obj.id)) }
+pub fn Popup.set_wrap_controls(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_wrap_controls(Window.from_id(obj.id), enable) }
+pub fn Popup.is_wrapping_controls(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_wrapping_controls(Window.from_id(obj.id)) }
+pub fn Popup.child_controls_changed(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.child_controls_changed(Window.from_id(obj.id)) }
+pub fn Popup.set_theme<A0: IsTheme>(obj: Popup, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme(Window.from_id(obj.id), theme) }
+pub fn Popup.get_theme(obj: Popup) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme(Window.from_id(obj.id)) }
+pub fn Popup.set_theme_type_variation(obj: Popup, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme_type_variation(Window.from_id(obj.id), theme_type) }
+pub fn Popup.get_theme_type_variation(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_type_variation(Window.from_id(obj.id)) }
+pub fn Popup.begin_bulk_theme_override(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.begin_bulk_theme_override(Window.from_id(obj.id)) }
+pub fn Popup.end_bulk_theme_override(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Window.end_bulk_theme_override(Window.from_id(obj.id)) }
+pub fn Popup.add_theme_icon_override<A1: IsTexture2D>(obj: Popup, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_icon_override(Window.from_id(obj.id), name, texture) }
+pub fn Popup.add_theme_stylebox_override<A1: IsStyleBox>(obj: Popup, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_stylebox_override(Window.from_id(obj.id), name, stylebox) }
+pub fn Popup.add_theme_font_override<A1: IsFont>(obj: Popup, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_override(Window.from_id(obj.id), name, font) }
+pub fn Popup.add_theme_font_size_override(obj: Popup, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_size_override(Window.from_id(obj.id), name, font_size) }
+pub fn Popup.add_theme_color_override(obj: Popup, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_color_override(Window.from_id(obj.id), name, color) }
+pub fn Popup.add_theme_constant_override(obj: Popup, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_constant_override(Window.from_id(obj.id), name, constant) }
+pub fn Popup.remove_theme_icon_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_icon_override(Window.from_id(obj.id), name) }
+pub fn Popup.remove_theme_stylebox_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_stylebox_override(Window.from_id(obj.id), name) }
+pub fn Popup.remove_theme_font_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_override(Window.from_id(obj.id), name) }
+pub fn Popup.remove_theme_font_size_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_size_override(Window.from_id(obj.id), name) }
+pub fn Popup.remove_theme_color_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_color_override(Window.from_id(obj.id), name) }
+pub fn Popup.remove_theme_constant_override(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_constant_override(Window.from_id(obj.id), name) }
+pub fn Popup.get_theme_icon(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_icon(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_stylebox(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_stylebox(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_font(obj: Popup, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_font_size(obj: Popup, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font_size(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_color(obj: Popup, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_color(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_constant(obj: Popup, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_constant(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_icon_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_stylebox_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_font_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_font_size_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_color_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_constant_override(obj: Popup, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant_override(Window.from_id(obj.id), name) }
+pub fn Popup.has_theme_icon(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_stylebox(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_font(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_font_size(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_color(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.has_theme_constant(obj: Popup, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant(Window.from_id(obj.id), name, theme_type) }
+pub fn Popup.get_theme_default_base_scale(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_base_scale(Window.from_id(obj.id)) }
+pub fn Popup.get_theme_default_font(obj: Popup) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font(Window.from_id(obj.id)) }
+pub fn Popup.get_theme_default_font_size(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font_size(Window.from_id(obj.id)) }
+pub fn Popup.get_window_id(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_window_id(Window.from_id(obj.id)) }
+pub fn Popup.set_accessibility_name(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_name(Window.from_id(obj.id), name) }
+pub fn Popup.get_accessibility_name(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_name(Window.from_id(obj.id)) }
+pub fn Popup.set_accessibility_description(obj: Popup, description: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_description(Window.from_id(obj.id), description) }
+pub fn Popup.get_accessibility_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_description(Window.from_id(obj.id)) }
+pub fn Popup.set_layout_direction(obj: Popup, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_layout_direction(Window.from_id(obj.id), direction) }
+pub fn Popup.get_layout_direction(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_layout_direction(Window.from_id(obj.id)) }
+pub fn Popup.is_layout_rtl(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_layout_rtl(Window.from_id(obj.id)) }
+pub fn Popup.set_auto_translate(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_auto_translate(Window.from_id(obj.id), enable) }
+pub fn Popup.is_auto_translating(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_auto_translating(Window.from_id(obj.id)) }
+pub fn Popup.set_use_font_oversampling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_use_font_oversampling(Window.from_id(obj.id), enable) }
+pub fn Popup.is_using_font_oversampling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_using_font_oversampling(Window.from_id(obj.id)) }
+pub fn Popup.popup(obj: Popup, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup(Window.from_id(obj.id), rect) }
+pub fn Popup.popup_on_parent(obj: Popup, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_on_parent(Window.from_id(obj.id), parent_rect) }
+pub fn Popup.popup_centered(obj: Popup, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered(Window.from_id(obj.id), minsize) }
+pub fn Popup.popup_centered_ratio(obj: Popup, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_ratio(Window.from_id(obj.id), ratio) }
+pub fn Popup.popup_centered_clamped(obj: Popup, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_clamped(Window.from_id(obj.id), minsize, fallback_ratio) }
+pub fn Popup.popup_exclusive<A0: IsNode>(obj: Popup, from_node: A0, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive(Window.from_id(obj.id), from_node, rect) }
+pub fn Popup.popup_exclusive_on_parent<A0: IsNode>(obj: Popup, from_node: A0, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_on_parent(Window.from_id(obj.id), from_node, parent_rect) }
+pub fn Popup.popup_exclusive_centered<A0: IsNode>(obj: Popup, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered(Window.from_id(obj.id), from_node, minsize) }
+pub fn Popup.popup_exclusive_centered_ratio<A0: IsNode>(obj: Popup, from_node: A0, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_ratio(Window.from_id(obj.id), from_node, ratio) }
+pub fn Popup.popup_exclusive_centered_clamped<A0: IsNode>(obj: Popup, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_clamped(Window.from_id(obj.id), from_node, minsize, fallback_ratio) }
 
 // Inherited from Viewport.
-pub fn Popup.set_world_2d<A0: IsWorld2D>(obj: Popup, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_raw(obj.raw), world_2d) }
-pub fn Popup.get_world_2d(obj: Popup) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.find_world_2d(obj: Popup) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_canvas_transform(obj: Popup, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn Popup.get_canvas_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_global_canvas_transform(obj: Popup, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn Popup.get_global_canvas_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_stretch_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_final_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_screen_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_visible_rect(obj: Popup) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_transparent_background(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.has_transparent_background(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_hdr_2d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_hdr_2d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_msaa_2d(obj: Popup, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_raw(obj.raw), msaa) }
-pub fn Popup.get_msaa_2d(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_msaa_3d(obj: Popup, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_raw(obj.raw), msaa) }
-pub fn Popup.get_msaa_3d(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_screen_space_aa(obj: Popup, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_raw(obj.raw), screen_space_aa) }
-pub fn Popup.get_screen_space_aa(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_taa(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_taa(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_debanding(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_debanding(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_occlusion_culling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_occlusion_culling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_debug_draw(obj: Popup, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_raw(obj.raw), debug_draw) }
-pub fn Popup.get_debug_draw(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_oversampling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_oversampling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_oversampling_override(obj: Popup, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_raw(obj.raw), oversampling) }
-pub fn Popup.get_oversampling_override(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_oversampling(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_render_info(obj: Popup, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_raw(obj.raw), r#type, info) }
-pub fn Popup.get_texture(obj: Popup) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_physics_object_picking(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.get_physics_object_picking(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_physics_object_picking_sort(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.get_physics_object_picking_sort(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_physics_object_picking_first_only(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.get_physics_object_picking_first_only(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_viewport_rid(obj: Popup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_raw(obj.raw)) }
-pub fn Popup.push_text_input(obj: Popup, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_raw(obj.raw), text) }
-pub fn Popup.push_input<A0: IsInputEvent>(obj: Popup, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn Popup.push_unhandled_input<A0: IsInputEvent>(obj: Popup, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn Popup.notify_mouse_entered(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_raw(obj.raw)) }
-pub fn Popup.notify_mouse_exited(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_mouse_position(obj: Popup) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_raw(obj.raw)) }
-pub fn Popup.warp_mouse(obj: Popup, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_raw(obj.raw), position) }
-pub fn Popup.update_mouse_cursor_state(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_cancel_drag(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_get_drag_data(obj: Popup) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_get_drag_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_set_drag_description(obj: Popup, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_raw(obj.raw), description) }
-pub fn Popup.gui_is_dragging(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_is_drag_successful(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_release_focus(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_get_focus_owner(obj: Popup) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_raw(obj.raw)) }
-pub fn Popup.gui_get_hovered_control(obj: Popup) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_disable_input(obj: Popup, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_raw(obj.raw), disable) }
-pub fn Popup.is_input_disabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_positional_shadow_atlas_size(obj: Popup, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_raw(obj.raw), size) }
-pub fn Popup.get_positional_shadow_atlas_size(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_positional_shadow_atlas_16_bits(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.get_positional_shadow_atlas_16_bits(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_snap_controls_to_pixels(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_raw(obj.raw), enabled) }
-pub fn Popup.is_snap_controls_to_pixels_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_snap_2d_transforms_to_pixel(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn Popup.is_snap_2d_transforms_to_pixel_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_snap_2d_vertices_to_pixel(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn Popup.is_snap_2d_vertices_to_pixel_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_positional_shadow_atlas_quadrant_subdiv(obj: Popup, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant, subdiv) }
-pub fn Popup.get_positional_shadow_atlas_quadrant_subdiv(obj: Popup, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant) }
-pub fn Popup.set_input_as_handled(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.is_input_handled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_handle_input_locally(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_handling_input_locally(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_default_canvas_item_texture_filter(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw), mode) }
-pub fn Popup.get_default_canvas_item_texture_filter(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_embedding_subwindows(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_embedding_subwindows(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_embedded_subwindows(obj: Popup) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_drag_threshold(obj: Popup, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_raw(obj.raw), threshold) }
-pub fn Popup.get_drag_threshold(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_canvas_cull_mask(obj: Popup, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_raw(obj.raw), mask) }
-pub fn Popup.get_canvas_cull_mask(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_canvas_cull_mask_bit(obj: Popup, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer, enable) }
-pub fn Popup.get_canvas_cull_mask_bit(obj: Popup, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer) }
-pub fn Popup.set_default_canvas_item_texture_repeat(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw), mode) }
-pub fn Popup.get_default_canvas_item_texture_repeat(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_sdf_oversize(obj: Popup, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_raw(obj.raw), oversize) }
-pub fn Popup.get_sdf_oversize(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_sdf_scale(obj: Popup, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn Popup.get_sdf_scale(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_mesh_lod_threshold(obj: Popup, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_raw(obj.raw), pixels) }
-pub fn Popup.get_mesh_lod_threshold(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_as_audio_listener_2d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_audio_listener_2d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_audio_listener_2d(obj: Popup) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_camera_2d(obj: Popup) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_world_3d<A0: IsWorld3D>(obj: Popup, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_raw(obj.raw), world_3d) }
-pub fn Popup.get_world_3d(obj: Popup) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.find_world_3d(obj: Popup) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_own_world_3d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_using_own_world_3d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_audio_listener_3d(obj: Popup) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.get_camera_3d(obj: Popup) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_as_audio_listener_3d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn Popup.is_audio_listener_3d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_disable_3d(obj: Popup, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_raw(obj.raw), disable) }
-pub fn Popup.is_3d_disabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_use_xr(obj: Popup, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_raw(obj.raw), use) }
-pub fn Popup.is_using_xr(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_scaling_3d_mode(obj: Popup, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_raw(obj.raw), scaling_3d_mode) }
-pub fn Popup.get_scaling_3d_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_scaling_3d_scale(obj: Popup, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn Popup.get_scaling_3d_scale(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_fsr_sharpness(obj: Popup, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_raw(obj.raw), fsr_sharpness) }
-pub fn Popup.get_fsr_sharpness(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_texture_mipmap_bias(obj: Popup, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_raw(obj.raw), texture_mipmap_bias) }
-pub fn Popup.get_texture_mipmap_bias(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_anisotropic_filtering_level(obj: Popup, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_raw(obj.raw), anisotropic_filtering_level) }
-pub fn Popup.get_anisotropic_filtering_level(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_vrs_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn Popup.get_vrs_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_vrs_update_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn Popup.get_vrs_update_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_raw(obj.raw)) }
-pub fn Popup.set_vrs_texture<A0: IsTexture2D>(obj: Popup, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_raw(obj.raw), texture) }
-pub fn Popup.get_vrs_texture(obj: Popup) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_raw(obj.raw)) }
+pub fn Popup.set_world_2d<A0: IsWorld2D>(obj: Popup, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_id(obj.id), world_2d) }
+pub fn Popup.get_world_2d(obj: Popup) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.find_world_2d(obj: Popup) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_canvas_transform(obj: Popup, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn Popup.get_canvas_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn Popup.set_global_canvas_transform(obj: Popup, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn Popup.get_global_canvas_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn Popup.get_stretch_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_id(obj.id)) }
+pub fn Popup.get_final_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_id(obj.id)) }
+pub fn Popup.get_screen_transform(obj: Popup) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_id(obj.id)) }
+pub fn Popup.get_visible_rect(obj: Popup) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_id(obj.id)) }
+pub fn Popup.set_transparent_background(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_id(obj.id), enable) }
+pub fn Popup.has_transparent_background(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_hdr_2d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_hdr_2d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_msaa_2d(obj: Popup, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_id(obj.id), msaa) }
+pub fn Popup.get_msaa_2d(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_msaa_3d(obj: Popup, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_id(obj.id), msaa) }
+pub fn Popup.get_msaa_3d(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_screen_space_aa(obj: Popup, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_id(obj.id), screen_space_aa) }
+pub fn Popup.get_screen_space_aa(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_taa(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_taa(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_debanding(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_debanding(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_occlusion_culling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_occlusion_culling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_id(obj.id)) }
+pub fn Popup.set_debug_draw(obj: Popup, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_id(obj.id), debug_draw) }
+pub fn Popup.get_debug_draw(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_oversampling(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_oversampling(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_id(obj.id)) }
+pub fn Popup.set_oversampling_override(obj: Popup, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_id(obj.id), oversampling) }
+pub fn Popup.get_oversampling_override(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_id(obj.id)) }
+pub fn Popup.get_oversampling(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_id(obj.id)) }
+pub fn Popup.get_render_info(obj: Popup, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_id(obj.id), r#type, info) }
+pub fn Popup.get_texture(obj: Popup) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_id(obj.id)) }
+pub fn Popup.set_physics_object_picking(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_id(obj.id), enable) }
+pub fn Popup.get_physics_object_picking(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_id(obj.id)) }
+pub fn Popup.set_physics_object_picking_sort(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_id(obj.id), enable) }
+pub fn Popup.get_physics_object_picking_sort(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_id(obj.id)) }
+pub fn Popup.set_physics_object_picking_first_only(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_id(obj.id), enable) }
+pub fn Popup.get_physics_object_picking_first_only(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_id(obj.id)) }
+pub fn Popup.get_viewport_rid(obj: Popup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_id(obj.id)) }
+pub fn Popup.push_text_input(obj: Popup, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_id(obj.id), text) }
+pub fn Popup.push_input<A0: IsInputEvent>(obj: Popup, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn Popup.push_unhandled_input<A0: IsInputEvent>(obj: Popup, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn Popup.notify_mouse_entered(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_id(obj.id)) }
+pub fn Popup.notify_mouse_exited(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_id(obj.id)) }
+pub fn Popup.get_mouse_position(obj: Popup) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_id(obj.id)) }
+pub fn Popup.warp_mouse(obj: Popup, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_id(obj.id), position) }
+pub fn Popup.update_mouse_cursor_state(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_cancel_drag(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_get_drag_data(obj: Popup) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_get_drag_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_set_drag_description(obj: Popup, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_id(obj.id), description) }
+pub fn Popup.gui_is_dragging(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_is_drag_successful(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_release_focus(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_get_focus_owner(obj: Popup) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_id(obj.id)) }
+pub fn Popup.gui_get_hovered_control(obj: Popup) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_id(obj.id)) }
+pub fn Popup.set_disable_input(obj: Popup, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_id(obj.id), disable) }
+pub fn Popup.is_input_disabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_positional_shadow_atlas_size(obj: Popup, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_id(obj.id), size) }
+pub fn Popup.get_positional_shadow_atlas_size(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_id(obj.id)) }
+pub fn Popup.set_positional_shadow_atlas_16_bits(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id), enable) }
+pub fn Popup.get_positional_shadow_atlas_16_bits(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id)) }
+pub fn Popup.set_snap_controls_to_pixels(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_id(obj.id), enabled) }
+pub fn Popup.is_snap_controls_to_pixels_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_snap_2d_transforms_to_pixel(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn Popup.is_snap_2d_transforms_to_pixel_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_snap_2d_vertices_to_pixel(obj: Popup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn Popup.is_snap_2d_vertices_to_pixel_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_positional_shadow_atlas_quadrant_subdiv(obj: Popup, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant, subdiv) }
+pub fn Popup.get_positional_shadow_atlas_quadrant_subdiv(obj: Popup, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant) }
+pub fn Popup.set_input_as_handled(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_id(obj.id)) }
+pub fn Popup.is_input_handled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_handle_input_locally(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_handling_input_locally(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_id(obj.id)) }
+pub fn Popup.set_default_canvas_item_texture_filter(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_id(obj.id), mode) }
+pub fn Popup.get_default_canvas_item_texture_filter(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_id(obj.id)) }
+pub fn Popup.set_embedding_subwindows(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_embedding_subwindows(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_id(obj.id)) }
+pub fn Popup.get_embedded_subwindows(obj: Popup) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_id(obj.id)) }
+pub fn Popup.set_drag_threshold(obj: Popup, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_id(obj.id), threshold) }
+pub fn Popup.get_drag_threshold(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_id(obj.id)) }
+pub fn Popup.set_canvas_cull_mask(obj: Popup, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_id(obj.id), mask) }
+pub fn Popup.get_canvas_cull_mask(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_id(obj.id)) }
+pub fn Popup.set_canvas_cull_mask_bit(obj: Popup, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer, enable) }
+pub fn Popup.get_canvas_cull_mask_bit(obj: Popup, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer) }
+pub fn Popup.set_default_canvas_item_texture_repeat(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_id(obj.id), mode) }
+pub fn Popup.get_default_canvas_item_texture_repeat(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_id(obj.id)) }
+pub fn Popup.set_sdf_oversize(obj: Popup, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_id(obj.id), oversize) }
+pub fn Popup.get_sdf_oversize(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_id(obj.id)) }
+pub fn Popup.set_sdf_scale(obj: Popup, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_id(obj.id), scale) }
+pub fn Popup.get_sdf_scale(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_id(obj.id)) }
+pub fn Popup.set_mesh_lod_threshold(obj: Popup, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_id(obj.id), pixels) }
+pub fn Popup.get_mesh_lod_threshold(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_id(obj.id)) }
+pub fn Popup.set_as_audio_listener_2d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_audio_listener_2d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.get_audio_listener_2d(obj: Popup) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.get_camera_2d(obj: Popup) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_world_3d<A0: IsWorld3D>(obj: Popup, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_id(obj.id), world_3d) }
+pub fn Popup.get_world_3d(obj: Popup) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.find_world_3d(obj: Popup) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_own_world_3d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_using_own_world_3d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.get_audio_listener_3d(obj: Popup) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.get_camera_3d(obj: Popup) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_as_audio_listener_3d(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_id(obj.id), enable) }
+pub fn Popup.is_audio_listener_3d(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn Popup.set_disable_3d(obj: Popup, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_id(obj.id), disable) }
+pub fn Popup.is_3d_disabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_id(obj.id)) }
+pub fn Popup.set_use_xr(obj: Popup, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_id(obj.id), use) }
+pub fn Popup.is_using_xr(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_id(obj.id)) }
+pub fn Popup.set_scaling_3d_mode(obj: Popup, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_id(obj.id), scaling_3d_mode) }
+pub fn Popup.get_scaling_3d_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_id(obj.id)) }
+pub fn Popup.set_scaling_3d_scale(obj: Popup, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_id(obj.id), scale) }
+pub fn Popup.get_scaling_3d_scale(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_id(obj.id)) }
+pub fn Popup.set_fsr_sharpness(obj: Popup, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_id(obj.id), fsr_sharpness) }
+pub fn Popup.get_fsr_sharpness(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_id(obj.id)) }
+pub fn Popup.set_texture_mipmap_bias(obj: Popup, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_id(obj.id), texture_mipmap_bias) }
+pub fn Popup.get_texture_mipmap_bias(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_id(obj.id)) }
+pub fn Popup.set_anisotropic_filtering_level(obj: Popup, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_id(obj.id), anisotropic_filtering_level) }
+pub fn Popup.get_anisotropic_filtering_level(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_id(obj.id)) }
+pub fn Popup.set_vrs_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_id(obj.id), mode) }
+pub fn Popup.get_vrs_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_id(obj.id)) }
+pub fn Popup.set_vrs_update_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_id(obj.id), mode) }
+pub fn Popup.get_vrs_update_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_id(obj.id)) }
+pub fn Popup.set_vrs_texture<A0: IsTexture2D>(obj: Popup, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_id(obj.id), texture) }
+pub fn Popup.get_vrs_texture(obj: Popup) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn Popup.add_sibling<A0: IsNode>(obj: Popup, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn Popup.set_name(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn Popup.get_name(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn Popup.add_child<A0: IsNode>(obj: Popup, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn Popup.remove_child<A0: IsNode>(obj: Popup, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn Popup.reparent<A0: IsNode>(obj: Popup, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn Popup.get_child_count(obj: Popup, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn Popup.get_children(obj: Popup, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn Popup.get_child(obj: Popup, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn Popup.has_node(obj: Popup, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn Popup.get_node(obj: Popup, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn Popup.get_node_or_null(obj: Popup, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn Popup.get_parent(obj: Popup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn Popup.find_child(obj: Popup, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn Popup.find_children(obj: Popup, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn Popup.find_parent(obj: Popup, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn Popup.has_node_and_resource(obj: Popup, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Popup.get_node_and_resource(obj: Popup, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Popup.is_inside_tree(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn Popup.is_part_of_edited_scene(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn Popup.is_ancestor_of<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn Popup.is_greater_than<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn Popup.get_path(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn Popup.get_path_to<A0: IsNode>(obj: Popup, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn Popup.add_to_group(obj: Popup, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn Popup.remove_from_group(obj: Popup, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn Popup.is_in_group(obj: Popup, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn Popup.move_child<A0: IsNode>(obj: Popup, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn Popup.get_groups(obj: Popup) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn Popup.set_owner<A0: IsNode>(obj: Popup, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn Popup.get_owner(obj: Popup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn Popup.get_index(obj: Popup, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn Popup.print_tree(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn Popup.print_tree_pretty(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn Popup.get_tree_string(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn Popup.get_tree_string_pretty(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn Popup.set_scene_file_path(obj: Popup, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn Popup.get_scene_file_path(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn Popup.propagate_notification(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn Popup.propagate_call(obj: Popup, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn Popup.set_physics_process(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn Popup.get_physics_process_delta_time(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Popup.is_physics_processing(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn Popup.get_process_delta_time(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn Popup.set_process_priority(obj: Popup, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Popup.get_process_priority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn Popup.set_physics_process_priority(obj: Popup, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Popup.get_physics_process_priority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn Popup.is_processing(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_processing_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_shortcut_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_processing_shortcut_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_unhandled_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_processing_unhandled_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_unhandled_key_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_processing_unhandled_key_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn Popup.get_process_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn Popup.can_process(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_thread_group(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn Popup.get_process_thread_group(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_thread_messages(obj: Popup, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn Popup.get_process_thread_messages(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_thread_group_order(obj: Popup, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn Popup.get_process_thread_group_order(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn Popup.queue_accessibility_update(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn Popup.get_accessibility_element(obj: Popup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn Popup.set_display_folded(obj: Popup, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn Popup.is_displayed_folded(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn Popup.set_process_internal(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_processing_internal(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Popup.set_physics_process_internal(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_physics_processing_internal(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Popup.set_physics_interpolation_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn Popup.get_physics_interpolation_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn Popup.is_physics_interpolated(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn Popup.is_physics_interpolated_and_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn Popup.reset_physics_interpolation(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn Popup.set_auto_translate_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn Popup.get_auto_translate_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn Popup.can_auto_translate(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn Popup.set_translation_domain_inherited(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn Popup.get_window(obj: Popup) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn Popup.get_last_exclusive_window(obj: Popup) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn Popup.get_tree(obj: Popup) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn Popup.create_tween(obj: Popup) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn Popup.duplicate(obj: Popup, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn Popup.replace_by<A0: IsNode>(obj: Popup, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn Popup.set_scene_instance_load_placeholder(obj: Popup, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn Popup.get_scene_instance_load_placeholder(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn Popup.set_editable_instance<A0: IsNode>(obj: Popup, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn Popup.is_editable_instance<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn Popup.get_viewport(obj: Popup) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn Popup.queue_free(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn Popup.request_ready(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn Popup.is_node_ready(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn Popup.set_multiplayer_authority(obj: Popup, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn Popup.get_multiplayer_authority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Popup.is_multiplayer_authority(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Popup.get_multiplayer(obj: Popup) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn Popup.rpc_config(obj: Popup, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn Popup.get_node_rpc_config(obj: Popup) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn Popup.set_editor_description(obj: Popup, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn Popup.get_editor_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn Popup.set_unique_name_in_owner(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn Popup.is_unique_name_in_owner(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn Popup.atr(obj: Popup, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn Popup.atr_n(obj: Popup, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn Popup.rpc(obj: Popup, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn Popup.rpc_id(obj: Popup, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn Popup.update_configuration_warnings(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn Popup.call_deferred_thread_group(obj: Popup, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn Popup.set_deferred_thread_group(obj: Popup, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn Popup.notify_deferred_thread_group(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn Popup.call_thread_safe(obj: Popup, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn Popup.set_thread_safe(obj: Popup, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn Popup.notify_thread_safe(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn Popup.add_sibling<A0: IsNode>(obj: Popup, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Popup.set_name(obj: Popup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Popup.get_name(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Popup.add_child<A0: IsNode>(obj: Popup, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Popup.remove_child<A0: IsNode>(obj: Popup, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Popup.reparent<A0: IsNode>(obj: Popup, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Popup.get_child_count(obj: Popup, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Popup.get_children(obj: Popup, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Popup.get_child(obj: Popup, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Popup.has_node(obj: Popup, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Popup.get_node(obj: Popup, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Popup.get_node_or_null(obj: Popup, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Popup.get_parent(obj: Popup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Popup.find_child(obj: Popup, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Popup.find_children(obj: Popup, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Popup.find_parent(obj: Popup, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Popup.has_node_and_resource(obj: Popup, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Popup.get_node_and_resource(obj: Popup, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Popup.is_inside_tree(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Popup.is_part_of_edited_scene(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Popup.is_ancestor_of<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Popup.is_greater_than<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Popup.get_path(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Popup.get_path_to<A0: IsNode>(obj: Popup, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Popup.add_to_group(obj: Popup, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Popup.remove_from_group(obj: Popup, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Popup.is_in_group(obj: Popup, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Popup.move_child<A0: IsNode>(obj: Popup, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Popup.get_groups(obj: Popup) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Popup.set_owner<A0: IsNode>(obj: Popup, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Popup.get_owner(obj: Popup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Popup.get_index(obj: Popup, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Popup.print_tree(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Popup.print_tree_pretty(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Popup.get_tree_string(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Popup.get_tree_string_pretty(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Popup.set_scene_file_path(obj: Popup, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Popup.get_scene_file_path(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Popup.propagate_notification(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Popup.propagate_call(obj: Popup, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Popup.set_physics_process(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Popup.get_physics_process_delta_time(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Popup.is_physics_processing(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Popup.get_process_delta_time(obj: Popup) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Popup.set_process(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Popup.set_process_priority(obj: Popup, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Popup.get_process_priority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Popup.set_physics_process_priority(obj: Popup, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Popup.get_physics_process_priority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Popup.is_processing(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Popup.set_process_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Popup.is_processing_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Popup.set_process_shortcut_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Popup.is_processing_shortcut_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Popup.set_process_unhandled_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Popup.is_processing_unhandled_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Popup.set_process_unhandled_key_input(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Popup.is_processing_unhandled_key_input(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Popup.set_process_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Popup.get_process_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Popup.can_process(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Popup.set_process_thread_group(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Popup.get_process_thread_group(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Popup.set_process_thread_messages(obj: Popup, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Popup.get_process_thread_messages(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Popup.set_process_thread_group_order(obj: Popup, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Popup.get_process_thread_group_order(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Popup.queue_accessibility_update(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Popup.get_accessibility_element(obj: Popup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Popup.set_display_folded(obj: Popup, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Popup.is_displayed_folded(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Popup.set_process_internal(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Popup.is_processing_internal(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Popup.set_physics_process_internal(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Popup.is_physics_processing_internal(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Popup.set_physics_interpolation_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Popup.get_physics_interpolation_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Popup.is_physics_interpolated(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Popup.is_physics_interpolated_and_enabled(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Popup.reset_physics_interpolation(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Popup.set_auto_translate_mode(obj: Popup, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Popup.get_auto_translate_mode(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Popup.can_auto_translate(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Popup.set_translation_domain_inherited(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Popup.get_window(obj: Popup) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Popup.get_last_exclusive_window(obj: Popup) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Popup.get_tree(obj: Popup) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Popup.create_tween(obj: Popup) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Popup.duplicate(obj: Popup, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Popup.replace_by<A0: IsNode>(obj: Popup, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Popup.set_scene_instance_load_placeholder(obj: Popup, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Popup.get_scene_instance_load_placeholder(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Popup.set_editable_instance<A0: IsNode>(obj: Popup, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Popup.is_editable_instance<A0: IsNode>(obj: Popup, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Popup.get_viewport(obj: Popup) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Popup.queue_free(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Popup.request_ready(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Popup.is_node_ready(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Popup.set_multiplayer_authority(obj: Popup, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Popup.get_multiplayer_authority(obj: Popup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Popup.is_multiplayer_authority(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Popup.get_multiplayer(obj: Popup) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Popup.rpc_config(obj: Popup, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Popup.get_node_rpc_config(obj: Popup) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Popup.set_editor_description(obj: Popup, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Popup.get_editor_description(obj: Popup) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Popup.set_unique_name_in_owner(obj: Popup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Popup.is_unique_name_in_owner(obj: Popup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Popup.atr(obj: Popup, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Popup.atr_n(obj: Popup, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Popup.rpc(obj: Popup, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Popup.rpc_id(obj: Popup, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Popup.update_configuration_warnings(obj: Popup) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Popup.call_deferred_thread_group(obj: Popup, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Popup.set_deferred_thread_group(obj: Popup, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Popup.notify_deferred_thread_group(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Popup.call_thread_safe(obj: Popup, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Popup.set_thread_safe(obj: Popup, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Popup.notify_thread_safe(obj: Popup, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

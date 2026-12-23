@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TextureRect` (inherits `Control`).
 @derive(Copy)
 pub struct TextureRect {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TEXTURE_RECT: str = "TextureRect"
 
-pub fn TextureRect.from_raw(raw: std.ffi.MutPtr<u8>) -> TextureRect { TextureRect { raw } }
+pub fn TextureRect.from_id(id: u64) -> TextureRect { TextureRect { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TextureRect.none() -> TextureRect { TextureRect { raw: std.ffi.MutPtr.null() } }
-pub fn TextureRect.is_null(obj: TextureRect) -> bool { obj.raw.is_null() }
-pub fn TextureRect.as_gd(obj: TextureRect) -> Gd<TextureRect> { Gd.from_raw(obj.raw) }
-pub fn TextureRect.from_gd(handle: Gd<TextureRect>) -> TextureRect { TextureRect { raw: handle.raw } }
+pub fn TextureRect.none() -> TextureRect { TextureRect { id: 0 } }
+pub fn TextureRect.is_null(obj: TextureRect) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TextureRect.is_alive(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TextureRect.as_gd(obj: TextureRect) -> Gd<TextureRect> { Gd.from_id(obj.id) }
+pub fn TextureRect.from_gd(handle: Gd<TextureRect>) -> TextureRect { TextureRect { id: handle.id } }
 pub fn TextureRect.new() -> TextureRect needs { gdblood_sys.GdExtensionDispatch } {
-    TextureRect.from_raw(construct_raw("TextureRect"))
+    TextureRect.from_id(construct_id("TextureRect"))
 }
 /// Returns the object as `TextureRect` if it is one.
 pub fn TextureRect.downcast(obj: Object) -> Option<TextureRect> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TextureRect") { .Some(TextureRect { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TextureRect") { .Some(TextureRect { id: obj.id }) } else { .None }
 }
-pub fn TextureRect.as_control(obj: TextureRect) -> Control { Control { raw: obj.raw } }
-pub fn TextureRect.as_canvas_item(obj: TextureRect) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn TextureRect.as_node(obj: TextureRect) -> Node { Node { raw: obj.raw } }
-pub fn TextureRect.as_object(obj: TextureRect) -> Object { Object { raw: obj.raw } }
+pub fn TextureRect.as_control(obj: TextureRect) -> Control { Control { id: obj.id } }
+pub fn TextureRect.as_canvas_item(obj: TextureRect) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn TextureRect.as_node(obj: TextureRect) -> Node { Node { id: obj.id } }
+pub fn TextureRect.as_object(obj: TextureRect) -> Object { Object { id: obj.id } }
 
 impl IsControl for TextureRect { fn to_control(x: TextureRect) -> Control { TextureRect.as_control(x) } }
 impl IsNode for TextureRect { fn to_node(x: TextureRect) -> Node { TextureRect.as_node(x) } }
@@ -35,9 +40,9 @@ impl IsObject for TextureRect { fn to_object(x: TextureRect) -> Object { Texture
 impl GodotType for TextureRect {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TextureRect" }
-    fn to_variant(x: TextureRect) -> Variant { .Object(TextureRect.as_object(x)) }
+    fn to_variant(move x: TextureRect) -> Variant { .Object(TextureRect.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TextureRect> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextureRect.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextureRect.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -57,46 +62,44 @@ pub const TEXTURE_RECT_STRETCH_KEEP_ASPECT_COVERED: i64 = 6
 pub fn TextureRect.set_texture<A0: IsTexture2D>(obj: TextureRect, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("set_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn TextureRect.get_texture(obj: TextureRect) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("get_texture").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn TextureRect.set_expand_mode(obj: TextureRect, expand_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("set_expand_mode").view_of(), 1870766882)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), expand_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, expand_mode)
 }
 pub fn TextureRect.get_expand_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("get_expand_mode").view_of(), 3863824733)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextureRect.set_flip_h(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("set_flip_h").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn TextureRect.is_flipped_h(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("is_flipped_h").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TextureRect.set_flip_v(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("set_flip_v").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn TextureRect.is_flipped_v(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("is_flipped_v").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TextureRect.set_stretch_mode(obj: TextureRect, stretch_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("set_stretch_mode").view_of(), 58788729)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stretch_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stretch_mode)
 }
 pub fn TextureRect.get_stretch_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextureRect").view_of(), std.bytes.of_str("get_stretch_mode").view_of(), 346396079)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextureRect.on_resized<T: Class + std.Storable + std.Portable>(obj: TextureRect, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TextureRect.as_object(obj), "TextureRect", "resized", me, handler.name, flags) }
 pub fn TextureRect.on_gui_input<T: Class + std.Storable + std.Portable>(obj: TextureRect, me: Instance<T>, handler: Handler<T, InputEvent>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TextureRect.as_object(obj), "TextureRect", "gui_input", me, handler.name, flags) }
@@ -125,400 +128,400 @@ pub fn TextureRect.on_editor_description_changed<T: Class + std.Storable + std.P
 pub fn TextureRect.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: TextureRect, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TextureRect.as_object(obj), "TextureRect", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Control.
-pub fn TextureRect.accept_event(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_combined_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_combined_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_propagate_maximum_size(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_propagating_maximum_size(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_bound_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_anchors_preset(obj: TextureRect, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn TextureRect.set_offsets_preset(obj: TextureRect, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn TextureRect.set_anchors_and_offsets_preset(obj: TextureRect, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn TextureRect.set_anchor(obj: TextureRect, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn TextureRect.get_anchor(obj: TextureRect, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn TextureRect.set_offset(obj: TextureRect, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn TextureRect.get_offset(obj: TextureRect, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn TextureRect.set_anchor_and_offset(obj: TextureRect, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn TextureRect.set_begin(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn TextureRect.set_end(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn TextureRect.set_position(obj: TextureRect, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn TextureRect.set_size(obj: TextureRect, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn TextureRect.reset_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_custom_maximum_size(obj: TextureRect, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn TextureRect.set_custom_minimum_size(obj: TextureRect, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn TextureRect.set_global_position(obj: TextureRect, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn TextureRect.set_rotation(obj: TextureRect, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn TextureRect.set_rotation_degrees(obj: TextureRect, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn TextureRect.set_scale(obj: TextureRect, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn TextureRect.set_pivot_offset(obj: TextureRect, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn TextureRect.set_pivot_offset_ratio(obj: TextureRect, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn TextureRect.get_begin(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_end(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_rotation(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_rotation_degrees(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_scale(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_pivot_offset(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_pivot_offset_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_combined_pivot_offset(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_custom_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_custom_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_parent_area_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_global_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_screen_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_global_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_focus_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_focus_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_focus_mode_with_override(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_focus_behavior_recursive(obj: TextureRect, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn TextureRect.get_focus_behavior_recursive(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn TextureRect.has_focus(obj: TextureRect, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn TextureRect.grab_focus(obj: TextureRect, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn TextureRect.release_focus(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn TextureRect.find_prev_valid_focus(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn TextureRect.find_next_valid_focus(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn TextureRect.find_valid_focus_neighbor(obj: TextureRect, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn TextureRect.set_h_size_flags(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn TextureRect.get_h_size_flags(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_stretch_ratio(obj: TextureRect, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn TextureRect.get_stretch_ratio(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_v_size_flags(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn TextureRect.get_v_size_flags(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_enabled(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn TextureRect.is_offset_transform_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_position(obj: TextureRect, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn TextureRect.get_offset_transform_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_position_ratio(obj: TextureRect, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn TextureRect.get_offset_transform_position_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_scale(obj: TextureRect, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn TextureRect.get_offset_transform_scale(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_rotation(obj: TextureRect, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn TextureRect.get_offset_transform_rotation(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_pivot(obj: TextureRect, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn TextureRect.get_offset_transform_pivot(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_pivot_ratio(obj: TextureRect, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn TextureRect.get_offset_transform_pivot_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_offset_transform_visual_only(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn TextureRect.is_offset_transform_visual_only(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_theme<A0: IsTheme>(obj: TextureRect, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn TextureRect.get_theme(obj: TextureRect) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_theme_type_variation(obj: TextureRect, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn TextureRect.get_theme_type_variation(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn TextureRect.begin_bulk_theme_override(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn TextureRect.end_bulk_theme_override(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn TextureRect.add_theme_icon_override<A1: IsTexture2D>(obj: TextureRect, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn TextureRect.add_theme_stylebox_override<A1: IsStyleBox>(obj: TextureRect, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn TextureRect.add_theme_font_override<A1: IsFont>(obj: TextureRect, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn TextureRect.add_theme_font_size_override(obj: TextureRect, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn TextureRect.add_theme_color_override(obj: TextureRect, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn TextureRect.add_theme_constant_override(obj: TextureRect, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn TextureRect.remove_theme_icon_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.remove_theme_stylebox_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.remove_theme_font_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.remove_theme_font_size_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.remove_theme_color_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.remove_theme_constant_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.get_theme_icon(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_stylebox(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_font(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_font_size(obj: TextureRect, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_color(obj: TextureRect, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_constant(obj: TextureRect, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_icon_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_stylebox_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_font_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_font_size_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_color_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_constant_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.has_theme_icon(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_stylebox(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_font(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_font_size(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_color(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.has_theme_constant(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn TextureRect.get_theme_default_base_scale(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_theme_default_font(obj: TextureRect) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_theme_default_font_size(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_parent_control(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_h_grow_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn TextureRect.get_h_grow_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_v_grow_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn TextureRect.get_v_grow_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_tooltip_auto_translate_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_tooltip_auto_translate_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_tooltip_text(obj: TextureRect, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn TextureRect.get_tooltip_text(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_tooltip(obj: TextureRect, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn TextureRect.set_translation_context(obj: TextureRect, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn TextureRect.get_translation_context(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_default_cursor_shape(obj: TextureRect, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn TextureRect.get_default_cursor_shape(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_cursor_shape(obj: TextureRect, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn TextureRect.set_focus_neighbor(obj: TextureRect, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn TextureRect.get_focus_neighbor(obj: TextureRect, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn TextureRect.set_focus_next(obj: TextureRect, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn TextureRect.get_focus_next(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_focus_previous(obj: TextureRect, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn TextureRect.get_focus_previous(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn TextureRect.force_drag<A1: IsControl>(obj: TextureRect, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn TextureRect.accessibility_drag(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn TextureRect.accessibility_drop(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_name(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn TextureRect.get_accessibility_name(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_description(obj: TextureRect, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn TextureRect.get_accessibility_description(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_live(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_accessibility_live(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_controls_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn TextureRect.get_accessibility_controls_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_described_by_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn TextureRect.get_accessibility_described_by_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_labeled_by_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn TextureRect.get_accessibility_labeled_by_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_accessibility_flow_to_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn TextureRect.get_accessibility_flow_to_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_mouse_filter(obj: TextureRect, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn TextureRect.get_mouse_filter(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn TextureRect.get_mouse_filter_with_override(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_mouse_behavior_recursive(obj: TextureRect, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn TextureRect.get_mouse_behavior_recursive(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_force_pass_scroll_events(obj: TextureRect, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn TextureRect.is_force_pass_scroll_events(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_clip_contents(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_clipping_contents(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn TextureRect.grab_click_focus(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_drag_forwarding(obj: TextureRect, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn TextureRect.set_drag_preview<A0: IsControl>(obj: TextureRect, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn TextureRect.is_drag_successful(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn TextureRect.warp_mouse(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn TextureRect.set_shortcut_context<A0: IsNode>(obj: TextureRect, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn TextureRect.get_shortcut_context(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn TextureRect.update_maximum_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.update_minimum_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_layout_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn TextureRect.get_layout_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn TextureRect.is_layout_rtl(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_auto_translate(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_auto_translating(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn TextureRect.set_localize_numeral_system(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_localizing_numeral_system(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn TextureRect.accept_event(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn TextureRect.get_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_combined_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_combined_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.set_propagate_maximum_size(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn TextureRect.is_propagating_maximum_size(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_bound_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.set_anchors_preset(obj: TextureRect, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn TextureRect.set_offsets_preset(obj: TextureRect, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn TextureRect.set_anchors_and_offsets_preset(obj: TextureRect, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn TextureRect.set_anchor(obj: TextureRect, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn TextureRect.get_anchor(obj: TextureRect, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn TextureRect.set_offset(obj: TextureRect, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn TextureRect.get_offset(obj: TextureRect, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn TextureRect.set_anchor_and_offset(obj: TextureRect, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn TextureRect.set_begin(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn TextureRect.set_end(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn TextureRect.set_position(obj: TextureRect, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn TextureRect.set_size(obj: TextureRect, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn TextureRect.reset_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn TextureRect.set_custom_maximum_size(obj: TextureRect, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn TextureRect.set_custom_minimum_size(obj: TextureRect, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn TextureRect.set_global_position(obj: TextureRect, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn TextureRect.set_rotation(obj: TextureRect, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn TextureRect.set_rotation_degrees(obj: TextureRect, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn TextureRect.set_scale(obj: TextureRect, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn TextureRect.set_pivot_offset(obj: TextureRect, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn TextureRect.set_pivot_offset_ratio(obj: TextureRect, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn TextureRect.get_begin(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn TextureRect.get_end(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn TextureRect.get_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn TextureRect.get_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_rotation(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn TextureRect.get_rotation_degrees(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn TextureRect.get_scale(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn TextureRect.get_pivot_offset(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn TextureRect.get_pivot_offset_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn TextureRect.get_combined_pivot_offset(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn TextureRect.get_custom_maximum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_custom_minimum_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_parent_area_size(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_global_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn TextureRect.get_screen_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn TextureRect.get_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn TextureRect.get_global_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn TextureRect.set_focus_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn TextureRect.get_focus_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn TextureRect.get_focus_mode_with_override(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn TextureRect.set_focus_behavior_recursive(obj: TextureRect, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn TextureRect.get_focus_behavior_recursive(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn TextureRect.has_focus(obj: TextureRect, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn TextureRect.grab_focus(obj: TextureRect, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn TextureRect.release_focus(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn TextureRect.find_prev_valid_focus(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn TextureRect.find_next_valid_focus(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn TextureRect.find_valid_focus_neighbor(obj: TextureRect, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn TextureRect.set_h_size_flags(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn TextureRect.get_h_size_flags(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn TextureRect.set_stretch_ratio(obj: TextureRect, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn TextureRect.get_stretch_ratio(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn TextureRect.set_v_size_flags(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn TextureRect.get_v_size_flags(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_enabled(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn TextureRect.is_offset_transform_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_position(obj: TextureRect, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn TextureRect.get_offset_transform_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_position_ratio(obj: TextureRect, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn TextureRect.get_offset_transform_position_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_scale(obj: TextureRect, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn TextureRect.get_offset_transform_scale(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_rotation(obj: TextureRect, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn TextureRect.get_offset_transform_rotation(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_pivot(obj: TextureRect, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn TextureRect.get_offset_transform_pivot(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_pivot_ratio(obj: TextureRect, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn TextureRect.get_offset_transform_pivot_ratio(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn TextureRect.set_offset_transform_visual_only(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn TextureRect.is_offset_transform_visual_only(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn TextureRect.set_theme<A0: IsTheme>(obj: TextureRect, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn TextureRect.get_theme(obj: TextureRect) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn TextureRect.set_theme_type_variation(obj: TextureRect, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn TextureRect.get_theme_type_variation(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn TextureRect.begin_bulk_theme_override(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn TextureRect.end_bulk_theme_override(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn TextureRect.add_theme_icon_override<A1: IsTexture2D>(obj: TextureRect, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn TextureRect.add_theme_stylebox_override<A1: IsStyleBox>(obj: TextureRect, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn TextureRect.add_theme_font_override<A1: IsFont>(obj: TextureRect, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn TextureRect.add_theme_font_size_override(obj: TextureRect, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn TextureRect.add_theme_color_override(obj: TextureRect, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn TextureRect.add_theme_constant_override(obj: TextureRect, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn TextureRect.remove_theme_icon_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.remove_theme_stylebox_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.remove_theme_font_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.remove_theme_font_size_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.remove_theme_color_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.remove_theme_constant_override(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.get_theme_icon(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_stylebox(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_font(obj: TextureRect, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_font_size(obj: TextureRect, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_color(obj: TextureRect, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_constant(obj: TextureRect, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_icon_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_stylebox_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_font_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_font_size_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_color_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_constant_override(obj: TextureRect, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn TextureRect.has_theme_icon(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_stylebox(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_font(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_font_size(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_color(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.has_theme_constant(obj: TextureRect, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn TextureRect.get_theme_default_base_scale(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn TextureRect.get_theme_default_font(obj: TextureRect) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn TextureRect.get_theme_default_font_size(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn TextureRect.get_parent_control(obj: TextureRect) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn TextureRect.set_h_grow_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn TextureRect.get_h_grow_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn TextureRect.set_v_grow_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn TextureRect.get_v_grow_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn TextureRect.set_tooltip_auto_translate_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn TextureRect.get_tooltip_auto_translate_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn TextureRect.set_tooltip_text(obj: TextureRect, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn TextureRect.get_tooltip_text(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn TextureRect.get_tooltip(obj: TextureRect, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn TextureRect.set_translation_context(obj: TextureRect, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn TextureRect.get_translation_context(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn TextureRect.set_default_cursor_shape(obj: TextureRect, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn TextureRect.get_default_cursor_shape(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn TextureRect.get_cursor_shape(obj: TextureRect, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn TextureRect.set_focus_neighbor(obj: TextureRect, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn TextureRect.get_focus_neighbor(obj: TextureRect, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn TextureRect.set_focus_next(obj: TextureRect, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn TextureRect.get_focus_next(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn TextureRect.set_focus_previous(obj: TextureRect, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn TextureRect.get_focus_previous(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn TextureRect.force_drag<A1: IsControl>(obj: TextureRect, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn TextureRect.accessibility_drag(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn TextureRect.accessibility_drop(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_name(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn TextureRect.get_accessibility_name(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_description(obj: TextureRect, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn TextureRect.get_accessibility_description(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_live(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn TextureRect.get_accessibility_live(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_controls_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn TextureRect.get_accessibility_controls_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_described_by_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn TextureRect.get_accessibility_described_by_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_labeled_by_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn TextureRect.get_accessibility_labeled_by_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn TextureRect.set_accessibility_flow_to_nodes(obj: TextureRect, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn TextureRect.get_accessibility_flow_to_nodes(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn TextureRect.set_mouse_filter(obj: TextureRect, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn TextureRect.get_mouse_filter(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn TextureRect.get_mouse_filter_with_override(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn TextureRect.set_mouse_behavior_recursive(obj: TextureRect, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn TextureRect.get_mouse_behavior_recursive(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn TextureRect.set_force_pass_scroll_events(obj: TextureRect, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn TextureRect.is_force_pass_scroll_events(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn TextureRect.set_clip_contents(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn TextureRect.is_clipping_contents(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn TextureRect.grab_click_focus(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn TextureRect.set_drag_forwarding(obj: TextureRect, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn TextureRect.set_drag_preview<A0: IsControl>(obj: TextureRect, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn TextureRect.is_drag_successful(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn TextureRect.warp_mouse(obj: TextureRect, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn TextureRect.set_shortcut_context<A0: IsNode>(obj: TextureRect, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn TextureRect.get_shortcut_context(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn TextureRect.update_maximum_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.update_minimum_size(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn TextureRect.set_layout_direction(obj: TextureRect, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn TextureRect.get_layout_direction(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn TextureRect.is_layout_rtl(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn TextureRect.set_auto_translate(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn TextureRect.is_auto_translating(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn TextureRect.set_localize_numeral_system(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn TextureRect.is_localizing_numeral_system(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn TextureRect.get_canvas_item(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_visible(obj: TextureRect, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn TextureRect.is_visible(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.is_visible_in_tree(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.show(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.hide(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.queue_redraw(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.move_to_front(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_as_top_level(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_set_as_top_level(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_light_mask(obj: TextureRect, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn TextureRect.get_light_mask(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_modulate(obj: TextureRect, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn TextureRect.get_modulate(obj: TextureRect) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_self_modulate(obj: TextureRect, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn TextureRect.get_self_modulate(obj: TextureRect) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_z_index(obj: TextureRect, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn TextureRect.get_z_index(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_z_as_relative(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_z_relative(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_y_sort_enabled(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn TextureRect.is_y_sort_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_draw_behind_parent(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_draw_behind_parent_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.draw_line(obj: TextureRect, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn TextureRect.draw_dashed_line(obj: TextureRect, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn TextureRect.draw_polyline(obj: TextureRect, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn TextureRect.draw_polyline_colors(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn TextureRect.draw_ellipse_arc(obj: TextureRect, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn TextureRect.draw_arc(obj: TextureRect, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn TextureRect.draw_multiline(obj: TextureRect, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn TextureRect.draw_multiline_colors(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn TextureRect.draw_rect(obj: TextureRect, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn TextureRect.draw_circle(obj: TextureRect, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn TextureRect.draw_ellipse(obj: TextureRect, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn TextureRect.draw_texture<A0: IsTexture2D>(obj: TextureRect, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn TextureRect.draw_texture_rect<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn TextureRect.draw_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn TextureRect.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn TextureRect.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn TextureRect.draw_style_box<A0: IsStyleBox>(obj: TextureRect, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn TextureRect.draw_primitive(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn TextureRect.draw_polygon(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn TextureRect.draw_colored_polygon(obj: TextureRect, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn TextureRect.draw_string<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TextureRect.draw_multiline_string<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn TextureRect.draw_string_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TextureRect.draw_multiline_string_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn TextureRect.draw_char<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn TextureRect.draw_char_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn TextureRect.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: TextureRect, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn TextureRect.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: TextureRect, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn TextureRect.draw_set_transform(obj: TextureRect, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn TextureRect.draw_set_transform_matrix(obj: TextureRect, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn TextureRect.draw_animation_slice(obj: TextureRect, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn TextureRect.draw_end_animation(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_global_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_global_transform_with_canvas(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_viewport_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_viewport_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_canvas_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_screen_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_local_mouse_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_global_mouse_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_canvas(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_canvas_layer_node(obj: TextureRect) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.get_world_2d(obj: TextureRect) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_material<A0: IsMaterial>(obj: TextureRect, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn TextureRect.get_material(obj: TextureRect) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_instance_shader_parameter(obj: TextureRect, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn TextureRect.get_instance_shader_parameter(obj: TextureRect, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn TextureRect.set_use_parent_material(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.get_use_parent_material(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_notify_local_transform(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_local_transform_notification_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_notify_transform(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_transform_notification_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.force_update_transform(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.make_canvas_position_local(obj: TextureRect, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn TextureRect.make_input_local<A0: IsInputEvent>(obj: TextureRect, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn TextureRect.set_visibility_layer(obj: TextureRect, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn TextureRect.get_visibility_layer(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_visibility_layer_bit(obj: TextureRect, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn TextureRect.get_visibility_layer_bit(obj: TextureRect, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn TextureRect.set_texture_filter(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_texture_filter(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_texture_repeat(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_texture_repeat(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_clip_children_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_clip_children_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn TextureRect.set_oversampling_with_scale(obj: TextureRect, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn TextureRect.get_oversampling_with_scale(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn TextureRect.get_canvas_item(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_visible(obj: TextureRect, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn TextureRect.is_visible(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.is_visible_in_tree(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.show(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.hide(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.queue_redraw(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.move_to_front(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_as_top_level(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.is_set_as_top_level(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_light_mask(obj: TextureRect, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn TextureRect.get_light_mask(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_modulate(obj: TextureRect, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn TextureRect.get_modulate(obj: TextureRect) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_self_modulate(obj: TextureRect, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn TextureRect.get_self_modulate(obj: TextureRect) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_z_index(obj: TextureRect, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn TextureRect.get_z_index(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_z_as_relative(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.is_z_relative(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_y_sort_enabled(obj: TextureRect, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn TextureRect.is_y_sort_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_draw_behind_parent(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.is_draw_behind_parent_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.draw_line(obj: TextureRect, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn TextureRect.draw_dashed_line(obj: TextureRect, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn TextureRect.draw_polyline(obj: TextureRect, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn TextureRect.draw_polyline_colors(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn TextureRect.draw_ellipse_arc(obj: TextureRect, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn TextureRect.draw_arc(obj: TextureRect, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn TextureRect.draw_multiline(obj: TextureRect, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn TextureRect.draw_multiline_colors(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn TextureRect.draw_rect(obj: TextureRect, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn TextureRect.draw_circle(obj: TextureRect, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn TextureRect.draw_ellipse(obj: TextureRect, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn TextureRect.draw_texture<A0: IsTexture2D>(obj: TextureRect, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn TextureRect.draw_texture_rect<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn TextureRect.draw_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn TextureRect.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn TextureRect.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: TextureRect, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn TextureRect.draw_style_box<A0: IsStyleBox>(obj: TextureRect, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn TextureRect.draw_primitive(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn TextureRect.draw_polygon(obj: TextureRect, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn TextureRect.draw_colored_polygon(obj: TextureRect, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn TextureRect.draw_string<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TextureRect.draw_multiline_string<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TextureRect.draw_string_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TextureRect.draw_multiline_string_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TextureRect.draw_char<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn TextureRect.draw_char_outline<A0: IsFont>(obj: TextureRect, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn TextureRect.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: TextureRect, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn TextureRect.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: TextureRect, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn TextureRect.draw_set_transform(obj: TextureRect, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn TextureRect.draw_set_transform_matrix(obj: TextureRect, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn TextureRect.draw_animation_slice(obj: TextureRect, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn TextureRect.draw_end_animation(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_global_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_global_transform_with_canvas(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_viewport_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_viewport_rect(obj: TextureRect) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_canvas_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_screen_transform(obj: TextureRect) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_local_mouse_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_global_mouse_position(obj: TextureRect) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_canvas(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_canvas_layer_node(obj: TextureRect) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.get_world_2d(obj: TextureRect) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_material<A0: IsMaterial>(obj: TextureRect, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn TextureRect.get_material(obj: TextureRect) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_instance_shader_parameter(obj: TextureRect, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn TextureRect.get_instance_shader_parameter(obj: TextureRect, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn TextureRect.set_use_parent_material(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.get_use_parent_material(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_notify_local_transform(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.is_local_transform_notification_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_notify_transform(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn TextureRect.is_transform_notification_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.force_update_transform(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.make_canvas_position_local(obj: TextureRect, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn TextureRect.make_input_local<A0: IsInputEvent>(obj: TextureRect, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn TextureRect.set_visibility_layer(obj: TextureRect, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn TextureRect.get_visibility_layer(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_visibility_layer_bit(obj: TextureRect, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn TextureRect.get_visibility_layer_bit(obj: TextureRect, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn TextureRect.set_texture_filter(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn TextureRect.get_texture_filter(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_texture_repeat(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn TextureRect.get_texture_repeat(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_clip_children_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn TextureRect.get_clip_children_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn TextureRect.set_oversampling_with_scale(obj: TextureRect, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn TextureRect.get_oversampling_with_scale(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn TextureRect.add_sibling<A0: IsNode>(obj: TextureRect, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn TextureRect.set_name(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn TextureRect.get_name(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn TextureRect.add_child<A0: IsNode>(obj: TextureRect, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn TextureRect.remove_child<A0: IsNode>(obj: TextureRect, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn TextureRect.reparent<A0: IsNode>(obj: TextureRect, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn TextureRect.get_child_count(obj: TextureRect, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn TextureRect.get_children(obj: TextureRect, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn TextureRect.get_child(obj: TextureRect, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn TextureRect.has_node(obj: TextureRect, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn TextureRect.get_node(obj: TextureRect, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn TextureRect.get_node_or_null(obj: TextureRect, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn TextureRect.get_parent(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn TextureRect.find_child(obj: TextureRect, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn TextureRect.find_children(obj: TextureRect, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn TextureRect.find_parent(obj: TextureRect, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn TextureRect.has_node_and_resource(obj: TextureRect, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn TextureRect.get_node_and_resource(obj: TextureRect, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn TextureRect.is_inside_tree(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_part_of_edited_scene(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_ancestor_of<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn TextureRect.is_greater_than<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn TextureRect.get_path(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_path_to<A0: IsNode>(obj: TextureRect, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn TextureRect.add_to_group(obj: TextureRect, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn TextureRect.remove_from_group(obj: TextureRect, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn TextureRect.is_in_group(obj: TextureRect, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn TextureRect.move_child<A0: IsNode>(obj: TextureRect, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn TextureRect.get_groups(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_owner<A0: IsNode>(obj: TextureRect, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn TextureRect.get_owner(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_index(obj: TextureRect, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn TextureRect.print_tree(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn TextureRect.print_tree_pretty(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_tree_string(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_tree_string_pretty(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_scene_file_path(obj: TextureRect, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn TextureRect.get_scene_file_path(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn TextureRect.propagate_notification(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn TextureRect.propagate_call(obj: TextureRect, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn TextureRect.set_physics_process(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.get_physics_process_delta_time(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_physics_processing(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_process_delta_time(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.set_process_priority(obj: TextureRect, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn TextureRect.get_process_priority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_physics_process_priority(obj: TextureRect, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn TextureRect.get_physics_process_priority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_processing(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_processing_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_shortcut_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_processing_shortcut_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_unhandled_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_processing_unhandled_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_unhandled_key_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_processing_unhandled_key_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_process_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn TextureRect.can_process(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_thread_group(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_process_thread_group(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_thread_messages(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn TextureRect.get_process_thread_messages(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_thread_group_order(obj: TextureRect, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn TextureRect.get_process_thread_group_order(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn TextureRect.queue_accessibility_update(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_accessibility_element(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_display_folded(obj: TextureRect, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn TextureRect.is_displayed_folded(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_process_internal(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_processing_internal(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_physics_process_internal(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_physics_processing_internal(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_physics_interpolation_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_physics_interpolation_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_physics_interpolated(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_physics_interpolated_and_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn TextureRect.reset_physics_interpolation(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_auto_translate_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn TextureRect.get_auto_translate_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn TextureRect.can_auto_translate(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_translation_domain_inherited(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_window(obj: TextureRect) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_last_exclusive_window(obj: TextureRect) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_tree(obj: TextureRect) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn TextureRect.create_tween(obj: TextureRect) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn TextureRect.duplicate(obj: TextureRect, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn TextureRect.replace_by<A0: IsNode>(obj: TextureRect, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn TextureRect.set_scene_instance_load_placeholder(obj: TextureRect, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn TextureRect.get_scene_instance_load_placeholder(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_editable_instance<A0: IsNode>(obj: TextureRect, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn TextureRect.is_editable_instance<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn TextureRect.get_viewport(obj: TextureRect) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn TextureRect.queue_free(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn TextureRect.request_ready(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_node_ready(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_multiplayer_authority(obj: TextureRect, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn TextureRect.get_multiplayer_authority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn TextureRect.is_multiplayer_authority(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn TextureRect.get_multiplayer(obj: TextureRect) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn TextureRect.rpc_config(obj: TextureRect, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn TextureRect.get_node_rpc_config(obj: TextureRect) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_editor_description(obj: TextureRect, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn TextureRect.get_editor_description(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn TextureRect.set_unique_name_in_owner(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn TextureRect.is_unique_name_in_owner(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn TextureRect.atr(obj: TextureRect, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn TextureRect.atr_n(obj: TextureRect, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn TextureRect.rpc(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn TextureRect.rpc_id(obj: TextureRect, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn TextureRect.update_configuration_warnings(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn TextureRect.call_deferred_thread_group(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn TextureRect.set_deferred_thread_group(obj: TextureRect, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn TextureRect.notify_deferred_thread_group(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn TextureRect.call_thread_safe(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn TextureRect.set_thread_safe(obj: TextureRect, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn TextureRect.notify_thread_safe(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn TextureRect.add_sibling<A0: IsNode>(obj: TextureRect, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn TextureRect.set_name(obj: TextureRect, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn TextureRect.get_name(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn TextureRect.add_child<A0: IsNode>(obj: TextureRect, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn TextureRect.remove_child<A0: IsNode>(obj: TextureRect, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn TextureRect.reparent<A0: IsNode>(obj: TextureRect, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn TextureRect.get_child_count(obj: TextureRect, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn TextureRect.get_children(obj: TextureRect, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn TextureRect.get_child(obj: TextureRect, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn TextureRect.has_node(obj: TextureRect, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn TextureRect.get_node(obj: TextureRect, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn TextureRect.get_node_or_null(obj: TextureRect, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn TextureRect.get_parent(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn TextureRect.find_child(obj: TextureRect, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn TextureRect.find_children(obj: TextureRect, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn TextureRect.find_parent(obj: TextureRect, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn TextureRect.has_node_and_resource(obj: TextureRect, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn TextureRect.get_node_and_resource(obj: TextureRect, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn TextureRect.is_inside_tree(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn TextureRect.is_part_of_edited_scene(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn TextureRect.is_ancestor_of<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn TextureRect.is_greater_than<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn TextureRect.get_path(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn TextureRect.get_path_to<A0: IsNode>(obj: TextureRect, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn TextureRect.add_to_group(obj: TextureRect, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn TextureRect.remove_from_group(obj: TextureRect, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn TextureRect.is_in_group(obj: TextureRect, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn TextureRect.move_child<A0: IsNode>(obj: TextureRect, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn TextureRect.get_groups(obj: TextureRect) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn TextureRect.set_owner<A0: IsNode>(obj: TextureRect, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn TextureRect.get_owner(obj: TextureRect) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn TextureRect.get_index(obj: TextureRect, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn TextureRect.print_tree(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn TextureRect.print_tree_pretty(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn TextureRect.get_tree_string(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn TextureRect.get_tree_string_pretty(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn TextureRect.set_scene_file_path(obj: TextureRect, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn TextureRect.get_scene_file_path(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn TextureRect.propagate_notification(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn TextureRect.propagate_call(obj: TextureRect, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn TextureRect.set_physics_process(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn TextureRect.get_physics_process_delta_time(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn TextureRect.is_physics_processing(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn TextureRect.get_process_delta_time(obj: TextureRect) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn TextureRect.set_process_priority(obj: TextureRect, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn TextureRect.get_process_priority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn TextureRect.set_physics_process_priority(obj: TextureRect, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn TextureRect.get_physics_process_priority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn TextureRect.is_processing(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_processing_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_shortcut_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_processing_shortcut_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_unhandled_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_processing_unhandled_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_unhandled_key_input(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_processing_unhandled_key_input(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn TextureRect.get_process_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn TextureRect.can_process(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_thread_group(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn TextureRect.get_process_thread_group(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_thread_messages(obj: TextureRect, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn TextureRect.get_process_thread_messages(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_thread_group_order(obj: TextureRect, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn TextureRect.get_process_thread_group_order(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn TextureRect.queue_accessibility_update(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn TextureRect.get_accessibility_element(obj: TextureRect) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn TextureRect.set_display_folded(obj: TextureRect, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn TextureRect.is_displayed_folded(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn TextureRect.set_process_internal(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_processing_internal(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn TextureRect.set_physics_process_internal(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_physics_processing_internal(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn TextureRect.set_physics_interpolation_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn TextureRect.get_physics_interpolation_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn TextureRect.is_physics_interpolated(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn TextureRect.is_physics_interpolated_and_enabled(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn TextureRect.reset_physics_interpolation(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn TextureRect.set_auto_translate_mode(obj: TextureRect, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn TextureRect.get_auto_translate_mode(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn TextureRect.can_auto_translate(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn TextureRect.set_translation_domain_inherited(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn TextureRect.get_window(obj: TextureRect) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn TextureRect.get_last_exclusive_window(obj: TextureRect) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn TextureRect.get_tree(obj: TextureRect) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn TextureRect.create_tween(obj: TextureRect) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn TextureRect.duplicate(obj: TextureRect, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn TextureRect.replace_by<A0: IsNode>(obj: TextureRect, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn TextureRect.set_scene_instance_load_placeholder(obj: TextureRect, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn TextureRect.get_scene_instance_load_placeholder(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn TextureRect.set_editable_instance<A0: IsNode>(obj: TextureRect, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn TextureRect.is_editable_instance<A0: IsNode>(obj: TextureRect, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn TextureRect.get_viewport(obj: TextureRect) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn TextureRect.queue_free(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn TextureRect.request_ready(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn TextureRect.is_node_ready(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn TextureRect.set_multiplayer_authority(obj: TextureRect, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn TextureRect.get_multiplayer_authority(obj: TextureRect) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn TextureRect.is_multiplayer_authority(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn TextureRect.get_multiplayer(obj: TextureRect) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn TextureRect.rpc_config(obj: TextureRect, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn TextureRect.get_node_rpc_config(obj: TextureRect) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn TextureRect.set_editor_description(obj: TextureRect, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn TextureRect.get_editor_description(obj: TextureRect) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn TextureRect.set_unique_name_in_owner(obj: TextureRect, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn TextureRect.is_unique_name_in_owner(obj: TextureRect) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn TextureRect.atr(obj: TextureRect, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn TextureRect.atr_n(obj: TextureRect, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn TextureRect.rpc(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn TextureRect.rpc_id(obj: TextureRect, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn TextureRect.update_configuration_warnings(obj: TextureRect) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn TextureRect.call_deferred_thread_group(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn TextureRect.set_deferred_thread_group(obj: TextureRect, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn TextureRect.notify_deferred_thread_group(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn TextureRect.call_thread_safe(obj: TextureRect, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn TextureRect.set_thread_safe(obj: TextureRect, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn TextureRect.notify_thread_safe(obj: TextureRect, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

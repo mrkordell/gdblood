@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `StreamPeer` (inherits `RefCounted`).
 @derive(Copy)
 pub struct StreamPeer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_STREAM_PEER: str = "StreamPeer"
 
-pub fn StreamPeer.from_raw(raw: std.ffi.MutPtr<u8>) -> StreamPeer { StreamPeer { raw } }
+pub fn StreamPeer.from_id(id: u64) -> StreamPeer { StreamPeer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn StreamPeer.none() -> StreamPeer { StreamPeer { raw: std.ffi.MutPtr.null() } }
-pub fn StreamPeer.is_null(obj: StreamPeer) -> bool { obj.raw.is_null() }
-pub fn StreamPeer.as_gd(obj: StreamPeer) -> Gd<StreamPeer> { Gd.from_raw(obj.raw) }
-pub fn StreamPeer.from_gd(handle: Gd<StreamPeer>) -> StreamPeer { StreamPeer { raw: handle.raw } }
+pub fn StreamPeer.none() -> StreamPeer { StreamPeer { id: 0 } }
+pub fn StreamPeer.is_null(obj: StreamPeer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn StreamPeer.is_alive(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn StreamPeer.as_gd(obj: StreamPeer) -> Gd<StreamPeer> { Gd.from_id(obj.id) }
+pub fn StreamPeer.from_gd(handle: Gd<StreamPeer>) -> StreamPeer { StreamPeer { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn StreamPeer.retain(obj: StreamPeer) -> Ref<StreamPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `StreamPeer` if it is one.
 pub fn StreamPeer.downcast(obj: Object) -> Option<StreamPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("StreamPeer") { .Some(StreamPeer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("StreamPeer") { .Some(StreamPeer { id: obj.id }) } else { .None }
 }
-pub fn StreamPeer.as_ref_counted(obj: StreamPeer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn StreamPeer.as_object(obj: StreamPeer) -> Object { Object { raw: obj.raw } }
+pub fn StreamPeer.as_ref_counted(obj: StreamPeer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn StreamPeer.as_object(obj: StreamPeer) -> Object { Object { id: obj.id } }
 
 /// `StreamPeer`, or a class that extends it.
 pub trait IsStreamPeer { fn to_stream_peer(x: Self) -> StreamPeer }
@@ -36,22 +41,22 @@ impl IsObject for StreamPeer { fn to_object(x: StreamPeer) -> Object { StreamPee
 impl GodotType for StreamPeer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "StreamPeer" }
-    fn to_variant(x: StreamPeer) -> Variant { .Object(StreamPeer.as_object(x)) }
+    fn to_variant(move x: StreamPeer) -> Variant { .Object(StreamPeer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<StreamPeer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeer.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn StreamPeer.put_data(obj: StreamPeer, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_data").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn StreamPeer.put_partial_data(obj: StreamPeer, data: Vec<u8>) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_partial_data").view_of(), 2934048347)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -59,89 +64,89 @@ pub fn StreamPeer.put_partial_data(obj: StreamPeer, data: Vec<u8>) -> Held<Vec<V
 }
 pub fn StreamPeer.get_data(obj: StreamPeer, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_data").view_of(), 1171824711)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bytes)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn StreamPeer.get_partial_data(obj: StreamPeer, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_partial_data").view_of(), 1171824711)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bytes)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn StreamPeer.get_available_bytes(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_available_bytes").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.set_big_endian(obj: StreamPeer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("set_big_endian").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn StreamPeer.is_big_endian_enabled(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("is_big_endian_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn StreamPeer.put_8(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_8").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_u8(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_u8").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_16(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_16").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_u16(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_u16").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_32(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_32").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_u32(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_u32").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_64(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_64").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_u64(obj: StreamPeer, value: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_u64").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_half(obj: StreamPeer, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_half").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_float(obj: StreamPeer, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_float").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_double(obj: StreamPeer, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_double").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, value)
 }
 pub fn StreamPeer.put_string(obj: StreamPeer, value: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_string").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(value).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn StreamPeer.put_utf8_string(obj: StreamPeer, value: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_utf8_string").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(value).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn StreamPeer.put_var(obj: StreamPeer, value: Variant, full_objects: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("put_var").view_of(), 738511890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if full_objects { 1 } else { 0 })
@@ -149,72 +154,72 @@ pub fn StreamPeer.put_var(obj: StreamPeer, value: Variant, full_objects: bool = 
 }
 pub fn StreamPeer.get_8(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_8").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_u8(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_u8").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_16(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_16").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_u16(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_u16").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_32(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_32").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_u32(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_u32").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_64(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_64").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_u64(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_u64").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_half(obj: StreamPeer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_half").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_float(obj: StreamPeer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_float").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_double(obj: StreamPeer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_double").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn StreamPeer.get_string(obj: StreamPeer, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_string").view_of(), 2309358862)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bytes)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn StreamPeer.get_utf8_string(obj: StreamPeer, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_utf8_string").view_of(), 2309358862)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bytes)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn StreamPeer.get_var(obj: StreamPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeer").view_of(), std.bytes.of_str("get_var").view_of(), 3442865206)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if allow_objects { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 
 // Inherited from RefCounted.
-pub fn StreamPeer.init_ref(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeer.reference(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeer.unreference(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeer.get_reference_count(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn StreamPeer.init_ref(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn StreamPeer.reference(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeer.unreference(obj: StreamPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeer.get_reference_count(obj: StreamPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

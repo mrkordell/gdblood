@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TextMesh` (inherits `PrimitiveMesh`).
 @derive(Copy)
 pub struct TextMesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TEXT_MESH: str = "TextMesh"
 
-pub fn TextMesh.from_raw(raw: std.ffi.MutPtr<u8>) -> TextMesh { TextMesh { raw } }
+pub fn TextMesh.from_id(id: u64) -> TextMesh { TextMesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TextMesh.none() -> TextMesh { TextMesh { raw: std.ffi.MutPtr.null() } }
-pub fn TextMesh.is_null(obj: TextMesh) -> bool { obj.raw.is_null() }
-pub fn TextMesh.as_gd(obj: TextMesh) -> Gd<TextMesh> { Gd.from_raw(obj.raw) }
-pub fn TextMesh.from_gd(handle: Gd<TextMesh>) -> TextMesh { TextMesh { raw: handle.raw } }
+pub fn TextMesh.none() -> TextMesh { TextMesh { id: 0 } }
+pub fn TextMesh.is_null(obj: TextMesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TextMesh.is_alive(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TextMesh.as_gd(obj: TextMesh) -> Gd<TextMesh> { Gd.from_id(obj.id) }
+pub fn TextMesh.from_gd(handle: Gd<TextMesh>) -> TextMesh { TextMesh { id: handle.id } }
 pub fn TextMesh.new() -> Ref<TextMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("TextMesh")
-    adopt_ref(TextMesh.from_raw(_raw), _raw)
+    let _id = construct_id("TextMesh")
+    adopt_ref(TextMesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn TextMesh.retain(obj: TextMesh) -> Ref<TextMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `TextMesh` if it is one.
 pub fn TextMesh.downcast(obj: Object) -> Option<TextMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TextMesh") { .Some(TextMesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TextMesh") { .Some(TextMesh { id: obj.id }) } else { .None }
 }
-pub fn TextMesh.as_primitive_mesh(obj: TextMesh) -> PrimitiveMesh { PrimitiveMesh { raw: obj.raw } }
-pub fn TextMesh.as_mesh(obj: TextMesh) -> Mesh { Mesh { raw: obj.raw } }
-pub fn TextMesh.as_resource(obj: TextMesh) -> Resource { Resource { raw: obj.raw } }
-pub fn TextMesh.as_ref_counted(obj: TextMesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn TextMesh.as_object(obj: TextMesh) -> Object { Object { raw: obj.raw } }
+pub fn TextMesh.as_primitive_mesh(obj: TextMesh) -> PrimitiveMesh { PrimitiveMesh { id: obj.id } }
+pub fn TextMesh.as_mesh(obj: TextMesh) -> Mesh { Mesh { id: obj.id } }
+pub fn TextMesh.as_resource(obj: TextMesh) -> Resource { Resource { id: obj.id } }
+pub fn TextMesh.as_ref_counted(obj: TextMesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn TextMesh.as_object(obj: TextMesh) -> Object { Object { id: obj.id } }
 
 impl IsMesh for TextMesh { fn to_mesh(x: TextMesh) -> Mesh { TextMesh.as_mesh(x) } }
 impl IsResource for TextMesh { fn to_resource(x: TextMesh) -> Resource { TextMesh.as_resource(x) } }
@@ -42,233 +47,231 @@ impl IsObject for TextMesh { fn to_object(x: TextMesh) -> Object { TextMesh.as_o
 impl GodotType for TextMesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TextMesh" }
-    fn to_variant(x: TextMesh) -> Variant { .Object(TextMesh.as_object(x)) }
+    fn to_variant(move x: TextMesh) -> Variant { .Object(TextMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TextMesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextMesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextMesh.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn TextMesh.set_horizontal_alignment(obj: TextMesh, alignment: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_horizontal_alignment").view_of(), 2312603777)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), alignment)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, alignment)
 }
 pub fn TextMesh.get_horizontal_alignment(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_horizontal_alignment").view_of(), 341400642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_vertical_alignment(obj: TextMesh, alignment: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_vertical_alignment").view_of(), 1796458609)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), alignment)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, alignment)
 }
 pub fn TextMesh.get_vertical_alignment(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_vertical_alignment").view_of(), 3274884059)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_text(obj: TextMesh, text: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_text").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextMesh.get_text(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TextMesh.set_font<A0: IsFont>(obj: TextMesh, font: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_font").view_of(), 1262170328)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _font.id)
 }
 pub fn TextMesh.get_font(obj: TextMesh) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_font").view_of(), 3229501585)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Font.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Font.from_id(_id), _id)) }
 }
 pub fn TextMesh.set_font_size(obj: TextMesh, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_font_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), font_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, font_size)
 }
 pub fn TextMesh.get_font_size(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_font_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_line_spacing(obj: TextMesh, line_spacing: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_line_spacing").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), line_spacing)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, line_spacing)
 }
 pub fn TextMesh.get_line_spacing(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_line_spacing").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_autowrap_mode(obj: TextMesh, autowrap_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_autowrap_mode").view_of(), 3289138044)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), autowrap_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, autowrap_mode)
 }
 pub fn TextMesh.get_autowrap_mode(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_autowrap_mode").view_of(), 1549071663)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_justification_flags(obj: TextMesh, justification_flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_justification_flags").view_of(), 2877345813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), justification_flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, justification_flags)
 }
 pub fn TextMesh.get_justification_flags(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_justification_flags").view_of(), 1583363614)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_depth(obj: TextMesh, depth: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_depth").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), depth)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, depth)
 }
 pub fn TextMesh.get_depth(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_depth").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_width(obj: TextMesh, width: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_width").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, width)
 }
 pub fn TextMesh.get_width(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_width").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_pixel_size(obj: TextMesh, pixel_size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_pixel_size").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), pixel_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, pixel_size)
 }
 pub fn TextMesh.get_pixel_size(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_pixel_size").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_offset(obj: TextMesh, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_offset").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), offset.x, offset.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, offset.x, offset.y)
 }
 pub fn TextMesh.get_offset(obj: TextMesh) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_offset").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn TextMesh.set_curve_step(obj: TextMesh, curve_step: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_curve_step").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), curve_step)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, curve_step)
 }
 pub fn TextMesh.get_curve_step(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_curve_step").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_text_direction(obj: TextMesh, direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_text_direction").view_of(), 1418190634)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), direction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, direction)
 }
 pub fn TextMesh.get_text_direction(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_text_direction").view_of(), 2516697328)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_language(obj: TextMesh, language: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_language").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextMesh.get_language(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_language").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TextMesh.set_structured_text_bidi_override(obj: TextMesh, parser: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_structured_text_bidi_override").view_of(), 55961453)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), parser)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, parser)
 }
 pub fn TextMesh.get_structured_text_bidi_override(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_structured_text_bidi_override").view_of(), 3385126229)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextMesh.set_structured_text_bidi_override_options(obj: TextMesh, args: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_structured_text_bidi_override_options").view_of(), 381264803)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_array(args)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextMesh.get_structured_text_bidi_override_options(obj: TextMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("get_structured_text_bidi_override_options").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn TextMesh.set_uppercase(obj: TextMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("set_uppercase").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn TextMesh.is_uppercase(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextMesh").view_of(), std.bytes.of_str("is_uppercase").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TextMesh.on_changed<T: Class + std.Storable + std.Portable>(obj: TextMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TextMesh.as_object(obj), "TextMesh", "changed", me, handler.name, flags) }
 pub fn TextMesh.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: TextMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TextMesh.as_object(obj), "TextMesh", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from PrimitiveMesh.
-pub fn TextMesh.set_material<A0: IsMaterial>(obj: TextMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_raw(obj.raw), material) }
-pub fn TextMesh.get_material(obj: TextMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.get_mesh_arrays(obj: TextMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.set_custom_aabb(obj: TextMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_raw(obj.raw), aabb) }
-pub fn TextMesh.get_custom_aabb(obj: TextMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.set_flip_faces(obj: TextMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_raw(obj.raw), flip_faces) }
-pub fn TextMesh.get_flip_faces(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.set_add_uv2(obj: TextMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_raw(obj.raw), add_uv2) }
-pub fn TextMesh.get_add_uv2(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.set_uv2_padding(obj: TextMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_raw(obj.raw), uv2_padding) }
-pub fn TextMesh.get_uv2_padding(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn TextMesh.request_update(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_raw(obj.raw)) }
+pub fn TextMesh.set_material<A0: IsMaterial>(obj: TextMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_id(obj.id), material) }
+pub fn TextMesh.get_material(obj: TextMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.get_mesh_arrays(obj: TextMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.set_custom_aabb(obj: TextMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_id(obj.id), aabb) }
+pub fn TextMesh.get_custom_aabb(obj: TextMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.set_flip_faces(obj: TextMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_id(obj.id), flip_faces) }
+pub fn TextMesh.get_flip_faces(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.set_add_uv2(obj: TextMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_id(obj.id), add_uv2) }
+pub fn TextMesh.get_add_uv2(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.set_uv2_padding(obj: TextMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_id(obj.id), uv2_padding) }
+pub fn TextMesh.get_uv2_padding(obj: TextMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_id(obj.id)) }
+pub fn TextMesh.request_update(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_id(obj.id)) }
 
 // Inherited from Mesh.
-pub fn TextMesh.set_lightmap_size_hint(obj: TextMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_raw(obj.raw), size) }
-pub fn TextMesh.get_lightmap_size_hint(obj: TextMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.get_aabb(obj: TextMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.get_faces(obj: TextMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.get_surface_count(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.surface_get_arrays(obj: TextMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn TextMesh.surface_get_blend_shape_arrays(obj: TextMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn TextMesh.surface_set_material<A1: IsMaterial>(obj: TextMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_raw(obj.raw), surf_idx, material) }
-pub fn TextMesh.surface_get_material(obj: TextMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn TextMesh.create_placeholder(obj: TextMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.create_trimesh_shape(obj: TextMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_raw(obj.raw)) }
-pub fn TextMesh.create_convex_shape(obj: TextMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_raw(obj.raw), clean, simplify) }
-pub fn TextMesh.create_outline(obj: TextMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_raw(obj.raw), margin) }
-pub fn TextMesh.generate_triangle_mesh(obj: TextMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_raw(obj.raw)) }
+pub fn TextMesh.set_lightmap_size_hint(obj: TextMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_id(obj.id), size) }
+pub fn TextMesh.get_lightmap_size_hint(obj: TextMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_id(obj.id)) }
+pub fn TextMesh.get_aabb(obj: TextMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_id(obj.id)) }
+pub fn TextMesh.get_faces(obj: TextMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_id(obj.id)) }
+pub fn TextMesh.get_surface_count(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_id(obj.id)) }
+pub fn TextMesh.surface_get_arrays(obj: TextMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn TextMesh.surface_get_blend_shape_arrays(obj: TextMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn TextMesh.surface_set_material<A1: IsMaterial>(obj: TextMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_id(obj.id), surf_idx, material) }
+pub fn TextMesh.surface_get_material(obj: TextMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_id(obj.id), surf_idx) }
+pub fn TextMesh.create_placeholder(obj: TextMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_id(obj.id)) }
+pub fn TextMesh.create_trimesh_shape(obj: TextMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_id(obj.id)) }
+pub fn TextMesh.create_convex_shape(obj: TextMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_id(obj.id), clean, simplify) }
+pub fn TextMesh.create_outline(obj: TextMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_id(obj.id), margin) }
+pub fn TextMesh.generate_triangle_mesh(obj: TextMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn TextMesh.set_path(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn TextMesh.take_over_path(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn TextMesh.get_path(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.set_path_cache(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn TextMesh.set_name(obj: TextMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn TextMesh.get_name(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.get_rid(obj: TextMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.set_local_to_scene(obj: TextMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn TextMesh.is_local_to_scene(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.get_local_scene(obj: TextMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.setup_local_to_scene(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.reset_state(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.set_id_for_path(obj: TextMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn TextMesh.get_id_for_path(obj: TextMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn TextMesh.is_built_in(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.set_scene_unique_id(obj: TextMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn TextMesh.get_scene_unique_id(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.emit_changed(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn TextMesh.duplicate(obj: TextMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn TextMesh.duplicate_deep(obj: TextMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn TextMesh.copy_from_resource<A0: IsResource>(obj: TextMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn TextMesh.set_path(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn TextMesh.take_over_path(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn TextMesh.get_path(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn TextMesh.set_path_cache(obj: TextMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn TextMesh.set_name(obj: TextMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn TextMesh.get_name(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn TextMesh.get_rid(obj: TextMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn TextMesh.set_local_to_scene(obj: TextMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn TextMesh.is_local_to_scene(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn TextMesh.get_local_scene(obj: TextMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn TextMesh.setup_local_to_scene(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn TextMesh.reset_state(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn TextMesh.set_id_for_path(obj: TextMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn TextMesh.get_id_for_path(obj: TextMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn TextMesh.is_built_in(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn TextMesh.set_scene_unique_id(obj: TextMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn TextMesh.get_scene_unique_id(obj: TextMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn TextMesh.emit_changed(obj: TextMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn TextMesh.duplicate(obj: TextMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn TextMesh.duplicate_deep(obj: TextMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn TextMesh.copy_from_resource<A0: IsResource>(obj: TextMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn TextMesh.init_ref(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn TextMesh.reference(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn TextMesh.unreference(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn TextMesh.get_reference_count(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn TextMesh.init_ref(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn TextMesh.reference(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn TextMesh.unreference(obj: TextMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn TextMesh.get_reference_count(obj: TextMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

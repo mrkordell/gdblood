@@ -6,22 +6,27 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ScriptLanguage` (inherits `Object`).
 @derive(Copy)
 pub struct ScriptLanguage {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SCRIPT_LANGUAGE: str = "ScriptLanguage"
 
-pub fn ScriptLanguage.from_raw(raw: std.ffi.MutPtr<u8>) -> ScriptLanguage { ScriptLanguage { raw } }
+pub fn ScriptLanguage.from_id(id: u64) -> ScriptLanguage { ScriptLanguage { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ScriptLanguage.none() -> ScriptLanguage { ScriptLanguage { raw: std.ffi.MutPtr.null() } }
-pub fn ScriptLanguage.is_null(obj: ScriptLanguage) -> bool { obj.raw.is_null() }
-pub fn ScriptLanguage.as_gd(obj: ScriptLanguage) -> Gd<ScriptLanguage> { Gd.from_raw(obj.raw) }
-pub fn ScriptLanguage.from_gd(handle: Gd<ScriptLanguage>) -> ScriptLanguage { ScriptLanguage { raw: handle.raw } }
+pub fn ScriptLanguage.none() -> ScriptLanguage { ScriptLanguage { id: 0 } }
+pub fn ScriptLanguage.is_null(obj: ScriptLanguage) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ScriptLanguage.is_alive(obj: ScriptLanguage) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ScriptLanguage.as_gd(obj: ScriptLanguage) -> Gd<ScriptLanguage> { Gd.from_id(obj.id) }
+pub fn ScriptLanguage.from_gd(handle: Gd<ScriptLanguage>) -> ScriptLanguage { ScriptLanguage { id: handle.id } }
 /// Returns the object as `ScriptLanguage` if it is one.
 pub fn ScriptLanguage.downcast(obj: Object) -> Option<ScriptLanguage> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ScriptLanguage") { .Some(ScriptLanguage { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ScriptLanguage") { .Some(ScriptLanguage { id: obj.id }) } else { .None }
 }
-pub fn ScriptLanguage.as_object(obj: ScriptLanguage) -> Object { Object { raw: obj.raw } }
+pub fn ScriptLanguage.as_object(obj: ScriptLanguage) -> Object { Object { id: obj.id } }
 
 /// `ScriptLanguage`, or a class that extends it.
 pub trait IsScriptLanguage { fn to_script_language(x: Self) -> ScriptLanguage }
@@ -30,9 +35,9 @@ impl IsObject for ScriptLanguage { fn to_object(x: ScriptLanguage) -> Object { S
 impl GodotType for ScriptLanguage {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ScriptLanguage" }
-    fn to_variant(x: ScriptLanguage) -> Variant { .Object(ScriptLanguage.as_object(x)) }
+    fn to_variant(move x: ScriptLanguage) -> Variant { .Object(ScriptLanguage.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ScriptLanguage> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ScriptLanguage.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ScriptLanguage.from_id(_x.id)) } else { .None }
     }
 }
 

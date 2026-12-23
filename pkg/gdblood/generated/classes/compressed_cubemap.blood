@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CompressedCubemap` (inherits `CompressedTextureLayered`).
 @derive(Copy)
 pub struct CompressedCubemap {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_COMPRESSED_CUBEMAP: str = "CompressedCubemap"
 
-pub fn CompressedCubemap.from_raw(raw: std.ffi.MutPtr<u8>) -> CompressedCubemap { CompressedCubemap { raw } }
+pub fn CompressedCubemap.from_id(id: u64) -> CompressedCubemap { CompressedCubemap { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CompressedCubemap.none() -> CompressedCubemap { CompressedCubemap { raw: std.ffi.MutPtr.null() } }
-pub fn CompressedCubemap.is_null(obj: CompressedCubemap) -> bool { obj.raw.is_null() }
-pub fn CompressedCubemap.as_gd(obj: CompressedCubemap) -> Gd<CompressedCubemap> { Gd.from_raw(obj.raw) }
-pub fn CompressedCubemap.from_gd(handle: Gd<CompressedCubemap>) -> CompressedCubemap { CompressedCubemap { raw: handle.raw } }
+pub fn CompressedCubemap.none() -> CompressedCubemap { CompressedCubemap { id: 0 } }
+pub fn CompressedCubemap.is_null(obj: CompressedCubemap) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CompressedCubemap.is_alive(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CompressedCubemap.as_gd(obj: CompressedCubemap) -> Gd<CompressedCubemap> { Gd.from_id(obj.id) }
+pub fn CompressedCubemap.from_gd(handle: Gd<CompressedCubemap>) -> CompressedCubemap { CompressedCubemap { id: handle.id } }
 pub fn CompressedCubemap.new() -> Ref<CompressedCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("CompressedCubemap")
-    adopt_ref(CompressedCubemap.from_raw(_raw), _raw)
+    let _id = construct_id("CompressedCubemap")
+    adopt_ref(CompressedCubemap.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn CompressedCubemap.retain(obj: CompressedCubemap) -> Ref<CompressedCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `CompressedCubemap` if it is one.
 pub fn CompressedCubemap.downcast(obj: Object) -> Option<CompressedCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CompressedCubemap") { .Some(CompressedCubemap { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CompressedCubemap") { .Some(CompressedCubemap { id: obj.id }) } else { .None }
 }
-pub fn CompressedCubemap.as_compressed_texture_layered(obj: CompressedCubemap) -> CompressedTextureLayered { CompressedTextureLayered { raw: obj.raw } }
-pub fn CompressedCubemap.as_texture_layered(obj: CompressedCubemap) -> TextureLayered { TextureLayered { raw: obj.raw } }
-pub fn CompressedCubemap.as_texture(obj: CompressedCubemap) -> Texture { Texture { raw: obj.raw } }
-pub fn CompressedCubemap.as_resource(obj: CompressedCubemap) -> Resource { Resource { raw: obj.raw } }
-pub fn CompressedCubemap.as_ref_counted(obj: CompressedCubemap) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn CompressedCubemap.as_object(obj: CompressedCubemap) -> Object { Object { raw: obj.raw } }
+pub fn CompressedCubemap.as_compressed_texture_layered(obj: CompressedCubemap) -> CompressedTextureLayered { CompressedTextureLayered { id: obj.id } }
+pub fn CompressedCubemap.as_texture_layered(obj: CompressedCubemap) -> TextureLayered { TextureLayered { id: obj.id } }
+pub fn CompressedCubemap.as_texture(obj: CompressedCubemap) -> Texture { Texture { id: obj.id } }
+pub fn CompressedCubemap.as_resource(obj: CompressedCubemap) -> Resource { Resource { id: obj.id } }
+pub fn CompressedCubemap.as_ref_counted(obj: CompressedCubemap) -> RefCounted { RefCounted { id: obj.id } }
+pub fn CompressedCubemap.as_object(obj: CompressedCubemap) -> Object { Object { id: obj.id } }
 
 impl IsTextureLayered for CompressedCubemap { fn to_texture_layered(x: CompressedCubemap) -> TextureLayered { CompressedCubemap.as_texture_layered(x) } }
 impl IsTexture for CompressedCubemap { fn to_texture(x: CompressedCubemap) -> Texture { CompressedCubemap.as_texture(x) } }
@@ -44,9 +49,9 @@ impl IsObject for CompressedCubemap { fn to_object(x: CompressedCubemap) -> Obje
 impl GodotType for CompressedCubemap {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CompressedCubemap" }
-    fn to_variant(x: CompressedCubemap) -> Variant { .Object(CompressedCubemap.as_object(x)) }
+    fn to_variant(move x: CompressedCubemap) -> Variant { .Object(CompressedCubemap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CompressedCubemap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CompressedCubemap.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CompressedCubemap.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -54,45 +59,45 @@ pub fn CompressedCubemap.on_changed<T: Class + std.Storable + std.Portable>(obj:
 pub fn CompressedCubemap.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: CompressedCubemap, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CompressedCubemap.as_object(obj), "CompressedCubemap", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from CompressedTextureLayered.
-pub fn CompressedCubemap.load(obj: CompressedCubemap, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CompressedTextureLayered.load(CompressedTextureLayered.from_raw(obj.raw), path) }
-pub fn CompressedCubemap.get_load_path(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { CompressedTextureLayered.get_load_path(CompressedTextureLayered.from_raw(obj.raw)) }
+pub fn CompressedCubemap.load(obj: CompressedCubemap, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CompressedTextureLayered.load(CompressedTextureLayered.from_id(obj.id), path) }
+pub fn CompressedCubemap.get_load_path(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { CompressedTextureLayered.get_load_path(CompressedTextureLayered.from_id(obj.id)) }
 
 // Inherited from TextureLayered.
-pub fn CompressedCubemap.get_format(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_format(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_layered_type(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layered_type(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_width(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_width(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_height(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_height(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_layers(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layers(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.has_mipmaps(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.has_mipmaps(TextureLayered.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_layer_data(obj: CompressedCubemap, r#layer: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layer_data(TextureLayered.from_raw(obj.raw), r#layer) }
+pub fn CompressedCubemap.get_format(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_format(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.get_layered_type(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layered_type(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.get_width(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_width(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.get_height(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_height(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.get_layers(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layers(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.has_mipmaps(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.has_mipmaps(TextureLayered.from_id(obj.id)) }
+pub fn CompressedCubemap.get_layer_data(obj: CompressedCubemap, r#layer: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layer_data(TextureLayered.from_id(obj.id), r#layer) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn CompressedCubemap.set_path(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedCubemap.take_over_path(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedCubemap.get_path(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.set_path_cache(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn CompressedCubemap.set_name(obj: CompressedCubemap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn CompressedCubemap.get_name(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_rid(obj: CompressedCubemap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.set_local_to_scene(obj: CompressedCubemap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn CompressedCubemap.is_local_to_scene(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_local_scene(obj: CompressedCubemap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.setup_local_to_scene(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.reset_state(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.set_id_for_path(obj: CompressedCubemap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn CompressedCubemap.get_id_for_path(obj: CompressedCubemap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedCubemap.is_built_in(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.set_scene_unique_id(obj: CompressedCubemap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn CompressedCubemap.get_scene_unique_id(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.emit_changed(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn CompressedCubemap.duplicate(obj: CompressedCubemap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn CompressedCubemap.duplicate_deep(obj: CompressedCubemap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn CompressedCubemap.copy_from_resource<A0: IsResource>(obj: CompressedCubemap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn CompressedCubemap.set_path(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn CompressedCubemap.take_over_path(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn CompressedCubemap.get_path(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.set_path_cache(obj: CompressedCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn CompressedCubemap.set_name(obj: CompressedCubemap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn CompressedCubemap.get_name(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.get_rid(obj: CompressedCubemap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.set_local_to_scene(obj: CompressedCubemap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn CompressedCubemap.is_local_to_scene(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.get_local_scene(obj: CompressedCubemap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.setup_local_to_scene(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.reset_state(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.set_id_for_path(obj: CompressedCubemap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn CompressedCubemap.get_id_for_path(obj: CompressedCubemap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn CompressedCubemap.is_built_in(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.set_scene_unique_id(obj: CompressedCubemap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn CompressedCubemap.get_scene_unique_id(obj: CompressedCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.emit_changed(obj: CompressedCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn CompressedCubemap.duplicate(obj: CompressedCubemap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn CompressedCubemap.duplicate_deep(obj: CompressedCubemap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn CompressedCubemap.copy_from_resource<A0: IsResource>(obj: CompressedCubemap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn CompressedCubemap.init_ref(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedCubemap.reference(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedCubemap.unreference(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedCubemap.get_reference_count(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn CompressedCubemap.init_ref(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn CompressedCubemap.reference(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn CompressedCubemap.unreference(obj: CompressedCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn CompressedCubemap.get_reference_count(obj: CompressedCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

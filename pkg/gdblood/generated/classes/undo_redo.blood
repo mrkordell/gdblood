@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `UndoRedo` (inherits `Object`).
 @derive(Copy)
 pub struct UndoRedo {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_UNDO_REDO: str = "UndoRedo"
 
-pub fn UndoRedo.from_raw(raw: std.ffi.MutPtr<u8>) -> UndoRedo { UndoRedo { raw } }
+pub fn UndoRedo.from_id(id: u64) -> UndoRedo { UndoRedo { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn UndoRedo.none() -> UndoRedo { UndoRedo { raw: std.ffi.MutPtr.null() } }
-pub fn UndoRedo.is_null(obj: UndoRedo) -> bool { obj.raw.is_null() }
-pub fn UndoRedo.as_gd(obj: UndoRedo) -> Gd<UndoRedo> { Gd.from_raw(obj.raw) }
-pub fn UndoRedo.from_gd(handle: Gd<UndoRedo>) -> UndoRedo { UndoRedo { raw: handle.raw } }
+pub fn UndoRedo.none() -> UndoRedo { UndoRedo { id: 0 } }
+pub fn UndoRedo.is_null(obj: UndoRedo) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn UndoRedo.is_alive(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn UndoRedo.as_gd(obj: UndoRedo) -> Gd<UndoRedo> { Gd.from_id(obj.id) }
+pub fn UndoRedo.from_gd(handle: Gd<UndoRedo>) -> UndoRedo { UndoRedo { id: handle.id } }
 pub fn UndoRedo.new() -> UndoRedo needs { gdblood_sys.GdExtensionDispatch } {
-    UndoRedo.from_raw(construct_raw("UndoRedo"))
+    UndoRedo.from_id(construct_id("UndoRedo"))
 }
 /// Returns the object as `UndoRedo` if it is one.
 pub fn UndoRedo.downcast(obj: Object) -> Option<UndoRedo> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("UndoRedo") { .Some(UndoRedo { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("UndoRedo") { .Some(UndoRedo { id: obj.id }) } else { .None }
 }
-pub fn UndoRedo.as_object(obj: UndoRedo) -> Object { Object { raw: obj.raw } }
+pub fn UndoRedo.as_object(obj: UndoRedo) -> Object { Object { id: obj.id } }
 
 impl IsObject for UndoRedo { fn to_object(x: UndoRedo) -> Object { UndoRedo.as_object(x) } }
 impl GodotType for UndoRedo {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "UndoRedo" }
-    fn to_variant(x: UndoRedo) -> Variant { .Object(UndoRedo.as_object(x)) }
+    fn to_variant(move x: UndoRedo) -> Variant { .Object(UndoRedo.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<UndoRedo> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UndoRedo.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UndoRedo.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -42,7 +47,7 @@ pub const UNDO_REDO_MERGE_ALL: i64 = 2
 pub const SIGNAL_UNDO_REDO_VERSION_CHANGED: str = "version_changed"
 pub fn UndoRedo.create_action(obj: UndoRedo, name: str, merge_mode: i64 = 0, backward_undo_ops: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("create_action").view_of(), 3171901514)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(merge_mode)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward_undo_ops { 1 } else { 0 })
@@ -50,22 +55,22 @@ pub fn UndoRedo.create_action(obj: UndoRedo, name: str, merge_mode: i64 = 0, bac
 }
 pub fn UndoRedo.commit_action(obj: UndoRedo, execute: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("commit_action").view_of(), 3216645846)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if execute { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if execute { 1 } else { 0 })
 }
 pub fn UndoRedo.is_committing_action(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("is_committing_action").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UndoRedo.add_do_method(obj: UndoRedo, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_do_method").view_of(), 1611583062)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn UndoRedo.add_undo_method(obj: UndoRedo, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_undo_method").view_of(), 1611583062)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -73,8 +78,8 @@ pub fn UndoRedo.add_undo_method(obj: UndoRedo, callable: Callable) needs { gdblo
 pub fn UndoRedo.add_do_property<A0: IsObject>(obj: UndoRedo, object: A0, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_do_property").view_of(), 1017172818)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -83,8 +88,8 @@ pub fn UndoRedo.add_do_property<A0: IsObject>(obj: UndoRedo, object: A0, propert
 pub fn UndoRedo.add_undo_property<A0: IsObject>(obj: UndoRedo, object: A0, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_undo_property").view_of(), 1017172818)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -93,73 +98,73 @@ pub fn UndoRedo.add_undo_property<A0: IsObject>(obj: UndoRedo, object: A0, prope
 pub fn UndoRedo.add_do_reference<A0: IsObject>(obj: UndoRedo, object: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_do_reference").view_of(), 3975164845)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _object.id)
 }
 pub fn UndoRedo.add_undo_reference<A0: IsObject>(obj: UndoRedo, object: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("add_undo_reference").view_of(), 3975164845)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _object.id)
 }
 pub fn UndoRedo.start_force_keep_in_merge_ends(obj: UndoRedo) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("start_force_keep_in_merge_ends").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn UndoRedo.end_force_keep_in_merge_ends(obj: UndoRedo) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("end_force_keep_in_merge_ends").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn UndoRedo.get_history_count(obj: UndoRedo) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_history_count").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UndoRedo.get_current_action(obj: UndoRedo) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_current_action").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UndoRedo.get_action_name(obj: UndoRedo, id: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_action_name").view_of(), 990163283)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn UndoRedo.clear_history(obj: UndoRedo, increase_version: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("clear_history").view_of(), 3216645846)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if increase_version { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if increase_version { 1 } else { 0 })
 }
 pub fn UndoRedo.get_current_action_name(obj: UndoRedo) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_current_action_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn UndoRedo.has_undo(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("has_undo").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UndoRedo.has_redo(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("has_redo").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UndoRedo.get_version(obj: UndoRedo) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_version").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UndoRedo.set_max_steps(obj: UndoRedo, max_steps: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("set_max_steps").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_steps)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_steps)
 }
 pub fn UndoRedo.get_max_steps(obj: UndoRedo) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("get_max_steps").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UndoRedo.redo(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("redo").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UndoRedo.undo(obj: UndoRedo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UndoRedo").view_of(), std.bytes.of_str("undo").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `version_changed()`.
 pub fn UndoRedo.on_version_changed<T: Class + std.Storable + std.Portable>(obj: UndoRedo, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(UndoRedo.as_object(obj), "UndoRedo", "version_changed", me, handler.name, flags) }

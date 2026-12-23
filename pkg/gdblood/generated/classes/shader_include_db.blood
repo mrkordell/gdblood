@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ShaderIncludeDB` (inherits `Object`).
 @derive(Copy)
 pub struct ShaderIncludeDB {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SHADER_INCLUDE_DB: str = "ShaderIncludeDB"
 
-pub fn ShaderIncludeDB.from_raw(raw: std.ffi.MutPtr<u8>) -> ShaderIncludeDB { ShaderIncludeDB { raw } }
+pub fn ShaderIncludeDB.from_id(id: u64) -> ShaderIncludeDB { ShaderIncludeDB { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ShaderIncludeDB.none() -> ShaderIncludeDB { ShaderIncludeDB { raw: std.ffi.MutPtr.null() } }
-pub fn ShaderIncludeDB.is_null(obj: ShaderIncludeDB) -> bool { obj.raw.is_null() }
-pub fn ShaderIncludeDB.as_gd(obj: ShaderIncludeDB) -> Gd<ShaderIncludeDB> { Gd.from_raw(obj.raw) }
-pub fn ShaderIncludeDB.from_gd(handle: Gd<ShaderIncludeDB>) -> ShaderIncludeDB { ShaderIncludeDB { raw: handle.raw } }
+pub fn ShaderIncludeDB.none() -> ShaderIncludeDB { ShaderIncludeDB { id: 0 } }
+pub fn ShaderIncludeDB.is_null(obj: ShaderIncludeDB) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ShaderIncludeDB.is_alive(obj: ShaderIncludeDB) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ShaderIncludeDB.as_gd(obj: ShaderIncludeDB) -> Gd<ShaderIncludeDB> { Gd.from_id(obj.id) }
+pub fn ShaderIncludeDB.from_gd(handle: Gd<ShaderIncludeDB>) -> ShaderIncludeDB { ShaderIncludeDB { id: handle.id } }
 pub fn ShaderIncludeDB.new() -> ShaderIncludeDB needs { gdblood_sys.GdExtensionDispatch } {
-    ShaderIncludeDB.from_raw(construct_raw("ShaderIncludeDB"))
+    ShaderIncludeDB.from_id(construct_id("ShaderIncludeDB"))
 }
 /// Returns the object as `ShaderIncludeDB` if it is one.
 pub fn ShaderIncludeDB.downcast(obj: Object) -> Option<ShaderIncludeDB> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ShaderIncludeDB") { .Some(ShaderIncludeDB { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ShaderIncludeDB") { .Some(ShaderIncludeDB { id: obj.id }) } else { .None }
 }
-pub fn ShaderIncludeDB.as_object(obj: ShaderIncludeDB) -> Object { Object { raw: obj.raw } }
+pub fn ShaderIncludeDB.as_object(obj: ShaderIncludeDB) -> Object { Object { id: obj.id } }
 
 impl IsObject for ShaderIncludeDB { fn to_object(x: ShaderIncludeDB) -> Object { ShaderIncludeDB.as_object(x) } }
 impl GodotType for ShaderIncludeDB {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ShaderIncludeDB" }
-    fn to_variant(x: ShaderIncludeDB) -> Variant { .Object(ShaderIncludeDB.as_object(x)) }
+    fn to_variant(move x: ShaderIncludeDB) -> Variant { .Object(ShaderIncludeDB.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ShaderIncludeDB> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ShaderIncludeDB.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ShaderIncludeDB.from_id(_x.id)) } else { .None }
     }
 }
 

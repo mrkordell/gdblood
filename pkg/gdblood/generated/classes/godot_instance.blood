@@ -6,58 +6,63 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GodotInstance` (inherits `Object`).
 @derive(Copy)
 pub struct GodotInstance {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GODOT_INSTANCE: str = "GodotInstance"
 
-pub fn GodotInstance.from_raw(raw: std.ffi.MutPtr<u8>) -> GodotInstance { GodotInstance { raw } }
+pub fn GodotInstance.from_id(id: u64) -> GodotInstance { GodotInstance { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GodotInstance.none() -> GodotInstance { GodotInstance { raw: std.ffi.MutPtr.null() } }
-pub fn GodotInstance.is_null(obj: GodotInstance) -> bool { obj.raw.is_null() }
-pub fn GodotInstance.as_gd(obj: GodotInstance) -> Gd<GodotInstance> { Gd.from_raw(obj.raw) }
-pub fn GodotInstance.from_gd(handle: Gd<GodotInstance>) -> GodotInstance { GodotInstance { raw: handle.raw } }
+pub fn GodotInstance.none() -> GodotInstance { GodotInstance { id: 0 } }
+pub fn GodotInstance.is_null(obj: GodotInstance) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GodotInstance.is_alive(obj: GodotInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GodotInstance.as_gd(obj: GodotInstance) -> Gd<GodotInstance> { Gd.from_id(obj.id) }
+pub fn GodotInstance.from_gd(handle: Gd<GodotInstance>) -> GodotInstance { GodotInstance { id: handle.id } }
 /// Returns the object as `GodotInstance` if it is one.
 pub fn GodotInstance.downcast(obj: Object) -> Option<GodotInstance> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GodotInstance") { .Some(GodotInstance { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GodotInstance") { .Some(GodotInstance { id: obj.id }) } else { .None }
 }
-pub fn GodotInstance.as_object(obj: GodotInstance) -> Object { Object { raw: obj.raw } }
+pub fn GodotInstance.as_object(obj: GodotInstance) -> Object { Object { id: obj.id } }
 
 impl IsObject for GodotInstance { fn to_object(x: GodotInstance) -> Object { GodotInstance.as_object(x) } }
 impl GodotType for GodotInstance {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GodotInstance" }
-    fn to_variant(x: GodotInstance) -> Variant { .Object(GodotInstance.as_object(x)) }
+    fn to_variant(move x: GodotInstance) -> Variant { .Object(GodotInstance.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GodotInstance> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GodotInstance.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GodotInstance.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn GodotInstance.start(obj: GodotInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("start").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GodotInstance.is_started(obj: GodotInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("is_started").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GodotInstance.iteration(obj: GodotInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("iteration").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GodotInstance.focus_in(obj: GodotInstance) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("focus_in").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GodotInstance.focus_out(obj: GodotInstance) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("focus_out").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GodotInstance.pause(obj: GodotInstance) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("pause").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GodotInstance.resume(obj: GodotInstance) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GodotInstance").view_of(), std.bytes.of_str("resume").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }

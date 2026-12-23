@@ -8,45 +8,58 @@ namespace gdblood
 /// past `release` unless Godot holds its own reference by then.
 pub linear struct Ref<T> {
     pub object: T
-    priv raw: std.ffi.MutPtr<u8>
+    priv id: u64
 }
 
 /// Gives the reference back; the last one frees the object.
 pub fn Ref.release<T>(move owned: Ref<T>) needs { gdblood_sys.GdExtensionDispatch } {
-    let Ref { object, raw } = move owned
-    let _ = object
-    release_refcounted(raw)
+    release_refcounted(unwrap_ref(move owned))
+}
+
+/// Gives the reference back when the running method returns, and hands out the object until then.
+///
+/// Use it for an object the method keeps in its state or returns: both take a reference of their
+/// own. A method that traps gives the reference back too.
+///
+/// ```blood
+/// let style = gdblood.StyleBoxFlat.new().until_return()
+/// style.set_bg_color(accent)
+/// me.edit() { mut s => s.style = style }
+/// ```
+pub fn Ref.until_return<T: std.Clone>(move owned: Ref<T>) -> T needs { gdblood_sys.GdExtensionDispatch } {
+    let object = owned.object.clone()
+    gdblood_sys.GdExtensionDispatch.frame_take_reference(unwrap_ref(move owned))
+    object
 }
 
 /// Takes a second reference to the same object.
 pub fn Ref.share<T: std.Clone>(owned: Ref<T>) -> Ref<T> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(owned.raw)
-    Ref { object: owned.object.clone(), raw: owned.raw }
+    retain_refcounted(owned.id)
+    Ref { object: owned.object.clone(), id: owned.id }
 }
 
-/// Hands the reference to storage the compiler can't track, such as a node's instance
-/// buffer. Exactly one later `release_refcounted` must balance it.
-pub fn Ref.into_raw<T>(move owned: Ref<T>) -> std.ffi.MutPtr<u8> {
-    let Ref { object, raw } = move owned
+/// Unwraps the object's id; the caller now owns the reference.
+priv fn unwrap_ref<T>(move owned: Ref<T>) -> u64 {
+    let Ref { object, id } = move owned
     let _ = object
-    raw
+    id
 }
 
-/// Wraps a pointer whose reference the caller already owns; used by generated constructors and returns.
-priv fn adopt_ref<T>(move object: T, raw: std.ffi.MutPtr<u8>) -> Ref<T> {
-    Ref { object: move object, raw }
+/// Wraps an object whose reference the caller already owns; used by generated constructors and returns.
+priv fn adopt_ref<T>(move object: T, id: u64) -> Ref<T> {
+    Ref { object: move object, id }
 }
 
 /// Adds one reference to a `RefCounted` object (null is ignored).
-pub fn retain_refcounted(raw: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
-    if !raw.is_null() {
-        let _ = RefCounted.from_raw(raw).reference()
+priv fn retain_refcounted(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+    if id != 0 {
+        let _ = RefCounted.from_id(id).reference()
     }
 }
 
 /// Drops one reference to a `RefCounted` object and frees it when that was the last (null is ignored).
-pub fn release_refcounted(raw: std.ffi.MutPtr<u8>) needs { gdblood_sys.GdExtensionDispatch } {
-    if !raw.is_null() && RefCounted.from_raw(raw).unreference() {
-        gdblood_sys.GdExtensionDispatch.object_destroy(raw)
+priv fn release_refcounted(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+    if id != 0 && RefCounted.from_id(id).unreference() {
+        gdblood_sys.GdExtensionDispatch.object_destroy(id)
     }
 }

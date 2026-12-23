@@ -6,30 +6,35 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `BaseMaterial3D` (inherits `Material`).
 @derive(Copy)
 pub struct BaseMaterial3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_BASE_MATERIAL3D: str = "BaseMaterial3D"
 
-pub fn BaseMaterial3D.from_raw(raw: std.ffi.MutPtr<u8>) -> BaseMaterial3D { BaseMaterial3D { raw } }
+pub fn BaseMaterial3D.from_id(id: u64) -> BaseMaterial3D { BaseMaterial3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn BaseMaterial3D.none() -> BaseMaterial3D { BaseMaterial3D { raw: std.ffi.MutPtr.null() } }
-pub fn BaseMaterial3D.is_null(obj: BaseMaterial3D) -> bool { obj.raw.is_null() }
-pub fn BaseMaterial3D.as_gd(obj: BaseMaterial3D) -> Gd<BaseMaterial3D> { Gd.from_raw(obj.raw) }
-pub fn BaseMaterial3D.from_gd(handle: Gd<BaseMaterial3D>) -> BaseMaterial3D { BaseMaterial3D { raw: handle.raw } }
+pub fn BaseMaterial3D.none() -> BaseMaterial3D { BaseMaterial3D { id: 0 } }
+pub fn BaseMaterial3D.is_null(obj: BaseMaterial3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn BaseMaterial3D.is_alive(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn BaseMaterial3D.as_gd(obj: BaseMaterial3D) -> Gd<BaseMaterial3D> { Gd.from_id(obj.id) }
+pub fn BaseMaterial3D.from_gd(handle: Gd<BaseMaterial3D>) -> BaseMaterial3D { BaseMaterial3D { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn BaseMaterial3D.retain(obj: BaseMaterial3D) -> Ref<BaseMaterial3D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `BaseMaterial3D` if it is one.
 pub fn BaseMaterial3D.downcast(obj: Object) -> Option<BaseMaterial3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("BaseMaterial3D") { .Some(BaseMaterial3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("BaseMaterial3D") { .Some(BaseMaterial3D { id: obj.id }) } else { .None }
 }
-pub fn BaseMaterial3D.as_material(obj: BaseMaterial3D) -> Material { Material { raw: obj.raw } }
-pub fn BaseMaterial3D.as_resource(obj: BaseMaterial3D) -> Resource { Resource { raw: obj.raw } }
-pub fn BaseMaterial3D.as_ref_counted(obj: BaseMaterial3D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn BaseMaterial3D.as_object(obj: BaseMaterial3D) -> Object { Object { raw: obj.raw } }
+pub fn BaseMaterial3D.as_material(obj: BaseMaterial3D) -> Material { Material { id: obj.id } }
+pub fn BaseMaterial3D.as_resource(obj: BaseMaterial3D) -> Resource { Resource { id: obj.id } }
+pub fn BaseMaterial3D.as_ref_counted(obj: BaseMaterial3D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn BaseMaterial3D.as_object(obj: BaseMaterial3D) -> Object { Object { id: obj.id } }
 
 impl IsMaterial for BaseMaterial3D { fn to_material(x: BaseMaterial3D) -> Material { BaseMaterial3D.as_material(x) } }
 impl IsResource for BaseMaterial3D { fn to_resource(x: BaseMaterial3D) -> Resource { BaseMaterial3D.as_resource(x) } }
@@ -37,9 +42,9 @@ impl IsObject for BaseMaterial3D { fn to_object(x: BaseMaterial3D) -> Object { B
 impl GodotType for BaseMaterial3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "BaseMaterial3D" }
-    fn to_variant(x: BaseMaterial3D) -> Variant { .Object(BaseMaterial3D.as_object(x)) }
+    fn to_variant(move x: BaseMaterial3D) -> Variant { .Object(BaseMaterial3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<BaseMaterial3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(BaseMaterial3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(BaseMaterial3D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -176,693 +181,691 @@ pub const BASE_MATERIAL3D_STENCIL_COMPARE_NOT_EQUAL: i64 = 5
 pub const BASE_MATERIAL3D_STENCIL_COMPARE_GREATER_OR_EQUAL: i64 = 6
 pub fn BaseMaterial3D.set_albedo(obj: BaseMaterial3D, albedo: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_albedo").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), albedo.r, albedo.g, albedo.b, albedo.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, albedo.r, albedo.g, albedo.b, albedo.a)
 }
 pub fn BaseMaterial3D.get_albedo(obj: BaseMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_albedo").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn BaseMaterial3D.set_transparency(obj: BaseMaterial3D, transparency: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_transparency").view_of(), 3435651667)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), transparency)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, transparency)
 }
 pub fn BaseMaterial3D.get_transparency(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_transparency").view_of(), 990903061)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_alpha_antialiasing(obj: BaseMaterial3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_alpha_antialiasing").view_of(), 3212649852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), alpha_aa)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, alpha_aa)
 }
 pub fn BaseMaterial3D.get_alpha_antialiasing(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_alpha_antialiasing").view_of(), 2889939400)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_alpha_antialiasing_edge(obj: BaseMaterial3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_alpha_antialiasing_edge").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), edge)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, edge)
 }
 pub fn BaseMaterial3D.get_alpha_antialiasing_edge(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_alpha_antialiasing_edge").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_shading_mode(obj: BaseMaterial3D, shading_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_shading_mode").view_of(), 3368750322)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), shading_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, shading_mode)
 }
 pub fn BaseMaterial3D.get_shading_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_shading_mode").view_of(), 2132070559)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_specular(obj: BaseMaterial3D, specular: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_specular").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), specular)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, specular)
 }
 pub fn BaseMaterial3D.get_specular(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_specular").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_metallic(obj: BaseMaterial3D, metallic: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_metallic").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), metallic)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, metallic)
 }
 pub fn BaseMaterial3D.get_metallic(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_metallic").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_roughness(obj: BaseMaterial3D, roughness: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_roughness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), roughness)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, roughness)
 }
 pub fn BaseMaterial3D.get_roughness(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_roughness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_emission(obj: BaseMaterial3D, emission: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_emission").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), emission.r, emission.g, emission.b, emission.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, emission.r, emission.g, emission.b, emission.a)
 }
 pub fn BaseMaterial3D.get_emission(obj: BaseMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_emission").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn BaseMaterial3D.set_emission_energy_multiplier(obj: BaseMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_emission_energy_multiplier").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), emission_energy_multiplier)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, emission_energy_multiplier)
 }
 pub fn BaseMaterial3D.get_emission_energy_multiplier(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_emission_energy_multiplier").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_emission_intensity(obj: BaseMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_emission_intensity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), emission_energy_multiplier)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, emission_energy_multiplier)
 }
 pub fn BaseMaterial3D.get_emission_intensity(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_emission_intensity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_normal_scale(obj: BaseMaterial3D, normal_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_normal_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), normal_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, normal_scale)
 }
 pub fn BaseMaterial3D.get_normal_scale(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_normal_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_rim(obj: BaseMaterial3D, rim: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_rim").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), rim)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, rim)
 }
 pub fn BaseMaterial3D.get_rim(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_rim").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_rim_tint(obj: BaseMaterial3D, rim_tint: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_rim_tint").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), rim_tint)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, rim_tint)
 }
 pub fn BaseMaterial3D.get_rim_tint(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_rim_tint").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_clearcoat(obj: BaseMaterial3D, clearcoat: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_clearcoat").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), clearcoat)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, clearcoat)
 }
 pub fn BaseMaterial3D.get_clearcoat(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_clearcoat").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_clearcoat_roughness(obj: BaseMaterial3D, clearcoat_roughness: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_clearcoat_roughness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), clearcoat_roughness)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, clearcoat_roughness)
 }
 pub fn BaseMaterial3D.get_clearcoat_roughness(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_clearcoat_roughness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_anisotropy(obj: BaseMaterial3D, anisotropy: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_anisotropy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), anisotropy)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, anisotropy)
 }
 pub fn BaseMaterial3D.get_anisotropy(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_anisotropy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_heightmap_scale(obj: BaseMaterial3D, heightmap_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), heightmap_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, heightmap_scale)
 }
 pub fn BaseMaterial3D.get_heightmap_scale(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_heightmap_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_subsurface_scattering_strength(obj: BaseMaterial3D, strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_subsurface_scattering_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), strength)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, strength)
 }
 pub fn BaseMaterial3D.get_subsurface_scattering_strength(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_subsurface_scattering_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_transmittance_color(obj: BaseMaterial3D, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_transmittance_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn BaseMaterial3D.get_transmittance_color(obj: BaseMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_transmittance_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn BaseMaterial3D.set_transmittance_depth(obj: BaseMaterial3D, depth: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_transmittance_depth").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), depth)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, depth)
 }
 pub fn BaseMaterial3D.get_transmittance_depth(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_transmittance_depth").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_transmittance_boost(obj: BaseMaterial3D, boost: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_transmittance_boost").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), boost)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, boost)
 }
 pub fn BaseMaterial3D.get_transmittance_boost(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_transmittance_boost").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_backlight(obj: BaseMaterial3D, backlight: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_backlight").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), backlight.r, backlight.g, backlight.b, backlight.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, backlight.r, backlight.g, backlight.b, backlight.a)
 }
 pub fn BaseMaterial3D.get_backlight(obj: BaseMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_backlight").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn BaseMaterial3D.set_refraction(obj: BaseMaterial3D, refraction: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_refraction").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), refraction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, refraction)
 }
 pub fn BaseMaterial3D.get_refraction(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_refraction").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_point_size(obj: BaseMaterial3D, point_size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_point_size").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), point_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, point_size)
 }
 pub fn BaseMaterial3D.get_point_size(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_point_size").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_detail_uv(obj: BaseMaterial3D, detail_uv: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_detail_uv").view_of(), 456801921)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), detail_uv)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, detail_uv)
 }
 pub fn BaseMaterial3D.get_detail_uv(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_detail_uv").view_of(), 2306920512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_blend_mode(obj: BaseMaterial3D, blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_blend_mode").view_of(), 2830186259)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), blend_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, blend_mode)
 }
 pub fn BaseMaterial3D.get_blend_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_blend_mode").view_of(), 4022690962)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_depth_draw_mode(obj: BaseMaterial3D, depth_draw_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_depth_draw_mode").view_of(), 1456584748)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), depth_draw_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, depth_draw_mode)
 }
 pub fn BaseMaterial3D.get_depth_draw_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_depth_draw_mode").view_of(), 2578197639)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_depth_test(obj: BaseMaterial3D, depth_test: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_depth_test").view_of(), 3918692338)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), depth_test)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, depth_test)
 }
 pub fn BaseMaterial3D.get_depth_test(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_depth_test").view_of(), 3434785811)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_cull_mode(obj: BaseMaterial3D, cull_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_cull_mode").view_of(), 2338909218)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), cull_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, cull_mode)
 }
 pub fn BaseMaterial3D.get_cull_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_cull_mode").view_of(), 1941499586)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_diffuse_mode(obj: BaseMaterial3D, diffuse_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_diffuse_mode").view_of(), 1045299638)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), diffuse_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, diffuse_mode)
 }
 pub fn BaseMaterial3D.get_diffuse_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_diffuse_mode").view_of(), 3973617136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_specular_mode(obj: BaseMaterial3D, specular_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_specular_mode").view_of(), 584737147)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), specular_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, specular_mode)
 }
 pub fn BaseMaterial3D.get_specular_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_specular_mode").view_of(), 2569953298)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_flag(obj: BaseMaterial3D, flag: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_flag").view_of(), 3070159527)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn BaseMaterial3D.get_flag(obj: BaseMaterial3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_flag").view_of(), 1286410065)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn BaseMaterial3D.set_texture_filter(obj: BaseMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_texture_filter").view_of(), 22904437)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn BaseMaterial3D.get_texture_filter(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_texture_filter").view_of(), 3289213076)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_feature(obj: BaseMaterial3D, feature: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_feature").view_of(), 2819288693)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(feature)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn BaseMaterial3D.get_feature(obj: BaseMaterial3D, feature: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_feature").view_of(), 1965241794)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(feature)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn BaseMaterial3D.set_texture<A1: IsTexture2D>(obj: BaseMaterial3D, param: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_texture").view_of(), 464208135)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn BaseMaterial3D.get_texture(obj: BaseMaterial3D, param: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_texture").view_of(), 329605813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn BaseMaterial3D.set_detail_blend_mode(obj: BaseMaterial3D, detail_blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_detail_blend_mode").view_of(), 2830186259)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), detail_blend_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, detail_blend_mode)
 }
 pub fn BaseMaterial3D.get_detail_blend_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_detail_blend_mode").view_of(), 4022690962)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_uv1_scale(obj: BaseMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv1_scale").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), scale.x, scale.y, scale.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, scale.x, scale.y, scale.z)
 }
 pub fn BaseMaterial3D.get_uv1_scale(obj: BaseMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv1_scale").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn BaseMaterial3D.set_uv1_offset(obj: BaseMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv1_offset").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), offset.x, offset.y, offset.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, offset.x, offset.y, offset.z)
 }
 pub fn BaseMaterial3D.get_uv1_offset(obj: BaseMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv1_offset").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn BaseMaterial3D.set_uv1_triplanar_blend_sharpness(obj: BaseMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv1_triplanar_blend_sharpness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), sharpness)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sharpness)
 }
 pub fn BaseMaterial3D.get_uv1_triplanar_blend_sharpness(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv1_triplanar_blend_sharpness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_uv2_scale(obj: BaseMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv2_scale").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), scale.x, scale.y, scale.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, scale.x, scale.y, scale.z)
 }
 pub fn BaseMaterial3D.get_uv2_scale(obj: BaseMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv2_scale").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn BaseMaterial3D.set_uv2_offset(obj: BaseMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv2_offset").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), offset.x, offset.y, offset.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, offset.x, offset.y, offset.z)
 }
 pub fn BaseMaterial3D.get_uv2_offset(obj: BaseMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv2_offset").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn BaseMaterial3D.set_uv2_triplanar_blend_sharpness(obj: BaseMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_uv2_triplanar_blend_sharpness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), sharpness)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sharpness)
 }
 pub fn BaseMaterial3D.get_uv2_triplanar_blend_sharpness(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_uv2_triplanar_blend_sharpness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_billboard_mode(obj: BaseMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_billboard_mode").view_of(), 4202036497)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn BaseMaterial3D.get_billboard_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_billboard_mode").view_of(), 1283840139)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_particles_anim_h_frames(obj: BaseMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_particles_anim_h_frames").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), frames)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, frames)
 }
 pub fn BaseMaterial3D.get_particles_anim_h_frames(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_particles_anim_h_frames").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_particles_anim_v_frames(obj: BaseMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_particles_anim_v_frames").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), frames)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, frames)
 }
 pub fn BaseMaterial3D.get_particles_anim_v_frames(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_particles_anim_v_frames").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_particles_anim_loop(obj: BaseMaterial3D, r#loop: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_particles_anim_loop").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if r#loop { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if r#loop { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.get_particles_anim_loop(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_particles_anim_loop").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_heightmap_deep_parallax(obj: BaseMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_deep_parallax").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.is_heightmap_deep_parallax_enabled(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("is_heightmap_deep_parallax_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_heightmap_deep_parallax_min_layers(obj: BaseMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_deep_parallax_min_layers").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#layer)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#layer)
 }
 pub fn BaseMaterial3D.get_heightmap_deep_parallax_min_layers(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_heightmap_deep_parallax_min_layers").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_heightmap_deep_parallax_max_layers(obj: BaseMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_deep_parallax_max_layers").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#layer)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#layer)
 }
 pub fn BaseMaterial3D.get_heightmap_deep_parallax_max_layers(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_heightmap_deep_parallax_max_layers").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_heightmap_deep_parallax_flip_tangent(obj: BaseMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_deep_parallax_flip_tangent").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if flip { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if flip { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.get_heightmap_deep_parallax_flip_tangent(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_heightmap_deep_parallax_flip_tangent").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_heightmap_deep_parallax_flip_binormal(obj: BaseMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_heightmap_deep_parallax_flip_binormal").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if flip { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if flip { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.get_heightmap_deep_parallax_flip_binormal(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_heightmap_deep_parallax_flip_binormal").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_grow(obj: BaseMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_grow").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), amount)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
 }
 pub fn BaseMaterial3D.get_grow(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_grow").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_emission_operator(obj: BaseMaterial3D, operator: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_emission_operator").view_of(), 3825128922)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), operator)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, operator)
 }
 pub fn BaseMaterial3D.get_emission_operator(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_emission_operator").view_of(), 974205018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_ao_light_affect(obj: BaseMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_ao_light_affect").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), amount)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
 }
 pub fn BaseMaterial3D.get_ao_light_affect(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_ao_light_affect").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_alpha_scissor_threshold(obj: BaseMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_alpha_scissor_threshold").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), threshold)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, threshold)
 }
 pub fn BaseMaterial3D.get_alpha_scissor_threshold(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_alpha_scissor_threshold").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_alpha_hash_scale(obj: BaseMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_alpha_hash_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), threshold)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, threshold)
 }
 pub fn BaseMaterial3D.get_alpha_hash_scale(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_alpha_hash_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_grow_enabled(obj: BaseMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_grow_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.is_grow_enabled(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("is_grow_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_metallic_texture_channel(obj: BaseMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_metallic_texture_channel").view_of(), 744167988)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), channel)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, channel)
 }
 pub fn BaseMaterial3D.get_metallic_texture_channel(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_metallic_texture_channel").view_of(), 568133867)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_roughness_texture_channel(obj: BaseMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_roughness_texture_channel").view_of(), 744167988)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), channel)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, channel)
 }
 pub fn BaseMaterial3D.get_roughness_texture_channel(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_roughness_texture_channel").view_of(), 568133867)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_ao_texture_channel(obj: BaseMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_ao_texture_channel").view_of(), 744167988)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), channel)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, channel)
 }
 pub fn BaseMaterial3D.get_ao_texture_channel(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_ao_texture_channel").view_of(), 568133867)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_refraction_texture_channel(obj: BaseMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_refraction_texture_channel").view_of(), 744167988)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), channel)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, channel)
 }
 pub fn BaseMaterial3D.get_refraction_texture_channel(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_refraction_texture_channel").view_of(), 568133867)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_proximity_fade_enabled(obj: BaseMaterial3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_proximity_fade_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn BaseMaterial3D.is_proximity_fade_enabled(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("is_proximity_fade_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn BaseMaterial3D.set_proximity_fade_distance(obj: BaseMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_proximity_fade_distance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn BaseMaterial3D.get_proximity_fade_distance(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_proximity_fade_distance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_msdf_pixel_range(obj: BaseMaterial3D, range: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_msdf_pixel_range").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), range)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, range)
 }
 pub fn BaseMaterial3D.get_msdf_pixel_range(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_msdf_pixel_range").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_msdf_outline_size(obj: BaseMaterial3D, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_msdf_outline_size").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size)
 }
 pub fn BaseMaterial3D.get_msdf_outline_size(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_msdf_outline_size").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_distance_fade(obj: BaseMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_distance_fade").view_of(), 1379478617)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn BaseMaterial3D.get_distance_fade(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_distance_fade").view_of(), 2694575734)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_distance_fade_max_distance(obj: BaseMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_distance_fade_max_distance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn BaseMaterial3D.get_distance_fade_max_distance(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_distance_fade_max_distance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_distance_fade_min_distance(obj: BaseMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_distance_fade_min_distance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn BaseMaterial3D.get_distance_fade_min_distance(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_distance_fade_min_distance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_z_clip_scale(obj: BaseMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_z_clip_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
 }
 pub fn BaseMaterial3D.get_z_clip_scale(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_z_clip_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_fov_override(obj: BaseMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_fov_override").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
 }
 pub fn BaseMaterial3D.get_fov_override(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_fov_override").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_stencil_mode(obj: BaseMaterial3D, stencil_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_mode").view_of(), 2272367200)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stencil_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stencil_mode)
 }
 pub fn BaseMaterial3D.get_stencil_mode(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_mode").view_of(), 2908443456)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_stencil_flags(obj: BaseMaterial3D, stencil_flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_flags").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stencil_flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stencil_flags)
 }
 pub fn BaseMaterial3D.get_stencil_flags(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_flags").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_stencil_compare(obj: BaseMaterial3D, stencil_compare: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_compare").view_of(), 3741726481)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stencil_compare)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stencil_compare)
 }
 pub fn BaseMaterial3D.get_stencil_compare(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_compare").view_of(), 2824600492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_stencil_reference(obj: BaseMaterial3D, stencil_reference: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_reference").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stencil_reference)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stencil_reference)
 }
 pub fn BaseMaterial3D.get_stencil_reference(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_reference").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.set_stencil_effect_color(obj: BaseMaterial3D, stencil_color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_effect_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), stencil_color.r, stencil_color.g, stencil_color.b, stencil_color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, stencil_color.r, stencil_color.g, stencil_color.b, stencil_color.a)
 }
 pub fn BaseMaterial3D.get_stencil_effect_color(obj: BaseMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_effect_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn BaseMaterial3D.set_stencil_effect_outline_thickness(obj: BaseMaterial3D, stencil_outline_thickness: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("set_stencil_effect_outline_thickness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), stencil_outline_thickness)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, stencil_outline_thickness)
 }
 pub fn BaseMaterial3D.get_stencil_effect_outline_thickness(obj: BaseMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BaseMaterial3D").view_of(), std.bytes.of_str("get_stencil_effect_outline_thickness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn BaseMaterial3D.on_changed<T: Class + std.Storable + std.Portable>(obj: BaseMaterial3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(BaseMaterial3D.as_object(obj), "BaseMaterial3D", "changed", me, handler.name, flags) }
 pub fn BaseMaterial3D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: BaseMaterial3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(BaseMaterial3D.as_object(obj), "BaseMaterial3D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Material.
-pub fn BaseMaterial3D.set_next_pass<A0: IsMaterial>(obj: BaseMaterial3D, next_pass: A0) needs { gdblood_sys.GdExtensionDispatch } { Material.set_next_pass(Material.from_raw(obj.raw), next_pass) }
-pub fn BaseMaterial3D.get_next_pass(obj: BaseMaterial3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Material.get_next_pass(Material.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.set_render_priority(obj: BaseMaterial3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Material.set_render_priority(Material.from_raw(obj.raw), priority) }
-pub fn BaseMaterial3D.get_render_priority(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Material.get_render_priority(Material.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.inspect_native_shader_code(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Material.inspect_native_shader_code(Material.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.create_placeholder(obj: BaseMaterial3D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Material.create_placeholder(Material.from_raw(obj.raw)) }
+pub fn BaseMaterial3D.set_next_pass<A0: IsMaterial>(obj: BaseMaterial3D, next_pass: A0) needs { gdblood_sys.GdExtensionDispatch } { Material.set_next_pass(Material.from_id(obj.id), next_pass) }
+pub fn BaseMaterial3D.get_next_pass(obj: BaseMaterial3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Material.get_next_pass(Material.from_id(obj.id)) }
+pub fn BaseMaterial3D.set_render_priority(obj: BaseMaterial3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Material.set_render_priority(Material.from_id(obj.id), priority) }
+pub fn BaseMaterial3D.get_render_priority(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Material.get_render_priority(Material.from_id(obj.id)) }
+pub fn BaseMaterial3D.inspect_native_shader_code(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Material.inspect_native_shader_code(Material.from_id(obj.id)) }
+pub fn BaseMaterial3D.create_placeholder(obj: BaseMaterial3D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Material.create_placeholder(Material.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn BaseMaterial3D.set_path(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn BaseMaterial3D.take_over_path(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn BaseMaterial3D.get_path(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.set_path_cache(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn BaseMaterial3D.set_name(obj: BaseMaterial3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn BaseMaterial3D.get_name(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.get_rid(obj: BaseMaterial3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.set_local_to_scene(obj: BaseMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn BaseMaterial3D.is_local_to_scene(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.get_local_scene(obj: BaseMaterial3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.setup_local_to_scene(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.reset_state(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.set_id_for_path(obj: BaseMaterial3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn BaseMaterial3D.get_id_for_path(obj: BaseMaterial3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn BaseMaterial3D.is_built_in(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.set_scene_unique_id(obj: BaseMaterial3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn BaseMaterial3D.get_scene_unique_id(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.emit_changed(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.duplicate(obj: BaseMaterial3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn BaseMaterial3D.duplicate_deep(obj: BaseMaterial3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn BaseMaterial3D.copy_from_resource<A0: IsResource>(obj: BaseMaterial3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn BaseMaterial3D.set_path(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn BaseMaterial3D.take_over_path(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn BaseMaterial3D.get_path(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.set_path_cache(obj: BaseMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn BaseMaterial3D.set_name(obj: BaseMaterial3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn BaseMaterial3D.get_name(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.get_rid(obj: BaseMaterial3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.set_local_to_scene(obj: BaseMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn BaseMaterial3D.is_local_to_scene(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.get_local_scene(obj: BaseMaterial3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.setup_local_to_scene(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.reset_state(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.set_id_for_path(obj: BaseMaterial3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn BaseMaterial3D.get_id_for_path(obj: BaseMaterial3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn BaseMaterial3D.is_built_in(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.set_scene_unique_id(obj: BaseMaterial3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn BaseMaterial3D.get_scene_unique_id(obj: BaseMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.emit_changed(obj: BaseMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn BaseMaterial3D.duplicate(obj: BaseMaterial3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn BaseMaterial3D.duplicate_deep(obj: BaseMaterial3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn BaseMaterial3D.copy_from_resource<A0: IsResource>(obj: BaseMaterial3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn BaseMaterial3D.init_ref(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.reference(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.unreference(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn BaseMaterial3D.get_reference_count(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn BaseMaterial3D.init_ref(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn BaseMaterial3D.reference(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn BaseMaterial3D.unreference(obj: BaseMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn BaseMaterial3D.get_reference_count(obj: BaseMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

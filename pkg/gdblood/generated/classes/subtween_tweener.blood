@@ -6,59 +6,62 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SubtweenTweener` (inherits `Tweener`).
 @derive(Copy)
 pub struct SubtweenTweener {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SUBTWEEN_TWEENER: str = "SubtweenTweener"
 
-pub fn SubtweenTweener.from_raw(raw: std.ffi.MutPtr<u8>) -> SubtweenTweener { SubtweenTweener { raw } }
+pub fn SubtweenTweener.from_id(id: u64) -> SubtweenTweener { SubtweenTweener { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SubtweenTweener.none() -> SubtweenTweener { SubtweenTweener { raw: std.ffi.MutPtr.null() } }
-pub fn SubtweenTweener.is_null(obj: SubtweenTweener) -> bool { obj.raw.is_null() }
-pub fn SubtweenTweener.as_gd(obj: SubtweenTweener) -> Gd<SubtweenTweener> { Gd.from_raw(obj.raw) }
-pub fn SubtweenTweener.from_gd(handle: Gd<SubtweenTweener>) -> SubtweenTweener { SubtweenTweener { raw: handle.raw } }
+pub fn SubtweenTweener.none() -> SubtweenTweener { SubtweenTweener { id: 0 } }
+pub fn SubtweenTweener.is_null(obj: SubtweenTweener) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SubtweenTweener.is_alive(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SubtweenTweener.as_gd(obj: SubtweenTweener) -> Gd<SubtweenTweener> { Gd.from_id(obj.id) }
+pub fn SubtweenTweener.from_gd(handle: Gd<SubtweenTweener>) -> SubtweenTweener { SubtweenTweener { id: handle.id } }
 pub fn SubtweenTweener.new() -> Ref<SubtweenTweener> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("SubtweenTweener")
-    adopt_ref(SubtweenTweener.from_raw(_raw), _raw)
+    let _id = construct_id("SubtweenTweener")
+    adopt_ref(SubtweenTweener.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SubtweenTweener.retain(obj: SubtweenTweener) -> Ref<SubtweenTweener> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SubtweenTweener` if it is one.
 pub fn SubtweenTweener.downcast(obj: Object) -> Option<SubtweenTweener> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SubtweenTweener") { .Some(SubtweenTweener { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SubtweenTweener") { .Some(SubtweenTweener { id: obj.id }) } else { .None }
 }
-pub fn SubtweenTweener.as_tweener(obj: SubtweenTweener) -> Tweener { Tweener { raw: obj.raw } }
-pub fn SubtweenTweener.as_ref_counted(obj: SubtweenTweener) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SubtweenTweener.as_object(obj: SubtweenTweener) -> Object { Object { raw: obj.raw } }
+pub fn SubtweenTweener.as_tweener(obj: SubtweenTweener) -> Tweener { Tweener { id: obj.id } }
+pub fn SubtweenTweener.as_ref_counted(obj: SubtweenTweener) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SubtweenTweener.as_object(obj: SubtweenTweener) -> Object { Object { id: obj.id } }
 
 impl IsObject for SubtweenTweener { fn to_object(x: SubtweenTweener) -> Object { SubtweenTweener.as_object(x) } }
 impl GodotType for SubtweenTweener {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SubtweenTweener" }
-    fn to_variant(x: SubtweenTweener) -> Variant { .Object(SubtweenTweener.as_object(x)) }
+    fn to_variant(move x: SubtweenTweener) -> Variant { .Object(SubtweenTweener.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SubtweenTweener> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SubtweenTweener.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SubtweenTweener.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn SubtweenTweener.set_delay(obj: SubtweenTweener, delay: f64) -> Option<Ref<SubtweenTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SubtweenTweener").view_of(), std.bytes.of_str("set_delay").view_of(), 449181780)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delay)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(SubtweenTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(SubtweenTweener.from_id(_id), _id)) }
 }
 pub fn SubtweenTweener.on_finished<T: Class + std.Storable + std.Portable>(obj: SubtweenTweener, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SubtweenTweener.as_object(obj), "SubtweenTweener", "finished", me, handler.name, flags) }
 
 // Inherited from Tweener.
 
 // Inherited from RefCounted.
-pub fn SubtweenTweener.init_ref(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SubtweenTweener.reference(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SubtweenTweener.unreference(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SubtweenTweener.get_reference_count(obj: SubtweenTweener) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SubtweenTweener.init_ref(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SubtweenTweener.reference(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SubtweenTweener.unreference(obj: SubtweenTweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SubtweenTweener.get_reference_count(obj: SubtweenTweener) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

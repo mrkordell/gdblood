@@ -6,43 +6,48 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ScriptExtension` (inherits `Script`).
 @derive(Copy)
 pub struct ScriptExtension {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SCRIPT_EXTENSION: str = "ScriptExtension"
 
-pub fn ScriptExtension.from_raw(raw: std.ffi.MutPtr<u8>) -> ScriptExtension { ScriptExtension { raw } }
+pub fn ScriptExtension.from_id(id: u64) -> ScriptExtension { ScriptExtension { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ScriptExtension.none() -> ScriptExtension { ScriptExtension { raw: std.ffi.MutPtr.null() } }
-pub fn ScriptExtension.is_null(obj: ScriptExtension) -> bool { obj.raw.is_null() }
-pub fn ScriptExtension.as_gd(obj: ScriptExtension) -> Gd<ScriptExtension> { Gd.from_raw(obj.raw) }
-pub fn ScriptExtension.from_gd(handle: Gd<ScriptExtension>) -> ScriptExtension { ScriptExtension { raw: handle.raw } }
+pub fn ScriptExtension.none() -> ScriptExtension { ScriptExtension { id: 0 } }
+pub fn ScriptExtension.is_null(obj: ScriptExtension) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ScriptExtension.is_alive(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ScriptExtension.as_gd(obj: ScriptExtension) -> Gd<ScriptExtension> { Gd.from_id(obj.id) }
+pub fn ScriptExtension.from_gd(handle: Gd<ScriptExtension>) -> ScriptExtension { ScriptExtension { id: handle.id } }
 pub fn ScriptExtension.new() -> Ref<ScriptExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ScriptExtension")
-    adopt_ref(ScriptExtension.from_raw(_raw), _raw)
+    let _id = construct_id("ScriptExtension")
+    adopt_ref(ScriptExtension.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ScriptExtension.retain(obj: ScriptExtension) -> Ref<ScriptExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ScriptExtension` if it is one.
 pub fn ScriptExtension.downcast(obj: Object) -> Option<ScriptExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ScriptExtension") { .Some(ScriptExtension { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ScriptExtension") { .Some(ScriptExtension { id: obj.id }) } else { .None }
 }
-pub fn ScriptExtension.as_script(obj: ScriptExtension) -> Script { Script { raw: obj.raw } }
-pub fn ScriptExtension.as_resource(obj: ScriptExtension) -> Resource { Resource { raw: obj.raw } }
-pub fn ScriptExtension.as_ref_counted(obj: ScriptExtension) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ScriptExtension.as_object(obj: ScriptExtension) -> Object { Object { raw: obj.raw } }
+pub fn ScriptExtension.as_script(obj: ScriptExtension) -> Script { Script { id: obj.id } }
+pub fn ScriptExtension.as_resource(obj: ScriptExtension) -> Resource { Resource { id: obj.id } }
+pub fn ScriptExtension.as_ref_counted(obj: ScriptExtension) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ScriptExtension.as_object(obj: ScriptExtension) -> Object { Object { id: obj.id } }
 
 impl IsResource for ScriptExtension { fn to_resource(x: ScriptExtension) -> Resource { ScriptExtension.as_resource(x) } }
 impl IsObject for ScriptExtension { fn to_object(x: ScriptExtension) -> Object { ScriptExtension.as_object(x) } }
 impl GodotType for ScriptExtension {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ScriptExtension" }
-    fn to_variant(x: ScriptExtension) -> Variant { .Object(ScriptExtension.as_object(x)) }
+    fn to_variant(move x: ScriptExtension) -> Variant { .Object(ScriptExtension.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ScriptExtension> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ScriptExtension.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ScriptExtension.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -87,54 +92,54 @@ pub fn ScriptExtension.on_changed<T: Class + std.Storable + std.Portable>(obj: S
 pub fn ScriptExtension.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: ScriptExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ScriptExtension.as_object(obj), "ScriptExtension", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Script.
-pub fn ScriptExtension.can_instantiate(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.can_instantiate(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.has_source_code(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_source_code(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_source_code(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_source_code(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.set_source_code(obj: ScriptExtension, source: str) needs { gdblood_sys.GdExtensionDispatch } { Script.set_source_code(Script.from_raw(obj.raw), source) }
-pub fn ScriptExtension.reload(obj: ScriptExtension, keep_state: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Script.reload(Script.from_raw(obj.raw), keep_state) }
-pub fn ScriptExtension.get_base_script(obj: ScriptExtension) -> Option<Ref<Script>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_base_script(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_instance_base_type(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_instance_base_type(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_global_name(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_global_name(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.has_script_method(obj: ScriptExtension, method_name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_script_method(Script.from_raw(obj.raw), method_name) }
-pub fn ScriptExtension.has_script_signal(obj: ScriptExtension, signal_name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_script_signal(Script.from_raw(obj.raw), signal_name) }
-pub fn ScriptExtension.get_script_property_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_property_list(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_script_method_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_method_list(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_script_signal_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_signal_list(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_script_constant_map(obj: ScriptExtension) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_constant_map(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_property_default_value(obj: ScriptExtension, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Script.get_property_default_value(Script.from_raw(obj.raw), property) }
-pub fn ScriptExtension.is_tool(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.is_tool(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.is_abstract(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.is_abstract(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_rpc_config(obj: ScriptExtension) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Script.get_rpc_config(Script.from_raw(obj.raw)) }
-pub fn ScriptExtension.instance_has<A0: IsObject>(obj: ScriptExtension, base_object: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.instance_has(Script.from_raw(obj.raw), base_object) }
+pub fn ScriptExtension.can_instantiate(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.can_instantiate(Script.from_id(obj.id)) }
+pub fn ScriptExtension.has_source_code(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_source_code(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_source_code(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_source_code(Script.from_id(obj.id)) }
+pub fn ScriptExtension.set_source_code(obj: ScriptExtension, source: str) needs { gdblood_sys.GdExtensionDispatch } { Script.set_source_code(Script.from_id(obj.id), source) }
+pub fn ScriptExtension.reload(obj: ScriptExtension, keep_state: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Script.reload(Script.from_id(obj.id), keep_state) }
+pub fn ScriptExtension.get_base_script(obj: ScriptExtension) -> Option<Ref<Script>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_base_script(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_instance_base_type(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_instance_base_type(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_global_name(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Script.get_global_name(Script.from_id(obj.id)) }
+pub fn ScriptExtension.has_script_method(obj: ScriptExtension, method_name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_script_method(Script.from_id(obj.id), method_name) }
+pub fn ScriptExtension.has_script_signal(obj: ScriptExtension, signal_name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.has_script_signal(Script.from_id(obj.id), signal_name) }
+pub fn ScriptExtension.get_script_property_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_property_list(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_script_method_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_method_list(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_script_signal_list(obj: ScriptExtension) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_signal_list(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_script_constant_map(obj: ScriptExtension) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Script.get_script_constant_map(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_property_default_value(obj: ScriptExtension, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Script.get_property_default_value(Script.from_id(obj.id), property) }
+pub fn ScriptExtension.is_tool(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.is_tool(Script.from_id(obj.id)) }
+pub fn ScriptExtension.is_abstract(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.is_abstract(Script.from_id(obj.id)) }
+pub fn ScriptExtension.get_rpc_config(obj: ScriptExtension) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Script.get_rpc_config(Script.from_id(obj.id)) }
+pub fn ScriptExtension.instance_has<A0: IsObject>(obj: ScriptExtension, base_object: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Script.instance_has(Script.from_id(obj.id), base_object) }
 
 // Inherited from Resource.
-pub fn ScriptExtension.set_path(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn ScriptExtension.take_over_path(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn ScriptExtension.get_path(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.set_path_cache(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn ScriptExtension.set_name(obj: ScriptExtension, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn ScriptExtension.get_name(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_rid(obj: ScriptExtension) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.set_local_to_scene(obj: ScriptExtension, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn ScriptExtension.is_local_to_scene(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_local_scene(obj: ScriptExtension) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.setup_local_to_scene(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.reset_state(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.set_id_for_path(obj: ScriptExtension, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn ScriptExtension.get_id_for_path(obj: ScriptExtension, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn ScriptExtension.is_built_in(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.set_scene_unique_id(obj: ScriptExtension, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn ScriptExtension.get_scene_unique_id(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.emit_changed(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn ScriptExtension.duplicate(obj: ScriptExtension, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn ScriptExtension.duplicate_deep(obj: ScriptExtension, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn ScriptExtension.copy_from_resource<A0: IsResource>(obj: ScriptExtension, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn ScriptExtension.set_path(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn ScriptExtension.take_over_path(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn ScriptExtension.get_path(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.set_path_cache(obj: ScriptExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn ScriptExtension.set_name(obj: ScriptExtension, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn ScriptExtension.get_name(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.get_rid(obj: ScriptExtension) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.set_local_to_scene(obj: ScriptExtension, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn ScriptExtension.is_local_to_scene(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.get_local_scene(obj: ScriptExtension) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.setup_local_to_scene(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.reset_state(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.set_id_for_path(obj: ScriptExtension, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn ScriptExtension.get_id_for_path(obj: ScriptExtension, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn ScriptExtension.is_built_in(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.set_scene_unique_id(obj: ScriptExtension, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn ScriptExtension.get_scene_unique_id(obj: ScriptExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.emit_changed(obj: ScriptExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn ScriptExtension.duplicate(obj: ScriptExtension, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn ScriptExtension.duplicate_deep(obj: ScriptExtension, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn ScriptExtension.copy_from_resource<A0: IsResource>(obj: ScriptExtension, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn ScriptExtension.init_ref(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ScriptExtension.reference(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ScriptExtension.unreference(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ScriptExtension.get_reference_count(obj: ScriptExtension) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ScriptExtension.init_ref(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ScriptExtension.reference(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ScriptExtension.unreference(obj: ScriptExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ScriptExtension.get_reference_count(obj: ScriptExtension) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `ScriptExtension._editor_can_reload_from_file()`.
 @inline(always)
@@ -143,7 +148,7 @@ pub fn Members.script_extension_editor_can_reload_from_file<T: Class + std.Stora
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_editor_can_reload_from_file", VIRTUAL_HASH_SCRIPT_EXTENSION_EDITOR_CAN_RELOAD_FROM_FILE)
 }
@@ -157,7 +162,7 @@ pub fn Members.script_extension_can_instantiate<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_can_instantiate", VIRTUAL_HASH_SCRIPT_EXTENSION_CAN_INSTANTIATE)
 }
@@ -169,8 +174,8 @@ pub fn Members.script_extension_get_base_script<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> Option<Ref<Script>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if body(Instance { handle: m.instance }) is .Some(_result) {
-            gdblood_sys.GdExtensionDispatch.frame_return_ref(optional_pointer(_result.object.raw))
+        if body(running_instance(m.instance)) is .Some(_result) {
+            gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
     }
@@ -184,7 +189,7 @@ pub fn Members.script_extension_get_global_name<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }
@@ -198,8 +203,8 @@ pub fn Members.script_extension_inherits_script<T: Class + std.Storable + std.Po
     body: |Instance<T>, Script| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = Script.from_raw(frame_object_raw(0))
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        let _a0 = Script.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_inherits_script", VIRTUAL_HASH_SCRIPT_EXTENSION_INHERITS_SCRIPT)
 }
@@ -211,7 +216,7 @@ pub fn Members.script_extension_get_instance_base_type<T: Class + std.Storable +
     body: |Instance<T>| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }
@@ -229,7 +234,7 @@ pub fn Members.script_extension_has_source_code<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_has_source_code", VIRTUAL_HASH_SCRIPT_EXTENSION_HAS_SOURCE_CODE)
 }
@@ -241,7 +246,7 @@ pub fn Members.script_extension_get_source_code<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(_result).view_of())
     }
     match_virtual(mut m, "ScriptExtension", "_get_source_code", VIRTUAL_HASH_SCRIPT_EXTENSION_GET_SOURCE_CODE)
@@ -255,7 +260,7 @@ pub fn Members.script_extension_set_source_code<T: Class + std.Storable + std.Po
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "ScriptExtension", "_set_source_code", VIRTUAL_HASH_SCRIPT_EXTENSION_SET_SOURCE_CODE)
 }
@@ -268,7 +273,7 @@ pub fn Members.script_extension_reload<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(0) != 0
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "ScriptExtension", "_reload", VIRTUAL_HASH_SCRIPT_EXTENSION_RELOAD)
 }
@@ -280,7 +285,7 @@ pub fn Members.script_extension_get_doc_class_name<T: Class + std.Storable + std
     body: |Instance<T>| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }
@@ -294,7 +299,7 @@ pub fn Members.script_extension_get_documentation<T: Class + std.Storable + std.
     body: |Instance<T>| -> Vec<Vec<DictionaryEntry>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_dictionary(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -308,7 +313,7 @@ pub fn Members.script_extension_get_class_icon_path<T: Class + std.Storable + st
     body: |Instance<T>| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(_result).view_of())
     }
     match_virtual(mut m, "ScriptExtension", "_get_class_icon_path", VIRTUAL_HASH_SCRIPT_EXTENSION_GET_CLASS_ICON_PATH)
@@ -324,7 +329,7 @@ pub fn Members.script_extension_has_method<T: Class + std.Storable + std.Portabl
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_has_method", VIRTUAL_HASH_SCRIPT_EXTENSION_HAS_METHOD)
 }
@@ -339,7 +344,7 @@ pub fn Members.script_extension_has_static_method<T: Class + std.Storable + std.
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_has_static_method", VIRTUAL_HASH_SCRIPT_EXTENSION_HAS_STATIC_METHOD)
 }
@@ -354,7 +359,7 @@ pub fn Members.script_extension_get_script_method_argument_count<T: Class + std.
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_variant(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(0)
     }
@@ -371,7 +376,7 @@ pub fn Members.script_extension_get_method_info<T: Class + std.Storable + std.Po
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }
@@ -385,7 +390,7 @@ pub fn Members.script_extension_is_tool<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_is_tool", VIRTUAL_HASH_SCRIPT_EXTENSION_IS_TOOL)
 }
@@ -397,7 +402,7 @@ pub fn Members.script_extension_is_valid<T: Class + std.Storable + std.Portable>
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_is_valid", VIRTUAL_HASH_SCRIPT_EXTENSION_IS_VALID)
 }
@@ -409,7 +414,7 @@ pub fn Members.script_extension_is_abstract<T: Class + std.Storable + std.Portab
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_is_abstract", VIRTUAL_HASH_SCRIPT_EXTENSION_IS_ABSTRACT)
 }
@@ -421,8 +426,8 @@ pub fn Members.script_extension_get_language<T: Class + std.Storable + std.Porta
     body: |Instance<T>| -> ScriptLanguage,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
-        gdblood_sys.GdExtensionDispatch.frame_return_object(optional_pointer(_result.raw))
+        let _result = body(running_instance(m.instance))
+        gdblood_sys.GdExtensionDispatch.frame_return_object(_result.id)
     }
     match_virtual(mut m, "ScriptExtension", "_get_language", VIRTUAL_HASH_SCRIPT_EXTENSION_GET_LANGUAGE)
 }
@@ -437,7 +442,7 @@ pub fn Members.script_extension_has_script_signal<T: Class + std.Storable + std.
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_has_script_signal", VIRTUAL_HASH_SCRIPT_EXTENSION_HAS_SCRIPT_SIGNAL)
 }
@@ -449,7 +454,7 @@ pub fn Members.script_extension_get_script_signal_list<T: Class + std.Storable +
     body: |Instance<T>| -> Vec<Vec<DictionaryEntry>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_dictionary(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -466,7 +471,7 @@ pub fn Members.script_extension_has_property_default_value<T: Class + std.Storab
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_has_property_default_value", VIRTUAL_HASH_SCRIPT_EXTENSION_HAS_PROPERTY_DEFAULT_VALUE)
 }
@@ -481,7 +486,7 @@ pub fn Members.script_extension_get_property_default_value<T: Class + std.Storab
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_variant(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(0)
     }
@@ -495,7 +500,7 @@ pub fn Members.script_extension_update_exports<T: Class + std.Storable + std.Por
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "ScriptExtension", "_update_exports", VIRTUAL_HASH_SCRIPT_EXTENSION_UPDATE_EXPORTS)
 }
@@ -507,7 +512,7 @@ pub fn Members.script_extension_get_script_method_list<T: Class + std.Storable +
     body: |Instance<T>| -> Vec<Vec<DictionaryEntry>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_dictionary(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -521,7 +526,7 @@ pub fn Members.script_extension_get_script_property_list<T: Class + std.Storable
     body: |Instance<T>| -> Vec<Vec<DictionaryEntry>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_dictionary(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -538,7 +543,7 @@ pub fn Members.script_extension_get_member_line<T: Class + std.Storable + std.Po
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "ScriptExtension", "_get_member_line", VIRTUAL_HASH_SCRIPT_EXTENSION_GET_MEMBER_LINE)
 }
@@ -550,7 +555,7 @@ pub fn Members.script_extension_get_constants<T: Class + std.Storable + std.Port
     body: |Instance<T>| -> Vec<DictionaryEntry>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }
@@ -564,7 +569,7 @@ pub fn Members.script_extension_get_members<T: Class + std.Storable + std.Portab
     body: |Instance<T>| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_string_name(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -578,7 +583,7 @@ pub fn Members.script_extension_is_placeholder_fallback_enabled<T: Class + std.S
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_is_placeholder_fallback_enabled", VIRTUAL_HASH_SCRIPT_EXTENSION_IS_PLACEHOLDER_FALLBACK_ENABLED)
 }
@@ -590,7 +595,7 @@ pub fn Members.script_extension_get_rpc_config<T: Class + std.Storable + std.Por
     body: |Instance<T>| -> Variant,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_variant(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(0)
     }
@@ -604,8 +609,8 @@ pub fn Members.script_extension_instance_has<T: Class + std.Storable + std.Porta
     body: |Instance<T>, Object| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = Object.from_raw(frame_object_raw(0))
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        let _a0 = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ScriptExtension", "_instance_has", VIRTUAL_HASH_SCRIPT_EXTENSION_INSTANCE_HAS)
 }

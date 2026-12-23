@@ -6,25 +6,30 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MovieWriter` (inherits `Object`).
 @derive(Copy)
 pub struct MovieWriter {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MOVIE_WRITER: str = "MovieWriter"
 
-pub fn MovieWriter.from_raw(raw: std.ffi.MutPtr<u8>) -> MovieWriter { MovieWriter { raw } }
+pub fn MovieWriter.from_id(id: u64) -> MovieWriter { MovieWriter { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MovieWriter.none() -> MovieWriter { MovieWriter { raw: std.ffi.MutPtr.null() } }
-pub fn MovieWriter.is_null(obj: MovieWriter) -> bool { obj.raw.is_null() }
-pub fn MovieWriter.as_gd(obj: MovieWriter) -> Gd<MovieWriter> { Gd.from_raw(obj.raw) }
-pub fn MovieWriter.from_gd(handle: Gd<MovieWriter>) -> MovieWriter { MovieWriter { raw: handle.raw } }
+pub fn MovieWriter.none() -> MovieWriter { MovieWriter { id: 0 } }
+pub fn MovieWriter.is_null(obj: MovieWriter) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MovieWriter.is_alive(obj: MovieWriter) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MovieWriter.as_gd(obj: MovieWriter) -> Gd<MovieWriter> { Gd.from_id(obj.id) }
+pub fn MovieWriter.from_gd(handle: Gd<MovieWriter>) -> MovieWriter { MovieWriter { id: handle.id } }
 pub fn MovieWriter.new() -> MovieWriter needs { gdblood_sys.GdExtensionDispatch } {
-    MovieWriter.from_raw(construct_raw("MovieWriter"))
+    MovieWriter.from_id(construct_id("MovieWriter"))
 }
 /// Returns the object as `MovieWriter` if it is one.
 pub fn MovieWriter.downcast(obj: Object) -> Option<MovieWriter> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MovieWriter") { .Some(MovieWriter { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MovieWriter") { .Some(MovieWriter { id: obj.id }) } else { .None }
 }
-pub fn MovieWriter.as_object(obj: MovieWriter) -> Object { Object { raw: obj.raw } }
+pub fn MovieWriter.as_object(obj: MovieWriter) -> Object { Object { id: obj.id } }
 
 /// `MovieWriter`, or a class that extends it.
 pub trait IsMovieWriter { fn to_movie_writer(x: Self) -> MovieWriter }
@@ -33,9 +38,9 @@ impl IsObject for MovieWriter { fn to_object(x: MovieWriter) -> Object { MovieWr
 impl GodotType for MovieWriter {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MovieWriter" }
-    fn to_variant(x: MovieWriter) -> Variant { .Object(MovieWriter.as_object(x)) }
+    fn to_variant(move x: MovieWriter) -> Variant { .Object(MovieWriter.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MovieWriter> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MovieWriter.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MovieWriter.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -50,7 +55,7 @@ pub fn MovieWriter.add_writer<A0: IsMovieWriter>(writer: A0) needs { gdblood_sys
     let _writer = IsMovieWriter.to_movie_writer(writer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MovieWriter").view_of(), std.bytes.of_str("add_writer").view_of(), 4023702871)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_writer.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_writer.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 
@@ -61,7 +66,7 @@ pub fn Members.movie_writer_get_audio_mix_rate<T: Class + std.Storable + std.Por
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "MovieWriter", "_get_audio_mix_rate", VIRTUAL_HASH_MOVIE_WRITER_GET_AUDIO_MIX_RATE)
 }
@@ -73,7 +78,7 @@ pub fn Members.movie_writer_get_audio_speaker_mode<T: Class + std.Storable + std
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "MovieWriter", "_get_audio_speaker_mode", VIRTUAL_HASH_MOVIE_WRITER_GET_AUDIO_SPEAKER_MODE)
 }
@@ -86,7 +91,7 @@ pub fn Members.movie_writer_handles_file<T: Class + std.Storable + std.Portable>
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "MovieWriter", "_handles_file", VIRTUAL_HASH_MOVIE_WRITER_HANDLES_FILE)
 }
@@ -98,7 +103,7 @@ pub fn Members.movie_writer_get_supported_extensions<T: Class + std.Storable + s
     body: |Instance<T>| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -116,7 +121,7 @@ pub fn Members.movie_writer_write_begin<T: Class + std.Storable + std.Portable>(
         let _a0 = last_vector2i()
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(1)
         let _a2 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(2))
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0, _a1, _a2))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0, _a1, _a2))
     }
     match_virtual(mut m, "MovieWriter", "_write_begin", VIRTUAL_HASH_MOVIE_WRITER_WRITE_BEGIN)
 }
@@ -130,7 +135,7 @@ pub fn Members.movie_writer_write_end<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "MovieWriter", "_write_end", VIRTUAL_HASH_MOVIE_WRITER_WRITE_END)
 }

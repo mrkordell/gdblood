@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Node3DGizmo` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Node3DGizmo {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_NODE3DGIZMO: str = "Node3DGizmo"
 
-pub fn Node3DGizmo.from_raw(raw: std.ffi.MutPtr<u8>) -> Node3DGizmo { Node3DGizmo { raw } }
+pub fn Node3DGizmo.from_id(id: u64) -> Node3DGizmo { Node3DGizmo { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Node3DGizmo.none() -> Node3DGizmo { Node3DGizmo { raw: std.ffi.MutPtr.null() } }
-pub fn Node3DGizmo.is_null(obj: Node3DGizmo) -> bool { obj.raw.is_null() }
-pub fn Node3DGizmo.as_gd(obj: Node3DGizmo) -> Gd<Node3DGizmo> { Gd.from_raw(obj.raw) }
-pub fn Node3DGizmo.from_gd(handle: Gd<Node3DGizmo>) -> Node3DGizmo { Node3DGizmo { raw: handle.raw } }
+pub fn Node3DGizmo.none() -> Node3DGizmo { Node3DGizmo { id: 0 } }
+pub fn Node3DGizmo.is_null(obj: Node3DGizmo) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Node3DGizmo.is_alive(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Node3DGizmo.as_gd(obj: Node3DGizmo) -> Gd<Node3DGizmo> { Gd.from_id(obj.id) }
+pub fn Node3DGizmo.from_gd(handle: Gd<Node3DGizmo>) -> Node3DGizmo { Node3DGizmo { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Node3DGizmo.retain(obj: Node3DGizmo) -> Ref<Node3DGizmo> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Node3DGizmo` if it is one.
 pub fn Node3DGizmo.downcast(obj: Object) -> Option<Node3DGizmo> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Node3DGizmo") { .Some(Node3DGizmo { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Node3DGizmo") { .Some(Node3DGizmo { id: obj.id }) } else { .None }
 }
-pub fn Node3DGizmo.as_ref_counted(obj: Node3DGizmo) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Node3DGizmo.as_object(obj: Node3DGizmo) -> Object { Object { raw: obj.raw } }
+pub fn Node3DGizmo.as_ref_counted(obj: Node3DGizmo) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Node3DGizmo.as_object(obj: Node3DGizmo) -> Object { Object { id: obj.id } }
 
 /// `Node3DGizmo`, or a class that extends it.
 pub trait IsNode3DGizmo { fn to_node3dgizmo(x: Self) -> Node3DGizmo }
@@ -36,15 +41,15 @@ impl IsObject for Node3DGizmo { fn to_object(x: Node3DGizmo) -> Object { Node3DG
 impl GodotType for Node3DGizmo {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Node3DGizmo" }
-    fn to_variant(x: Node3DGizmo) -> Variant { .Object(Node3DGizmo.as_object(x)) }
+    fn to_variant(move x: Node3DGizmo) -> Variant { .Object(Node3DGizmo.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Node3DGizmo> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Node3DGizmo.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Node3DGizmo.from_id(_x.id)) } else { .None }
     }
 }
 
 
 // Inherited from RefCounted.
-pub fn Node3DGizmo.init_ref(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Node3DGizmo.reference(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Node3DGizmo.unreference(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Node3DGizmo.get_reference_count(obj: Node3DGizmo) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Node3DGizmo.init_ref(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Node3DGizmo.reference(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Node3DGizmo.unreference(obj: Node3DGizmo) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Node3DGizmo.get_reference_count(obj: Node3DGizmo) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

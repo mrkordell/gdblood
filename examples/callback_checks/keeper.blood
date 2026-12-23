@@ -1,0 +1,146 @@
+namespace callback_checks
+
+/// Where a resource can hide in a state besides a field of its own.
+pub struct Outfit {
+    pub name: str = ""
+    pub icon: gdblood.Texture2D = gdblood.Texture2D.none()
+    pub finish: Finish = .Plain
+}
+
+pub enum Finish {
+    Plain
+    Styled(gdblood.StyleBox)
+    Shaded { material: gdblood.Material, strength: f64 }
+}
+
+/// A node that keeps other objects in its state, some of which are freed behind its back.
+@derive(gdblood.Class)
+pub struct Keeper {
+    pub node: gdblood.Node
+    pub other: gdblood.Node2D = gdblood.Node2D.none()
+    @gdblood.Class(export) pub style: gdblood.StyleBox = gdblood.StyleBox.none()
+    @gdblood.Class(export) pub target: gdblood.Node2D = gdblood.Node2D.none()
+    pub spare: Option<gdblood.StyleBox> = .None
+    pub icons: Vec<gdblood.Texture2D> = []
+    pub styles: Map<str, gdblood.StyleBox> = Map.new()
+    pub outfits: Vec<Outfit> = []
+    pub anything: gdblood.Variant = .Nil
+}
+
+@derive(gdblood.Signal)
+pub struct Noticed {
+    pub what: gdblood.Object
+}
+
+pub fn Keeper.members(mut m: gdblood.Members<Keeper>) needs { gdblood.Godot } {
+    m.signals.add<Noticed>()
+    m.method1("watch", "other") { me, other: gdblood.Object => {
+        let other = gdblood.Node2D.downcast(other) ?? gdblood.Node2D.none()
+        me.edit() { mut s => s.other = other }
+    } }
+    m.method0("sees_other") { me => Keeper.other_of(me).is_alive() }
+
+    // One call for each way the bindings reach an object.
+    m.method1("turn_other", "angle") { me, angle: f64 => Keeper.other_of(me).set_rotation(angle) }
+    m.method0("other_angle") { me => Keeper.other_of(me).get_rotation() }
+    m.method0("other_name") { me => Keeper.other_of(me).as_node().get_name() }
+    m.method0("other_parent") { me => Keeper.other_of(me).as_node().get_parent() is .Some(_) }
+    m.method0("other_position") { me => Keeper.other_of(me).get_position() }
+    m.method0("other_children") { me => {
+        let children = Keeper.other_of(me).as_node().get_children()
+        children.len().to_i64()
+    } }
+    m.method0("give_other_a_child") { me => {
+        let child = gdblood.Node.new()
+        Keeper.other_of(me).as_node().add_child(child)
+        child.queue_free()
+    } }
+    m.method0("call_other") { me => Keeper.other_of(me).as_object().call("get_name").release() }
+    m.method0("emit_from_other") { me => Keeper.other_of(me).as_object().emit(Noticed { what: gdblood.Object.none() }) }
+    m.method0("free_other") { me => gdblood.destroy_object(Keeper.other_of(me).as_object()) }
+    m.method0("adopt_other") { me => Keeper.node_of(me).add_child(Keeper.other_of(me).as_node()) }
+    m.method0("tag_with_other") { me =>
+        Keeper.node_of(me).as_object().set_meta("other", .Array([.Object(Keeper.other_of(me).as_object())]))
+    }
+    m.method0("notice_other") { me => me.emit(Noticed { what: Keeper.other_of(me).as_object() }) }
+    m.method0("get_other") { me => Keeper.other_of(me).as_object() }
+    m.method1("poke_then_ask_other", "first") { me, first: gdblood.Object => {
+        first.notification(callback_checks.NOTIFICATION_POKED)
+        Keeper.other_of(me).as_node().get_name()
+    } }
+
+    // Resources in the state.
+    m.method0("make_and_keep_style") { me => {
+        let style = gdblood.StyleBoxFlat.new().until_return()
+        style.set_corner_detail(5)
+        me.edit() { mut s => s.style = style.as_style_box() }
+        style.as_object().get_instance_id()
+    } }
+    m.method0("style_margin") { me => me.read() { s => s.style }.get_margin(0) }
+    m.method1("keep_everywhere", "style") { me, style: gdblood.Object => {
+        let style = gdblood.StyleBox.downcast(style) ?? gdblood.StyleBox.none()
+        me.edit() { mut s =>
+            s.spare = .Some(style)
+            s.styles.insert("panel", style)
+            s.outfits = [Outfit {}, Outfit { finish: .Styled(style) }]
+            s.anything = .Array([.Dictionary([gdblood.DictionaryEntry { key: .Int(1), value: .Object(style.as_object()) }])])
+        }
+    } }
+    m.method1("keep_icons", "count") { me, count: i64 => {
+        let icons: Vec<gdblood.Texture2D> = []
+        for _i in 0..count.to_u64() { icons.push(gdblood.GradientTexture2D.new().until_return().as_texture2d()) }
+        me.edit() { mut s => s.icons = icons.clone() }
+    } }
+    m.method0("icons_width") { me => {
+        let width = 0
+        let icons = me.read() { s => s.icons.clone() }
+        for icon in icons { width += icon.get_width() }
+        width
+    } }
+    m.method0("reverse_icons") { me => me.edit() { mut s => s.icons.reverse() } }
+    m.method0("forget_everything") { me => me.edit() { mut s =>
+        s.style = gdblood.StyleBox.none()
+        s.spare = .None
+        s.icons.clear()
+        s.styles.clear()
+        s.outfits.clear()
+        s.anything = .Nil
+    } }
+    m.method1("keep_style_then_trap", "style") { me, style: gdblood.Object => {
+        let style = gdblood.StyleBox.downcast(style) ?? gdblood.StyleBox.none()
+        me.edit() { mut s =>
+            s.style = style
+            s.outfits[1000].name.clone()
+        }
+    } }
+    m.method1("keep_style_then_free_self", "style") { me, style: gdblood.Object => {
+        let style = gdblood.StyleBox.downcast(style) ?? gdblood.StyleBox.none()
+        me.edit() { mut s =>
+            s.style = style
+            gdblood.destroy_object(s.node.as_object())
+        }
+    } }
+
+    // Results that nobody else holds.
+    m.method0("make_style") { _me => gdblood.StyleBoxFlat.new() }
+    m.method1("maybe_make_style", "really") { _me, really: bool => maybe_style(really) }
+    m.method0("make_style_as_object") { _me => gdblood.StyleBoxFlat.new().until_return().as_object() }
+    m.method0("make_style_then_trap") { _me => {
+        let style = gdblood.StyleBoxFlat.new().until_return()
+        let empty: Vec<gdblood.Object> = []
+        empty[style.get_corner_detail().to_u64()]
+    } }
+    m.method0("share_style") { me => me.read() { s => s.style }.retain() }
+}
+
+pub fn Keeper.other_of(me: gdblood.Instance<Keeper>) -> gdblood.Node2D needs { gdblood.Godot } {
+    me.read() { s => s.other }
+}
+
+pub fn Keeper.node_of(me: gdblood.Instance<Keeper>) -> gdblood.Node needs { gdblood.Godot } {
+    me.read() { s => s.node }
+}
+
+pub fn maybe_style(really: bool) -> Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } {
+    if really { .Some(gdblood.StyleBoxFlat.new()) } else { .None }
+}

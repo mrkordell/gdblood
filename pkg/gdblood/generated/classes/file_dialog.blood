@@ -6,39 +6,44 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `FileDialog` (inherits `ConfirmationDialog`).
 @derive(Copy)
 pub struct FileDialog {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FILE_DIALOG: str = "FileDialog"
 
-pub fn FileDialog.from_raw(raw: std.ffi.MutPtr<u8>) -> FileDialog { FileDialog { raw } }
+pub fn FileDialog.from_id(id: u64) -> FileDialog { FileDialog { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn FileDialog.none() -> FileDialog { FileDialog { raw: std.ffi.MutPtr.null() } }
-pub fn FileDialog.is_null(obj: FileDialog) -> bool { obj.raw.is_null() }
-pub fn FileDialog.as_gd(obj: FileDialog) -> Gd<FileDialog> { Gd.from_raw(obj.raw) }
-pub fn FileDialog.from_gd(handle: Gd<FileDialog>) -> FileDialog { FileDialog { raw: handle.raw } }
+pub fn FileDialog.none() -> FileDialog { FileDialog { id: 0 } }
+pub fn FileDialog.is_null(obj: FileDialog) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn FileDialog.is_alive(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn FileDialog.as_gd(obj: FileDialog) -> Gd<FileDialog> { Gd.from_id(obj.id) }
+pub fn FileDialog.from_gd(handle: Gd<FileDialog>) -> FileDialog { FileDialog { id: handle.id } }
 pub fn FileDialog.new() -> FileDialog needs { gdblood_sys.GdExtensionDispatch } {
-    FileDialog.from_raw(construct_raw("FileDialog"))
+    FileDialog.from_id(construct_id("FileDialog"))
 }
 /// Returns the object as `FileDialog` if it is one.
 pub fn FileDialog.downcast(obj: Object) -> Option<FileDialog> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("FileDialog") { .Some(FileDialog { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("FileDialog") { .Some(FileDialog { id: obj.id }) } else { .None }
 }
-pub fn FileDialog.as_confirmation_dialog(obj: FileDialog) -> ConfirmationDialog { ConfirmationDialog { raw: obj.raw } }
-pub fn FileDialog.as_accept_dialog(obj: FileDialog) -> AcceptDialog { AcceptDialog { raw: obj.raw } }
-pub fn FileDialog.as_window(obj: FileDialog) -> Window { Window { raw: obj.raw } }
-pub fn FileDialog.as_viewport(obj: FileDialog) -> Viewport { Viewport { raw: obj.raw } }
-pub fn FileDialog.as_node(obj: FileDialog) -> Node { Node { raw: obj.raw } }
-pub fn FileDialog.as_object(obj: FileDialog) -> Object { Object { raw: obj.raw } }
+pub fn FileDialog.as_confirmation_dialog(obj: FileDialog) -> ConfirmationDialog { ConfirmationDialog { id: obj.id } }
+pub fn FileDialog.as_accept_dialog(obj: FileDialog) -> AcceptDialog { AcceptDialog { id: obj.id } }
+pub fn FileDialog.as_window(obj: FileDialog) -> Window { Window { id: obj.id } }
+pub fn FileDialog.as_viewport(obj: FileDialog) -> Viewport { Viewport { id: obj.id } }
+pub fn FileDialog.as_node(obj: FileDialog) -> Node { Node { id: obj.id } }
+pub fn FileDialog.as_object(obj: FileDialog) -> Object { Object { id: obj.id } }
 
 impl IsNode for FileDialog { fn to_node(x: FileDialog) -> Node { FileDialog.as_node(x) } }
 impl IsObject for FileDialog { fn to_object(x: FileDialog) -> Object { FileDialog.as_object(x) } }
 impl GodotType for FileDialog {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "FileDialog" }
-    fn to_variant(x: FileDialog) -> Variant { .Object(FileDialog.as_object(x)) }
+    fn to_variant(move x: FileDialog) -> Variant { .Object(FileDialog.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FileDialog> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FileDialog.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FileDialog.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -67,11 +72,11 @@ pub const SIGNAL_FILE_DIALOG_DIR_SELECTED: str = "dir_selected"
 pub const SIGNAL_FILE_DIALOG_FILENAME_FILTER_CHANGED: str = "filename_filter_changed"
 pub fn FileDialog.clear_filters(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("clear_filters").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FileDialog.add_filter(obj: FileDialog, filter: str, description: str = "", mime_type: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("add_filter").view_of(), 914921954)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(filter).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(mime_type).view_of())
@@ -79,14 +84,14 @@ pub fn FileDialog.add_filter(obj: FileDialog, filter: str, description: str = ""
 }
 pub fn FileDialog.set_filters(obj: FileDialog, filters: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_filters").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(filters)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.get_filters(obj: FileDialog) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_filters").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -94,30 +99,30 @@ pub fn FileDialog.get_filters(obj: FileDialog) -> Vec<str> needs { gdblood_sys.G
 }
 pub fn FileDialog.clear_filename_filter(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("clear_filename_filter").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FileDialog.set_filename_filter(obj: FileDialog, filter: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_filename_filter").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(filter).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.get_filename_filter(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_filename_filter").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.get_option_name(obj: FileDialog, option: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_option_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.get_option_values(obj: FileDialog, option: i64) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_option_values").view_of(), 647634434)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
@@ -126,20 +131,20 @@ pub fn FileDialog.get_option_values(obj: FileDialog, option: i64) -> Vec<str> ne
 }
 pub fn FileDialog.get_option_default(obj: FileDialog, option: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_option_default").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn FileDialog.set_option_name(obj: FileDialog, option: i64, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_option_name").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.set_option_values(obj: FileDialog, option: i64, values: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_option_values").view_of(), 3353661094)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     push_value_packed_string_array(values)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
@@ -147,22 +152,22 @@ pub fn FileDialog.set_option_values(obj: FileDialog, option: i64, values: Vec<st
 }
 pub fn FileDialog.set_option_default(obj: FileDialog, option: i64, default_value_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_option_default").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(option)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(default_value_index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.set_option_count(obj: FileDialog, count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_option_count").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), count)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, count)
 }
 pub fn FileDialog.get_option_count(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_option_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FileDialog.add_option(obj: FileDialog, name: str, values: Vec<str>, default_value_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("add_option").view_of(), 149592325)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     push_value_packed_string_array(values)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
@@ -171,136 +176,132 @@ pub fn FileDialog.add_option(obj: FileDialog, name: str, values: Vec<str>, defau
 }
 pub fn FileDialog.get_selected_options(obj: FileDialog) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_selected_options").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn FileDialog.get_current_dir(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_current_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.get_current_file(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_current_file").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.get_current_path(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_current_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.set_current_dir(obj: FileDialog, dir: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_current_dir").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(dir).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.set_current_file(obj: FileDialog, file: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_current_file").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.set_current_path(obj: FileDialog, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_current_path").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.set_mode_overrides_title(obj: FileDialog, override: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_mode_overrides_title").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if override { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if override { 1 } else { 0 })
 }
 pub fn FileDialog.is_mode_overriding_title(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("is_mode_overriding_title").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn FileDialog.set_file_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_file_mode").view_of(), 3654936397)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn FileDialog.get_file_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_file_mode").view_of(), 4074825319)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FileDialog.set_display_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_display_mode").view_of(), 2692197101)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn FileDialog.get_display_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_display_mode").view_of(), 1092104624)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FileDialog.get_vbox(obj: FileDialog) -> Option<VBoxContainer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_vbox").view_of(), 915758477)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(VBoxContainer.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(VBoxContainer.from_id(_id)) }
 }
 pub fn FileDialog.get_line_edit(obj: FileDialog) -> Option<LineEdit> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_line_edit").view_of(), 4071694264)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(LineEdit.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(LineEdit.from_id(_id)) }
 }
 pub fn FileDialog.set_access(obj: FileDialog, access: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_access").view_of(), 4104413466)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), access)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, access)
 }
 pub fn FileDialog.get_access(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_access").view_of(), 3344081076)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn FileDialog.set_root_subfolder(obj: FileDialog, dir: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_root_subfolder").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(dir).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.get_root_subfolder(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_root_subfolder").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn FileDialog.set_show_hidden_files(obj: FileDialog, show: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_show_hidden_files").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if show { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if show { 1 } else { 0 })
 }
 pub fn FileDialog.is_showing_hidden_files(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("is_showing_hidden_files").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn FileDialog.set_use_native_dialog(obj: FileDialog, native: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_use_native_dialog").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if native { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if native { 1 } else { 0 })
 }
 pub fn FileDialog.get_use_native_dialog(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("get_use_native_dialog").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn FileDialog.set_customization_flag_enabled(obj: FileDialog, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_customization_flag_enabled").view_of(), 3849177100)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn FileDialog.is_customization_flag_enabled(obj: FileDialog, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("is_customization_flag_enabled").view_of(), 3722277863)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn FileDialog.deselect_all(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("deselect_all").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FileDialog.set_favorite_list(favorites: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("set_favorite_list").view_of(), 4015028928)
@@ -348,11 +349,11 @@ pub fn FileDialog.set_get_thumbnail_callback(callback: Callable) needs { gdblood
 }
 pub fn FileDialog.popup_file_dialog(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("popup_file_dialog").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn FileDialog.invalidate(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileDialog").view_of(), std.bytes.of_str("invalidate").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `file_selected(path)`.
 pub fn FileDialog.on_file_selected<T: Class + std.Storable + std.Portable>(obj: FileDialog, me: Instance<T>, handler: Handler<T, str>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FileDialog.as_object(obj), "FileDialog", "file_selected", me, handler.name, flags) }
@@ -396,411 +397,411 @@ pub fn FileDialog.on_editor_description_changed<T: Class + std.Storable + std.Po
 pub fn FileDialog.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: FileDialog, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FileDialog.as_object(obj), "FileDialog", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from ConfirmationDialog.
-pub fn FileDialog.get_cancel_button(obj: FileDialog) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.get_cancel_button(ConfirmationDialog.from_raw(obj.raw)) }
-pub fn FileDialog.set_cancel_button_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.set_cancel_button_text(ConfirmationDialog.from_raw(obj.raw), text) }
-pub fn FileDialog.get_cancel_button_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.get_cancel_button_text(ConfirmationDialog.from_raw(obj.raw)) }
+pub fn FileDialog.get_cancel_button(obj: FileDialog) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.get_cancel_button(ConfirmationDialog.from_id(obj.id)) }
+pub fn FileDialog.set_cancel_button_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.set_cancel_button_text(ConfirmationDialog.from_id(obj.id), text) }
+pub fn FileDialog.get_cancel_button_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { ConfirmationDialog.get_cancel_button_text(ConfirmationDialog.from_id(obj.id)) }
 
 // Inherited from AcceptDialog.
-pub fn FileDialog.get_ok_button(obj: FileDialog) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_ok_button(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.get_label(obj: FileDialog) -> Option<Label> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_label(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.set_hide_on_ok(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_hide_on_ok(AcceptDialog.from_raw(obj.raw), enabled) }
-pub fn FileDialog.get_hide_on_ok(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_hide_on_ok(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.set_close_on_escape(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_close_on_escape(AcceptDialog.from_raw(obj.raw), enabled) }
-pub fn FileDialog.get_close_on_escape(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_close_on_escape(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.add_button(obj: FileDialog, text: str, right: bool = false, action: str = "") -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.add_button(AcceptDialog.from_raw(obj.raw), text, right, action) }
-pub fn FileDialog.add_cancel_button(obj: FileDialog, name: str) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.add_cancel_button(AcceptDialog.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_button<A0: IsButton>(obj: FileDialog, button: A0) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.remove_button(AcceptDialog.from_raw(obj.raw), button) }
-pub fn FileDialog.register_text_enter<A0: IsLineEdit>(obj: FileDialog, line_edit: A0) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.register_text_enter(AcceptDialog.from_raw(obj.raw), line_edit) }
-pub fn FileDialog.set_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_text(AcceptDialog.from_raw(obj.raw), text) }
-pub fn FileDialog.get_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_text(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.set_autowrap(obj: FileDialog, autowrap: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_autowrap(AcceptDialog.from_raw(obj.raw), autowrap) }
-pub fn FileDialog.has_autowrap(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.has_autowrap(AcceptDialog.from_raw(obj.raw)) }
-pub fn FileDialog.set_ok_button_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_ok_button_text(AcceptDialog.from_raw(obj.raw), text) }
-pub fn FileDialog.get_ok_button_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_ok_button_text(AcceptDialog.from_raw(obj.raw)) }
+pub fn FileDialog.get_ok_button(obj: FileDialog) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_ok_button(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.get_label(obj: FileDialog) -> Option<Label> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_label(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.set_hide_on_ok(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_hide_on_ok(AcceptDialog.from_id(obj.id), enabled) }
+pub fn FileDialog.get_hide_on_ok(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_hide_on_ok(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.set_close_on_escape(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_close_on_escape(AcceptDialog.from_id(obj.id), enabled) }
+pub fn FileDialog.get_close_on_escape(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_close_on_escape(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.add_button(obj: FileDialog, text: str, right: bool = false, action: str = "") -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.add_button(AcceptDialog.from_id(obj.id), text, right, action) }
+pub fn FileDialog.add_cancel_button(obj: FileDialog, name: str) -> Option<Button> needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.add_cancel_button(AcceptDialog.from_id(obj.id), name) }
+pub fn FileDialog.remove_button<A0: IsButton>(obj: FileDialog, button: A0) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.remove_button(AcceptDialog.from_id(obj.id), button) }
+pub fn FileDialog.register_text_enter<A0: IsLineEdit>(obj: FileDialog, line_edit: A0) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.register_text_enter(AcceptDialog.from_id(obj.id), line_edit) }
+pub fn FileDialog.set_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_text(AcceptDialog.from_id(obj.id), text) }
+pub fn FileDialog.get_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_text(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.set_autowrap(obj: FileDialog, autowrap: bool) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_autowrap(AcceptDialog.from_id(obj.id), autowrap) }
+pub fn FileDialog.has_autowrap(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.has_autowrap(AcceptDialog.from_id(obj.id)) }
+pub fn FileDialog.set_ok_button_text(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.set_ok_button_text(AcceptDialog.from_id(obj.id), text) }
+pub fn FileDialog.get_ok_button_text(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { AcceptDialog.get_ok_button_text(AcceptDialog.from_id(obj.id)) }
 
 // Inherited from Window.
-pub fn FileDialog.set_title(obj: FileDialog, title: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_title(Window.from_raw(obj.raw), title) }
-pub fn FileDialog.get_title(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_title(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_initial_position(obj: FileDialog, initial_position: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_initial_position(Window.from_raw(obj.raw), initial_position) }
-pub fn FileDialog.get_initial_position(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_initial_position(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_current_screen(obj: FileDialog, index: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_current_screen(Window.from_raw(obj.raw), index) }
-pub fn FileDialog.get_current_screen(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_current_screen(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_position(obj: FileDialog, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_position(Window.from_raw(obj.raw), position) }
-pub fn FileDialog.get_position(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position(Window.from_raw(obj.raw)) }
-pub fn FileDialog.move_to_center(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_center(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_size(obj: FileDialog, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_size(Window.from_raw(obj.raw), size) }
-pub fn FileDialog.get_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.reset_size(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.reset_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_position_with_decorations(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position_with_decorations(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_size_with_decorations(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size_with_decorations(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_max_size(obj: FileDialog, max_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_max_size(Window.from_raw(obj.raw), max_size) }
-pub fn FileDialog.get_max_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_max_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_min_size(obj: FileDialog, min_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_min_size(Window.from_raw(obj.raw), min_size) }
-pub fn FileDialog.get_min_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_min_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mode(Window.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_mode(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_flag(obj: FileDialog, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_flag(Window.from_raw(obj.raw), flag, enabled) }
-pub fn FileDialog.get_flag(obj: FileDialog, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_flag(Window.from_raw(obj.raw), flag) }
-pub fn FileDialog.set_hdr_output_requested(obj: FileDialog, requested: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_hdr_output_requested(Window.from_raw(obj.raw), requested) }
-pub fn FileDialog.is_hdr_output_requested(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_hdr_output_requested(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_output_max_linear_value(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_output_max_linear_value(Window.from_raw(obj.raw)) }
-pub fn FileDialog.is_maximize_allowed(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_maximize_allowed(Window.from_raw(obj.raw)) }
-pub fn FileDialog.request_attention(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.request_attention(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_taskbar_progress_value(obj: FileDialog, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_value(Window.from_raw(obj.raw), value) }
-pub fn FileDialog.set_taskbar_progress_state(obj: FileDialog, state: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_state(Window.from_raw(obj.raw), state) }
-pub fn FileDialog.move_to_foreground(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_foreground(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_visible(obj: FileDialog, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_visible(Window.from_raw(obj.raw), visible) }
-pub fn FileDialog.is_visible(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_visible(Window.from_raw(obj.raw)) }
-pub fn FileDialog.hide(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.hide(Window.from_raw(obj.raw)) }
-pub fn FileDialog.show(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.show(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_transient(obj: FileDialog, transient: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient(Window.from_raw(obj.raw), transient) }
-pub fn FileDialog.is_transient(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_transient_to_focused(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient_to_focused(Window.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_transient_to_focused(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient_to_focused(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_exclusive(obj: FileDialog, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_exclusive(Window.from_raw(obj.raw), exclusive) }
-pub fn FileDialog.is_exclusive(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_exclusive(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_unparent_when_invisible(obj: FileDialog, unparent: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_unparent_when_invisible(Window.from_raw(obj.raw), unparent) }
-pub fn FileDialog.can_draw(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.can_draw(Window.from_raw(obj.raw)) }
-pub fn FileDialog.has_focus(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_focus(Window.from_raw(obj.raw)) }
-pub fn FileDialog.grab_focus(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.grab_focus(Window.from_raw(obj.raw)) }
-pub fn FileDialog.start_drag(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.start_drag(Window.from_raw(obj.raw)) }
-pub fn FileDialog.start_resize(obj: FileDialog, edge: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.start_resize(Window.from_raw(obj.raw), edge) }
-pub fn FileDialog.set_ime_active(obj: FileDialog, active: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_active(Window.from_raw(obj.raw), active) }
-pub fn FileDialog.set_ime_position(obj: FileDialog, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_position(Window.from_raw(obj.raw), position) }
-pub fn FileDialog.is_embedded(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_embedded(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_contents_minimum_size(obj: FileDialog) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Window.get_contents_minimum_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_force_native(obj: FileDialog, force_native: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_force_native(Window.from_raw(obj.raw), force_native) }
-pub fn FileDialog.get_force_native(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_force_native(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_content_scale_size(obj: FileDialog, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_size(Window.from_raw(obj.raw), size) }
-pub fn FileDialog.get_content_scale_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_content_scale_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_mode(Window.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_content_scale_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_mode(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_content_scale_aspect(obj: FileDialog, aspect: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_aspect(Window.from_raw(obj.raw), aspect) }
-pub fn FileDialog.get_content_scale_aspect(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_aspect(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_content_scale_stretch(obj: FileDialog, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_stretch(Window.from_raw(obj.raw), stretch) }
-pub fn FileDialog.get_content_scale_stretch(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_stretch(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_nonclient_area(obj: FileDialog, area: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_nonclient_area(Window.from_raw(obj.raw), area) }
-pub fn FileDialog.get_nonclient_area(obj: FileDialog) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_nonclient_area(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_keep_title_visible(obj: FileDialog, title_visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_keep_title_visible(Window.from_raw(obj.raw), title_visible) }
-pub fn FileDialog.get_keep_title_visible(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_keep_title_visible(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_content_scale_factor(obj: FileDialog, factor: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_factor(Window.from_raw(obj.raw), factor) }
-pub fn FileDialog.get_content_scale_factor(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_factor(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_mouse_passthrough_polygon(obj: FileDialog, polygon: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mouse_passthrough_polygon(Window.from_raw(obj.raw), polygon) }
-pub fn FileDialog.get_mouse_passthrough_polygon(obj: FileDialog) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Window.get_mouse_passthrough_polygon(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_wrap_controls(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_wrap_controls(Window.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_wrapping_controls(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_wrapping_controls(Window.from_raw(obj.raw)) }
-pub fn FileDialog.child_controls_changed(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.child_controls_changed(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_theme<A0: IsTheme>(obj: FileDialog, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme(Window.from_raw(obj.raw), theme) }
-pub fn FileDialog.get_theme(obj: FileDialog) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_theme_type_variation(obj: FileDialog, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme_type_variation(Window.from_raw(obj.raw), theme_type) }
-pub fn FileDialog.get_theme_type_variation(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_type_variation(Window.from_raw(obj.raw)) }
-pub fn FileDialog.begin_bulk_theme_override(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.begin_bulk_theme_override(Window.from_raw(obj.raw)) }
-pub fn FileDialog.end_bulk_theme_override(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.end_bulk_theme_override(Window.from_raw(obj.raw)) }
-pub fn FileDialog.add_theme_icon_override<A1: IsTexture2D>(obj: FileDialog, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_icon_override(Window.from_raw(obj.raw), name, texture) }
-pub fn FileDialog.add_theme_stylebox_override<A1: IsStyleBox>(obj: FileDialog, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_stylebox_override(Window.from_raw(obj.raw), name, stylebox) }
-pub fn FileDialog.add_theme_font_override<A1: IsFont>(obj: FileDialog, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_override(Window.from_raw(obj.raw), name, font) }
-pub fn FileDialog.add_theme_font_size_override(obj: FileDialog, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_size_override(Window.from_raw(obj.raw), name, font_size) }
-pub fn FileDialog.add_theme_color_override(obj: FileDialog, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_color_override(Window.from_raw(obj.raw), name, color) }
-pub fn FileDialog.add_theme_constant_override(obj: FileDialog, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_constant_override(Window.from_raw(obj.raw), name, constant) }
-pub fn FileDialog.remove_theme_icon_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_icon_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_theme_stylebox_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_stylebox_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_theme_font_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_theme_font_size_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_size_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_theme_color_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_color_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.remove_theme_constant_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_constant_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.get_theme_icon(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_icon(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_stylebox(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_stylebox(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_font(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_font_size(obj: FileDialog, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font_size(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_color(obj: FileDialog, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_color(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_constant(obj: FileDialog, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_constant(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_icon_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_stylebox_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_font_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_font_size_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_color_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_constant_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant_override(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.has_theme_icon(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_stylebox(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_font(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_font_size(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_color(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.has_theme_constant(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant(Window.from_raw(obj.raw), name, theme_type) }
-pub fn FileDialog.get_theme_default_base_scale(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_base_scale(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_theme_default_font(obj: FileDialog) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_theme_default_font_size(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font_size(Window.from_raw(obj.raw)) }
-pub fn FileDialog.get_window_id(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_window_id(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_accessibility_name(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_name(Window.from_raw(obj.raw), name) }
-pub fn FileDialog.get_accessibility_name(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_name(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_accessibility_description(obj: FileDialog, description: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_description(Window.from_raw(obj.raw), description) }
-pub fn FileDialog.get_accessibility_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_description(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_layout_direction(obj: FileDialog, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_layout_direction(Window.from_raw(obj.raw), direction) }
-pub fn FileDialog.get_layout_direction(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_layout_direction(Window.from_raw(obj.raw)) }
-pub fn FileDialog.is_layout_rtl(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_layout_rtl(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_auto_translate(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_auto_translate(Window.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_auto_translating(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_auto_translating(Window.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_font_oversampling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_use_font_oversampling(Window.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_font_oversampling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_using_font_oversampling(Window.from_raw(obj.raw)) }
-pub fn FileDialog.popup(obj: FileDialog, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup(Window.from_raw(obj.raw), rect) }
-pub fn FileDialog.popup_on_parent(obj: FileDialog, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_on_parent(Window.from_raw(obj.raw), parent_rect) }
-pub fn FileDialog.popup_centered(obj: FileDialog, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered(Window.from_raw(obj.raw), minsize) }
-pub fn FileDialog.popup_centered_ratio(obj: FileDialog, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_ratio(Window.from_raw(obj.raw), ratio) }
-pub fn FileDialog.popup_centered_clamped(obj: FileDialog, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_clamped(Window.from_raw(obj.raw), minsize, fallback_ratio) }
-pub fn FileDialog.popup_exclusive<A0: IsNode>(obj: FileDialog, from_node: A0, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive(Window.from_raw(obj.raw), from_node, rect) }
-pub fn FileDialog.popup_exclusive_on_parent<A0: IsNode>(obj: FileDialog, from_node: A0, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_on_parent(Window.from_raw(obj.raw), from_node, parent_rect) }
-pub fn FileDialog.popup_exclusive_centered<A0: IsNode>(obj: FileDialog, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered(Window.from_raw(obj.raw), from_node, minsize) }
-pub fn FileDialog.popup_exclusive_centered_ratio<A0: IsNode>(obj: FileDialog, from_node: A0, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_ratio(Window.from_raw(obj.raw), from_node, ratio) }
-pub fn FileDialog.popup_exclusive_centered_clamped<A0: IsNode>(obj: FileDialog, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_clamped(Window.from_raw(obj.raw), from_node, minsize, fallback_ratio) }
+pub fn FileDialog.set_title(obj: FileDialog, title: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_title(Window.from_id(obj.id), title) }
+pub fn FileDialog.get_title(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_title(Window.from_id(obj.id)) }
+pub fn FileDialog.set_initial_position(obj: FileDialog, initial_position: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_initial_position(Window.from_id(obj.id), initial_position) }
+pub fn FileDialog.get_initial_position(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_initial_position(Window.from_id(obj.id)) }
+pub fn FileDialog.set_current_screen(obj: FileDialog, index: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_current_screen(Window.from_id(obj.id), index) }
+pub fn FileDialog.get_current_screen(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_current_screen(Window.from_id(obj.id)) }
+pub fn FileDialog.set_position(obj: FileDialog, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_position(Window.from_id(obj.id), position) }
+pub fn FileDialog.get_position(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position(Window.from_id(obj.id)) }
+pub fn FileDialog.move_to_center(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_center(Window.from_id(obj.id)) }
+pub fn FileDialog.set_size(obj: FileDialog, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_size(Window.from_id(obj.id), size) }
+pub fn FileDialog.get_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size(Window.from_id(obj.id)) }
+pub fn FileDialog.reset_size(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.reset_size(Window.from_id(obj.id)) }
+pub fn FileDialog.get_position_with_decorations(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_position_with_decorations(Window.from_id(obj.id)) }
+pub fn FileDialog.get_size_with_decorations(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_size_with_decorations(Window.from_id(obj.id)) }
+pub fn FileDialog.set_max_size(obj: FileDialog, max_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_max_size(Window.from_id(obj.id), max_size) }
+pub fn FileDialog.get_max_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_max_size(Window.from_id(obj.id)) }
+pub fn FileDialog.set_min_size(obj: FileDialog, min_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_min_size(Window.from_id(obj.id), min_size) }
+pub fn FileDialog.get_min_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_min_size(Window.from_id(obj.id)) }
+pub fn FileDialog.set_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mode(Window.from_id(obj.id), mode) }
+pub fn FileDialog.get_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_mode(Window.from_id(obj.id)) }
+pub fn FileDialog.set_flag(obj: FileDialog, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_flag(Window.from_id(obj.id), flag, enabled) }
+pub fn FileDialog.get_flag(obj: FileDialog, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_flag(Window.from_id(obj.id), flag) }
+pub fn FileDialog.set_hdr_output_requested(obj: FileDialog, requested: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_hdr_output_requested(Window.from_id(obj.id), requested) }
+pub fn FileDialog.is_hdr_output_requested(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_hdr_output_requested(Window.from_id(obj.id)) }
+pub fn FileDialog.get_output_max_linear_value(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_output_max_linear_value(Window.from_id(obj.id)) }
+pub fn FileDialog.is_maximize_allowed(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_maximize_allowed(Window.from_id(obj.id)) }
+pub fn FileDialog.request_attention(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.request_attention(Window.from_id(obj.id)) }
+pub fn FileDialog.set_taskbar_progress_value(obj: FileDialog, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_value(Window.from_id(obj.id), value) }
+pub fn FileDialog.set_taskbar_progress_state(obj: FileDialog, state: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_taskbar_progress_state(Window.from_id(obj.id), state) }
+pub fn FileDialog.move_to_foreground(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.move_to_foreground(Window.from_id(obj.id)) }
+pub fn FileDialog.set_visible(obj: FileDialog, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_visible(Window.from_id(obj.id), visible) }
+pub fn FileDialog.is_visible(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_visible(Window.from_id(obj.id)) }
+pub fn FileDialog.hide(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.hide(Window.from_id(obj.id)) }
+pub fn FileDialog.show(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.show(Window.from_id(obj.id)) }
+pub fn FileDialog.set_transient(obj: FileDialog, transient: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient(Window.from_id(obj.id), transient) }
+pub fn FileDialog.is_transient(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient(Window.from_id(obj.id)) }
+pub fn FileDialog.set_transient_to_focused(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_transient_to_focused(Window.from_id(obj.id), enable) }
+pub fn FileDialog.is_transient_to_focused(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_transient_to_focused(Window.from_id(obj.id)) }
+pub fn FileDialog.set_exclusive(obj: FileDialog, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_exclusive(Window.from_id(obj.id), exclusive) }
+pub fn FileDialog.is_exclusive(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_exclusive(Window.from_id(obj.id)) }
+pub fn FileDialog.set_unparent_when_invisible(obj: FileDialog, unparent: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_unparent_when_invisible(Window.from_id(obj.id), unparent) }
+pub fn FileDialog.can_draw(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.can_draw(Window.from_id(obj.id)) }
+pub fn FileDialog.has_focus(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_focus(Window.from_id(obj.id)) }
+pub fn FileDialog.grab_focus(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.grab_focus(Window.from_id(obj.id)) }
+pub fn FileDialog.start_drag(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.start_drag(Window.from_id(obj.id)) }
+pub fn FileDialog.start_resize(obj: FileDialog, edge: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.start_resize(Window.from_id(obj.id), edge) }
+pub fn FileDialog.set_ime_active(obj: FileDialog, active: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_active(Window.from_id(obj.id), active) }
+pub fn FileDialog.set_ime_position(obj: FileDialog, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_ime_position(Window.from_id(obj.id), position) }
+pub fn FileDialog.is_embedded(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_embedded(Window.from_id(obj.id)) }
+pub fn FileDialog.get_contents_minimum_size(obj: FileDialog) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Window.get_contents_minimum_size(Window.from_id(obj.id)) }
+pub fn FileDialog.set_force_native(obj: FileDialog, force_native: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_force_native(Window.from_id(obj.id), force_native) }
+pub fn FileDialog.get_force_native(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_force_native(Window.from_id(obj.id)) }
+pub fn FileDialog.set_content_scale_size(obj: FileDialog, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_size(Window.from_id(obj.id), size) }
+pub fn FileDialog.get_content_scale_size(obj: FileDialog) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_size(Window.from_id(obj.id)) }
+pub fn FileDialog.set_content_scale_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_mode(Window.from_id(obj.id), mode) }
+pub fn FileDialog.get_content_scale_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_mode(Window.from_id(obj.id)) }
+pub fn FileDialog.set_content_scale_aspect(obj: FileDialog, aspect: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_aspect(Window.from_id(obj.id), aspect) }
+pub fn FileDialog.get_content_scale_aspect(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_aspect(Window.from_id(obj.id)) }
+pub fn FileDialog.set_content_scale_stretch(obj: FileDialog, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_stretch(Window.from_id(obj.id), stretch) }
+pub fn FileDialog.get_content_scale_stretch(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_stretch(Window.from_id(obj.id)) }
+pub fn FileDialog.set_nonclient_area(obj: FileDialog, area: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.set_nonclient_area(Window.from_id(obj.id), area) }
+pub fn FileDialog.get_nonclient_area(obj: FileDialog) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } { Window.get_nonclient_area(Window.from_id(obj.id)) }
+pub fn FileDialog.set_keep_title_visible(obj: FileDialog, title_visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_keep_title_visible(Window.from_id(obj.id), title_visible) }
+pub fn FileDialog.get_keep_title_visible(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.get_keep_title_visible(Window.from_id(obj.id)) }
+pub fn FileDialog.set_content_scale_factor(obj: FileDialog, factor: f64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_content_scale_factor(Window.from_id(obj.id), factor) }
+pub fn FileDialog.get_content_scale_factor(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_content_scale_factor(Window.from_id(obj.id)) }
+pub fn FileDialog.set_mouse_passthrough_polygon(obj: FileDialog, polygon: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } { Window.set_mouse_passthrough_polygon(Window.from_id(obj.id), polygon) }
+pub fn FileDialog.get_mouse_passthrough_polygon(obj: FileDialog) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Window.get_mouse_passthrough_polygon(Window.from_id(obj.id)) }
+pub fn FileDialog.set_wrap_controls(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_wrap_controls(Window.from_id(obj.id), enable) }
+pub fn FileDialog.is_wrapping_controls(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_wrapping_controls(Window.from_id(obj.id)) }
+pub fn FileDialog.child_controls_changed(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.child_controls_changed(Window.from_id(obj.id)) }
+pub fn FileDialog.set_theme<A0: IsTheme>(obj: FileDialog, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme(Window.from_id(obj.id), theme) }
+pub fn FileDialog.get_theme(obj: FileDialog) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme(Window.from_id(obj.id)) }
+pub fn FileDialog.set_theme_type_variation(obj: FileDialog, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_theme_type_variation(Window.from_id(obj.id), theme_type) }
+pub fn FileDialog.get_theme_type_variation(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_type_variation(Window.from_id(obj.id)) }
+pub fn FileDialog.begin_bulk_theme_override(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.begin_bulk_theme_override(Window.from_id(obj.id)) }
+pub fn FileDialog.end_bulk_theme_override(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Window.end_bulk_theme_override(Window.from_id(obj.id)) }
+pub fn FileDialog.add_theme_icon_override<A1: IsTexture2D>(obj: FileDialog, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_icon_override(Window.from_id(obj.id), name, texture) }
+pub fn FileDialog.add_theme_stylebox_override<A1: IsStyleBox>(obj: FileDialog, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_stylebox_override(Window.from_id(obj.id), name, stylebox) }
+pub fn FileDialog.add_theme_font_override<A1: IsFont>(obj: FileDialog, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_override(Window.from_id(obj.id), name, font) }
+pub fn FileDialog.add_theme_font_size_override(obj: FileDialog, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_font_size_override(Window.from_id(obj.id), name, font_size) }
+pub fn FileDialog.add_theme_color_override(obj: FileDialog, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_color_override(Window.from_id(obj.id), name, color) }
+pub fn FileDialog.add_theme_constant_override(obj: FileDialog, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.add_theme_constant_override(Window.from_id(obj.id), name, constant) }
+pub fn FileDialog.remove_theme_icon_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_icon_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.remove_theme_stylebox_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_stylebox_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.remove_theme_font_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.remove_theme_font_size_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_font_size_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.remove_theme_color_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_color_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.remove_theme_constant_override(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.remove_theme_constant_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.get_theme_icon(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_icon(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_stylebox(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_stylebox(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_font(obj: FileDialog, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_font_size(obj: FileDialog, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_font_size(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_color(obj: FileDialog, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_color(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_constant(obj: FileDialog, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_constant(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_icon_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_stylebox_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_font_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_font_size_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_color_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_constant_override(obj: FileDialog, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant_override(Window.from_id(obj.id), name) }
+pub fn FileDialog.has_theme_icon(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_icon(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_stylebox(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_stylebox(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_font(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_font_size(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_font_size(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_color(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_color(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.has_theme_constant(obj: FileDialog, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.has_theme_constant(Window.from_id(obj.id), name, theme_type) }
+pub fn FileDialog.get_theme_default_base_scale(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_base_scale(Window.from_id(obj.id)) }
+pub fn FileDialog.get_theme_default_font(obj: FileDialog) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font(Window.from_id(obj.id)) }
+pub fn FileDialog.get_theme_default_font_size(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_theme_default_font_size(Window.from_id(obj.id)) }
+pub fn FileDialog.get_window_id(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_window_id(Window.from_id(obj.id)) }
+pub fn FileDialog.set_accessibility_name(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_name(Window.from_id(obj.id), name) }
+pub fn FileDialog.get_accessibility_name(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_name(Window.from_id(obj.id)) }
+pub fn FileDialog.set_accessibility_description(obj: FileDialog, description: str) needs { gdblood_sys.GdExtensionDispatch } { Window.set_accessibility_description(Window.from_id(obj.id), description) }
+pub fn FileDialog.get_accessibility_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Window.get_accessibility_description(Window.from_id(obj.id)) }
+pub fn FileDialog.set_layout_direction(obj: FileDialog, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Window.set_layout_direction(Window.from_id(obj.id), direction) }
+pub fn FileDialog.get_layout_direction(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Window.get_layout_direction(Window.from_id(obj.id)) }
+pub fn FileDialog.is_layout_rtl(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_layout_rtl(Window.from_id(obj.id)) }
+pub fn FileDialog.set_auto_translate(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_auto_translate(Window.from_id(obj.id), enable) }
+pub fn FileDialog.is_auto_translating(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_auto_translating(Window.from_id(obj.id)) }
+pub fn FileDialog.set_use_font_oversampling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Window.set_use_font_oversampling(Window.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_font_oversampling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Window.is_using_font_oversampling(Window.from_id(obj.id)) }
+pub fn FileDialog.popup(obj: FileDialog, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup(Window.from_id(obj.id), rect) }
+pub fn FileDialog.popup_on_parent(obj: FileDialog, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_on_parent(Window.from_id(obj.id), parent_rect) }
+pub fn FileDialog.popup_centered(obj: FileDialog, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered(Window.from_id(obj.id), minsize) }
+pub fn FileDialog.popup_centered_ratio(obj: FileDialog, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_ratio(Window.from_id(obj.id), ratio) }
+pub fn FileDialog.popup_centered_clamped(obj: FileDialog, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_centered_clamped(Window.from_id(obj.id), minsize, fallback_ratio) }
+pub fn FileDialog.popup_exclusive<A0: IsNode>(obj: FileDialog, from_node: A0, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive(Window.from_id(obj.id), from_node, rect) }
+pub fn FileDialog.popup_exclusive_on_parent<A0: IsNode>(obj: FileDialog, from_node: A0, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_on_parent(Window.from_id(obj.id), from_node, parent_rect) }
+pub fn FileDialog.popup_exclusive_centered<A0: IsNode>(obj: FileDialog, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered(Window.from_id(obj.id), from_node, minsize) }
+pub fn FileDialog.popup_exclusive_centered_ratio<A0: IsNode>(obj: FileDialog, from_node: A0, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_ratio(Window.from_id(obj.id), from_node, ratio) }
+pub fn FileDialog.popup_exclusive_centered_clamped<A0: IsNode>(obj: FileDialog, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } { Window.popup_exclusive_centered_clamped(Window.from_id(obj.id), from_node, minsize, fallback_ratio) }
 
 // Inherited from Viewport.
-pub fn FileDialog.set_world_2d<A0: IsWorld2D>(obj: FileDialog, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_raw(obj.raw), world_2d) }
-pub fn FileDialog.get_world_2d(obj: FileDialog) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.find_world_2d(obj: FileDialog) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_canvas_transform(obj: FileDialog, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn FileDialog.get_canvas_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_global_canvas_transform(obj: FileDialog, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn FileDialog.get_global_canvas_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_stretch_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_final_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_screen_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_visible_rect(obj: FileDialog) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_transparent_background(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.has_transparent_background(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_hdr_2d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_hdr_2d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_msaa_2d(obj: FileDialog, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_raw(obj.raw), msaa) }
-pub fn FileDialog.get_msaa_2d(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_msaa_3d(obj: FileDialog, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_raw(obj.raw), msaa) }
-pub fn FileDialog.get_msaa_3d(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_screen_space_aa(obj: FileDialog, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_raw(obj.raw), screen_space_aa) }
-pub fn FileDialog.get_screen_space_aa(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_taa(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_taa(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_debanding(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_debanding(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_occlusion_culling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_occlusion_culling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_debug_draw(obj: FileDialog, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_raw(obj.raw), debug_draw) }
-pub fn FileDialog.get_debug_draw(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_oversampling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_oversampling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_oversampling_override(obj: FileDialog, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_raw(obj.raw), oversampling) }
-pub fn FileDialog.get_oversampling_override(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_oversampling(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_render_info(obj: FileDialog, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_raw(obj.raw), r#type, info) }
-pub fn FileDialog.get_texture(obj: FileDialog) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_object_picking(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.get_physics_object_picking(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_object_picking_sort(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.get_physics_object_picking_sort(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_object_picking_first_only(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.get_physics_object_picking_first_only(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_viewport_rid(obj: FileDialog) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.push_text_input(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_raw(obj.raw), text) }
-pub fn FileDialog.push_input<A0: IsInputEvent>(obj: FileDialog, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn FileDialog.push_unhandled_input<A0: IsInputEvent>(obj: FileDialog, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn FileDialog.notify_mouse_entered(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.notify_mouse_exited(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_mouse_position(obj: FileDialog) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.warp_mouse(obj: FileDialog, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_raw(obj.raw), position) }
-pub fn FileDialog.update_mouse_cursor_state(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_cancel_drag(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_get_drag_data(obj: FileDialog) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_get_drag_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_set_drag_description(obj: FileDialog, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_raw(obj.raw), description) }
-pub fn FileDialog.gui_is_dragging(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_is_drag_successful(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_release_focus(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_get_focus_owner(obj: FileDialog) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.gui_get_hovered_control(obj: FileDialog) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_disable_input(obj: FileDialog, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_raw(obj.raw), disable) }
-pub fn FileDialog.is_input_disabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_positional_shadow_atlas_size(obj: FileDialog, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_raw(obj.raw), size) }
-pub fn FileDialog.get_positional_shadow_atlas_size(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_positional_shadow_atlas_16_bits(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.get_positional_shadow_atlas_16_bits(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_snap_controls_to_pixels(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_raw(obj.raw), enabled) }
-pub fn FileDialog.is_snap_controls_to_pixels_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_snap_2d_transforms_to_pixel(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn FileDialog.is_snap_2d_transforms_to_pixel_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_snap_2d_vertices_to_pixel(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn FileDialog.is_snap_2d_vertices_to_pixel_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_positional_shadow_atlas_quadrant_subdiv(obj: FileDialog, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant, subdiv) }
-pub fn FileDialog.get_positional_shadow_atlas_quadrant_subdiv(obj: FileDialog, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant) }
-pub fn FileDialog.set_input_as_handled(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.is_input_handled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_handle_input_locally(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_handling_input_locally(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_default_canvas_item_texture_filter(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_default_canvas_item_texture_filter(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_embedding_subwindows(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_embedding_subwindows(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_embedded_subwindows(obj: FileDialog) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_drag_threshold(obj: FileDialog, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_raw(obj.raw), threshold) }
-pub fn FileDialog.get_drag_threshold(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_canvas_cull_mask(obj: FileDialog, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_raw(obj.raw), mask) }
-pub fn FileDialog.get_canvas_cull_mask(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_canvas_cull_mask_bit(obj: FileDialog, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer, enable) }
-pub fn FileDialog.get_canvas_cull_mask_bit(obj: FileDialog, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer) }
-pub fn FileDialog.set_default_canvas_item_texture_repeat(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_default_canvas_item_texture_repeat(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_sdf_oversize(obj: FileDialog, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_raw(obj.raw), oversize) }
-pub fn FileDialog.get_sdf_oversize(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_sdf_scale(obj: FileDialog, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn FileDialog.get_sdf_scale(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_mesh_lod_threshold(obj: FileDialog, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_raw(obj.raw), pixels) }
-pub fn FileDialog.get_mesh_lod_threshold(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_as_audio_listener_2d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_audio_listener_2d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_audio_listener_2d(obj: FileDialog) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_camera_2d(obj: FileDialog) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_world_3d<A0: IsWorld3D>(obj: FileDialog, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_raw(obj.raw), world_3d) }
-pub fn FileDialog.get_world_3d(obj: FileDialog) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.find_world_3d(obj: FileDialog) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_own_world_3d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_using_own_world_3d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_audio_listener_3d(obj: FileDialog) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.get_camera_3d(obj: FileDialog) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_as_audio_listener_3d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_audio_listener_3d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_disable_3d(obj: FileDialog, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_raw(obj.raw), disable) }
-pub fn FileDialog.is_3d_disabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_use_xr(obj: FileDialog, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_raw(obj.raw), use) }
-pub fn FileDialog.is_using_xr(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_scaling_3d_mode(obj: FileDialog, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_raw(obj.raw), scaling_3d_mode) }
-pub fn FileDialog.get_scaling_3d_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_scaling_3d_scale(obj: FileDialog, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn FileDialog.get_scaling_3d_scale(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_fsr_sharpness(obj: FileDialog, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_raw(obj.raw), fsr_sharpness) }
-pub fn FileDialog.get_fsr_sharpness(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_texture_mipmap_bias(obj: FileDialog, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_raw(obj.raw), texture_mipmap_bias) }
-pub fn FileDialog.get_texture_mipmap_bias(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_anisotropic_filtering_level(obj: FileDialog, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_raw(obj.raw), anisotropic_filtering_level) }
-pub fn FileDialog.get_anisotropic_filtering_level(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_vrs_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_vrs_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_vrs_update_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_vrs_update_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_raw(obj.raw)) }
-pub fn FileDialog.set_vrs_texture<A0: IsTexture2D>(obj: FileDialog, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_raw(obj.raw), texture) }
-pub fn FileDialog.get_vrs_texture(obj: FileDialog) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_raw(obj.raw)) }
+pub fn FileDialog.set_world_2d<A0: IsWorld2D>(obj: FileDialog, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_id(obj.id), world_2d) }
+pub fn FileDialog.get_world_2d(obj: FileDialog) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.find_world_2d(obj: FileDialog) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_canvas_transform(obj: FileDialog, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn FileDialog.get_canvas_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_global_canvas_transform(obj: FileDialog, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn FileDialog.get_global_canvas_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_stretch_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_final_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_screen_transform(obj: FileDialog) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_visible_rect(obj: FileDialog) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_transparent_background(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.has_transparent_background(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_hdr_2d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_hdr_2d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_msaa_2d(obj: FileDialog, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_id(obj.id), msaa) }
+pub fn FileDialog.get_msaa_2d(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_msaa_3d(obj: FileDialog, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_id(obj.id), msaa) }
+pub fn FileDialog.get_msaa_3d(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_screen_space_aa(obj: FileDialog, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_id(obj.id), screen_space_aa) }
+pub fn FileDialog.get_screen_space_aa(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_taa(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_taa(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_debanding(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_debanding(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_occlusion_culling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_occlusion_culling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_debug_draw(obj: FileDialog, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_id(obj.id), debug_draw) }
+pub fn FileDialog.get_debug_draw(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_oversampling(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_oversampling(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_oversampling_override(obj: FileDialog, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_id(obj.id), oversampling) }
+pub fn FileDialog.get_oversampling_override(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_oversampling(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_render_info(obj: FileDialog, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_id(obj.id), r#type, info) }
+pub fn FileDialog.get_texture(obj: FileDialog) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_physics_object_picking(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.get_physics_object_picking(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_physics_object_picking_sort(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.get_physics_object_picking_sort(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_physics_object_picking_first_only(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.get_physics_object_picking_first_only(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_viewport_rid(obj: FileDialog) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_id(obj.id)) }
+pub fn FileDialog.push_text_input(obj: FileDialog, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_id(obj.id), text) }
+pub fn FileDialog.push_input<A0: IsInputEvent>(obj: FileDialog, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn FileDialog.push_unhandled_input<A0: IsInputEvent>(obj: FileDialog, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn FileDialog.notify_mouse_entered(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_id(obj.id)) }
+pub fn FileDialog.notify_mouse_exited(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_mouse_position(obj: FileDialog) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_id(obj.id)) }
+pub fn FileDialog.warp_mouse(obj: FileDialog, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_id(obj.id), position) }
+pub fn FileDialog.update_mouse_cursor_state(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_cancel_drag(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_get_drag_data(obj: FileDialog) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_get_drag_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_set_drag_description(obj: FileDialog, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_id(obj.id), description) }
+pub fn FileDialog.gui_is_dragging(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_is_drag_successful(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_release_focus(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_get_focus_owner(obj: FileDialog) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_id(obj.id)) }
+pub fn FileDialog.gui_get_hovered_control(obj: FileDialog) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_disable_input(obj: FileDialog, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_id(obj.id), disable) }
+pub fn FileDialog.is_input_disabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_positional_shadow_atlas_size(obj: FileDialog, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_id(obj.id), size) }
+pub fn FileDialog.get_positional_shadow_atlas_size(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_positional_shadow_atlas_16_bits(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.get_positional_shadow_atlas_16_bits(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_snap_controls_to_pixels(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_id(obj.id), enabled) }
+pub fn FileDialog.is_snap_controls_to_pixels_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_snap_2d_transforms_to_pixel(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn FileDialog.is_snap_2d_transforms_to_pixel_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_snap_2d_vertices_to_pixel(obj: FileDialog, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn FileDialog.is_snap_2d_vertices_to_pixel_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_positional_shadow_atlas_quadrant_subdiv(obj: FileDialog, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant, subdiv) }
+pub fn FileDialog.get_positional_shadow_atlas_quadrant_subdiv(obj: FileDialog, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant) }
+pub fn FileDialog.set_input_as_handled(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.is_input_handled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_handle_input_locally(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_handling_input_locally(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_default_canvas_item_texture_filter(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_id(obj.id), mode) }
+pub fn FileDialog.get_default_canvas_item_texture_filter(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_embedding_subwindows(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_embedding_subwindows(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_embedded_subwindows(obj: FileDialog) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_drag_threshold(obj: FileDialog, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_id(obj.id), threshold) }
+pub fn FileDialog.get_drag_threshold(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_canvas_cull_mask(obj: FileDialog, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_id(obj.id), mask) }
+pub fn FileDialog.get_canvas_cull_mask(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_canvas_cull_mask_bit(obj: FileDialog, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer, enable) }
+pub fn FileDialog.get_canvas_cull_mask_bit(obj: FileDialog, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer) }
+pub fn FileDialog.set_default_canvas_item_texture_repeat(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_id(obj.id), mode) }
+pub fn FileDialog.get_default_canvas_item_texture_repeat(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_sdf_oversize(obj: FileDialog, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_id(obj.id), oversize) }
+pub fn FileDialog.get_sdf_oversize(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_sdf_scale(obj: FileDialog, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_id(obj.id), scale) }
+pub fn FileDialog.get_sdf_scale(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_mesh_lod_threshold(obj: FileDialog, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_id(obj.id), pixels) }
+pub fn FileDialog.get_mesh_lod_threshold(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_as_audio_listener_2d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_audio_listener_2d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_audio_listener_2d(obj: FileDialog) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_camera_2d(obj: FileDialog) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_world_3d<A0: IsWorld3D>(obj: FileDialog, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_id(obj.id), world_3d) }
+pub fn FileDialog.get_world_3d(obj: FileDialog) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.find_world_3d(obj: FileDialog) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_own_world_3d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_using_own_world_3d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_audio_listener_3d(obj: FileDialog) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.get_camera_3d(obj: FileDialog) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_as_audio_listener_3d(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_id(obj.id), enable) }
+pub fn FileDialog.is_audio_listener_3d(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_disable_3d(obj: FileDialog, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_id(obj.id), disable) }
+pub fn FileDialog.is_3d_disabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_use_xr(obj: FileDialog, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_id(obj.id), use) }
+pub fn FileDialog.is_using_xr(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_scaling_3d_mode(obj: FileDialog, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_id(obj.id), scaling_3d_mode) }
+pub fn FileDialog.get_scaling_3d_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_scaling_3d_scale(obj: FileDialog, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_id(obj.id), scale) }
+pub fn FileDialog.get_scaling_3d_scale(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_fsr_sharpness(obj: FileDialog, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_id(obj.id), fsr_sharpness) }
+pub fn FileDialog.get_fsr_sharpness(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_texture_mipmap_bias(obj: FileDialog, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_id(obj.id), texture_mipmap_bias) }
+pub fn FileDialog.get_texture_mipmap_bias(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_anisotropic_filtering_level(obj: FileDialog, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_id(obj.id), anisotropic_filtering_level) }
+pub fn FileDialog.get_anisotropic_filtering_level(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_vrs_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_id(obj.id), mode) }
+pub fn FileDialog.get_vrs_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_vrs_update_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_id(obj.id), mode) }
+pub fn FileDialog.get_vrs_update_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_id(obj.id)) }
+pub fn FileDialog.set_vrs_texture<A0: IsTexture2D>(obj: FileDialog, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_id(obj.id), texture) }
+pub fn FileDialog.get_vrs_texture(obj: FileDialog) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn FileDialog.add_sibling<A0: IsNode>(obj: FileDialog, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn FileDialog.set_name(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn FileDialog.get_name(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn FileDialog.add_child<A0: IsNode>(obj: FileDialog, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn FileDialog.remove_child<A0: IsNode>(obj: FileDialog, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn FileDialog.reparent<A0: IsNode>(obj: FileDialog, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn FileDialog.get_child_count(obj: FileDialog, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn FileDialog.get_children(obj: FileDialog, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn FileDialog.get_child(obj: FileDialog, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn FileDialog.has_node(obj: FileDialog, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn FileDialog.get_node(obj: FileDialog, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn FileDialog.get_node_or_null(obj: FileDialog, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn FileDialog.get_parent(obj: FileDialog) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn FileDialog.find_child(obj: FileDialog, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn FileDialog.find_children(obj: FileDialog, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn FileDialog.find_parent(obj: FileDialog, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn FileDialog.has_node_and_resource(obj: FileDialog, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn FileDialog.get_node_and_resource(obj: FileDialog, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn FileDialog.is_inside_tree(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_part_of_edited_scene(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_ancestor_of<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn FileDialog.is_greater_than<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn FileDialog.get_path(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_path_to<A0: IsNode>(obj: FileDialog, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn FileDialog.add_to_group(obj: FileDialog, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn FileDialog.remove_from_group(obj: FileDialog, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn FileDialog.is_in_group(obj: FileDialog, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn FileDialog.move_child<A0: IsNode>(obj: FileDialog, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn FileDialog.get_groups(obj: FileDialog) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_owner<A0: IsNode>(obj: FileDialog, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn FileDialog.get_owner(obj: FileDialog) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_index(obj: FileDialog, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn FileDialog.print_tree(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn FileDialog.print_tree_pretty(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_tree_string(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_tree_string_pretty(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_scene_file_path(obj: FileDialog, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn FileDialog.get_scene_file_path(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn FileDialog.propagate_notification(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn FileDialog.propagate_call(obj: FileDialog, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn FileDialog.set_physics_process(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.get_physics_process_delta_time(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_physics_processing(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_process_delta_time(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.set_process_priority(obj: FileDialog, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn FileDialog.get_process_priority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_process_priority(obj: FileDialog, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn FileDialog.get_physics_process_priority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_processing(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_processing_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_shortcut_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_processing_shortcut_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_unhandled_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_processing_unhandled_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_unhandled_key_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_processing_unhandled_key_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_process_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn FileDialog.can_process(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_thread_group(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_process_thread_group(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_thread_messages(obj: FileDialog, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn FileDialog.get_process_thread_messages(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_thread_group_order(obj: FileDialog, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn FileDialog.get_process_thread_group_order(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn FileDialog.queue_accessibility_update(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_accessibility_element(obj: FileDialog) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_display_folded(obj: FileDialog, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn FileDialog.is_displayed_folded(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_process_internal(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_processing_internal(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_process_internal(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_physics_processing_internal(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_physics_interpolation_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_physics_interpolation_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_physics_interpolated(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_physics_interpolated_and_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn FileDialog.reset_physics_interpolation(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_auto_translate_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn FileDialog.get_auto_translate_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn FileDialog.can_auto_translate(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_translation_domain_inherited(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_window(obj: FileDialog) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_last_exclusive_window(obj: FileDialog) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_tree(obj: FileDialog) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn FileDialog.create_tween(obj: FileDialog) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn FileDialog.duplicate(obj: FileDialog, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn FileDialog.replace_by<A0: IsNode>(obj: FileDialog, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn FileDialog.set_scene_instance_load_placeholder(obj: FileDialog, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn FileDialog.get_scene_instance_load_placeholder(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_editable_instance<A0: IsNode>(obj: FileDialog, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn FileDialog.is_editable_instance<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn FileDialog.get_viewport(obj: FileDialog) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn FileDialog.queue_free(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn FileDialog.request_ready(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_node_ready(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_multiplayer_authority(obj: FileDialog, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn FileDialog.get_multiplayer_authority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn FileDialog.is_multiplayer_authority(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn FileDialog.get_multiplayer(obj: FileDialog) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn FileDialog.rpc_config(obj: FileDialog, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn FileDialog.get_node_rpc_config(obj: FileDialog) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_editor_description(obj: FileDialog, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn FileDialog.get_editor_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn FileDialog.set_unique_name_in_owner(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn FileDialog.is_unique_name_in_owner(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn FileDialog.atr(obj: FileDialog, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn FileDialog.atr_n(obj: FileDialog, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn FileDialog.rpc(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn FileDialog.rpc_id(obj: FileDialog, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn FileDialog.update_configuration_warnings(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn FileDialog.call_deferred_thread_group(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn FileDialog.set_deferred_thread_group(obj: FileDialog, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn FileDialog.notify_deferred_thread_group(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn FileDialog.call_thread_safe(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn FileDialog.set_thread_safe(obj: FileDialog, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn FileDialog.notify_thread_safe(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn FileDialog.add_sibling<A0: IsNode>(obj: FileDialog, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn FileDialog.set_name(obj: FileDialog, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn FileDialog.get_name(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn FileDialog.add_child<A0: IsNode>(obj: FileDialog, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn FileDialog.remove_child<A0: IsNode>(obj: FileDialog, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn FileDialog.reparent<A0: IsNode>(obj: FileDialog, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn FileDialog.get_child_count(obj: FileDialog, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn FileDialog.get_children(obj: FileDialog, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn FileDialog.get_child(obj: FileDialog, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn FileDialog.has_node(obj: FileDialog, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn FileDialog.get_node(obj: FileDialog, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn FileDialog.get_node_or_null(obj: FileDialog, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn FileDialog.get_parent(obj: FileDialog) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn FileDialog.find_child(obj: FileDialog, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn FileDialog.find_children(obj: FileDialog, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn FileDialog.find_parent(obj: FileDialog, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn FileDialog.has_node_and_resource(obj: FileDialog, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn FileDialog.get_node_and_resource(obj: FileDialog, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn FileDialog.is_inside_tree(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn FileDialog.is_part_of_edited_scene(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn FileDialog.is_ancestor_of<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn FileDialog.is_greater_than<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn FileDialog.get_path(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn FileDialog.get_path_to<A0: IsNode>(obj: FileDialog, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn FileDialog.add_to_group(obj: FileDialog, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn FileDialog.remove_from_group(obj: FileDialog, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn FileDialog.is_in_group(obj: FileDialog, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn FileDialog.move_child<A0: IsNode>(obj: FileDialog, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn FileDialog.get_groups(obj: FileDialog) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn FileDialog.set_owner<A0: IsNode>(obj: FileDialog, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn FileDialog.get_owner(obj: FileDialog) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn FileDialog.get_index(obj: FileDialog, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn FileDialog.print_tree(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn FileDialog.print_tree_pretty(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn FileDialog.get_tree_string(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn FileDialog.get_tree_string_pretty(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn FileDialog.set_scene_file_path(obj: FileDialog, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn FileDialog.get_scene_file_path(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn FileDialog.propagate_notification(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn FileDialog.propagate_call(obj: FileDialog, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn FileDialog.set_physics_process(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn FileDialog.get_physics_process_delta_time(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn FileDialog.is_physics_processing(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn FileDialog.get_process_delta_time(obj: FileDialog) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn FileDialog.set_process_priority(obj: FileDialog, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn FileDialog.get_process_priority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn FileDialog.set_physics_process_priority(obj: FileDialog, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn FileDialog.get_physics_process_priority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn FileDialog.is_processing(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_processing_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_shortcut_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_processing_shortcut_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_unhandled_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_processing_unhandled_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_unhandled_key_input(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_processing_unhandled_key_input(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn FileDialog.get_process_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn FileDialog.can_process(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_thread_group(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn FileDialog.get_process_thread_group(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_thread_messages(obj: FileDialog, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn FileDialog.get_process_thread_messages(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_thread_group_order(obj: FileDialog, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn FileDialog.get_process_thread_group_order(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn FileDialog.queue_accessibility_update(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn FileDialog.get_accessibility_element(obj: FileDialog) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn FileDialog.set_display_folded(obj: FileDialog, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn FileDialog.is_displayed_folded(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn FileDialog.set_process_internal(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_processing_internal(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn FileDialog.set_physics_process_internal(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_physics_processing_internal(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn FileDialog.set_physics_interpolation_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn FileDialog.get_physics_interpolation_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn FileDialog.is_physics_interpolated(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn FileDialog.is_physics_interpolated_and_enabled(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn FileDialog.reset_physics_interpolation(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn FileDialog.set_auto_translate_mode(obj: FileDialog, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn FileDialog.get_auto_translate_mode(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn FileDialog.can_auto_translate(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn FileDialog.set_translation_domain_inherited(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn FileDialog.get_window(obj: FileDialog) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn FileDialog.get_last_exclusive_window(obj: FileDialog) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn FileDialog.get_tree(obj: FileDialog) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn FileDialog.create_tween(obj: FileDialog) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn FileDialog.duplicate(obj: FileDialog, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn FileDialog.replace_by<A0: IsNode>(obj: FileDialog, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn FileDialog.set_scene_instance_load_placeholder(obj: FileDialog, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn FileDialog.get_scene_instance_load_placeholder(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn FileDialog.set_editable_instance<A0: IsNode>(obj: FileDialog, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn FileDialog.is_editable_instance<A0: IsNode>(obj: FileDialog, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn FileDialog.get_viewport(obj: FileDialog) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn FileDialog.queue_free(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn FileDialog.request_ready(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn FileDialog.is_node_ready(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn FileDialog.set_multiplayer_authority(obj: FileDialog, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn FileDialog.get_multiplayer_authority(obj: FileDialog) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn FileDialog.is_multiplayer_authority(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn FileDialog.get_multiplayer(obj: FileDialog) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn FileDialog.rpc_config(obj: FileDialog, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn FileDialog.get_node_rpc_config(obj: FileDialog) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn FileDialog.set_editor_description(obj: FileDialog, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn FileDialog.get_editor_description(obj: FileDialog) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn FileDialog.set_unique_name_in_owner(obj: FileDialog, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn FileDialog.is_unique_name_in_owner(obj: FileDialog) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn FileDialog.atr(obj: FileDialog, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn FileDialog.atr_n(obj: FileDialog, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn FileDialog.rpc(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn FileDialog.rpc_id(obj: FileDialog, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn FileDialog.update_configuration_warnings(obj: FileDialog) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn FileDialog.call_deferred_thread_group(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn FileDialog.set_deferred_thread_group(obj: FileDialog, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn FileDialog.notify_deferred_thread_group(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn FileDialog.call_thread_safe(obj: FileDialog, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn FileDialog.set_thread_safe(obj: FileDialog, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn FileDialog.notify_thread_safe(obj: FileDialog, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

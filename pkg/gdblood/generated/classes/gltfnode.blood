@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GLTFNode` (inherits `Resource`).
 @derive(Copy)
 pub struct GLTFNode {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GLTFNODE: str = "GLTFNode"
 
-pub fn GLTFNode.from_raw(raw: std.ffi.MutPtr<u8>) -> GLTFNode { GLTFNode { raw } }
+pub fn GLTFNode.from_id(id: u64) -> GLTFNode { GLTFNode { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GLTFNode.none() -> GLTFNode { GLTFNode { raw: std.ffi.MutPtr.null() } }
-pub fn GLTFNode.is_null(obj: GLTFNode) -> bool { obj.raw.is_null() }
-pub fn GLTFNode.as_gd(obj: GLTFNode) -> Gd<GLTFNode> { Gd.from_raw(obj.raw) }
-pub fn GLTFNode.from_gd(handle: Gd<GLTFNode>) -> GLTFNode { GLTFNode { raw: handle.raw } }
+pub fn GLTFNode.none() -> GLTFNode { GLTFNode { id: 0 } }
+pub fn GLTFNode.is_null(obj: GLTFNode) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GLTFNode.is_alive(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GLTFNode.as_gd(obj: GLTFNode) -> Gd<GLTFNode> { Gd.from_id(obj.id) }
+pub fn GLTFNode.from_gd(handle: Gd<GLTFNode>) -> GLTFNode { GLTFNode { id: handle.id } }
 pub fn GLTFNode.new() -> Ref<GLTFNode> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("GLTFNode")
-    adopt_ref(GLTFNode.from_raw(_raw), _raw)
+    let _id = construct_id("GLTFNode")
+    adopt_ref(GLTFNode.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn GLTFNode.retain(obj: GLTFNode) -> Ref<GLTFNode> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `GLTFNode` if it is one.
 pub fn GLTFNode.downcast(obj: Object) -> Option<GLTFNode> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GLTFNode") { .Some(GLTFNode { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GLTFNode") { .Some(GLTFNode { id: obj.id }) } else { .None }
 }
-pub fn GLTFNode.as_resource(obj: GLTFNode) -> Resource { Resource { raw: obj.raw } }
-pub fn GLTFNode.as_ref_counted(obj: GLTFNode) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn GLTFNode.as_object(obj: GLTFNode) -> Object { Object { raw: obj.raw } }
+pub fn GLTFNode.as_resource(obj: GLTFNode) -> Resource { Resource { id: obj.id } }
+pub fn GLTFNode.as_ref_counted(obj: GLTFNode) -> RefCounted { RefCounted { id: obj.id } }
+pub fn GLTFNode.as_object(obj: GLTFNode) -> Object { Object { id: obj.id } }
 
 /// `GLTFNode`, or a class that extends it.
 pub trait IsGLTFNode { fn to_gltfnode(x: Self) -> GLTFNode }
@@ -42,121 +47,121 @@ impl IsObject for GLTFNode { fn to_object(x: GLTFNode) -> Object { GLTFNode.as_o
 impl GodotType for GLTFNode {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GLTFNode" }
-    fn to_variant(x: GLTFNode) -> Variant { .Object(GLTFNode.as_object(x)) }
+    fn to_variant(move x: GLTFNode) -> Variant { .Object(GLTFNode.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GLTFNode> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFNode.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFNode.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn GLTFNode.get_original_name(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_original_name").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn GLTFNode.set_original_name(obj: GLTFNode, original_name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_original_name").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(original_name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFNode.get_parent(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_parent").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_parent(obj: GLTFNode, parent: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_parent").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), parent)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, parent)
 }
 pub fn GLTFNode.get_height(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_height").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_height(obj: GLTFNode, height: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_height").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, height)
 }
 pub fn GLTFNode.get_xform(obj: GLTFNode) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_xform").view_of(), 4183770049)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform3d()
 }
 pub fn GLTFNode.set_xform(obj: GLTFNode, xform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_xform").view_of(), 2952846383)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_transform3d(xform)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFNode.get_mesh(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_mesh").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_mesh(obj: GLTFNode, mesh: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_mesh").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mesh)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mesh)
 }
 pub fn GLTFNode.get_camera(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_camera").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_camera(obj: GLTFNode, camera: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_camera").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), camera)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, camera)
 }
 pub fn GLTFNode.get_skin(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_skin").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_skin(obj: GLTFNode, skin: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_skin").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), skin)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, skin)
 }
 pub fn GLTFNode.get_skeleton(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_skeleton").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_skeleton(obj: GLTFNode, skeleton: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_skeleton").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), skeleton)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, skeleton)
 }
 pub fn GLTFNode.get_position(obj: GLTFNode) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_position").view_of(), 3783033775)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFNode.set_position(obj: GLTFNode, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_position").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), position.x, position.y, position.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, position.x, position.y, position.z)
 }
 pub fn GLTFNode.get_rotation(obj: GLTFNode) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_rotation").view_of(), 2916281908)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_quaternion()
 }
 pub fn GLTFNode.set_rotation(obj: GLTFNode, rotation: Quaternion) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_rotation").view_of(), 1727505552)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_quaternion(rotation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFNode.get_scale(obj: GLTFNode) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_scale").view_of(), 3783033775)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFNode.set_scale(obj: GLTFNode, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_scale").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), scale.x, scale.y, scale.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, scale.x, scale.y, scale.z)
 }
 pub fn GLTFNode.get_children(obj: GLTFNode) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_children").view_of(), 969006518)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
     let _value = read_variant_packed_int32_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -164,41 +169,41 @@ pub fn GLTFNode.get_children(obj: GLTFNode) -> Vec<i32> needs { gdblood_sys.GdEx
 }
 pub fn GLTFNode.set_children(obj: GLTFNode, children: Vec<i32>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_children").view_of(), 3614634198)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_int32_array(children)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(30)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFNode.append_child_index(obj: GLTFNode, child_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("append_child_index").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), child_index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, child_index)
 }
 pub fn GLTFNode.get_light(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_light").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFNode.set_light(obj: GLTFNode, light: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_light").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), light)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, light)
 }
 pub fn GLTFNode.get_visible(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_visible").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GLTFNode.set_visible(obj: GLTFNode, visible: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if visible { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if visible { 1 } else { 0 })
 }
 pub fn GLTFNode.get_additional_data(obj: GLTFNode, extension_name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_additional_data").view_of(), 2138907829)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(extension_name).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GLTFNode.set_additional_data(obj: GLTFNode, extension_name: str, additional_data: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("set_additional_data").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(extension_name).view_of())
     push_value_variant(additional_data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -207,8 +212,8 @@ pub fn GLTFNode.set_additional_data(obj: GLTFNode, extension_name: str, addition
 pub fn GLTFNode.get_scene_node_path<A0: IsGLTFState>(obj: GLTFNode, gltf_state: A0, handle_skeletons: bool = true) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _gltf_state = IsGLTFState.to_gltfstate(gltf_state)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFNode").view_of(), std.bytes.of_str("get_scene_node_path").view_of(), 573359477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_gltf_state.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_gltf_state.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if handle_skeletons { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
@@ -219,30 +224,30 @@ pub fn GLTFNode.on_changed<T: Class + std.Storable + std.Portable>(obj: GLTFNode
 pub fn GLTFNode.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: GLTFNode, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GLTFNode.as_object(obj), "GLTFNode", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn GLTFNode.set_path(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFNode.take_over_path(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFNode.get_path(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.set_path_cache(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn GLTFNode.set_name(obj: GLTFNode, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn GLTFNode.get_name(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.get_rid(obj: GLTFNode) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.set_local_to_scene(obj: GLTFNode, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn GLTFNode.is_local_to_scene(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.get_local_scene(obj: GLTFNode) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.setup_local_to_scene(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.reset_state(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.set_id_for_path(obj: GLTFNode, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn GLTFNode.get_id_for_path(obj: GLTFNode, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFNode.is_built_in(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.set_scene_unique_id(obj: GLTFNode, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn GLTFNode.get_scene_unique_id(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.emit_changed(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn GLTFNode.duplicate(obj: GLTFNode, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn GLTFNode.duplicate_deep(obj: GLTFNode, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn GLTFNode.copy_from_resource<A0: IsResource>(obj: GLTFNode, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn GLTFNode.set_path(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn GLTFNode.take_over_path(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn GLTFNode.get_path(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn GLTFNode.set_path_cache(obj: GLTFNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn GLTFNode.set_name(obj: GLTFNode, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn GLTFNode.get_name(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn GLTFNode.get_rid(obj: GLTFNode) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn GLTFNode.set_local_to_scene(obj: GLTFNode, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn GLTFNode.is_local_to_scene(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFNode.get_local_scene(obj: GLTFNode) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn GLTFNode.setup_local_to_scene(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFNode.reset_state(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn GLTFNode.set_id_for_path(obj: GLTFNode, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn GLTFNode.get_id_for_path(obj: GLTFNode, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn GLTFNode.is_built_in(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn GLTFNode.set_scene_unique_id(obj: GLTFNode, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn GLTFNode.get_scene_unique_id(obj: GLTFNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn GLTFNode.emit_changed(obj: GLTFNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn GLTFNode.duplicate(obj: GLTFNode, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn GLTFNode.duplicate_deep(obj: GLTFNode, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn GLTFNode.copy_from_resource<A0: IsResource>(obj: GLTFNode, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn GLTFNode.init_ref(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFNode.reference(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFNode.unreference(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFNode.get_reference_count(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn GLTFNode.init_ref(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn GLTFNode.reference(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn GLTFNode.unreference(obj: GLTFNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn GLTFNode.get_reference_count(obj: GLTFNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

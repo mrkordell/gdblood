@@ -20,7 +20,7 @@ pub struct Handler<T, A> {
 /// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that is
 /// missing from the class's members.
 pub fn Handler.callable<T: Class + std.Storable + std.Portable, A>(handler: Handler<T, A>, me: Instance<T>) -> Callable needs { Godot } {
-    let object = me.object()
+    let object = me.object
     let _ = has_handler(object, Class.class_name<T>(), handler.name, "use it")
     Callable.new(object, handler.name)
 }
@@ -31,7 +31,7 @@ pub fn Instance.on<
     S: Signal,
     U: Class + std.Storable + std.Portable,
 >(source: Instance<T>, me: Instance<U>, handler: Handler<U, S>, flags: i64 = 0) needs { Godot } {
-    connect_handler<U>(source.object(), Class.class_name<T>(), Signal.signal_name<S>(), me, handler.name, flags)
+    connect_handler<U>(source.object, Class.class_name<T>(), Signal.signal_name<S>(), me, handler.name, flags)
 }
 
 /// Called by the generated `on_<signal>` functions.
@@ -43,7 +43,7 @@ priv fn connect_handler<T: Class + std.Storable + std.Portable>(
     handler: str,
     flags: i64,
 ) needs { Godot } {
-    let object = me.object()
+    let object = me.object
     if !has_handler(object, Class.class_name<T>(), handler, "connect it to `$source_class.$signal`") { return }
     let _ = source.connect_unchecked(signal, Callable.new(object, handler), flags)
 }

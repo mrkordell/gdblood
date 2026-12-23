@@ -140,11 +140,18 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   class that extends `Control`.
 - **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An
   object that frees itself inside `edit` misses the last one, with an error.
-- **Objects kept in the state are plain pointers.** An `Object`, a node handle or a `Variant` in a
-  field, exported or not, does not keep a resource alive, and does not notice when a node is freed.
-  Calling a freed one can crash Godot. Forget a node's handle when the node goes. To own a resource,
-  call `retain_refcounted`, and `release_refcounted` in `OBJECT_NOTIFICATION_PREDELETE`; an object that
-  misses that notification leaks it. A method cannot return a resource nobody else holds.
+- **A node kept in the state may be freed by anyone.** Calls through the handle then do nothing,
+  return zero or `.None`, and log "`Node2D.set_rotation` called on a freed object" against your method.
+  Ask with `is_alive()`. A call with a freed object as an argument is not made either. A signal is
+  still sent, with null in its place. As in GDScript, nothing protects a call from another thread that
+  frees the object at that moment.
+- **A resource kept in the state stays alive**, also inside an `Option`, `Vec`, `Map` value, `Variant`
+  or a struct or enum of your own. It is let go when the field changes, when the object is freed, and
+  after a trap once the object is freed. Two objects that keep each other are never freed, as in
+  GDScript: keep `get_instance_id()` on one side. A type the derive cannot look into, such as a tuple
+  with a resource in it, is a compile error.
+- **To keep or return a resource you just made**, call `until_return()` on it:
+  `let style = gdblood.StyleBoxFlat.new().until_return()`. A method can also return the `Ref` itself.
 - One Blood class cannot yet extend another. GDScript can extend a Blood class.
 
 ## Cost

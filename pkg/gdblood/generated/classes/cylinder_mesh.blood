@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CylinderMesh` (inherits `PrimitiveMesh`).
 @derive(Copy)
 pub struct CylinderMesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CYLINDER_MESH: str = "CylinderMesh"
 
-pub fn CylinderMesh.from_raw(raw: std.ffi.MutPtr<u8>) -> CylinderMesh { CylinderMesh { raw } }
+pub fn CylinderMesh.from_id(id: u64) -> CylinderMesh { CylinderMesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CylinderMesh.none() -> CylinderMesh { CylinderMesh { raw: std.ffi.MutPtr.null() } }
-pub fn CylinderMesh.is_null(obj: CylinderMesh) -> bool { obj.raw.is_null() }
-pub fn CylinderMesh.as_gd(obj: CylinderMesh) -> Gd<CylinderMesh> { Gd.from_raw(obj.raw) }
-pub fn CylinderMesh.from_gd(handle: Gd<CylinderMesh>) -> CylinderMesh { CylinderMesh { raw: handle.raw } }
+pub fn CylinderMesh.none() -> CylinderMesh { CylinderMesh { id: 0 } }
+pub fn CylinderMesh.is_null(obj: CylinderMesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CylinderMesh.is_alive(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CylinderMesh.as_gd(obj: CylinderMesh) -> Gd<CylinderMesh> { Gd.from_id(obj.id) }
+pub fn CylinderMesh.from_gd(handle: Gd<CylinderMesh>) -> CylinderMesh { CylinderMesh { id: handle.id } }
 pub fn CylinderMesh.new() -> Ref<CylinderMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("CylinderMesh")
-    adopt_ref(CylinderMesh.from_raw(_raw), _raw)
+    let _id = construct_id("CylinderMesh")
+    adopt_ref(CylinderMesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn CylinderMesh.retain(obj: CylinderMesh) -> Ref<CylinderMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `CylinderMesh` if it is one.
 pub fn CylinderMesh.downcast(obj: Object) -> Option<CylinderMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CylinderMesh") { .Some(CylinderMesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CylinderMesh") { .Some(CylinderMesh { id: obj.id }) } else { .None }
 }
-pub fn CylinderMesh.as_primitive_mesh(obj: CylinderMesh) -> PrimitiveMesh { PrimitiveMesh { raw: obj.raw } }
-pub fn CylinderMesh.as_mesh(obj: CylinderMesh) -> Mesh { Mesh { raw: obj.raw } }
-pub fn CylinderMesh.as_resource(obj: CylinderMesh) -> Resource { Resource { raw: obj.raw } }
-pub fn CylinderMesh.as_ref_counted(obj: CylinderMesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn CylinderMesh.as_object(obj: CylinderMesh) -> Object { Object { raw: obj.raw } }
+pub fn CylinderMesh.as_primitive_mesh(obj: CylinderMesh) -> PrimitiveMesh { PrimitiveMesh { id: obj.id } }
+pub fn CylinderMesh.as_mesh(obj: CylinderMesh) -> Mesh { Mesh { id: obj.id } }
+pub fn CylinderMesh.as_resource(obj: CylinderMesh) -> Resource { Resource { id: obj.id } }
+pub fn CylinderMesh.as_ref_counted(obj: CylinderMesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn CylinderMesh.as_object(obj: CylinderMesh) -> Object { Object { id: obj.id } }
 
 impl IsMesh for CylinderMesh { fn to_mesh(x: CylinderMesh) -> Mesh { CylinderMesh.as_mesh(x) } }
 impl IsResource for CylinderMesh { fn to_resource(x: CylinderMesh) -> Resource { CylinderMesh.as_resource(x) } }
@@ -42,126 +47,126 @@ impl IsObject for CylinderMesh { fn to_object(x: CylinderMesh) -> Object { Cylin
 impl GodotType for CylinderMesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CylinderMesh" }
-    fn to_variant(x: CylinderMesh) -> Variant { .Object(CylinderMesh.as_object(x)) }
+    fn to_variant(move x: CylinderMesh) -> Variant { .Object(CylinderMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CylinderMesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CylinderMesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CylinderMesh.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn CylinderMesh.set_top_radius(obj: CylinderMesh, radius: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_top_radius").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), radius)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, radius)
 }
 pub fn CylinderMesh.get_top_radius(obj: CylinderMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("get_top_radius").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn CylinderMesh.set_bottom_radius(obj: CylinderMesh, radius: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_bottom_radius").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), radius)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, radius)
 }
 pub fn CylinderMesh.get_bottom_radius(obj: CylinderMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("get_bottom_radius").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn CylinderMesh.set_height(obj: CylinderMesh, height: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_height").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, height)
 }
 pub fn CylinderMesh.get_height(obj: CylinderMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("get_height").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn CylinderMesh.set_radial_segments(obj: CylinderMesh, segments: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_radial_segments").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), segments)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, segments)
 }
 pub fn CylinderMesh.get_radial_segments(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("get_radial_segments").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CylinderMesh.set_rings(obj: CylinderMesh, rings: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_rings").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), rings)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, rings)
 }
 pub fn CylinderMesh.get_rings(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("get_rings").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CylinderMesh.set_cap_top(obj: CylinderMesh, cap_top: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_cap_top").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if cap_top { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if cap_top { 1 } else { 0 })
 }
 pub fn CylinderMesh.is_cap_top(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("is_cap_top").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CylinderMesh.set_cap_bottom(obj: CylinderMesh, cap_bottom: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("set_cap_bottom").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if cap_bottom { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if cap_bottom { 1 } else { 0 })
 }
 pub fn CylinderMesh.is_cap_bottom(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CylinderMesh").view_of(), std.bytes.of_str("is_cap_bottom").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CylinderMesh.on_changed<T: Class + std.Storable + std.Portable>(obj: CylinderMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CylinderMesh.as_object(obj), "CylinderMesh", "changed", me, handler.name, flags) }
 pub fn CylinderMesh.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: CylinderMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CylinderMesh.as_object(obj), "CylinderMesh", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from PrimitiveMesh.
-pub fn CylinderMesh.set_material<A0: IsMaterial>(obj: CylinderMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_raw(obj.raw), material) }
-pub fn CylinderMesh.get_material(obj: CylinderMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_mesh_arrays(obj: CylinderMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_custom_aabb(obj: CylinderMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_raw(obj.raw), aabb) }
-pub fn CylinderMesh.get_custom_aabb(obj: CylinderMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_flip_faces(obj: CylinderMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_raw(obj.raw), flip_faces) }
-pub fn CylinderMesh.get_flip_faces(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_add_uv2(obj: CylinderMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_raw(obj.raw), add_uv2) }
-pub fn CylinderMesh.get_add_uv2(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_uv2_padding(obj: CylinderMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_raw(obj.raw), uv2_padding) }
-pub fn CylinderMesh.get_uv2_padding(obj: CylinderMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.request_update(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_raw(obj.raw)) }
+pub fn CylinderMesh.set_material<A0: IsMaterial>(obj: CylinderMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_id(obj.id), material) }
+pub fn CylinderMesh.get_material(obj: CylinderMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.get_mesh_arrays(obj: CylinderMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.set_custom_aabb(obj: CylinderMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_id(obj.id), aabb) }
+pub fn CylinderMesh.get_custom_aabb(obj: CylinderMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.set_flip_faces(obj: CylinderMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_id(obj.id), flip_faces) }
+pub fn CylinderMesh.get_flip_faces(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.set_add_uv2(obj: CylinderMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_id(obj.id), add_uv2) }
+pub fn CylinderMesh.get_add_uv2(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.set_uv2_padding(obj: CylinderMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_id(obj.id), uv2_padding) }
+pub fn CylinderMesh.get_uv2_padding(obj: CylinderMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_id(obj.id)) }
+pub fn CylinderMesh.request_update(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_id(obj.id)) }
 
 // Inherited from Mesh.
-pub fn CylinderMesh.set_lightmap_size_hint(obj: CylinderMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_raw(obj.raw), size) }
-pub fn CylinderMesh.get_lightmap_size_hint(obj: CylinderMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_aabb(obj: CylinderMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_faces(obj: CylinderMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_surface_count(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.surface_get_arrays(obj: CylinderMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn CylinderMesh.surface_get_blend_shape_arrays(obj: CylinderMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn CylinderMesh.surface_set_material<A1: IsMaterial>(obj: CylinderMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_raw(obj.raw), surf_idx, material) }
-pub fn CylinderMesh.surface_get_material(obj: CylinderMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn CylinderMesh.create_placeholder(obj: CylinderMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.create_trimesh_shape(obj: CylinderMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_raw(obj.raw)) }
-pub fn CylinderMesh.create_convex_shape(obj: CylinderMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_raw(obj.raw), clean, simplify) }
-pub fn CylinderMesh.create_outline(obj: CylinderMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_raw(obj.raw), margin) }
-pub fn CylinderMesh.generate_triangle_mesh(obj: CylinderMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_raw(obj.raw)) }
+pub fn CylinderMesh.set_lightmap_size_hint(obj: CylinderMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_id(obj.id), size) }
+pub fn CylinderMesh.get_lightmap_size_hint(obj: CylinderMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.get_aabb(obj: CylinderMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.get_faces(obj: CylinderMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.get_surface_count(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.surface_get_arrays(obj: CylinderMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn CylinderMesh.surface_get_blend_shape_arrays(obj: CylinderMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn CylinderMesh.surface_set_material<A1: IsMaterial>(obj: CylinderMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_id(obj.id), surf_idx, material) }
+pub fn CylinderMesh.surface_get_material(obj: CylinderMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_id(obj.id), surf_idx) }
+pub fn CylinderMesh.create_placeholder(obj: CylinderMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.create_trimesh_shape(obj: CylinderMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_id(obj.id)) }
+pub fn CylinderMesh.create_convex_shape(obj: CylinderMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_id(obj.id), clean, simplify) }
+pub fn CylinderMesh.create_outline(obj: CylinderMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_id(obj.id), margin) }
+pub fn CylinderMesh.generate_triangle_mesh(obj: CylinderMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn CylinderMesh.set_path(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn CylinderMesh.take_over_path(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn CylinderMesh.get_path(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_path_cache(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn CylinderMesh.set_name(obj: CylinderMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn CylinderMesh.get_name(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_rid(obj: CylinderMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_local_to_scene(obj: CylinderMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn CylinderMesh.is_local_to_scene(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_local_scene(obj: CylinderMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.setup_local_to_scene(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.reset_state(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_id_for_path(obj: CylinderMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn CylinderMesh.get_id_for_path(obj: CylinderMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn CylinderMesh.is_built_in(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.set_scene_unique_id(obj: CylinderMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn CylinderMesh.get_scene_unique_id(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.emit_changed(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn CylinderMesh.duplicate(obj: CylinderMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn CylinderMesh.duplicate_deep(obj: CylinderMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn CylinderMesh.copy_from_resource<A0: IsResource>(obj: CylinderMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn CylinderMesh.set_path(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn CylinderMesh.take_over_path(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn CylinderMesh.get_path(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.set_path_cache(obj: CylinderMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn CylinderMesh.set_name(obj: CylinderMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn CylinderMesh.get_name(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.get_rid(obj: CylinderMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.set_local_to_scene(obj: CylinderMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn CylinderMesh.is_local_to_scene(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.get_local_scene(obj: CylinderMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.setup_local_to_scene(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.reset_state(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.set_id_for_path(obj: CylinderMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn CylinderMesh.get_id_for_path(obj: CylinderMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn CylinderMesh.is_built_in(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.set_scene_unique_id(obj: CylinderMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn CylinderMesh.get_scene_unique_id(obj: CylinderMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.emit_changed(obj: CylinderMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn CylinderMesh.duplicate(obj: CylinderMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn CylinderMesh.duplicate_deep(obj: CylinderMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn CylinderMesh.copy_from_resource<A0: IsResource>(obj: CylinderMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn CylinderMesh.init_ref(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn CylinderMesh.reference(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn CylinderMesh.unreference(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn CylinderMesh.get_reference_count(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn CylinderMesh.init_ref(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn CylinderMesh.reference(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn CylinderMesh.unreference(obj: CylinderMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn CylinderMesh.get_reference_count(obj: CylinderMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CurveTexture` (inherits `Texture2D`).
 @derive(Copy)
 pub struct CurveTexture {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CURVE_TEXTURE: str = "CurveTexture"
 
-pub fn CurveTexture.from_raw(raw: std.ffi.MutPtr<u8>) -> CurveTexture { CurveTexture { raw } }
+pub fn CurveTexture.from_id(id: u64) -> CurveTexture { CurveTexture { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CurveTexture.none() -> CurveTexture { CurveTexture { raw: std.ffi.MutPtr.null() } }
-pub fn CurveTexture.is_null(obj: CurveTexture) -> bool { obj.raw.is_null() }
-pub fn CurveTexture.as_gd(obj: CurveTexture) -> Gd<CurveTexture> { Gd.from_raw(obj.raw) }
-pub fn CurveTexture.from_gd(handle: Gd<CurveTexture>) -> CurveTexture { CurveTexture { raw: handle.raw } }
+pub fn CurveTexture.none() -> CurveTexture { CurveTexture { id: 0 } }
+pub fn CurveTexture.is_null(obj: CurveTexture) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CurveTexture.is_alive(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CurveTexture.as_gd(obj: CurveTexture) -> Gd<CurveTexture> { Gd.from_id(obj.id) }
+pub fn CurveTexture.from_gd(handle: Gd<CurveTexture>) -> CurveTexture { CurveTexture { id: handle.id } }
 pub fn CurveTexture.new() -> Ref<CurveTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("CurveTexture")
-    adopt_ref(CurveTexture.from_raw(_raw), _raw)
+    let _id = construct_id("CurveTexture")
+    adopt_ref(CurveTexture.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn CurveTexture.retain(obj: CurveTexture) -> Ref<CurveTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `CurveTexture` if it is one.
 pub fn CurveTexture.downcast(obj: Object) -> Option<CurveTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CurveTexture") { .Some(CurveTexture { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CurveTexture") { .Some(CurveTexture { id: obj.id }) } else { .None }
 }
-pub fn CurveTexture.as_texture2d(obj: CurveTexture) -> Texture2D { Texture2D { raw: obj.raw } }
-pub fn CurveTexture.as_texture(obj: CurveTexture) -> Texture { Texture { raw: obj.raw } }
-pub fn CurveTexture.as_resource(obj: CurveTexture) -> Resource { Resource { raw: obj.raw } }
-pub fn CurveTexture.as_ref_counted(obj: CurveTexture) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn CurveTexture.as_object(obj: CurveTexture) -> Object { Object { raw: obj.raw } }
+pub fn CurveTexture.as_texture2d(obj: CurveTexture) -> Texture2D { Texture2D { id: obj.id } }
+pub fn CurveTexture.as_texture(obj: CurveTexture) -> Texture { Texture { id: obj.id } }
+pub fn CurveTexture.as_resource(obj: CurveTexture) -> Resource { Resource { id: obj.id } }
+pub fn CurveTexture.as_ref_counted(obj: CurveTexture) -> RefCounted { RefCounted { id: obj.id } }
+pub fn CurveTexture.as_object(obj: CurveTexture) -> Object { Object { id: obj.id } }
 
 /// `CurveTexture`, or a class that extends it.
 pub trait IsCurveTexture { fn to_curve_texture(x: Self) -> CurveTexture }
@@ -46,9 +51,9 @@ impl IsObject for CurveTexture { fn to_object(x: CurveTexture) -> Object { Curve
 impl GodotType for CurveTexture {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CurveTexture" }
-    fn to_variant(x: CurveTexture) -> Variant { .Object(CurveTexture.as_object(x)) }
+    fn to_variant(move x: CurveTexture) -> Variant { .Object(CurveTexture.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CurveTexture> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CurveTexture.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CurveTexture.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -56,72 +61,70 @@ pub const CURVE_TEXTURE_TEXTURE_MODE_RGB: i64 = 0
 pub const CURVE_TEXTURE_TEXTURE_MODE_RED: i64 = 1
 pub fn CurveTexture.set_width(obj: CurveTexture, width: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CurveTexture").view_of(), std.bytes.of_str("set_width").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, width)
 }
 pub fn CurveTexture.set_curve<A0: IsCurve>(obj: CurveTexture, curve: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _curve = IsCurve.to_curve(curve)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CurveTexture").view_of(), std.bytes.of_str("set_curve").view_of(), 270443179)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_curve.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _curve.id)
 }
 pub fn CurveTexture.get_curve(obj: CurveTexture) -> Option<Ref<Curve>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CurveTexture").view_of(), std.bytes.of_str("get_curve").view_of(), 2460114913)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Curve.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Curve.from_id(_id), _id)) }
 }
 pub fn CurveTexture.set_texture_mode(obj: CurveTexture, texture_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CurveTexture").view_of(), std.bytes.of_str("set_texture_mode").view_of(), 1321955367)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), texture_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, texture_mode)
 }
 pub fn CurveTexture.get_texture_mode(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CurveTexture").view_of(), std.bytes.of_str("get_texture_mode").view_of(), 715756376)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CurveTexture.on_changed<T: Class + std.Storable + std.Portable>(obj: CurveTexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CurveTexture.as_object(obj), "CurveTexture", "changed", me, handler.name, flags) }
 pub fn CurveTexture.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: CurveTexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CurveTexture.as_object(obj), "CurveTexture", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Texture2D.
-pub fn CurveTexture.get_format(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.get_mipmap_count(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.get_width(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.get_height(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.get_size(obj: CurveTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.has_alpha(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.has_mipmaps(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.draw(obj: CurveTexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_raw(obj.raw), canvas_item, position, modulate, transpose) }
-pub fn CurveTexture.draw_rect(obj: CurveTexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_raw(obj.raw), canvas_item, rect, tile, modulate, transpose) }
-pub fn CurveTexture.draw_rect_region(obj: CurveTexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_raw(obj.raw), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn CurveTexture.get_image(obj: CurveTexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_raw(obj.raw)) }
-pub fn CurveTexture.create_placeholder(obj: CurveTexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_raw(obj.raw)) }
+pub fn CurveTexture.get_format(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.get_mipmap_count(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.get_width(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.get_height(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.get_size(obj: CurveTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.has_alpha(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.has_mipmaps(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.draw(obj: CurveTexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_id(obj.id), canvas_item, position, modulate, transpose) }
+pub fn CurveTexture.draw_rect(obj: CurveTexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_id(obj.id), canvas_item, rect, tile, modulate, transpose) }
+pub fn CurveTexture.draw_rect_region(obj: CurveTexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_id(obj.id), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn CurveTexture.get_image(obj: CurveTexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_id(obj.id)) }
+pub fn CurveTexture.create_placeholder(obj: CurveTexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_id(obj.id)) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn CurveTexture.set_path(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn CurveTexture.take_over_path(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn CurveTexture.get_path(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.set_path_cache(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn CurveTexture.set_name(obj: CurveTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn CurveTexture.get_name(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.get_rid(obj: CurveTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.set_local_to_scene(obj: CurveTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn CurveTexture.is_local_to_scene(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.get_local_scene(obj: CurveTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.setup_local_to_scene(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.reset_state(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.set_id_for_path(obj: CurveTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn CurveTexture.get_id_for_path(obj: CurveTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn CurveTexture.is_built_in(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.set_scene_unique_id(obj: CurveTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn CurveTexture.get_scene_unique_id(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.emit_changed(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn CurveTexture.duplicate(obj: CurveTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn CurveTexture.duplicate_deep(obj: CurveTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn CurveTexture.copy_from_resource<A0: IsResource>(obj: CurveTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn CurveTexture.set_path(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn CurveTexture.take_over_path(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn CurveTexture.get_path(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn CurveTexture.set_path_cache(obj: CurveTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn CurveTexture.set_name(obj: CurveTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn CurveTexture.get_name(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn CurveTexture.get_rid(obj: CurveTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn CurveTexture.set_local_to_scene(obj: CurveTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn CurveTexture.is_local_to_scene(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CurveTexture.get_local_scene(obj: CurveTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn CurveTexture.setup_local_to_scene(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CurveTexture.reset_state(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn CurveTexture.set_id_for_path(obj: CurveTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn CurveTexture.get_id_for_path(obj: CurveTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn CurveTexture.is_built_in(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn CurveTexture.set_scene_unique_id(obj: CurveTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn CurveTexture.get_scene_unique_id(obj: CurveTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn CurveTexture.emit_changed(obj: CurveTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn CurveTexture.duplicate(obj: CurveTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn CurveTexture.duplicate_deep(obj: CurveTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn CurveTexture.copy_from_resource<A0: IsResource>(obj: CurveTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn CurveTexture.init_ref(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn CurveTexture.reference(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn CurveTexture.unreference(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn CurveTexture.get_reference_count(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn CurveTexture.init_ref(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn CurveTexture.reference(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn CurveTexture.unreference(obj: CurveTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn CurveTexture.get_reference_count(obj: CurveTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,42 +6,47 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `BoneMap` (inherits `Resource`).
 @derive(Copy)
 pub struct BoneMap {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_BONE_MAP: str = "BoneMap"
 
-pub fn BoneMap.from_raw(raw: std.ffi.MutPtr<u8>) -> BoneMap { BoneMap { raw } }
+pub fn BoneMap.from_id(id: u64) -> BoneMap { BoneMap { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn BoneMap.none() -> BoneMap { BoneMap { raw: std.ffi.MutPtr.null() } }
-pub fn BoneMap.is_null(obj: BoneMap) -> bool { obj.raw.is_null() }
-pub fn BoneMap.as_gd(obj: BoneMap) -> Gd<BoneMap> { Gd.from_raw(obj.raw) }
-pub fn BoneMap.from_gd(handle: Gd<BoneMap>) -> BoneMap { BoneMap { raw: handle.raw } }
+pub fn BoneMap.none() -> BoneMap { BoneMap { id: 0 } }
+pub fn BoneMap.is_null(obj: BoneMap) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn BoneMap.is_alive(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn BoneMap.as_gd(obj: BoneMap) -> Gd<BoneMap> { Gd.from_id(obj.id) }
+pub fn BoneMap.from_gd(handle: Gd<BoneMap>) -> BoneMap { BoneMap { id: handle.id } }
 pub fn BoneMap.new() -> Ref<BoneMap> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("BoneMap")
-    adopt_ref(BoneMap.from_raw(_raw), _raw)
+    let _id = construct_id("BoneMap")
+    adopt_ref(BoneMap.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn BoneMap.retain(obj: BoneMap) -> Ref<BoneMap> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `BoneMap` if it is one.
 pub fn BoneMap.downcast(obj: Object) -> Option<BoneMap> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("BoneMap") { .Some(BoneMap { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("BoneMap") { .Some(BoneMap { id: obj.id }) } else { .None }
 }
-pub fn BoneMap.as_resource(obj: BoneMap) -> Resource { Resource { raw: obj.raw } }
-pub fn BoneMap.as_ref_counted(obj: BoneMap) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn BoneMap.as_object(obj: BoneMap) -> Object { Object { raw: obj.raw } }
+pub fn BoneMap.as_resource(obj: BoneMap) -> Resource { Resource { id: obj.id } }
+pub fn BoneMap.as_ref_counted(obj: BoneMap) -> RefCounted { RefCounted { id: obj.id } }
+pub fn BoneMap.as_object(obj: BoneMap) -> Object { Object { id: obj.id } }
 
 impl IsResource for BoneMap { fn to_resource(x: BoneMap) -> Resource { BoneMap.as_resource(x) } }
 impl IsObject for BoneMap { fn to_object(x: BoneMap) -> Object { BoneMap.as_object(x) } }
 impl GodotType for BoneMap {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "BoneMap" }
-    fn to_variant(x: BoneMap) -> Variant { .Object(BoneMap.as_object(x)) }
+    fn to_variant(move x: BoneMap) -> Variant { .Object(BoneMap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<BoneMap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(BoneMap.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(BoneMap.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -49,33 +54,31 @@ pub const SIGNAL_BONE_MAP_BONE_MAP_UPDATED: str = "bone_map_updated"
 pub const SIGNAL_BONE_MAP_PROFILE_UPDATED: str = "profile_updated"
 pub fn BoneMap.get_profile(obj: BoneMap) -> Option<Ref<SkeletonProfile>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BoneMap").view_of(), std.bytes.of_str("get_profile").view_of(), 4291782652)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(SkeletonProfile.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(SkeletonProfile.from_id(_id), _id)) }
 }
 pub fn BoneMap.set_profile<A0: IsSkeletonProfile>(obj: BoneMap, profile: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _profile = IsSkeletonProfile.to_skeleton_profile(profile)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BoneMap").view_of(), std.bytes.of_str("set_profile").view_of(), 3870374136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_profile.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _profile.id)
 }
 pub fn BoneMap.get_skeleton_bone_name(obj: BoneMap, profile_bone_name: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BoneMap").view_of(), std.bytes.of_str("get_skeleton_bone_name").view_of(), 1965194235)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(profile_bone_name).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn BoneMap.set_skeleton_bone_name(obj: BoneMap, profile_bone_name: str, skeleton_bone_name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BoneMap").view_of(), std.bytes.of_str("set_skeleton_bone_name").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(profile_bone_name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(skeleton_bone_name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn BoneMap.find_profile_bone_name(obj: BoneMap, skeleton_bone_name: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("BoneMap").view_of(), std.bytes.of_str("find_profile_bone_name").view_of(), 1965194235)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(skeleton_bone_name).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
@@ -88,30 +91,30 @@ pub fn BoneMap.on_changed<T: Class + std.Storable + std.Portable>(obj: BoneMap, 
 pub fn BoneMap.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: BoneMap, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(BoneMap.as_object(obj), "BoneMap", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn BoneMap.set_path(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn BoneMap.take_over_path(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn BoneMap.get_path(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.set_path_cache(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn BoneMap.set_name(obj: BoneMap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn BoneMap.get_name(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.get_rid(obj: BoneMap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.set_local_to_scene(obj: BoneMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn BoneMap.is_local_to_scene(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.get_local_scene(obj: BoneMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.setup_local_to_scene(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.reset_state(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.set_id_for_path(obj: BoneMap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn BoneMap.get_id_for_path(obj: BoneMap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn BoneMap.is_built_in(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.set_scene_unique_id(obj: BoneMap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn BoneMap.get_scene_unique_id(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.emit_changed(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn BoneMap.duplicate(obj: BoneMap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn BoneMap.duplicate_deep(obj: BoneMap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn BoneMap.copy_from_resource<A0: IsResource>(obj: BoneMap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn BoneMap.set_path(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn BoneMap.take_over_path(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn BoneMap.get_path(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn BoneMap.set_path_cache(obj: BoneMap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn BoneMap.set_name(obj: BoneMap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn BoneMap.get_name(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn BoneMap.get_rid(obj: BoneMap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn BoneMap.set_local_to_scene(obj: BoneMap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn BoneMap.is_local_to_scene(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn BoneMap.get_local_scene(obj: BoneMap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn BoneMap.setup_local_to_scene(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn BoneMap.reset_state(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn BoneMap.set_id_for_path(obj: BoneMap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn BoneMap.get_id_for_path(obj: BoneMap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn BoneMap.is_built_in(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn BoneMap.set_scene_unique_id(obj: BoneMap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn BoneMap.get_scene_unique_id(obj: BoneMap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn BoneMap.emit_changed(obj: BoneMap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn BoneMap.duplicate(obj: BoneMap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn BoneMap.duplicate_deep(obj: BoneMap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn BoneMap.copy_from_resource<A0: IsResource>(obj: BoneMap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn BoneMap.init_ref(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn BoneMap.reference(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn BoneMap.unreference(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn BoneMap.get_reference_count(obj: BoneMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn BoneMap.init_ref(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn BoneMap.reference(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn BoneMap.unreference(obj: BoneMap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn BoneMap.get_reference_count(obj: BoneMap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

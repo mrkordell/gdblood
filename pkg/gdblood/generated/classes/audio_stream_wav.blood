@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AudioStreamWAV` (inherits `AudioStream`).
 @derive(Copy)
 pub struct AudioStreamWAV {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_AUDIO_STREAM_WAV: str = "AudioStreamWAV"
 
-pub fn AudioStreamWAV.from_raw(raw: std.ffi.MutPtr<u8>) -> AudioStreamWAV { AudioStreamWAV { raw } }
+pub fn AudioStreamWAV.from_id(id: u64) -> AudioStreamWAV { AudioStreamWAV { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AudioStreamWAV.none() -> AudioStreamWAV { AudioStreamWAV { raw: std.ffi.MutPtr.null() } }
-pub fn AudioStreamWAV.is_null(obj: AudioStreamWAV) -> bool { obj.raw.is_null() }
-pub fn AudioStreamWAV.as_gd(obj: AudioStreamWAV) -> Gd<AudioStreamWAV> { Gd.from_raw(obj.raw) }
-pub fn AudioStreamWAV.from_gd(handle: Gd<AudioStreamWAV>) -> AudioStreamWAV { AudioStreamWAV { raw: handle.raw } }
+pub fn AudioStreamWAV.none() -> AudioStreamWAV { AudioStreamWAV { id: 0 } }
+pub fn AudioStreamWAV.is_null(obj: AudioStreamWAV) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AudioStreamWAV.is_alive(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AudioStreamWAV.as_gd(obj: AudioStreamWAV) -> Gd<AudioStreamWAV> { Gd.from_id(obj.id) }
+pub fn AudioStreamWAV.from_gd(handle: Gd<AudioStreamWAV>) -> AudioStreamWAV { AudioStreamWAV { id: handle.id } }
 pub fn AudioStreamWAV.new() -> Ref<AudioStreamWAV> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("AudioStreamWAV")
-    adopt_ref(AudioStreamWAV.from_raw(_raw), _raw)
+    let _id = construct_id("AudioStreamWAV")
+    adopt_ref(AudioStreamWAV.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn AudioStreamWAV.retain(obj: AudioStreamWAV) -> Ref<AudioStreamWAV> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `AudioStreamWAV` if it is one.
 pub fn AudioStreamWAV.downcast(obj: Object) -> Option<AudioStreamWAV> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AudioStreamWAV") { .Some(AudioStreamWAV { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AudioStreamWAV") { .Some(AudioStreamWAV { id: obj.id }) } else { .None }
 }
-pub fn AudioStreamWAV.as_audio_stream(obj: AudioStreamWAV) -> AudioStream { AudioStream { raw: obj.raw } }
-pub fn AudioStreamWAV.as_resource(obj: AudioStreamWAV) -> Resource { Resource { raw: obj.raw } }
-pub fn AudioStreamWAV.as_ref_counted(obj: AudioStreamWAV) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn AudioStreamWAV.as_object(obj: AudioStreamWAV) -> Object { Object { raw: obj.raw } }
+pub fn AudioStreamWAV.as_audio_stream(obj: AudioStreamWAV) -> AudioStream { AudioStream { id: obj.id } }
+pub fn AudioStreamWAV.as_resource(obj: AudioStreamWAV) -> Resource { Resource { id: obj.id } }
+pub fn AudioStreamWAV.as_ref_counted(obj: AudioStreamWAV) -> RefCounted { RefCounted { id: obj.id } }
+pub fn AudioStreamWAV.as_object(obj: AudioStreamWAV) -> Object { Object { id: obj.id } }
 
 impl IsAudioStream for AudioStreamWAV { fn to_audio_stream(x: AudioStreamWAV) -> AudioStream { AudioStreamWAV.as_audio_stream(x) } }
 impl IsResource for AudioStreamWAV { fn to_resource(x: AudioStreamWAV) -> Resource { AudioStreamWAV.as_resource(x) } }
@@ -41,9 +46,9 @@ impl IsObject for AudioStreamWAV { fn to_object(x: AudioStreamWAV) -> Object { A
 impl GodotType for AudioStreamWAV {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AudioStreamWAV" }
-    fn to_variant(x: AudioStreamWAV) -> Variant { .Object(AudioStreamWAV.as_object(x)) }
+    fn to_variant(move x: AudioStreamWAV) -> Variant { .Object(AudioStreamWAV.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AudioStreamWAV> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioStreamWAV.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioStreamWAV.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -62,10 +67,8 @@ pub fn AudioStreamWAV.load_from_buffer(stream_data: Vec<u8>, options: Vec<Dictio
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     push_value_dictionary(options)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AudioStreamWAV.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioStreamWAV.from_id(_id), _id)) }
 }
 pub fn AudioStreamWAV.load_from_file(path: str, options: Vec<DictionaryEntry> = []) -> Option<Ref<AudioStreamWAV>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("load_from_file").view_of(), 4015802384)
@@ -73,21 +76,19 @@ pub fn AudioStreamWAV.load_from_file(path: str, options: Vec<DictionaryEntry> = 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     push_value_dictionary(options)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AudioStreamWAV.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioStreamWAV.from_id(_id), _id)) }
 }
 pub fn AudioStreamWAV.set_data(obj: AudioStreamWAV, data: Vec<u8>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_data").view_of(), 2971499966)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioStreamWAV.get_data(obj: AudioStreamWAV) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_data").view_of(), 2362200018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -95,68 +96,68 @@ pub fn AudioStreamWAV.get_data(obj: AudioStreamWAV) -> Vec<u8> needs { gdblood_s
 }
 pub fn AudioStreamWAV.set_format(obj: AudioStreamWAV, format: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_format").view_of(), 60648488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, format)
 }
 pub fn AudioStreamWAV.get_format(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_format").view_of(), 3151724922)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamWAV.set_loop_mode(obj: AudioStreamWAV, loop_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_loop_mode").view_of(), 2444882972)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), loop_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, loop_mode)
 }
 pub fn AudioStreamWAV.get_loop_mode(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_loop_mode").view_of(), 393560655)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamWAV.set_loop_begin(obj: AudioStreamWAV, loop_begin: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_loop_begin").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), loop_begin)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, loop_begin)
 }
 pub fn AudioStreamWAV.get_loop_begin(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_loop_begin").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamWAV.set_loop_end(obj: AudioStreamWAV, loop_end: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_loop_end").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), loop_end)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, loop_end)
 }
 pub fn AudioStreamWAV.get_loop_end(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_loop_end").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamWAV.set_mix_rate(obj: AudioStreamWAV, mix_rate: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_mix_rate").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mix_rate)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mix_rate)
 }
 pub fn AudioStreamWAV.get_mix_rate(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_mix_rate").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamWAV.set_stereo(obj: AudioStreamWAV, stereo: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_stereo").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if stereo { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if stereo { 1 } else { 0 })
 }
 pub fn AudioStreamWAV.is_stereo(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("is_stereo").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AudioStreamWAV.set_tags(obj: AudioStreamWAV, tags: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("set_tags").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(tags)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioStreamWAV.get_tags(obj: AudioStreamWAV) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("get_tags").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn AudioStreamWAV.save_to_wav(obj: AudioStreamWAV, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamWAV").view_of(), std.bytes.of_str("save_to_wav").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -165,38 +166,38 @@ pub fn AudioStreamWAV.on_changed<T: Class + std.Storable + std.Portable>(obj: Au
 pub fn AudioStreamWAV.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: AudioStreamWAV, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AudioStreamWAV.as_object(obj), "AudioStreamWAV", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from AudioStream.
-pub fn AudioStreamWAV.get_length(obj: AudioStreamWAV) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AudioStream.get_length(AudioStream.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.is_monophonic(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.is_monophonic(AudioStream.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.instantiate_playback(obj: AudioStreamWAV) -> Option<Ref<AudioStreamPlayback>> needs { gdblood_sys.GdExtensionDispatch } { AudioStream.instantiate_playback(AudioStream.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.can_be_sampled(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.can_be_sampled(AudioStream.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.generate_sample(obj: AudioStreamWAV) -> Option<Ref<AudioSample>> needs { gdblood_sys.GdExtensionDispatch } { AudioStream.generate_sample(AudioStream.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.is_meta_stream(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.is_meta_stream(AudioStream.from_raw(obj.raw)) }
+pub fn AudioStreamWAV.get_length(obj: AudioStreamWAV) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AudioStream.get_length(AudioStream.from_id(obj.id)) }
+pub fn AudioStreamWAV.is_monophonic(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.is_monophonic(AudioStream.from_id(obj.id)) }
+pub fn AudioStreamWAV.instantiate_playback(obj: AudioStreamWAV) -> Option<Ref<AudioStreamPlayback>> needs { gdblood_sys.GdExtensionDispatch } { AudioStream.instantiate_playback(AudioStream.from_id(obj.id)) }
+pub fn AudioStreamWAV.can_be_sampled(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.can_be_sampled(AudioStream.from_id(obj.id)) }
+pub fn AudioStreamWAV.generate_sample(obj: AudioStreamWAV) -> Option<Ref<AudioSample>> needs { gdblood_sys.GdExtensionDispatch } { AudioStream.generate_sample(AudioStream.from_id(obj.id)) }
+pub fn AudioStreamWAV.is_meta_stream(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { AudioStream.is_meta_stream(AudioStream.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn AudioStreamWAV.set_path(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn AudioStreamWAV.take_over_path(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn AudioStreamWAV.get_path(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.set_path_cache(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn AudioStreamWAV.set_name(obj: AudioStreamWAV, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn AudioStreamWAV.get_name(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.get_rid(obj: AudioStreamWAV) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.set_local_to_scene(obj: AudioStreamWAV, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn AudioStreamWAV.is_local_to_scene(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.get_local_scene(obj: AudioStreamWAV) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.setup_local_to_scene(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.reset_state(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.set_id_for_path(obj: AudioStreamWAV, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn AudioStreamWAV.get_id_for_path(obj: AudioStreamWAV, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn AudioStreamWAV.is_built_in(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.set_scene_unique_id(obj: AudioStreamWAV, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn AudioStreamWAV.get_scene_unique_id(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.emit_changed(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.duplicate(obj: AudioStreamWAV, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn AudioStreamWAV.duplicate_deep(obj: AudioStreamWAV, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn AudioStreamWAV.copy_from_resource<A0: IsResource>(obj: AudioStreamWAV, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn AudioStreamWAV.set_path(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn AudioStreamWAV.take_over_path(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn AudioStreamWAV.get_path(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.set_path_cache(obj: AudioStreamWAV, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn AudioStreamWAV.set_name(obj: AudioStreamWAV, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn AudioStreamWAV.get_name(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.get_rid(obj: AudioStreamWAV) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.set_local_to_scene(obj: AudioStreamWAV, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn AudioStreamWAV.is_local_to_scene(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.get_local_scene(obj: AudioStreamWAV) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.setup_local_to_scene(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.reset_state(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.set_id_for_path(obj: AudioStreamWAV, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn AudioStreamWAV.get_id_for_path(obj: AudioStreamWAV, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn AudioStreamWAV.is_built_in(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.set_scene_unique_id(obj: AudioStreamWAV, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn AudioStreamWAV.get_scene_unique_id(obj: AudioStreamWAV) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.emit_changed(obj: AudioStreamWAV) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn AudioStreamWAV.duplicate(obj: AudioStreamWAV, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn AudioStreamWAV.duplicate_deep(obj: AudioStreamWAV, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AudioStreamWAV.copy_from_resource<A0: IsResource>(obj: AudioStreamWAV, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn AudioStreamWAV.init_ref(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.reference(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.unreference(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn AudioStreamWAV.get_reference_count(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn AudioStreamWAV.init_ref(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn AudioStreamWAV.reference(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn AudioStreamWAV.unreference(obj: AudioStreamWAV) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn AudioStreamWAV.get_reference_count(obj: AudioStreamWAV) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

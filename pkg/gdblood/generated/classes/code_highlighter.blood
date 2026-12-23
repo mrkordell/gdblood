@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CodeHighlighter` (inherits `SyntaxHighlighter`).
 @derive(Copy)
 pub struct CodeHighlighter {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CODE_HIGHLIGHTER: str = "CodeHighlighter"
 
-pub fn CodeHighlighter.from_raw(raw: std.ffi.MutPtr<u8>) -> CodeHighlighter { CodeHighlighter { raw } }
+pub fn CodeHighlighter.from_id(id: u64) -> CodeHighlighter { CodeHighlighter { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CodeHighlighter.none() -> CodeHighlighter { CodeHighlighter { raw: std.ffi.MutPtr.null() } }
-pub fn CodeHighlighter.is_null(obj: CodeHighlighter) -> bool { obj.raw.is_null() }
-pub fn CodeHighlighter.as_gd(obj: CodeHighlighter) -> Gd<CodeHighlighter> { Gd.from_raw(obj.raw) }
-pub fn CodeHighlighter.from_gd(handle: Gd<CodeHighlighter>) -> CodeHighlighter { CodeHighlighter { raw: handle.raw } }
+pub fn CodeHighlighter.none() -> CodeHighlighter { CodeHighlighter { id: 0 } }
+pub fn CodeHighlighter.is_null(obj: CodeHighlighter) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CodeHighlighter.is_alive(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CodeHighlighter.as_gd(obj: CodeHighlighter) -> Gd<CodeHighlighter> { Gd.from_id(obj.id) }
+pub fn CodeHighlighter.from_gd(handle: Gd<CodeHighlighter>) -> CodeHighlighter { CodeHighlighter { id: handle.id } }
 pub fn CodeHighlighter.new() -> Ref<CodeHighlighter> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("CodeHighlighter")
-    adopt_ref(CodeHighlighter.from_raw(_raw), _raw)
+    let _id = construct_id("CodeHighlighter")
+    adopt_ref(CodeHighlighter.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn CodeHighlighter.retain(obj: CodeHighlighter) -> Ref<CodeHighlighter> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `CodeHighlighter` if it is one.
 pub fn CodeHighlighter.downcast(obj: Object) -> Option<CodeHighlighter> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CodeHighlighter") { .Some(CodeHighlighter { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CodeHighlighter") { .Some(CodeHighlighter { id: obj.id }) } else { .None }
 }
-pub fn CodeHighlighter.as_syntax_highlighter(obj: CodeHighlighter) -> SyntaxHighlighter { SyntaxHighlighter { raw: obj.raw } }
-pub fn CodeHighlighter.as_resource(obj: CodeHighlighter) -> Resource { Resource { raw: obj.raw } }
-pub fn CodeHighlighter.as_ref_counted(obj: CodeHighlighter) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn CodeHighlighter.as_object(obj: CodeHighlighter) -> Object { Object { raw: obj.raw } }
+pub fn CodeHighlighter.as_syntax_highlighter(obj: CodeHighlighter) -> SyntaxHighlighter { SyntaxHighlighter { id: obj.id } }
+pub fn CodeHighlighter.as_resource(obj: CodeHighlighter) -> Resource { Resource { id: obj.id } }
+pub fn CodeHighlighter.as_ref_counted(obj: CodeHighlighter) -> RefCounted { RefCounted { id: obj.id } }
+pub fn CodeHighlighter.as_object(obj: CodeHighlighter) -> Object { Object { id: obj.id } }
 
 impl IsSyntaxHighlighter for CodeHighlighter { fn to_syntax_highlighter(x: CodeHighlighter) -> SyntaxHighlighter { CodeHighlighter.as_syntax_highlighter(x) } }
 impl IsResource for CodeHighlighter { fn to_resource(x: CodeHighlighter) -> Resource { CodeHighlighter.as_resource(x) } }
@@ -41,101 +46,101 @@ impl IsObject for CodeHighlighter { fn to_object(x: CodeHighlighter) -> Object {
 impl GodotType for CodeHighlighter {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CodeHighlighter" }
-    fn to_variant(x: CodeHighlighter) -> Variant { .Object(CodeHighlighter.as_object(x)) }
+    fn to_variant(move x: CodeHighlighter) -> Variant { .Object(CodeHighlighter.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CodeHighlighter> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CodeHighlighter.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CodeHighlighter.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn CodeHighlighter.add_keyword_color(obj: CodeHighlighter, keyword: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("add_keyword_color").view_of(), 1636512886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.remove_keyword_color(obj: CodeHighlighter, keyword: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("remove_keyword_color").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(keyword).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.has_keyword_color(obj: CodeHighlighter, keyword: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("has_keyword_color").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn CodeHighlighter.get_keyword_color(obj: CodeHighlighter, keyword: str) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_keyword_color").view_of(), 3855908743)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CodeHighlighter.set_keyword_colors(obj: CodeHighlighter, keywords: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_keyword_colors").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(keywords)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.clear_keyword_colors(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("clear_keyword_colors").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CodeHighlighter.get_keyword_colors(obj: CodeHighlighter) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_keyword_colors").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn CodeHighlighter.add_member_keyword_color(obj: CodeHighlighter, member_keyword: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("add_member_keyword_color").view_of(), 1636512886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(member_keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.remove_member_keyword_color(obj: CodeHighlighter, member_keyword: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("remove_member_keyword_color").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(member_keyword).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.has_member_keyword_color(obj: CodeHighlighter, member_keyword: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("has_member_keyword_color").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(member_keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn CodeHighlighter.get_member_keyword_color(obj: CodeHighlighter, member_keyword: str) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_member_keyword_color").view_of(), 3855908743)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(member_keyword).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CodeHighlighter.set_member_keyword_colors(obj: CodeHighlighter, member_keyword: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_member_keyword_colors").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(member_keyword)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.clear_member_keyword_colors(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("clear_member_keyword_colors").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CodeHighlighter.get_member_keyword_colors(obj: CodeHighlighter) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_member_keyword_colors").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn CodeHighlighter.add_color_region(obj: CodeHighlighter, start_key: str, end_key: str, color: Color, line_only: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("add_color_region").view_of(), 2924977451)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(start_key).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(end_key).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -144,70 +149,70 @@ pub fn CodeHighlighter.add_color_region(obj: CodeHighlighter, start_key: str, en
 }
 pub fn CodeHighlighter.remove_color_region(obj: CodeHighlighter, start_key: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("remove_color_region").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(start_key).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.has_color_region(obj: CodeHighlighter, start_key: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("has_color_region").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(start_key).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn CodeHighlighter.set_color_regions(obj: CodeHighlighter, color_regions: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_color_regions").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(color_regions)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CodeHighlighter.clear_color_regions(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("clear_color_regions").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CodeHighlighter.get_color_regions(obj: CodeHighlighter) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_color_regions").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn CodeHighlighter.set_function_color(obj: CodeHighlighter, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_function_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn CodeHighlighter.get_function_color(obj: CodeHighlighter) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_function_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CodeHighlighter.set_number_color(obj: CodeHighlighter, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_number_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn CodeHighlighter.get_number_color(obj: CodeHighlighter) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_number_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CodeHighlighter.set_symbol_color(obj: CodeHighlighter, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_symbol_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn CodeHighlighter.get_symbol_color(obj: CodeHighlighter) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_symbol_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CodeHighlighter.set_member_variable_color(obj: CodeHighlighter, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("set_member_variable_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn CodeHighlighter.get_member_variable_color(obj: CodeHighlighter) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CodeHighlighter").view_of(), std.bytes.of_str("get_member_variable_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
@@ -215,36 +220,36 @@ pub fn CodeHighlighter.on_changed<T: Class + std.Storable + std.Portable>(obj: C
 pub fn CodeHighlighter.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: CodeHighlighter, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CodeHighlighter.as_object(obj), "CodeHighlighter", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from SyntaxHighlighter.
-pub fn CodeHighlighter.get_line_syntax_highlighting(obj: CodeHighlighter, line: i64) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.get_line_syntax_highlighting(SyntaxHighlighter.from_raw(obj.raw), line) }
-pub fn CodeHighlighter.update_cache(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.update_cache(SyntaxHighlighter.from_raw(obj.raw)) }
-pub fn CodeHighlighter.clear_highlighting_cache(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.clear_highlighting_cache(SyntaxHighlighter.from_raw(obj.raw)) }
-pub fn CodeHighlighter.get_text_edit(obj: CodeHighlighter) -> Option<TextEdit> needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.get_text_edit(SyntaxHighlighter.from_raw(obj.raw)) }
+pub fn CodeHighlighter.get_line_syntax_highlighting(obj: CodeHighlighter, line: i64) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.get_line_syntax_highlighting(SyntaxHighlighter.from_id(obj.id), line) }
+pub fn CodeHighlighter.update_cache(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.update_cache(SyntaxHighlighter.from_id(obj.id)) }
+pub fn CodeHighlighter.clear_highlighting_cache(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.clear_highlighting_cache(SyntaxHighlighter.from_id(obj.id)) }
+pub fn CodeHighlighter.get_text_edit(obj: CodeHighlighter) -> Option<TextEdit> needs { gdblood_sys.GdExtensionDispatch } { SyntaxHighlighter.get_text_edit(SyntaxHighlighter.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn CodeHighlighter.set_path(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn CodeHighlighter.take_over_path(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn CodeHighlighter.get_path(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.set_path_cache(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn CodeHighlighter.set_name(obj: CodeHighlighter, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn CodeHighlighter.get_name(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.get_rid(obj: CodeHighlighter) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.set_local_to_scene(obj: CodeHighlighter, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn CodeHighlighter.is_local_to_scene(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.get_local_scene(obj: CodeHighlighter) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.setup_local_to_scene(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.reset_state(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.set_id_for_path(obj: CodeHighlighter, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn CodeHighlighter.get_id_for_path(obj: CodeHighlighter, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn CodeHighlighter.is_built_in(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.set_scene_unique_id(obj: CodeHighlighter, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn CodeHighlighter.get_scene_unique_id(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.emit_changed(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn CodeHighlighter.duplicate(obj: CodeHighlighter, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn CodeHighlighter.duplicate_deep(obj: CodeHighlighter, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn CodeHighlighter.copy_from_resource<A0: IsResource>(obj: CodeHighlighter, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn CodeHighlighter.set_path(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn CodeHighlighter.take_over_path(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn CodeHighlighter.get_path(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.set_path_cache(obj: CodeHighlighter, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn CodeHighlighter.set_name(obj: CodeHighlighter, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn CodeHighlighter.get_name(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.get_rid(obj: CodeHighlighter) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.set_local_to_scene(obj: CodeHighlighter, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn CodeHighlighter.is_local_to_scene(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.get_local_scene(obj: CodeHighlighter) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.setup_local_to_scene(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.reset_state(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.set_id_for_path(obj: CodeHighlighter, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn CodeHighlighter.get_id_for_path(obj: CodeHighlighter, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn CodeHighlighter.is_built_in(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.set_scene_unique_id(obj: CodeHighlighter, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn CodeHighlighter.get_scene_unique_id(obj: CodeHighlighter) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.emit_changed(obj: CodeHighlighter) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn CodeHighlighter.duplicate(obj: CodeHighlighter, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn CodeHighlighter.duplicate_deep(obj: CodeHighlighter, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn CodeHighlighter.copy_from_resource<A0: IsResource>(obj: CodeHighlighter, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn CodeHighlighter.init_ref(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn CodeHighlighter.reference(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn CodeHighlighter.unreference(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn CodeHighlighter.get_reference_count(obj: CodeHighlighter) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn CodeHighlighter.init_ref(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn CodeHighlighter.reference(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn CodeHighlighter.unreference(obj: CodeHighlighter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn CodeHighlighter.get_reference_count(obj: CodeHighlighter) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

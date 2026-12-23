@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AnimationNodeStateMachine` (inherits `AnimationRootNode`).
 @derive(Copy)
 pub struct AnimationNodeStateMachine {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ANIMATION_NODE_STATE_MACHINE: str = "AnimationNodeStateMachine"
 
-pub fn AnimationNodeStateMachine.from_raw(raw: std.ffi.MutPtr<u8>) -> AnimationNodeStateMachine { AnimationNodeStateMachine { raw } }
+pub fn AnimationNodeStateMachine.from_id(id: u64) -> AnimationNodeStateMachine { AnimationNodeStateMachine { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AnimationNodeStateMachine.none() -> AnimationNodeStateMachine { AnimationNodeStateMachine { raw: std.ffi.MutPtr.null() } }
-pub fn AnimationNodeStateMachine.is_null(obj: AnimationNodeStateMachine) -> bool { obj.raw.is_null() }
-pub fn AnimationNodeStateMachine.as_gd(obj: AnimationNodeStateMachine) -> Gd<AnimationNodeStateMachine> { Gd.from_raw(obj.raw) }
-pub fn AnimationNodeStateMachine.from_gd(handle: Gd<AnimationNodeStateMachine>) -> AnimationNodeStateMachine { AnimationNodeStateMachine { raw: handle.raw } }
+pub fn AnimationNodeStateMachine.none() -> AnimationNodeStateMachine { AnimationNodeStateMachine { id: 0 } }
+pub fn AnimationNodeStateMachine.is_null(obj: AnimationNodeStateMachine) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AnimationNodeStateMachine.is_alive(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AnimationNodeStateMachine.as_gd(obj: AnimationNodeStateMachine) -> Gd<AnimationNodeStateMachine> { Gd.from_id(obj.id) }
+pub fn AnimationNodeStateMachine.from_gd(handle: Gd<AnimationNodeStateMachine>) -> AnimationNodeStateMachine { AnimationNodeStateMachine { id: handle.id } }
 pub fn AnimationNodeStateMachine.new() -> Ref<AnimationNodeStateMachine> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("AnimationNodeStateMachine")
-    adopt_ref(AnimationNodeStateMachine.from_raw(_raw), _raw)
+    let _id = construct_id("AnimationNodeStateMachine")
+    adopt_ref(AnimationNodeStateMachine.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn AnimationNodeStateMachine.retain(obj: AnimationNodeStateMachine) -> Ref<AnimationNodeStateMachine> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `AnimationNodeStateMachine` if it is one.
 pub fn AnimationNodeStateMachine.downcast(obj: Object) -> Option<AnimationNodeStateMachine> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AnimationNodeStateMachine") { .Some(AnimationNodeStateMachine { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AnimationNodeStateMachine") { .Some(AnimationNodeStateMachine { id: obj.id }) } else { .None }
 }
-pub fn AnimationNodeStateMachine.as_animation_root_node(obj: AnimationNodeStateMachine) -> AnimationRootNode { AnimationRootNode { raw: obj.raw } }
-pub fn AnimationNodeStateMachine.as_animation_node(obj: AnimationNodeStateMachine) -> AnimationNode { AnimationNode { raw: obj.raw } }
-pub fn AnimationNodeStateMachine.as_resource(obj: AnimationNodeStateMachine) -> Resource { Resource { raw: obj.raw } }
-pub fn AnimationNodeStateMachine.as_ref_counted(obj: AnimationNodeStateMachine) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn AnimationNodeStateMachine.as_object(obj: AnimationNodeStateMachine) -> Object { Object { raw: obj.raw } }
+pub fn AnimationNodeStateMachine.as_animation_root_node(obj: AnimationNodeStateMachine) -> AnimationRootNode { AnimationRootNode { id: obj.id } }
+pub fn AnimationNodeStateMachine.as_animation_node(obj: AnimationNodeStateMachine) -> AnimationNode { AnimationNode { id: obj.id } }
+pub fn AnimationNodeStateMachine.as_resource(obj: AnimationNodeStateMachine) -> Resource { Resource { id: obj.id } }
+pub fn AnimationNodeStateMachine.as_ref_counted(obj: AnimationNodeStateMachine) -> RefCounted { RefCounted { id: obj.id } }
+pub fn AnimationNodeStateMachine.as_object(obj: AnimationNodeStateMachine) -> Object { Object { id: obj.id } }
 
 impl IsAnimationRootNode for AnimationNodeStateMachine { fn to_animation_root_node(x: AnimationNodeStateMachine) -> AnimationRootNode { AnimationNodeStateMachine.as_animation_root_node(x) } }
 impl IsAnimationNode for AnimationNodeStateMachine { fn to_animation_node(x: AnimationNodeStateMachine) -> AnimationNode { AnimationNodeStateMachine.as_animation_node(x) } }
@@ -43,9 +48,9 @@ impl IsObject for AnimationNodeStateMachine { fn to_object(x: AnimationNodeState
 impl GodotType for AnimationNodeStateMachine {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AnimationNodeStateMachine" }
-    fn to_variant(x: AnimationNodeStateMachine) -> Variant { .Object(AnimationNodeStateMachine.as_object(x)) }
+    fn to_variant(move x: AnimationNodeStateMachine) -> Variant { .Object(AnimationNodeStateMachine.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AnimationNodeStateMachine> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNodeStateMachine.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNodeStateMachine.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -55,59 +60,57 @@ pub const ANIMATION_NODE_STATE_MACHINE_STATE_MACHINE_TYPE_GROUPED: i64 = 2
 pub fn AnimationNodeStateMachine.add_node<A1: IsAnimationNode>(obj: AnimationNodeStateMachine, name: str, node: A1, position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsAnimationNode.to_animation_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("add_node").view_of(), 1980270704)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.replace_node<A1: IsAnimationNode>(obj: AnimationNodeStateMachine, name: str, node: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsAnimationNode.to_animation_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("replace_node").view_of(), 2559412862)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.get_node(obj: AnimationNodeStateMachine, name: str) -> Option<Ref<AnimationNode>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_node").view_of(), 625644256)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AnimationNode.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AnimationNode.from_id(_id), _id)) }
 }
 pub fn AnimationNodeStateMachine.remove_node(obj: AnimationNodeStateMachine, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("remove_node").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.rename_node(obj: AnimationNodeStateMachine, name: str, new_name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("rename_node").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(new_name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.has_node(obj: AnimationNodeStateMachine, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("has_node").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AnimationNodeStateMachine.get_node_name<A0: IsAnimationNode>(obj: AnimationNodeStateMachine, node: A0) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsAnimationNode.to_animation_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_node_name").view_of(), 739213945)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AnimationNodeStateMachine.get_node_list(obj: AnimationNodeStateMachine) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_node_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_str(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -115,21 +118,21 @@ pub fn AnimationNodeStateMachine.get_node_list(obj: AnimationNodeStateMachine) -
 }
 pub fn AnimationNodeStateMachine.set_node_position(obj: AnimationNodeStateMachine, name: str, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("set_node_position").view_of(), 1999414630)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.get_node_position(obj: AnimationNodeStateMachine, name: str) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_node_position").view_of(), 3100822709)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn AnimationNodeStateMachine.has_transition(obj: AnimationNodeStateMachine, from: str, to: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("has_transition").view_of(), 471820014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
@@ -137,83 +140,81 @@ pub fn AnimationNodeStateMachine.has_transition(obj: AnimationNodeStateMachine, 
 pub fn AnimationNodeStateMachine.add_transition<A2: IsAnimationNodeStateMachineTransition>(obj: AnimationNodeStateMachine, from: str, to: str, transition: A2) needs { gdblood_sys.GdExtensionDispatch } {
     let _transition = IsAnimationNodeStateMachineTransition.to_animation_node_state_machine_transition(transition)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("add_transition").view_of(), 795486887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_transition.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_transition.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.get_transition(obj: AnimationNodeStateMachine, idx: i64) -> Option<Ref<AnimationNodeStateMachineTransition>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_transition").view_of(), 4192381260)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AnimationNodeStateMachineTransition.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AnimationNodeStateMachineTransition.from_id(_id), _id)) }
 }
 pub fn AnimationNodeStateMachine.get_transition_from(obj: AnimationNodeStateMachine, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_transition_from").view_of(), 659327637)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AnimationNodeStateMachine.get_transition_to(obj: AnimationNodeStateMachine, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_transition_to").view_of(), 659327637)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AnimationNodeStateMachine.get_transition_count(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_transition_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AnimationNodeStateMachine.remove_transition_by_index(obj: AnimationNodeStateMachine, idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("remove_transition_by_index").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), idx)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, idx)
 }
 pub fn AnimationNodeStateMachine.remove_transition(obj: AnimationNodeStateMachine, from: str, to: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("remove_transition").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeStateMachine.set_graph_offset(obj: AnimationNodeStateMachine, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("set_graph_offset").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), offset.x, offset.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, offset.x, offset.y)
 }
 pub fn AnimationNodeStateMachine.get_graph_offset(obj: AnimationNodeStateMachine) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_graph_offset").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn AnimationNodeStateMachine.set_state_machine_type(obj: AnimationNodeStateMachine, state_machine_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("set_state_machine_type").view_of(), 2584759088)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), state_machine_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, state_machine_type)
 }
 pub fn AnimationNodeStateMachine.get_state_machine_type(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("get_state_machine_type").view_of(), 1140726469)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AnimationNodeStateMachine.set_allow_transition_to_self(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("set_allow_transition_to_self").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn AnimationNodeStateMachine.is_allow_transition_to_self(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("is_allow_transition_to_self").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AnimationNodeStateMachine.set_reset_ends(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("set_reset_ends").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn AnimationNodeStateMachine.are_ends_reset(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeStateMachine").view_of(), std.bytes.of_str("are_ends_reset").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AnimationNodeStateMachine.on_tree_changed<T: Class + std.Storable + std.Portable>(obj: AnimationNodeStateMachine, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AnimationNodeStateMachine.as_object(obj), "AnimationNodeStateMachine", "tree_changed", me, handler.name, flags) }
 pub fn AnimationNodeStateMachine.on_node_updated<T: Class + std.Storable + std.Portable>(obj: AnimationNodeStateMachine, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AnimationNodeStateMachine.as_object(obj), "AnimationNodeStateMachine", "node_updated", me, handler.name, flags) }
@@ -225,49 +226,49 @@ pub fn AnimationNodeStateMachine.on_setup_local_to_scene_requested<T: Class + st
 // Inherited from AnimationRootNode.
 
 // Inherited from AnimationNode.
-pub fn AnimationNodeStateMachine.add_input(obj: AnimationNodeStateMachine, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.add_input(AnimationNode.from_raw(obj.raw), name) }
-pub fn AnimationNodeStateMachine.remove_input(obj: AnimationNodeStateMachine, index: i64) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.remove_input(AnimationNode.from_raw(obj.raw), index) }
-pub fn AnimationNodeStateMachine.set_input_name(obj: AnimationNodeStateMachine, input: i64, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_input_name(AnimationNode.from_raw(obj.raw), input, name) }
-pub fn AnimationNodeStateMachine.get_input_name(obj: AnimationNodeStateMachine, input: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_name(AnimationNode.from_raw(obj.raw), input) }
-pub fn AnimationNodeStateMachine.get_input_count(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_count(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.find_input(obj: AnimationNodeStateMachine, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.find_input(AnimationNode.from_raw(obj.raw), name) }
-pub fn AnimationNodeStateMachine.set_filter_path(obj: AnimationNodeStateMachine, path: str, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_path(AnimationNode.from_raw(obj.raw), path, enable) }
-pub fn AnimationNodeStateMachine.is_path_filtered(obj: AnimationNodeStateMachine, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_path_filtered(AnimationNode.from_raw(obj.raw), path) }
-pub fn AnimationNodeStateMachine.set_filter_enabled(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_enabled(AnimationNode.from_raw(obj.raw), enable) }
-pub fn AnimationNodeStateMachine.is_filter_enabled(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_filter_enabled(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.get_processing_animation_tree_instance_id(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_processing_animation_tree_instance_id(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.is_process_testing(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_process_testing(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.blend_animation(obj: AnimationNodeStateMachine, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_animation(AnimationNode.from_raw(obj.raw), animation, time, delta, seeked, is_external_seeking, blend, looped_flag) }
-pub fn AnimationNodeStateMachine.blend_node<A1: IsAnimationNode>(obj: AnimationNodeStateMachine, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_node(AnimationNode.from_raw(obj.raw), name, node, time, seek, is_external_seeking, blend, filter, sync, test_only) }
-pub fn AnimationNodeStateMachine.blend_input(obj: AnimationNodeStateMachine, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_input(AnimationNode.from_raw(obj.raw), input_index, time, seek, is_external_seeking, blend, filter, sync, test_only) }
-pub fn AnimationNodeStateMachine.set_parameter(obj: AnimationNodeStateMachine, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_parameter(AnimationNode.from_raw(obj.raw), name, value) }
-pub fn AnimationNodeStateMachine.get_parameter(obj: AnimationNodeStateMachine, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_parameter(AnimationNode.from_raw(obj.raw), name) }
+pub fn AnimationNodeStateMachine.add_input(obj: AnimationNodeStateMachine, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.add_input(AnimationNode.from_id(obj.id), name) }
+pub fn AnimationNodeStateMachine.remove_input(obj: AnimationNodeStateMachine, index: i64) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.remove_input(AnimationNode.from_id(obj.id), index) }
+pub fn AnimationNodeStateMachine.set_input_name(obj: AnimationNodeStateMachine, input: i64, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_input_name(AnimationNode.from_id(obj.id), input, name) }
+pub fn AnimationNodeStateMachine.get_input_name(obj: AnimationNodeStateMachine, input: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_name(AnimationNode.from_id(obj.id), input) }
+pub fn AnimationNodeStateMachine.get_input_count(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_count(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.find_input(obj: AnimationNodeStateMachine, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.find_input(AnimationNode.from_id(obj.id), name) }
+pub fn AnimationNodeStateMachine.set_filter_path(obj: AnimationNodeStateMachine, path: str, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_path(AnimationNode.from_id(obj.id), path, enable) }
+pub fn AnimationNodeStateMachine.is_path_filtered(obj: AnimationNodeStateMachine, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_path_filtered(AnimationNode.from_id(obj.id), path) }
+pub fn AnimationNodeStateMachine.set_filter_enabled(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_enabled(AnimationNode.from_id(obj.id), enable) }
+pub fn AnimationNodeStateMachine.is_filter_enabled(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_filter_enabled(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.get_processing_animation_tree_instance_id(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_processing_animation_tree_instance_id(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.is_process_testing(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_process_testing(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.blend_animation(obj: AnimationNodeStateMachine, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_animation(AnimationNode.from_id(obj.id), animation, time, delta, seeked, is_external_seeking, blend, looped_flag) }
+pub fn AnimationNodeStateMachine.blend_node<A1: IsAnimationNode>(obj: AnimationNodeStateMachine, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_node(AnimationNode.from_id(obj.id), name, node, time, seek, is_external_seeking, blend, filter, sync, test_only) }
+pub fn AnimationNodeStateMachine.blend_input(obj: AnimationNodeStateMachine, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_input(AnimationNode.from_id(obj.id), input_index, time, seek, is_external_seeking, blend, filter, sync, test_only) }
+pub fn AnimationNodeStateMachine.set_parameter(obj: AnimationNodeStateMachine, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_parameter(AnimationNode.from_id(obj.id), name, value) }
+pub fn AnimationNodeStateMachine.get_parameter(obj: AnimationNodeStateMachine, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_parameter(AnimationNode.from_id(obj.id), name) }
 
 // Inherited from Resource.
-pub fn AnimationNodeStateMachine.set_path(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeStateMachine.take_over_path(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeStateMachine.get_path(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.set_path_cache(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeStateMachine.set_name(obj: AnimationNodeStateMachine, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn AnimationNodeStateMachine.get_name(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.get_rid(obj: AnimationNodeStateMachine) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.set_local_to_scene(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn AnimationNodeStateMachine.is_local_to_scene(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.get_local_scene(obj: AnimationNodeStateMachine) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.setup_local_to_scene(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.reset_state(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.set_id_for_path(obj: AnimationNodeStateMachine, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn AnimationNodeStateMachine.get_id_for_path(obj: AnimationNodeStateMachine, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeStateMachine.is_built_in(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.set_scene_unique_id(obj: AnimationNodeStateMachine, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn AnimationNodeStateMachine.get_scene_unique_id(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.emit_changed(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.duplicate(obj: AnimationNodeStateMachine, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn AnimationNodeStateMachine.duplicate_deep(obj: AnimationNodeStateMachine, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn AnimationNodeStateMachine.copy_from_resource<A0: IsResource>(obj: AnimationNodeStateMachine, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn AnimationNodeStateMachine.set_path(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeStateMachine.take_over_path(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeStateMachine.get_path(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.set_path_cache(obj: AnimationNodeStateMachine, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeStateMachine.set_name(obj: AnimationNodeStateMachine, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn AnimationNodeStateMachine.get_name(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.get_rid(obj: AnimationNodeStateMachine) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.set_local_to_scene(obj: AnimationNodeStateMachine, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn AnimationNodeStateMachine.is_local_to_scene(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.get_local_scene(obj: AnimationNodeStateMachine) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.setup_local_to_scene(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.reset_state(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.set_id_for_path(obj: AnimationNodeStateMachine, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn AnimationNodeStateMachine.get_id_for_path(obj: AnimationNodeStateMachine, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeStateMachine.is_built_in(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.set_scene_unique_id(obj: AnimationNodeStateMachine, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn AnimationNodeStateMachine.get_scene_unique_id(obj: AnimationNodeStateMachine) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.emit_changed(obj: AnimationNodeStateMachine) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.duplicate(obj: AnimationNodeStateMachine, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn AnimationNodeStateMachine.duplicate_deep(obj: AnimationNodeStateMachine, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AnimationNodeStateMachine.copy_from_resource<A0: IsResource>(obj: AnimationNodeStateMachine, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn AnimationNodeStateMachine.init_ref(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.reference(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.unreference(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeStateMachine.get_reference_count(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn AnimationNodeStateMachine.init_ref(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.reference(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.unreference(obj: AnimationNodeStateMachine) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeStateMachine.get_reference_count(obj: AnimationNodeStateMachine) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,88 +6,91 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `UDPServer` (inherits `RefCounted`).
 @derive(Copy)
 pub struct UDPServer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_UDPSERVER: str = "UDPServer"
 
-pub fn UDPServer.from_raw(raw: std.ffi.MutPtr<u8>) -> UDPServer { UDPServer { raw } }
+pub fn UDPServer.from_id(id: u64) -> UDPServer { UDPServer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn UDPServer.none() -> UDPServer { UDPServer { raw: std.ffi.MutPtr.null() } }
-pub fn UDPServer.is_null(obj: UDPServer) -> bool { obj.raw.is_null() }
-pub fn UDPServer.as_gd(obj: UDPServer) -> Gd<UDPServer> { Gd.from_raw(obj.raw) }
-pub fn UDPServer.from_gd(handle: Gd<UDPServer>) -> UDPServer { UDPServer { raw: handle.raw } }
+pub fn UDPServer.none() -> UDPServer { UDPServer { id: 0 } }
+pub fn UDPServer.is_null(obj: UDPServer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn UDPServer.is_alive(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn UDPServer.as_gd(obj: UDPServer) -> Gd<UDPServer> { Gd.from_id(obj.id) }
+pub fn UDPServer.from_gd(handle: Gd<UDPServer>) -> UDPServer { UDPServer { id: handle.id } }
 pub fn UDPServer.new() -> Ref<UDPServer> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("UDPServer")
-    adopt_ref(UDPServer.from_raw(_raw), _raw)
+    let _id = construct_id("UDPServer")
+    adopt_ref(UDPServer.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn UDPServer.retain(obj: UDPServer) -> Ref<UDPServer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `UDPServer` if it is one.
 pub fn UDPServer.downcast(obj: Object) -> Option<UDPServer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("UDPServer") { .Some(UDPServer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("UDPServer") { .Some(UDPServer { id: obj.id }) } else { .None }
 }
-pub fn UDPServer.as_ref_counted(obj: UDPServer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn UDPServer.as_object(obj: UDPServer) -> Object { Object { raw: obj.raw } }
+pub fn UDPServer.as_ref_counted(obj: UDPServer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn UDPServer.as_object(obj: UDPServer) -> Object { Object { id: obj.id } }
 
 impl IsObject for UDPServer { fn to_object(x: UDPServer) -> Object { UDPServer.as_object(x) } }
 impl GodotType for UDPServer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "UDPServer" }
-    fn to_variant(x: UDPServer) -> Variant { .Object(UDPServer.as_object(x)) }
+    fn to_variant(move x: UDPServer) -> Variant { .Object(UDPServer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<UDPServer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UDPServer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UDPServer.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn UDPServer.listen(obj: UDPServer, port: i64, bind_address: str = "*") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("listen").view_of(), 3167955072)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(bind_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn UDPServer.poll(obj: UDPServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("poll").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UDPServer.is_connection_available(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("is_connection_available").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UDPServer.get_local_port(obj: UDPServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("get_local_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UDPServer.is_listening(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("is_listening").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn UDPServer.take_connection(obj: UDPServer) -> Option<Ref<PacketPeerUDP>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("take_connection").view_of(), 808734560)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(PacketPeerUDP.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(PacketPeerUDP.from_id(_id), _id)) }
 }
 pub fn UDPServer.stop(obj: UDPServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn UDPServer.set_max_pending_connections(obj: UDPServer, max_pending_connections: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("set_max_pending_connections").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_pending_connections)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_pending_connections)
 }
 pub fn UDPServer.get_max_pending_connections(obj: UDPServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UDPServer").view_of(), std.bytes.of_str("get_max_pending_connections").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 
 // Inherited from RefCounted.
-pub fn UDPServer.init_ref(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn UDPServer.reference(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn UDPServer.unreference(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn UDPServer.get_reference_count(obj: UDPServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn UDPServer.init_ref(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn UDPServer.reference(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn UDPServer.unreference(obj: UDPServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn UDPServer.get_reference_count(obj: UDPServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

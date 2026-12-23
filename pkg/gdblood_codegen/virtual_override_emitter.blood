@@ -53,7 +53,7 @@ priv fn emit_virtual_argument(
                 return
             }
             if allowlist.includes_engine_class(godot_type) {
-                out.push_str("${local} ${godot_type}.from_raw(frame_object_raw(${index}))\n")
+                out.push_str("${local} ${godot_type}.from_id(${frame}_object(${index}))\n")
                 return
             }
             let tag: i64 = if builtin_type_binding(godot_type) is .Some(b) { b.variant_tag } else { 28 }
@@ -89,13 +89,13 @@ priv fn emit_virtual_result(
         _ => {
             if is_refcounted_class(api, godot_type) {
                 out.push_str("${indent}if ${call} is .Some(_result) {\n")
-                out.push_str("${indent}    ${frame}_ref(optional_pointer(_result.object.raw))\n")
+                out.push_str("${indent}    ${frame}_ref(_result.object.id)\n")
                 out.push_str("${indent}    _result.release()\n${indent}}\n")
                 return
             }
             out.push_str("${indent}let _result = ${call}\n")
             if allowlist.includes_engine_class(godot_type) {
-                out.push_str("${indent}${frame}_object(optional_pointer(_result.raw))\n")
+                out.push_str("${indent}${frame}_object(_result.id)\n")
                 return
             }
             let tag: i64 = if builtin_type_binding(godot_type) is .Some(b) { b.variant_tag } else { 28 }
@@ -126,7 +126,7 @@ priv fn emit_virtual_override(
 ) {
     let names: Vec<str> = []
     let types: Vec<str> = ["Instance<T>"]
-    let call_args: Vec<str> = ["Instance { handle: m.instance }"]
+    let call_args: Vec<str> = ["running_instance(m.instance)"]
     for i in 0..m.arguments.len() {
         names.push(m.arguments[i].name.clone())
         call_args.push("_a${i}")

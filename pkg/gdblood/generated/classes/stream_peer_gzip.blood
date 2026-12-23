@@ -6,107 +6,112 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `StreamPeerGZIP` (inherits `StreamPeer`).
 @derive(Copy)
 pub struct StreamPeerGZIP {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_STREAM_PEER_GZIP: str = "StreamPeerGZIP"
 
-pub fn StreamPeerGZIP.from_raw(raw: std.ffi.MutPtr<u8>) -> StreamPeerGZIP { StreamPeerGZIP { raw } }
+pub fn StreamPeerGZIP.from_id(id: u64) -> StreamPeerGZIP { StreamPeerGZIP { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn StreamPeerGZIP.none() -> StreamPeerGZIP { StreamPeerGZIP { raw: std.ffi.MutPtr.null() } }
-pub fn StreamPeerGZIP.is_null(obj: StreamPeerGZIP) -> bool { obj.raw.is_null() }
-pub fn StreamPeerGZIP.as_gd(obj: StreamPeerGZIP) -> Gd<StreamPeerGZIP> { Gd.from_raw(obj.raw) }
-pub fn StreamPeerGZIP.from_gd(handle: Gd<StreamPeerGZIP>) -> StreamPeerGZIP { StreamPeerGZIP { raw: handle.raw } }
+pub fn StreamPeerGZIP.none() -> StreamPeerGZIP { StreamPeerGZIP { id: 0 } }
+pub fn StreamPeerGZIP.is_null(obj: StreamPeerGZIP) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn StreamPeerGZIP.is_alive(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn StreamPeerGZIP.as_gd(obj: StreamPeerGZIP) -> Gd<StreamPeerGZIP> { Gd.from_id(obj.id) }
+pub fn StreamPeerGZIP.from_gd(handle: Gd<StreamPeerGZIP>) -> StreamPeerGZIP { StreamPeerGZIP { id: handle.id } }
 pub fn StreamPeerGZIP.new() -> Ref<StreamPeerGZIP> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("StreamPeerGZIP")
-    adopt_ref(StreamPeerGZIP.from_raw(_raw), _raw)
+    let _id = construct_id("StreamPeerGZIP")
+    adopt_ref(StreamPeerGZIP.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn StreamPeerGZIP.retain(obj: StreamPeerGZIP) -> Ref<StreamPeerGZIP> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `StreamPeerGZIP` if it is one.
 pub fn StreamPeerGZIP.downcast(obj: Object) -> Option<StreamPeerGZIP> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("StreamPeerGZIP") { .Some(StreamPeerGZIP { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("StreamPeerGZIP") { .Some(StreamPeerGZIP { id: obj.id }) } else { .None }
 }
-pub fn StreamPeerGZIP.as_stream_peer(obj: StreamPeerGZIP) -> StreamPeer { StreamPeer { raw: obj.raw } }
-pub fn StreamPeerGZIP.as_ref_counted(obj: StreamPeerGZIP) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn StreamPeerGZIP.as_object(obj: StreamPeerGZIP) -> Object { Object { raw: obj.raw } }
+pub fn StreamPeerGZIP.as_stream_peer(obj: StreamPeerGZIP) -> StreamPeer { StreamPeer { id: obj.id } }
+pub fn StreamPeerGZIP.as_ref_counted(obj: StreamPeerGZIP) -> RefCounted { RefCounted { id: obj.id } }
+pub fn StreamPeerGZIP.as_object(obj: StreamPeerGZIP) -> Object { Object { id: obj.id } }
 
 impl IsStreamPeer for StreamPeerGZIP { fn to_stream_peer(x: StreamPeerGZIP) -> StreamPeer { StreamPeerGZIP.as_stream_peer(x) } }
 impl IsObject for StreamPeerGZIP { fn to_object(x: StreamPeerGZIP) -> Object { StreamPeerGZIP.as_object(x) } }
 impl GodotType for StreamPeerGZIP {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "StreamPeerGZIP" }
-    fn to_variant(x: StreamPeerGZIP) -> Variant { .Object(StreamPeerGZIP.as_object(x)) }
+    fn to_variant(move x: StreamPeerGZIP) -> Variant { .Object(StreamPeerGZIP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<StreamPeerGZIP> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeerGZIP.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeerGZIP.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn StreamPeerGZIP.start_compression(obj: StreamPeerGZIP, use_deflate: bool = false, buffer_size: i64 = 65535) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerGZIP").view_of(), std.bytes.of_str("start_compression").view_of(), 781582770)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_deflate { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn StreamPeerGZIP.start_decompression(obj: StreamPeerGZIP, use_deflate: bool = false, buffer_size: i64 = 65535) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerGZIP").view_of(), std.bytes.of_str("start_decompression").view_of(), 781582770)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_deflate { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn StreamPeerGZIP.finish(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerGZIP").view_of(), std.bytes.of_str("finish").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeerGZIP.clear(obj: StreamPeerGZIP) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerGZIP").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 
 // Inherited from StreamPeer.
-pub fn StreamPeerGZIP.put_data(obj: StreamPeerGZIP, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_data(StreamPeer.from_raw(obj.raw), data) }
-pub fn StreamPeerGZIP.put_partial_data(obj: StreamPeerGZIP, data: Vec<u8>) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_partial_data(StreamPeer.from_raw(obj.raw), data) }
-pub fn StreamPeerGZIP.get_data(obj: StreamPeerGZIP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_data(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerGZIP.get_partial_data(obj: StreamPeerGZIP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_partial_data(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerGZIP.get_available_bytes(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_available_bytes(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.set_big_endian(obj: StreamPeerGZIP, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.set_big_endian(StreamPeer.from_raw(obj.raw), enable) }
-pub fn StreamPeerGZIP.is_big_endian_enabled(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.is_big_endian_enabled(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.put_8(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_8(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_u8(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u8(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_16(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_16(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_u16(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u16(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_32(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_32(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_u32(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u32(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_64(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_64(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_u64(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u64(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_half(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_half(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_float(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_float(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_double(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_double(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_string(obj: StreamPeerGZIP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_string(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_utf8_string(obj: StreamPeerGZIP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_utf8_string(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerGZIP.put_var(obj: StreamPeerGZIP, value: Variant, full_objects: bool = false) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_var(StreamPeer.from_raw(obj.raw), value, full_objects) }
-pub fn StreamPeerGZIP.get_8(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_8(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_u8(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u8(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_16(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_16(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_u16(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u16(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_32(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_32(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_u32(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u32(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_64(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_64(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_u64(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u64(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_half(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_half(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_float(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_float(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_double(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_double(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_string(obj: StreamPeerGZIP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_string(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerGZIP.get_utf8_string(obj: StreamPeerGZIP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_utf8_string(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerGZIP.get_var(obj: StreamPeerGZIP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_var(StreamPeer.from_raw(obj.raw), allow_objects) }
+pub fn StreamPeerGZIP.put_data(obj: StreamPeerGZIP, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_data(StreamPeer.from_id(obj.id), data) }
+pub fn StreamPeerGZIP.put_partial_data(obj: StreamPeerGZIP, data: Vec<u8>) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_partial_data(StreamPeer.from_id(obj.id), data) }
+pub fn StreamPeerGZIP.get_data(obj: StreamPeerGZIP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_data(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerGZIP.get_partial_data(obj: StreamPeerGZIP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_partial_data(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerGZIP.get_available_bytes(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_available_bytes(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.set_big_endian(obj: StreamPeerGZIP, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.set_big_endian(StreamPeer.from_id(obj.id), enable) }
+pub fn StreamPeerGZIP.is_big_endian_enabled(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.is_big_endian_enabled(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.put_8(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_8(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_u8(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u8(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_16(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_16(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_u16(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u16(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_32(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_32(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_u32(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u32(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_64(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_64(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_u64(obj: StreamPeerGZIP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u64(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_half(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_half(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_float(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_float(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_double(obj: StreamPeerGZIP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_double(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_string(obj: StreamPeerGZIP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_string(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_utf8_string(obj: StreamPeerGZIP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_utf8_string(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerGZIP.put_var(obj: StreamPeerGZIP, value: Variant, full_objects: bool = false) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_var(StreamPeer.from_id(obj.id), value, full_objects) }
+pub fn StreamPeerGZIP.get_8(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_8(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_u8(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u8(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_16(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_16(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_u16(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u16(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_32(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_32(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_u32(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u32(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_64(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_64(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_u64(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u64(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_half(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_half(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_float(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_float(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_double(obj: StreamPeerGZIP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_double(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_string(obj: StreamPeerGZIP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_string(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerGZIP.get_utf8_string(obj: StreamPeerGZIP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_utf8_string(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerGZIP.get_var(obj: StreamPeerGZIP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_var(StreamPeer.from_id(obj.id), allow_objects) }
 
 // Inherited from RefCounted.
-pub fn StreamPeerGZIP.init_ref(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.reference(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.unreference(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerGZIP.get_reference_count(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn StreamPeerGZIP.init_ref(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerGZIP.reference(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerGZIP.unreference(obj: StreamPeerGZIP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerGZIP.get_reference_count(obj: StreamPeerGZIP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

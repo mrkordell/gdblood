@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Tweener` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Tweener {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TWEENER: str = "Tweener"
 
-pub fn Tweener.from_raw(raw: std.ffi.MutPtr<u8>) -> Tweener { Tweener { raw } }
+pub fn Tweener.from_id(id: u64) -> Tweener { Tweener { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Tweener.none() -> Tweener { Tweener { raw: std.ffi.MutPtr.null() } }
-pub fn Tweener.is_null(obj: Tweener) -> bool { obj.raw.is_null() }
-pub fn Tweener.as_gd(obj: Tweener) -> Gd<Tweener> { Gd.from_raw(obj.raw) }
-pub fn Tweener.from_gd(handle: Gd<Tweener>) -> Tweener { Tweener { raw: handle.raw } }
+pub fn Tweener.none() -> Tweener { Tweener { id: 0 } }
+pub fn Tweener.is_null(obj: Tweener) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Tweener.is_alive(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Tweener.as_gd(obj: Tweener) -> Gd<Tweener> { Gd.from_id(obj.id) }
+pub fn Tweener.from_gd(handle: Gd<Tweener>) -> Tweener { Tweener { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Tweener.retain(obj: Tweener) -> Ref<Tweener> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Tweener` if it is one.
 pub fn Tweener.downcast(obj: Object) -> Option<Tweener> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Tweener") { .Some(Tweener { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Tweener") { .Some(Tweener { id: obj.id }) } else { .None }
 }
-pub fn Tweener.as_ref_counted(obj: Tweener) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Tweener.as_object(obj: Tweener) -> Object { Object { raw: obj.raw } }
+pub fn Tweener.as_ref_counted(obj: Tweener) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Tweener.as_object(obj: Tweener) -> Object { Object { id: obj.id } }
 
 impl IsObject for Tweener { fn to_object(x: Tweener) -> Object { Tweener.as_object(x) } }
 impl GodotType for Tweener {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Tweener" }
-    fn to_variant(x: Tweener) -> Variant { .Object(Tweener.as_object(x)) }
+    fn to_variant(move x: Tweener) -> Variant { .Object(Tweener.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Tweener> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tweener.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tweener.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -44,7 +49,7 @@ pub const SIGNAL_TWEENER_FINISHED: str = "finished"
 pub fn Tweener.on_finished<T: Class + std.Storable + std.Portable>(obj: Tweener, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Tweener.as_object(obj), "Tweener", "finished", me, handler.name, flags) }
 
 // Inherited from RefCounted.
-pub fn Tweener.init_ref(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Tweener.reference(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Tweener.unreference(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Tweener.get_reference_count(obj: Tweener) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Tweener.init_ref(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Tweener.reference(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Tweener.unreference(obj: Tweener) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Tweener.get_reference_count(obj: Tweener) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MeshInstance2D` (inherits `Node2D`).
 @derive(Copy)
 pub struct MeshInstance2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MESH_INSTANCE2D: str = "MeshInstance2D"
 
-pub fn MeshInstance2D.from_raw(raw: std.ffi.MutPtr<u8>) -> MeshInstance2D { MeshInstance2D { raw } }
+pub fn MeshInstance2D.from_id(id: u64) -> MeshInstance2D { MeshInstance2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MeshInstance2D.none() -> MeshInstance2D { MeshInstance2D { raw: std.ffi.MutPtr.null() } }
-pub fn MeshInstance2D.is_null(obj: MeshInstance2D) -> bool { obj.raw.is_null() }
-pub fn MeshInstance2D.as_gd(obj: MeshInstance2D) -> Gd<MeshInstance2D> { Gd.from_raw(obj.raw) }
-pub fn MeshInstance2D.from_gd(handle: Gd<MeshInstance2D>) -> MeshInstance2D { MeshInstance2D { raw: handle.raw } }
+pub fn MeshInstance2D.none() -> MeshInstance2D { MeshInstance2D { id: 0 } }
+pub fn MeshInstance2D.is_null(obj: MeshInstance2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MeshInstance2D.is_alive(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MeshInstance2D.as_gd(obj: MeshInstance2D) -> Gd<MeshInstance2D> { Gd.from_id(obj.id) }
+pub fn MeshInstance2D.from_gd(handle: Gd<MeshInstance2D>) -> MeshInstance2D { MeshInstance2D { id: handle.id } }
 pub fn MeshInstance2D.new() -> MeshInstance2D needs { gdblood_sys.GdExtensionDispatch } {
-    MeshInstance2D.from_raw(construct_raw("MeshInstance2D"))
+    MeshInstance2D.from_id(construct_id("MeshInstance2D"))
 }
 /// Returns the object as `MeshInstance2D` if it is one.
 pub fn MeshInstance2D.downcast(obj: Object) -> Option<MeshInstance2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MeshInstance2D") { .Some(MeshInstance2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MeshInstance2D") { .Some(MeshInstance2D { id: obj.id }) } else { .None }
 }
-pub fn MeshInstance2D.as_node2d(obj: MeshInstance2D) -> Node2D { Node2D { raw: obj.raw } }
-pub fn MeshInstance2D.as_canvas_item(obj: MeshInstance2D) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn MeshInstance2D.as_node(obj: MeshInstance2D) -> Node { Node { raw: obj.raw } }
-pub fn MeshInstance2D.as_object(obj: MeshInstance2D) -> Object { Object { raw: obj.raw } }
+pub fn MeshInstance2D.as_node2d(obj: MeshInstance2D) -> Node2D { Node2D { id: obj.id } }
+pub fn MeshInstance2D.as_canvas_item(obj: MeshInstance2D) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn MeshInstance2D.as_node(obj: MeshInstance2D) -> Node { Node { id: obj.id } }
+pub fn MeshInstance2D.as_object(obj: MeshInstance2D) -> Object { Object { id: obj.id } }
 
 impl IsNode for MeshInstance2D { fn to_node(x: MeshInstance2D) -> Node { MeshInstance2D.as_node(x) } }
 impl IsObject for MeshInstance2D { fn to_object(x: MeshInstance2D) -> Object { MeshInstance2D.as_object(x) } }
 impl GodotType for MeshInstance2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MeshInstance2D" }
-    fn to_variant(x: MeshInstance2D) -> Variant { .Object(MeshInstance2D.as_object(x)) }
+    fn to_variant(move x: MeshInstance2D) -> Variant { .Object(MeshInstance2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MeshInstance2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MeshInstance2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MeshInstance2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -44,26 +49,22 @@ pub const SIGNAL_MESH_INSTANCE2D_TEXTURE_CHANGED: str = "texture_changed"
 pub fn MeshInstance2D.set_mesh<A0: IsMesh>(obj: MeshInstance2D, mesh: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mesh = IsMesh.to_mesh(mesh)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MeshInstance2D").view_of(), std.bytes.of_str("set_mesh").view_of(), 194775623)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_mesh.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _mesh.id)
 }
 pub fn MeshInstance2D.get_mesh(obj: MeshInstance2D) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MeshInstance2D").view_of(), std.bytes.of_str("get_mesh").view_of(), 1808005922)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Mesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Mesh.from_id(_id), _id)) }
 }
 pub fn MeshInstance2D.set_texture<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MeshInstance2D").view_of(), std.bytes.of_str("set_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn MeshInstance2D.get_texture(obj: MeshInstance2D) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MeshInstance2D").view_of(), std.bytes.of_str("get_texture").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 /// Runs `handler` of `me` on every `texture_changed()`.
 pub fn MeshInstance2D.on_texture_changed<T: Class + std.Storable + std.Portable>(obj: MeshInstance2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MeshInstance2D.as_object(obj), "MeshInstance2D", "texture_changed", me, handler.name, flags) }
@@ -84,252 +85,252 @@ pub fn MeshInstance2D.on_editor_description_changed<T: Class + std.Storable + st
 pub fn MeshInstance2D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: MeshInstance2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MeshInstance2D.as_object(obj), "MeshInstance2D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node2D.
-pub fn MeshInstance2D.set_position(obj: MeshInstance2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_raw(obj.raw), position) }
-pub fn MeshInstance2D.set_rotation(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn MeshInstance2D.set_rotation_degrees(obj: MeshInstance2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn MeshInstance2D.set_skew(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn MeshInstance2D.set_scale(obj: MeshInstance2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn MeshInstance2D.get_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_rotation(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_rotation_degrees(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_skew(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_scale(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.rotate(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_raw(obj.raw), radians) }
-pub fn MeshInstance2D.move_local_x(obj: MeshInstance2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn MeshInstance2D.move_local_y(obj: MeshInstance2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn MeshInstance2D.translate(obj: MeshInstance2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_raw(obj.raw), offset) }
-pub fn MeshInstance2D.global_translate(obj: MeshInstance2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_raw(obj.raw), offset) }
-pub fn MeshInstance2D.apply_scale(obj: MeshInstance2D, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_raw(obj.raw), ratio) }
-pub fn MeshInstance2D.set_global_position(obj: MeshInstance2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_raw(obj.raw), position) }
-pub fn MeshInstance2D.get_global_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_global_rotation(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn MeshInstance2D.set_global_rotation_degrees(obj: MeshInstance2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn MeshInstance2D.get_global_rotation(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_global_rotation_degrees(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_global_skew(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn MeshInstance2D.get_global_skew(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_global_scale(obj: MeshInstance2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn MeshInstance2D.get_global_scale(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_transform(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn MeshInstance2D.set_global_transform(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn MeshInstance2D.look_at(obj: MeshInstance2D, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_raw(obj.raw), point) }
-pub fn MeshInstance2D.get_angle_to(obj: MeshInstance2D, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_raw(obj.raw), point) }
-pub fn MeshInstance2D.to_local(obj: MeshInstance2D, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_raw(obj.raw), global_point) }
-pub fn MeshInstance2D.to_global(obj: MeshInstance2D, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_raw(obj.raw), local_point) }
-pub fn MeshInstance2D.get_relative_transform_to_parent<A0: IsNode>(obj: MeshInstance2D, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_raw(obj.raw), parent) }
+pub fn MeshInstance2D.set_position(obj: MeshInstance2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_id(obj.id), position) }
+pub fn MeshInstance2D.set_rotation(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_id(obj.id), radians) }
+pub fn MeshInstance2D.set_rotation_degrees(obj: MeshInstance2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn MeshInstance2D.set_skew(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_id(obj.id), radians) }
+pub fn MeshInstance2D.set_scale(obj: MeshInstance2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_id(obj.id), scale) }
+pub fn MeshInstance2D.get_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.get_rotation(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.get_rotation_degrees(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.get_skew(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.get_scale(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.rotate(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_id(obj.id), radians) }
+pub fn MeshInstance2D.move_local_x(obj: MeshInstance2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_id(obj.id), delta, scaled) }
+pub fn MeshInstance2D.move_local_y(obj: MeshInstance2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_id(obj.id), delta, scaled) }
+pub fn MeshInstance2D.translate(obj: MeshInstance2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_id(obj.id), offset) }
+pub fn MeshInstance2D.global_translate(obj: MeshInstance2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_id(obj.id), offset) }
+pub fn MeshInstance2D.apply_scale(obj: MeshInstance2D, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_id(obj.id), ratio) }
+pub fn MeshInstance2D.set_global_position(obj: MeshInstance2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_id(obj.id), position) }
+pub fn MeshInstance2D.get_global_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.set_global_rotation(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_id(obj.id), radians) }
+pub fn MeshInstance2D.set_global_rotation_degrees(obj: MeshInstance2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn MeshInstance2D.get_global_rotation(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.get_global_rotation_degrees(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.set_global_skew(obj: MeshInstance2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_id(obj.id), radians) }
+pub fn MeshInstance2D.get_global_skew(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.set_global_scale(obj: MeshInstance2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_id(obj.id), scale) }
+pub fn MeshInstance2D.get_global_scale(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_id(obj.id)) }
+pub fn MeshInstance2D.set_transform(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_id(obj.id), xform) }
+pub fn MeshInstance2D.set_global_transform(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_id(obj.id), xform) }
+pub fn MeshInstance2D.look_at(obj: MeshInstance2D, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_id(obj.id), point) }
+pub fn MeshInstance2D.get_angle_to(obj: MeshInstance2D, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_id(obj.id), point) }
+pub fn MeshInstance2D.to_local(obj: MeshInstance2D, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_id(obj.id), global_point) }
+pub fn MeshInstance2D.to_global(obj: MeshInstance2D, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_id(obj.id), local_point) }
+pub fn MeshInstance2D.get_relative_transform_to_parent<A0: IsNode>(obj: MeshInstance2D, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_id(obj.id), parent) }
 
 // Inherited from CanvasItem.
-pub fn MeshInstance2D.get_canvas_item(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_visible(obj: MeshInstance2D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn MeshInstance2D.is_visible(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_visible_in_tree(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.show(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.hide(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.queue_redraw(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.move_to_front(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_as_top_level(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_set_as_top_level(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_light_mask(obj: MeshInstance2D, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn MeshInstance2D.get_light_mask(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_modulate(obj: MeshInstance2D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn MeshInstance2D.get_modulate(obj: MeshInstance2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_self_modulate(obj: MeshInstance2D, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn MeshInstance2D.get_self_modulate(obj: MeshInstance2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_z_index(obj: MeshInstance2D, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn MeshInstance2D.get_z_index(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_z_as_relative(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_z_relative(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_y_sort_enabled(obj: MeshInstance2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn MeshInstance2D.is_y_sort_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_draw_behind_parent(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_draw_behind_parent_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.draw_line(obj: MeshInstance2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn MeshInstance2D.draw_dashed_line(obj: MeshInstance2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn MeshInstance2D.draw_polyline(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn MeshInstance2D.draw_polyline_colors(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn MeshInstance2D.draw_ellipse_arc(obj: MeshInstance2D, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn MeshInstance2D.draw_arc(obj: MeshInstance2D, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn MeshInstance2D.draw_multiline(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn MeshInstance2D.draw_multiline_colors(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn MeshInstance2D.draw_rect(obj: MeshInstance2D, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn MeshInstance2D.draw_circle(obj: MeshInstance2D, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn MeshInstance2D.draw_ellipse(obj: MeshInstance2D, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn MeshInstance2D.draw_texture<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn MeshInstance2D.draw_texture_rect<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn MeshInstance2D.draw_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn MeshInstance2D.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn MeshInstance2D.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn MeshInstance2D.draw_style_box<A0: IsStyleBox>(obj: MeshInstance2D, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn MeshInstance2D.draw_primitive(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn MeshInstance2D.draw_polygon(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn MeshInstance2D.draw_colored_polygon(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn MeshInstance2D.draw_string<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn MeshInstance2D.draw_multiline_string<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn MeshInstance2D.draw_string_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn MeshInstance2D.draw_multiline_string_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn MeshInstance2D.draw_char<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn MeshInstance2D.draw_char_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn MeshInstance2D.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: MeshInstance2D, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn MeshInstance2D.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: MeshInstance2D, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn MeshInstance2D.draw_set_transform(obj: MeshInstance2D, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn MeshInstance2D.draw_set_transform_matrix(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn MeshInstance2D.draw_animation_slice(obj: MeshInstance2D, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn MeshInstance2D.draw_end_animation(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_global_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_global_transform_with_canvas(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_viewport_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_viewport_rect(obj: MeshInstance2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_canvas_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_screen_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_local_mouse_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_global_mouse_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_canvas(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_canvas_layer_node(obj: MeshInstance2D) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_world_2d(obj: MeshInstance2D) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_material<A0: IsMaterial>(obj: MeshInstance2D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn MeshInstance2D.get_material(obj: MeshInstance2D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_instance_shader_parameter(obj: MeshInstance2D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn MeshInstance2D.get_instance_shader_parameter(obj: MeshInstance2D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn MeshInstance2D.set_use_parent_material(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.get_use_parent_material(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_notify_local_transform(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_local_transform_notification_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_notify_transform(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_transform_notification_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.force_update_transform(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.make_canvas_position_local(obj: MeshInstance2D, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn MeshInstance2D.make_input_local<A0: IsInputEvent>(obj: MeshInstance2D, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn MeshInstance2D.set_visibility_layer(obj: MeshInstance2D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn MeshInstance2D.get_visibility_layer(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_visibility_layer_bit(obj: MeshInstance2D, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn MeshInstance2D.get_visibility_layer_bit(obj: MeshInstance2D, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn MeshInstance2D.set_texture_filter(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_texture_filter(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_texture_repeat(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_texture_repeat(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_clip_children_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_clip_children_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_oversampling_with_scale(obj: MeshInstance2D, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn MeshInstance2D.get_oversampling_with_scale(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn MeshInstance2D.get_canvas_item(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_visible(obj: MeshInstance2D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn MeshInstance2D.is_visible(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.is_visible_in_tree(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.show(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.hide(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.queue_redraw(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.move_to_front(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_as_top_level(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_set_as_top_level(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_light_mask(obj: MeshInstance2D, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn MeshInstance2D.get_light_mask(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_modulate(obj: MeshInstance2D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn MeshInstance2D.get_modulate(obj: MeshInstance2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_self_modulate(obj: MeshInstance2D, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn MeshInstance2D.get_self_modulate(obj: MeshInstance2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_z_index(obj: MeshInstance2D, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn MeshInstance2D.get_z_index(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_z_as_relative(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_z_relative(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_y_sort_enabled(obj: MeshInstance2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn MeshInstance2D.is_y_sort_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_draw_behind_parent(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_draw_behind_parent_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.draw_line(obj: MeshInstance2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn MeshInstance2D.draw_dashed_line(obj: MeshInstance2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn MeshInstance2D.draw_polyline(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn MeshInstance2D.draw_polyline_colors(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn MeshInstance2D.draw_ellipse_arc(obj: MeshInstance2D, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn MeshInstance2D.draw_arc(obj: MeshInstance2D, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn MeshInstance2D.draw_multiline(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn MeshInstance2D.draw_multiline_colors(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn MeshInstance2D.draw_rect(obj: MeshInstance2D, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn MeshInstance2D.draw_circle(obj: MeshInstance2D, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn MeshInstance2D.draw_ellipse(obj: MeshInstance2D, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn MeshInstance2D.draw_texture<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn MeshInstance2D.draw_texture_rect<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn MeshInstance2D.draw_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn MeshInstance2D.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn MeshInstance2D.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: MeshInstance2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn MeshInstance2D.draw_style_box<A0: IsStyleBox>(obj: MeshInstance2D, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn MeshInstance2D.draw_primitive(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn MeshInstance2D.draw_polygon(obj: MeshInstance2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn MeshInstance2D.draw_colored_polygon(obj: MeshInstance2D, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn MeshInstance2D.draw_string<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn MeshInstance2D.draw_multiline_string<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn MeshInstance2D.draw_string_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn MeshInstance2D.draw_multiline_string_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn MeshInstance2D.draw_char<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn MeshInstance2D.draw_char_outline<A0: IsFont>(obj: MeshInstance2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn MeshInstance2D.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: MeshInstance2D, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn MeshInstance2D.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: MeshInstance2D, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn MeshInstance2D.draw_set_transform(obj: MeshInstance2D, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn MeshInstance2D.draw_set_transform_matrix(obj: MeshInstance2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn MeshInstance2D.draw_animation_slice(obj: MeshInstance2D, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn MeshInstance2D.draw_end_animation(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_global_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_global_transform_with_canvas(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_viewport_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_viewport_rect(obj: MeshInstance2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_canvas_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_screen_transform(obj: MeshInstance2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_local_mouse_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_global_mouse_position(obj: MeshInstance2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_canvas(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_canvas_layer_node(obj: MeshInstance2D) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.get_world_2d(obj: MeshInstance2D) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_material<A0: IsMaterial>(obj: MeshInstance2D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn MeshInstance2D.get_material(obj: MeshInstance2D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_instance_shader_parameter(obj: MeshInstance2D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn MeshInstance2D.get_instance_shader_parameter(obj: MeshInstance2D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn MeshInstance2D.set_use_parent_material(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.get_use_parent_material(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_notify_local_transform(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_local_transform_notification_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_notify_transform(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_transform_notification_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.force_update_transform(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.make_canvas_position_local(obj: MeshInstance2D, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn MeshInstance2D.make_input_local<A0: IsInputEvent>(obj: MeshInstance2D, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn MeshInstance2D.set_visibility_layer(obj: MeshInstance2D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn MeshInstance2D.get_visibility_layer(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_visibility_layer_bit(obj: MeshInstance2D, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn MeshInstance2D.get_visibility_layer_bit(obj: MeshInstance2D, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn MeshInstance2D.set_texture_filter(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_texture_filter(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_texture_repeat(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_texture_repeat(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_clip_children_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_clip_children_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn MeshInstance2D.set_oversampling_with_scale(obj: MeshInstance2D, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn MeshInstance2D.get_oversampling_with_scale(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn MeshInstance2D.add_sibling<A0: IsNode>(obj: MeshInstance2D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn MeshInstance2D.set_name(obj: MeshInstance2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn MeshInstance2D.get_name(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.add_child<A0: IsNode>(obj: MeshInstance2D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn MeshInstance2D.remove_child<A0: IsNode>(obj: MeshInstance2D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn MeshInstance2D.reparent<A0: IsNode>(obj: MeshInstance2D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn MeshInstance2D.get_child_count(obj: MeshInstance2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn MeshInstance2D.get_children(obj: MeshInstance2D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn MeshInstance2D.get_child(obj: MeshInstance2D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn MeshInstance2D.has_node(obj: MeshInstance2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn MeshInstance2D.get_node(obj: MeshInstance2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn MeshInstance2D.get_node_or_null(obj: MeshInstance2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn MeshInstance2D.get_parent(obj: MeshInstance2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.find_child(obj: MeshInstance2D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn MeshInstance2D.find_children(obj: MeshInstance2D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn MeshInstance2D.find_parent(obj: MeshInstance2D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn MeshInstance2D.has_node_and_resource(obj: MeshInstance2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn MeshInstance2D.get_node_and_resource(obj: MeshInstance2D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn MeshInstance2D.is_inside_tree(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_part_of_edited_scene(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_ancestor_of<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn MeshInstance2D.is_greater_than<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn MeshInstance2D.get_path(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_path_to<A0: IsNode>(obj: MeshInstance2D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn MeshInstance2D.add_to_group(obj: MeshInstance2D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn MeshInstance2D.remove_from_group(obj: MeshInstance2D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn MeshInstance2D.is_in_group(obj: MeshInstance2D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn MeshInstance2D.move_child<A0: IsNode>(obj: MeshInstance2D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn MeshInstance2D.get_groups(obj: MeshInstance2D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_owner<A0: IsNode>(obj: MeshInstance2D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn MeshInstance2D.get_owner(obj: MeshInstance2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_index(obj: MeshInstance2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn MeshInstance2D.print_tree(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.print_tree_pretty(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_tree_string(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_tree_string_pretty(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_scene_file_path(obj: MeshInstance2D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn MeshInstance2D.get_scene_file_path(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.propagate_notification(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn MeshInstance2D.propagate_call(obj: MeshInstance2D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn MeshInstance2D.set_physics_process(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.get_physics_process_delta_time(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_physics_processing(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_process_delta_time(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.set_process_priority(obj: MeshInstance2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn MeshInstance2D.get_process_priority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_physics_process_priority(obj: MeshInstance2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn MeshInstance2D.get_physics_process_priority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_processing(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_processing_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_shortcut_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_processing_shortcut_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_unhandled_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_processing_unhandled_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_unhandled_key_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_processing_unhandled_key_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_process_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.can_process(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_thread_group(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_process_thread_group(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_thread_messages(obj: MeshInstance2D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn MeshInstance2D.get_process_thread_messages(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_thread_group_order(obj: MeshInstance2D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn MeshInstance2D.get_process_thread_group_order(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.queue_accessibility_update(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_accessibility_element(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_display_folded(obj: MeshInstance2D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn MeshInstance2D.is_displayed_folded(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_process_internal(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_processing_internal(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_physics_process_internal(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_physics_processing_internal(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_physics_interpolation_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_physics_interpolation_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_physics_interpolated(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_physics_interpolated_and_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.reset_physics_interpolation(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_auto_translate_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn MeshInstance2D.get_auto_translate_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.can_auto_translate(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_translation_domain_inherited(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_window(obj: MeshInstance2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_last_exclusive_window(obj: MeshInstance2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_tree(obj: MeshInstance2D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.create_tween(obj: MeshInstance2D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.duplicate(obj: MeshInstance2D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn MeshInstance2D.replace_by<A0: IsNode>(obj: MeshInstance2D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn MeshInstance2D.set_scene_instance_load_placeholder(obj: MeshInstance2D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn MeshInstance2D.get_scene_instance_load_placeholder(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_editable_instance<A0: IsNode>(obj: MeshInstance2D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn MeshInstance2D.is_editable_instance<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn MeshInstance2D.get_viewport(obj: MeshInstance2D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.queue_free(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.request_ready(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_node_ready(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_multiplayer_authority(obj: MeshInstance2D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn MeshInstance2D.get_multiplayer_authority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.is_multiplayer_authority(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.get_multiplayer(obj: MeshInstance2D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.rpc_config(obj: MeshInstance2D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn MeshInstance2D.get_node_rpc_config(obj: MeshInstance2D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_editor_description(obj: MeshInstance2D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn MeshInstance2D.get_editor_description(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.set_unique_name_in_owner(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn MeshInstance2D.is_unique_name_in_owner(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.atr(obj: MeshInstance2D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn MeshInstance2D.atr_n(obj: MeshInstance2D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn MeshInstance2D.rpc(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn MeshInstance2D.rpc_id(obj: MeshInstance2D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn MeshInstance2D.update_configuration_warnings(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn MeshInstance2D.call_deferred_thread_group(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn MeshInstance2D.set_deferred_thread_group(obj: MeshInstance2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn MeshInstance2D.notify_deferred_thread_group(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn MeshInstance2D.call_thread_safe(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn MeshInstance2D.set_thread_safe(obj: MeshInstance2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn MeshInstance2D.notify_thread_safe(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn MeshInstance2D.add_sibling<A0: IsNode>(obj: MeshInstance2D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn MeshInstance2D.set_name(obj: MeshInstance2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn MeshInstance2D.get_name(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.add_child<A0: IsNode>(obj: MeshInstance2D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn MeshInstance2D.remove_child<A0: IsNode>(obj: MeshInstance2D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn MeshInstance2D.reparent<A0: IsNode>(obj: MeshInstance2D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn MeshInstance2D.get_child_count(obj: MeshInstance2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn MeshInstance2D.get_children(obj: MeshInstance2D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn MeshInstance2D.get_child(obj: MeshInstance2D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn MeshInstance2D.has_node(obj: MeshInstance2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn MeshInstance2D.get_node(obj: MeshInstance2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn MeshInstance2D.get_node_or_null(obj: MeshInstance2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn MeshInstance2D.get_parent(obj: MeshInstance2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.find_child(obj: MeshInstance2D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn MeshInstance2D.find_children(obj: MeshInstance2D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn MeshInstance2D.find_parent(obj: MeshInstance2D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn MeshInstance2D.has_node_and_resource(obj: MeshInstance2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn MeshInstance2D.get_node_and_resource(obj: MeshInstance2D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn MeshInstance2D.is_inside_tree(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_part_of_edited_scene(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_ancestor_of<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn MeshInstance2D.is_greater_than<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn MeshInstance2D.get_path(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_path_to<A0: IsNode>(obj: MeshInstance2D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn MeshInstance2D.add_to_group(obj: MeshInstance2D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn MeshInstance2D.remove_from_group(obj: MeshInstance2D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn MeshInstance2D.is_in_group(obj: MeshInstance2D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn MeshInstance2D.move_child<A0: IsNode>(obj: MeshInstance2D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn MeshInstance2D.get_groups(obj: MeshInstance2D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_owner<A0: IsNode>(obj: MeshInstance2D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn MeshInstance2D.get_owner(obj: MeshInstance2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_index(obj: MeshInstance2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn MeshInstance2D.print_tree(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.print_tree_pretty(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_tree_string(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_tree_string_pretty(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_scene_file_path(obj: MeshInstance2D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn MeshInstance2D.get_scene_file_path(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.propagate_notification(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn MeshInstance2D.propagate_call(obj: MeshInstance2D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn MeshInstance2D.set_physics_process(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.get_physics_process_delta_time(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_physics_processing(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_process_delta_time(obj: MeshInstance2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.set_process_priority(obj: MeshInstance2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn MeshInstance2D.get_process_priority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_physics_process_priority(obj: MeshInstance2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn MeshInstance2D.get_physics_process_priority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_processing(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_processing_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_shortcut_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_processing_shortcut_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_unhandled_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_processing_unhandled_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_unhandled_key_input(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_processing_unhandled_key_input(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_process_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.can_process(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_thread_group(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_process_thread_group(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_thread_messages(obj: MeshInstance2D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn MeshInstance2D.get_process_thread_messages(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_thread_group_order(obj: MeshInstance2D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn MeshInstance2D.get_process_thread_group_order(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.queue_accessibility_update(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_accessibility_element(obj: MeshInstance2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_display_folded(obj: MeshInstance2D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn MeshInstance2D.is_displayed_folded(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_process_internal(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_processing_internal(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_physics_process_internal(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_physics_processing_internal(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_physics_interpolation_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_physics_interpolation_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_physics_interpolated(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_physics_interpolated_and_enabled(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.reset_physics_interpolation(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_auto_translate_mode(obj: MeshInstance2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn MeshInstance2D.get_auto_translate_mode(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.can_auto_translate(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_translation_domain_inherited(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_window(obj: MeshInstance2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_last_exclusive_window(obj: MeshInstance2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_tree(obj: MeshInstance2D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.create_tween(obj: MeshInstance2D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.duplicate(obj: MeshInstance2D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn MeshInstance2D.replace_by<A0: IsNode>(obj: MeshInstance2D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn MeshInstance2D.set_scene_instance_load_placeholder(obj: MeshInstance2D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn MeshInstance2D.get_scene_instance_load_placeholder(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_editable_instance<A0: IsNode>(obj: MeshInstance2D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn MeshInstance2D.is_editable_instance<A0: IsNode>(obj: MeshInstance2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn MeshInstance2D.get_viewport(obj: MeshInstance2D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.queue_free(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.request_ready(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_node_ready(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_multiplayer_authority(obj: MeshInstance2D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn MeshInstance2D.get_multiplayer_authority(obj: MeshInstance2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.is_multiplayer_authority(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.get_multiplayer(obj: MeshInstance2D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.rpc_config(obj: MeshInstance2D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn MeshInstance2D.get_node_rpc_config(obj: MeshInstance2D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_editor_description(obj: MeshInstance2D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn MeshInstance2D.get_editor_description(obj: MeshInstance2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.set_unique_name_in_owner(obj: MeshInstance2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn MeshInstance2D.is_unique_name_in_owner(obj: MeshInstance2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.atr(obj: MeshInstance2D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn MeshInstance2D.atr_n(obj: MeshInstance2D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn MeshInstance2D.rpc(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn MeshInstance2D.rpc_id(obj: MeshInstance2D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn MeshInstance2D.update_configuration_warnings(obj: MeshInstance2D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn MeshInstance2D.call_deferred_thread_group(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn MeshInstance2D.set_deferred_thread_group(obj: MeshInstance2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn MeshInstance2D.notify_deferred_thread_group(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn MeshInstance2D.call_thread_safe(obj: MeshInstance2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn MeshInstance2D.set_thread_safe(obj: MeshInstance2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn MeshInstance2D.notify_thread_safe(obj: MeshInstance2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

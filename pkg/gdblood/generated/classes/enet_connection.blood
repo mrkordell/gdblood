@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ENetConnection` (inherits `RefCounted`).
 @derive(Copy)
 pub struct ENetConnection {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ENET_CONNECTION: str = "ENetConnection"
 
-pub fn ENetConnection.from_raw(raw: std.ffi.MutPtr<u8>) -> ENetConnection { ENetConnection { raw } }
+pub fn ENetConnection.from_id(id: u64) -> ENetConnection { ENetConnection { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ENetConnection.none() -> ENetConnection { ENetConnection { raw: std.ffi.MutPtr.null() } }
-pub fn ENetConnection.is_null(obj: ENetConnection) -> bool { obj.raw.is_null() }
-pub fn ENetConnection.as_gd(obj: ENetConnection) -> Gd<ENetConnection> { Gd.from_raw(obj.raw) }
-pub fn ENetConnection.from_gd(handle: Gd<ENetConnection>) -> ENetConnection { ENetConnection { raw: handle.raw } }
+pub fn ENetConnection.none() -> ENetConnection { ENetConnection { id: 0 } }
+pub fn ENetConnection.is_null(obj: ENetConnection) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ENetConnection.is_alive(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ENetConnection.as_gd(obj: ENetConnection) -> Gd<ENetConnection> { Gd.from_id(obj.id) }
+pub fn ENetConnection.from_gd(handle: Gd<ENetConnection>) -> ENetConnection { ENetConnection { id: handle.id } }
 pub fn ENetConnection.new() -> Ref<ENetConnection> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ENetConnection")
-    adopt_ref(ENetConnection.from_raw(_raw), _raw)
+    let _id = construct_id("ENetConnection")
+    adopt_ref(ENetConnection.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ENetConnection.retain(obj: ENetConnection) -> Ref<ENetConnection> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ENetConnection` if it is one.
 pub fn ENetConnection.downcast(obj: Object) -> Option<ENetConnection> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ENetConnection") { .Some(ENetConnection { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ENetConnection") { .Some(ENetConnection { id: obj.id }) } else { .None }
 }
-pub fn ENetConnection.as_ref_counted(obj: ENetConnection) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ENetConnection.as_object(obj: ENetConnection) -> Object { Object { raw: obj.raw } }
+pub fn ENetConnection.as_ref_counted(obj: ENetConnection) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ENetConnection.as_object(obj: ENetConnection) -> Object { Object { id: obj.id } }
 
 /// `ENetConnection`, or a class that extends it.
 pub trait IsENetConnection { fn to_enet_connection(x: Self) -> ENetConnection }
@@ -40,9 +45,9 @@ impl IsObject for ENetConnection { fn to_object(x: ENetConnection) -> Object { E
 impl GodotType for ENetConnection {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ENetConnection" }
-    fn to_variant(x: ENetConnection) -> Variant { .Object(ENetConnection.as_object(x)) }
+    fn to_variant(move x: ENetConnection) -> Variant { .Object(ENetConnection.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ENetConnection> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ENetConnection.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ENetConnection.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -62,7 +67,7 @@ pub const ENET_CONNECTION_HOST_TOTAL_RECEIVED_DATA: i64 = 2
 pub const ENET_CONNECTION_HOST_TOTAL_RECEIVED_PACKETS: i64 = 3
 pub fn ENetConnection.create_host_bound(obj: ENetConnection, bind_address: str, bind_port: i64, max_peers: i64 = 32, max_channels: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("create_host_bound").view_of(), 1515002313)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(bind_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bind_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_peers)
@@ -73,7 +78,7 @@ pub fn ENetConnection.create_host_bound(obj: ENetConnection, bind_address: str, 
 }
 pub fn ENetConnection.create_host(obj: ENetConnection, max_peers: i64 = 32, max_channels: i64 = 0, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("create_host").view_of(), 117198950)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_peers)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_channels)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(in_bandwidth)
@@ -82,45 +87,43 @@ pub fn ENetConnection.create_host(obj: ENetConnection, max_peers: i64 = 32, max_
 }
 pub fn ENetConnection.destroy(obj: ENetConnection) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("destroy").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn ENetConnection.connect_to_host(obj: ENetConnection, address: str, port: i64, channels: i64 = 0, data: i64 = 0) -> Option<Ref<ENetPacketPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("connect_to_host").view_of(), 2171300490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channels)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(data)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ENetPacketPeer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ENetPacketPeer.from_id(_id), _id)) }
 }
 pub fn ENetConnection.r#service(obj: ENetConnection, timeout: i64 = 0) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("service").view_of(), 2402345344)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(timeout)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn ENetConnection.flush(obj: ENetConnection) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("flush").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn ENetConnection.bandwidth_limit(obj: ENetConnection, in_bandwidth: i64 = 0, out_bandwidth: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("bandwidth_limit").view_of(), 2302169788)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(in_bandwidth)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(out_bandwidth)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ENetConnection.channel_limit(obj: ENetConnection, limit: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("channel_limit").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), limit)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, limit)
 }
 pub fn ENetConnection.broadcast(obj: ENetConnection, channel: i64, packet: Vec<u8>, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("broadcast").view_of(), 2772371345)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channel)
     push_value_packed_byte_array(packet)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -129,49 +132,49 @@ pub fn ENetConnection.broadcast(obj: ENetConnection, channel: i64, packet: Vec<u
 }
 pub fn ENetConnection.compress(obj: ENetConnection, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("compress").view_of(), 2660215187)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn ENetConnection.dtls_server_setup<A0: IsTLSOptions>(obj: ENetConnection, server_options: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _server_options = IsTLSOptions.to_tlsoptions(server_options)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("dtls_server_setup").view_of(), 1262296096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_server_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_server_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn ENetConnection.dtls_client_setup(obj: ENetConnection, hostname: str, client_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ENetConnection.dtls_client_setup(obj: ENetConnection, hostname: str, client_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("dtls_client_setup").view_of(), 1966198364)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(hostname).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(client_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(client_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ENetConnection.refuse_new_connections(obj: ENetConnection, refuse: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("refuse_new_connections").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if refuse { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if refuse { 1 } else { 0 })
 }
 pub fn ENetConnection.pop_statistic(obj: ENetConnection, statistic: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("pop_statistic").view_of(), 2166904170)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(statistic)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn ENetConnection.get_max_channels(obj: ENetConnection) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("get_max_channels").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetConnection.get_local_port(obj: ENetConnection) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("get_local_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetConnection.get_peers(obj: ENetConnection) -> Held<Vec<ENetPacketPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("get_peers").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => ENetPacketPeer.from_raw(read_variant_object_raw(_e)) }, _box)
+    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => ENetPacketPeer.from_id(read_variant_object_id(_e)) }, _box)
 }
 pub fn ENetConnection.socket_send(obj: ENetConnection, destination_address: str, destination_port: i64, packet: Vec<u8>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetConnection").view_of(), std.bytes.of_str("socket_send").view_of(), 1100646812)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(destination_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(destination_port)
     push_value_packed_byte_array(packet)
@@ -180,7 +183,7 @@ pub fn ENetConnection.socket_send(obj: ENetConnection, destination_address: str,
 }
 
 // Inherited from RefCounted.
-pub fn ENetConnection.init_ref(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ENetConnection.reference(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ENetConnection.unreference(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ENetConnection.get_reference_count(obj: ENetConnection) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ENetConnection.init_ref(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ENetConnection.reference(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ENetConnection.unreference(obj: ENetConnection) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ENetConnection.get_reference_count(obj: ENetConnection) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

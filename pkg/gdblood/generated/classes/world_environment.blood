@@ -6,73 +6,72 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `WorldEnvironment` (inherits `Node`).
 @derive(Copy)
 pub struct WorldEnvironment {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WORLD_ENVIRONMENT: str = "WorldEnvironment"
 
-pub fn WorldEnvironment.from_raw(raw: std.ffi.MutPtr<u8>) -> WorldEnvironment { WorldEnvironment { raw } }
+pub fn WorldEnvironment.from_id(id: u64) -> WorldEnvironment { WorldEnvironment { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn WorldEnvironment.none() -> WorldEnvironment { WorldEnvironment { raw: std.ffi.MutPtr.null() } }
-pub fn WorldEnvironment.is_null(obj: WorldEnvironment) -> bool { obj.raw.is_null() }
-pub fn WorldEnvironment.as_gd(obj: WorldEnvironment) -> Gd<WorldEnvironment> { Gd.from_raw(obj.raw) }
-pub fn WorldEnvironment.from_gd(handle: Gd<WorldEnvironment>) -> WorldEnvironment { WorldEnvironment { raw: handle.raw } }
+pub fn WorldEnvironment.none() -> WorldEnvironment { WorldEnvironment { id: 0 } }
+pub fn WorldEnvironment.is_null(obj: WorldEnvironment) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn WorldEnvironment.is_alive(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn WorldEnvironment.as_gd(obj: WorldEnvironment) -> Gd<WorldEnvironment> { Gd.from_id(obj.id) }
+pub fn WorldEnvironment.from_gd(handle: Gd<WorldEnvironment>) -> WorldEnvironment { WorldEnvironment { id: handle.id } }
 pub fn WorldEnvironment.new() -> WorldEnvironment needs { gdblood_sys.GdExtensionDispatch } {
-    WorldEnvironment.from_raw(construct_raw("WorldEnvironment"))
+    WorldEnvironment.from_id(construct_id("WorldEnvironment"))
 }
 /// Returns the object as `WorldEnvironment` if it is one.
 pub fn WorldEnvironment.downcast(obj: Object) -> Option<WorldEnvironment> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("WorldEnvironment") { .Some(WorldEnvironment { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("WorldEnvironment") { .Some(WorldEnvironment { id: obj.id }) } else { .None }
 }
-pub fn WorldEnvironment.as_node(obj: WorldEnvironment) -> Node { Node { raw: obj.raw } }
-pub fn WorldEnvironment.as_object(obj: WorldEnvironment) -> Object { Object { raw: obj.raw } }
+pub fn WorldEnvironment.as_node(obj: WorldEnvironment) -> Node { Node { id: obj.id } }
+pub fn WorldEnvironment.as_object(obj: WorldEnvironment) -> Object { Object { id: obj.id } }
 
 impl IsNode for WorldEnvironment { fn to_node(x: WorldEnvironment) -> Node { WorldEnvironment.as_node(x) } }
 impl IsObject for WorldEnvironment { fn to_object(x: WorldEnvironment) -> Object { WorldEnvironment.as_object(x) } }
 impl GodotType for WorldEnvironment {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "WorldEnvironment" }
-    fn to_variant(x: WorldEnvironment) -> Variant { .Object(WorldEnvironment.as_object(x)) }
+    fn to_variant(move x: WorldEnvironment) -> Variant { .Object(WorldEnvironment.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WorldEnvironment> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WorldEnvironment.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WorldEnvironment.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn WorldEnvironment.set_environment<A0: IsEnvironment>(obj: WorldEnvironment, env: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _env = IsEnvironment.to_environment(env)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("set_environment").view_of(), 4143518816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_env.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _env.id)
 }
 pub fn WorldEnvironment.get_environment(obj: WorldEnvironment) -> Option<Ref<Environment>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("get_environment").view_of(), 3082064660)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Environment.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Environment.from_id(_id), _id)) }
 }
 pub fn WorldEnvironment.set_camera_attributes<A0: IsCameraAttributes>(obj: WorldEnvironment, camera_attributes: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _camera_attributes = IsCameraAttributes.to_camera_attributes(camera_attributes)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("set_camera_attributes").view_of(), 2817810567)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_camera_attributes.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _camera_attributes.id)
 }
 pub fn WorldEnvironment.get_camera_attributes(obj: WorldEnvironment) -> Option<Ref<CameraAttributes>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("get_camera_attributes").view_of(), 3921283215)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(CameraAttributes.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(CameraAttributes.from_id(_id), _id)) }
 }
 pub fn WorldEnvironment.set_compositor<A0: IsCompositor>(obj: WorldEnvironment, compositor: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _compositor = IsCompositor.to_compositor(compositor)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("set_compositor").view_of(), 1586754307)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_compositor.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _compositor.id)
 }
 pub fn WorldEnvironment.get_compositor(obj: WorldEnvironment) -> Option<Ref<Compositor>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorldEnvironment").view_of(), std.bytes.of_str("get_compositor").view_of(), 3647707413)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Compositor.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Compositor.from_id(_id), _id)) }
 }
 pub fn WorldEnvironment.on_ready<T: Class + std.Storable + std.Portable>(obj: WorldEnvironment, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(WorldEnvironment.as_object(obj), "WorldEnvironment", "ready", me, handler.name, flags) }
 pub fn WorldEnvironment.on_renamed<T: Class + std.Storable + std.Portable>(obj: WorldEnvironment, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(WorldEnvironment.as_object(obj), "WorldEnvironment", "renamed", me, handler.name, flags) }
@@ -87,122 +86,122 @@ pub fn WorldEnvironment.on_editor_description_changed<T: Class + std.Storable + 
 pub fn WorldEnvironment.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: WorldEnvironment, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(WorldEnvironment.as_object(obj), "WorldEnvironment", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node.
-pub fn WorldEnvironment.add_sibling<A0: IsNode>(obj: WorldEnvironment, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn WorldEnvironment.set_name(obj: WorldEnvironment, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn WorldEnvironment.get_name(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.add_child<A0: IsNode>(obj: WorldEnvironment, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn WorldEnvironment.remove_child<A0: IsNode>(obj: WorldEnvironment, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn WorldEnvironment.reparent<A0: IsNode>(obj: WorldEnvironment, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn WorldEnvironment.get_child_count(obj: WorldEnvironment, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn WorldEnvironment.get_children(obj: WorldEnvironment, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn WorldEnvironment.get_child(obj: WorldEnvironment, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn WorldEnvironment.has_node(obj: WorldEnvironment, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn WorldEnvironment.get_node(obj: WorldEnvironment, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn WorldEnvironment.get_node_or_null(obj: WorldEnvironment, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn WorldEnvironment.get_parent(obj: WorldEnvironment) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.find_child(obj: WorldEnvironment, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn WorldEnvironment.find_children(obj: WorldEnvironment, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn WorldEnvironment.find_parent(obj: WorldEnvironment, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn WorldEnvironment.has_node_and_resource(obj: WorldEnvironment, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn WorldEnvironment.get_node_and_resource(obj: WorldEnvironment, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn WorldEnvironment.is_inside_tree(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_part_of_edited_scene(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_ancestor_of<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn WorldEnvironment.is_greater_than<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn WorldEnvironment.get_path(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_path_to<A0: IsNode>(obj: WorldEnvironment, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn WorldEnvironment.add_to_group(obj: WorldEnvironment, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn WorldEnvironment.remove_from_group(obj: WorldEnvironment, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn WorldEnvironment.is_in_group(obj: WorldEnvironment, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn WorldEnvironment.move_child<A0: IsNode>(obj: WorldEnvironment, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn WorldEnvironment.get_groups(obj: WorldEnvironment) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_owner<A0: IsNode>(obj: WorldEnvironment, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn WorldEnvironment.get_owner(obj: WorldEnvironment) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_index(obj: WorldEnvironment, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn WorldEnvironment.print_tree(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.print_tree_pretty(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_tree_string(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_tree_string_pretty(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_scene_file_path(obj: WorldEnvironment, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn WorldEnvironment.get_scene_file_path(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.propagate_notification(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn WorldEnvironment.propagate_call(obj: WorldEnvironment, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn WorldEnvironment.set_physics_process(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.get_physics_process_delta_time(obj: WorldEnvironment) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_physics_processing(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_process_delta_time(obj: WorldEnvironment) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.set_process_priority(obj: WorldEnvironment, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn WorldEnvironment.get_process_priority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_physics_process_priority(obj: WorldEnvironment, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn WorldEnvironment.get_physics_process_priority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_processing(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_processing_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_shortcut_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_processing_shortcut_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_unhandled_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_processing_unhandled_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_unhandled_key_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_processing_unhandled_key_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn WorldEnvironment.get_process_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.can_process(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_thread_group(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn WorldEnvironment.get_process_thread_group(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_thread_messages(obj: WorldEnvironment, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn WorldEnvironment.get_process_thread_messages(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_thread_group_order(obj: WorldEnvironment, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn WorldEnvironment.get_process_thread_group_order(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.queue_accessibility_update(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_accessibility_element(obj: WorldEnvironment) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_display_folded(obj: WorldEnvironment, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn WorldEnvironment.is_displayed_folded(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_process_internal(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_processing_internal(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_physics_process_internal(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_physics_processing_internal(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_physics_interpolation_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn WorldEnvironment.get_physics_interpolation_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_physics_interpolated(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_physics_interpolated_and_enabled(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.reset_physics_interpolation(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_auto_translate_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn WorldEnvironment.get_auto_translate_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.can_auto_translate(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_translation_domain_inherited(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_window(obj: WorldEnvironment) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_last_exclusive_window(obj: WorldEnvironment) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_tree(obj: WorldEnvironment) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.create_tween(obj: WorldEnvironment) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.duplicate(obj: WorldEnvironment, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn WorldEnvironment.replace_by<A0: IsNode>(obj: WorldEnvironment, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn WorldEnvironment.set_scene_instance_load_placeholder(obj: WorldEnvironment, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn WorldEnvironment.get_scene_instance_load_placeholder(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_editable_instance<A0: IsNode>(obj: WorldEnvironment, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn WorldEnvironment.is_editable_instance<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn WorldEnvironment.get_viewport(obj: WorldEnvironment) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.queue_free(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.request_ready(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_node_ready(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_multiplayer_authority(obj: WorldEnvironment, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn WorldEnvironment.get_multiplayer_authority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.is_multiplayer_authority(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.get_multiplayer(obj: WorldEnvironment) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.rpc_config(obj: WorldEnvironment, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn WorldEnvironment.get_node_rpc_config(obj: WorldEnvironment) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_editor_description(obj: WorldEnvironment, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn WorldEnvironment.get_editor_description(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.set_unique_name_in_owner(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn WorldEnvironment.is_unique_name_in_owner(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.atr(obj: WorldEnvironment, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn WorldEnvironment.atr_n(obj: WorldEnvironment, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn WorldEnvironment.rpc(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn WorldEnvironment.rpc_id(obj: WorldEnvironment, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn WorldEnvironment.update_configuration_warnings(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn WorldEnvironment.call_deferred_thread_group(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn WorldEnvironment.set_deferred_thread_group(obj: WorldEnvironment, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn WorldEnvironment.notify_deferred_thread_group(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn WorldEnvironment.call_thread_safe(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn WorldEnvironment.set_thread_safe(obj: WorldEnvironment, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn WorldEnvironment.notify_thread_safe(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn WorldEnvironment.add_sibling<A0: IsNode>(obj: WorldEnvironment, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn WorldEnvironment.set_name(obj: WorldEnvironment, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn WorldEnvironment.get_name(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.add_child<A0: IsNode>(obj: WorldEnvironment, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn WorldEnvironment.remove_child<A0: IsNode>(obj: WorldEnvironment, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn WorldEnvironment.reparent<A0: IsNode>(obj: WorldEnvironment, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn WorldEnvironment.get_child_count(obj: WorldEnvironment, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn WorldEnvironment.get_children(obj: WorldEnvironment, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn WorldEnvironment.get_child(obj: WorldEnvironment, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn WorldEnvironment.has_node(obj: WorldEnvironment, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn WorldEnvironment.get_node(obj: WorldEnvironment, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn WorldEnvironment.get_node_or_null(obj: WorldEnvironment, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn WorldEnvironment.get_parent(obj: WorldEnvironment) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.find_child(obj: WorldEnvironment, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn WorldEnvironment.find_children(obj: WorldEnvironment, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn WorldEnvironment.find_parent(obj: WorldEnvironment, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn WorldEnvironment.has_node_and_resource(obj: WorldEnvironment, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn WorldEnvironment.get_node_and_resource(obj: WorldEnvironment, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn WorldEnvironment.is_inside_tree(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_part_of_edited_scene(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_ancestor_of<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn WorldEnvironment.is_greater_than<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn WorldEnvironment.get_path(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_path_to<A0: IsNode>(obj: WorldEnvironment, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn WorldEnvironment.add_to_group(obj: WorldEnvironment, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn WorldEnvironment.remove_from_group(obj: WorldEnvironment, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn WorldEnvironment.is_in_group(obj: WorldEnvironment, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn WorldEnvironment.move_child<A0: IsNode>(obj: WorldEnvironment, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn WorldEnvironment.get_groups(obj: WorldEnvironment) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_owner<A0: IsNode>(obj: WorldEnvironment, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn WorldEnvironment.get_owner(obj: WorldEnvironment) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_index(obj: WorldEnvironment, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn WorldEnvironment.print_tree(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.print_tree_pretty(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_tree_string(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_tree_string_pretty(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_scene_file_path(obj: WorldEnvironment, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn WorldEnvironment.get_scene_file_path(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.propagate_notification(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn WorldEnvironment.propagate_call(obj: WorldEnvironment, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn WorldEnvironment.set_physics_process(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.get_physics_process_delta_time(obj: WorldEnvironment) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_physics_processing(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_process_delta_time(obj: WorldEnvironment) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.set_process_priority(obj: WorldEnvironment, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn WorldEnvironment.get_process_priority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_physics_process_priority(obj: WorldEnvironment, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn WorldEnvironment.get_physics_process_priority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_processing(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_processing_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_shortcut_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_processing_shortcut_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_unhandled_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_processing_unhandled_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_unhandled_key_input(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_processing_unhandled_key_input(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn WorldEnvironment.get_process_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.can_process(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_thread_group(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn WorldEnvironment.get_process_thread_group(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_thread_messages(obj: WorldEnvironment, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn WorldEnvironment.get_process_thread_messages(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_thread_group_order(obj: WorldEnvironment, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn WorldEnvironment.get_process_thread_group_order(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.queue_accessibility_update(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_accessibility_element(obj: WorldEnvironment) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_display_folded(obj: WorldEnvironment, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn WorldEnvironment.is_displayed_folded(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_process_internal(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_processing_internal(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_physics_process_internal(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_physics_processing_internal(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_physics_interpolation_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn WorldEnvironment.get_physics_interpolation_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_physics_interpolated(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_physics_interpolated_and_enabled(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.reset_physics_interpolation(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_auto_translate_mode(obj: WorldEnvironment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn WorldEnvironment.get_auto_translate_mode(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.can_auto_translate(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_translation_domain_inherited(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_window(obj: WorldEnvironment) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_last_exclusive_window(obj: WorldEnvironment) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_tree(obj: WorldEnvironment) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.create_tween(obj: WorldEnvironment) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.duplicate(obj: WorldEnvironment, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn WorldEnvironment.replace_by<A0: IsNode>(obj: WorldEnvironment, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn WorldEnvironment.set_scene_instance_load_placeholder(obj: WorldEnvironment, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn WorldEnvironment.get_scene_instance_load_placeholder(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_editable_instance<A0: IsNode>(obj: WorldEnvironment, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn WorldEnvironment.is_editable_instance<A0: IsNode>(obj: WorldEnvironment, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn WorldEnvironment.get_viewport(obj: WorldEnvironment) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.queue_free(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.request_ready(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_node_ready(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_multiplayer_authority(obj: WorldEnvironment, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn WorldEnvironment.get_multiplayer_authority(obj: WorldEnvironment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.is_multiplayer_authority(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.get_multiplayer(obj: WorldEnvironment) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.rpc_config(obj: WorldEnvironment, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn WorldEnvironment.get_node_rpc_config(obj: WorldEnvironment) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_editor_description(obj: WorldEnvironment, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn WorldEnvironment.get_editor_description(obj: WorldEnvironment) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.set_unique_name_in_owner(obj: WorldEnvironment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn WorldEnvironment.is_unique_name_in_owner(obj: WorldEnvironment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.atr(obj: WorldEnvironment, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn WorldEnvironment.atr_n(obj: WorldEnvironment, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn WorldEnvironment.rpc(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn WorldEnvironment.rpc_id(obj: WorldEnvironment, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn WorldEnvironment.update_configuration_warnings(obj: WorldEnvironment) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn WorldEnvironment.call_deferred_thread_group(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn WorldEnvironment.set_deferred_thread_group(obj: WorldEnvironment, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn WorldEnvironment.notify_deferred_thread_group(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn WorldEnvironment.call_thread_safe(obj: WorldEnvironment, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn WorldEnvironment.set_thread_safe(obj: WorldEnvironment, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn WorldEnvironment.notify_thread_safe(obj: WorldEnvironment, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

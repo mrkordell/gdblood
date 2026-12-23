@@ -6,39 +6,44 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Geometry3D` (inherits `Object`).
 @derive(Copy)
 pub struct Geometry3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GEOMETRY3D: str = "Geometry3D"
 
-pub fn Geometry3D.from_raw(raw: std.ffi.MutPtr<u8>) -> Geometry3D { Geometry3D { raw } }
+pub fn Geometry3D.from_id(id: u64) -> Geometry3D { Geometry3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Geometry3D.none() -> Geometry3D { Geometry3D { raw: std.ffi.MutPtr.null() } }
-pub fn Geometry3D.is_null(obj: Geometry3D) -> bool { obj.raw.is_null() }
-pub fn Geometry3D.as_gd(obj: Geometry3D) -> Gd<Geometry3D> { Gd.from_raw(obj.raw) }
-pub fn Geometry3D.from_gd(handle: Gd<Geometry3D>) -> Geometry3D { Geometry3D { raw: handle.raw } }
+pub fn Geometry3D.none() -> Geometry3D { Geometry3D { id: 0 } }
+pub fn Geometry3D.is_null(obj: Geometry3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Geometry3D.is_alive(obj: Geometry3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Geometry3D.as_gd(obj: Geometry3D) -> Gd<Geometry3D> { Gd.from_id(obj.id) }
+pub fn Geometry3D.from_gd(handle: Gd<Geometry3D>) -> Geometry3D { Geometry3D { id: handle.id } }
 pub fn Geometry3D.singleton() -> Geometry3D needs { gdblood_sys.GdExtensionDispatch } {
-    Geometry3D.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Geometry3D").view_of()) ?? std.ffi.MutPtr.null())
+    Geometry3D.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Geometry3D").view_of()))
 }
 /// Returns the object as `Geometry3D` if it is one.
 pub fn Geometry3D.downcast(obj: Object) -> Option<Geometry3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Geometry3D") { .Some(Geometry3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Geometry3D") { .Some(Geometry3D { id: obj.id }) } else { .None }
 }
-pub fn Geometry3D.as_object(obj: Geometry3D) -> Object { Object { raw: obj.raw } }
+pub fn Geometry3D.as_object(obj: Geometry3D) -> Object { Object { id: obj.id } }
 
 impl IsObject for Geometry3D { fn to_object(x: Geometry3D) -> Object { Geometry3D.as_object(x) } }
 impl GodotType for Geometry3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Geometry3D" }
-    fn to_variant(x: Geometry3D) -> Variant { .Object(Geometry3D.as_object(x)) }
+    fn to_variant(move x: Geometry3D) -> Variant { .Object(Geometry3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Geometry3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Geometry3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Geometry3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Geometry3D.compute_convex_mesh_points(obj: Geometry3D, planes: Vec<Plane>) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("compute_convex_mesh_points").view_of(), 1936902142)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_elements(planes) { _e => push_value_plane(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(36)
@@ -48,7 +53,7 @@ pub fn Geometry3D.compute_convex_mesh_points(obj: Geometry3D, planes: Vec<Plane>
 }
 pub fn Geometry3D.build_box_planes(obj: Geometry3D, extents: Vector3) -> Vec<Plane> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("build_box_planes").view_of(), 3622277145)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(extents.x, extents.y, extents.z)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_plane(_e) }
@@ -57,7 +62,7 @@ pub fn Geometry3D.build_box_planes(obj: Geometry3D, extents: Vector3) -> Vec<Pla
 }
 pub fn Geometry3D.build_cylinder_planes(obj: Geometry3D, radius: f64, height: f64, sides: i64, axis: i64 = 2) -> Vec<Plane> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("build_cylinder_planes").view_of(), 449920067)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(radius)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(sides)
@@ -69,7 +74,7 @@ pub fn Geometry3D.build_cylinder_planes(obj: Geometry3D, radius: f64, height: f6
 }
 pub fn Geometry3D.build_capsule_planes(obj: Geometry3D, radius: f64, height: f64, sides: i64, lats: i64, axis: i64 = 2) -> Vec<Plane> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("build_capsule_planes").view_of(), 2113592876)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(radius)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(sides)
@@ -82,7 +87,7 @@ pub fn Geometry3D.build_capsule_planes(obj: Geometry3D, radius: f64, height: f64
 }
 pub fn Geometry3D.get_closest_points_between_segments(obj: Geometry3D, p1: Vector3, p2: Vector3, q1: Vector3, q2: Vector3) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("get_closest_points_between_segments").view_of(), 1056373962)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(p1.x, p1.y, p1.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(p2.x, p2.y, p2.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(q1.x, q1.y, q1.z)
@@ -94,7 +99,7 @@ pub fn Geometry3D.get_closest_points_between_segments(obj: Geometry3D, p1: Vecto
 }
 pub fn Geometry3D.get_closest_point_to_segment(obj: Geometry3D, point: Vector3, s1: Vector3, s2: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("get_closest_point_to_segment").view_of(), 2168193209)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(point.x, point.y, point.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(s1.x, s1.y, s1.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(s2.x, s2.y, s2.z)
@@ -103,7 +108,7 @@ pub fn Geometry3D.get_closest_point_to_segment(obj: Geometry3D, point: Vector3, 
 }
 pub fn Geometry3D.get_closest_point_to_segment_uncapped(obj: Geometry3D, point: Vector3, s1: Vector3, s2: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("get_closest_point_to_segment_uncapped").view_of(), 2168193209)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(point.x, point.y, point.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(s1.x, s1.y, s1.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(s2.x, s2.y, s2.z)
@@ -112,7 +117,7 @@ pub fn Geometry3D.get_closest_point_to_segment_uncapped(obj: Geometry3D, point: 
 }
 pub fn Geometry3D.get_triangle_barycentric_coords(obj: Geometry3D, point: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("get_triangle_barycentric_coords").view_of(), 1362048029)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(point.x, point.y, point.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(a.x, a.y, a.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(b.x, b.y, b.z)
@@ -122,7 +127,7 @@ pub fn Geometry3D.get_triangle_barycentric_coords(obj: Geometry3D, point: Vector
 }
 pub fn Geometry3D.ray_intersects_triangle(obj: Geometry3D, from: Vector3, dir: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("ray_intersects_triangle").view_of(), 1718655448)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from.x, from.y, from.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(dir.x, dir.y, dir.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(a.x, a.y, a.z)
@@ -133,7 +138,7 @@ pub fn Geometry3D.ray_intersects_triangle(obj: Geometry3D, from: Vector3, dir: V
 }
 pub fn Geometry3D.segment_intersects_triangle(obj: Geometry3D, from: Vector3, to: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("segment_intersects_triangle").view_of(), 1718655448)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from.x, from.y, from.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(to.x, to.y, to.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(a.x, a.y, a.z)
@@ -144,7 +149,7 @@ pub fn Geometry3D.segment_intersects_triangle(obj: Geometry3D, from: Vector3, to
 }
 pub fn Geometry3D.segment_intersects_sphere(obj: Geometry3D, from: Vector3, to: Vector3, sphere_position: Vector3, sphere_radius: f64) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("segment_intersects_sphere").view_of(), 4080141172)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from.x, from.y, from.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(to.x, to.y, to.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(sphere_position.x, sphere_position.y, sphere_position.z)
@@ -156,7 +161,7 @@ pub fn Geometry3D.segment_intersects_sphere(obj: Geometry3D, from: Vector3, to: 
 }
 pub fn Geometry3D.segment_intersects_cylinder(obj: Geometry3D, from: Vector3, to: Vector3, height: f64, radius: f64) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("segment_intersects_cylinder").view_of(), 2361316491)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from.x, from.y, from.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(to.x, to.y, to.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(height)
@@ -168,7 +173,7 @@ pub fn Geometry3D.segment_intersects_cylinder(obj: Geometry3D, from: Vector3, to
 }
 pub fn Geometry3D.segment_intersects_convex(obj: Geometry3D, from: Vector3, to: Vector3, planes: Vec<Plane>) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("segment_intersects_convex").view_of(), 537425332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from.x, from.y, from.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(to.x, to.y, to.z)
     push_value_elements(planes) { _e => push_value_plane(_e) }
@@ -180,7 +185,7 @@ pub fn Geometry3D.segment_intersects_convex(obj: Geometry3D, from: Vector3, to: 
 }
 pub fn Geometry3D.clip_polygon(obj: Geometry3D, points: Vec<Vector3>, plane: Plane) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("clip_polygon").view_of(), 2603188319)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector3_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(36)
     stage_plane(plane)
@@ -192,7 +197,7 @@ pub fn Geometry3D.clip_polygon(obj: Geometry3D, points: Vec<Vector3>, plane: Pla
 }
 pub fn Geometry3D.tetrahedralize_delaunay(obj: Geometry3D, points: Vec<Vector3>) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry3D").view_of(), std.bytes.of_str("tetrahedralize_delaunay").view_of(), 1230191221)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector3_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(36)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)

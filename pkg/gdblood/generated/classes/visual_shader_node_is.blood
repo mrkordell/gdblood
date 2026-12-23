@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `VisualShaderNodeIs` (inherits `VisualShaderNode`).
 @derive(Copy)
 pub struct VisualShaderNodeIs {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_VISUAL_SHADER_NODE_IS: str = "VisualShaderNodeIs"
 
-pub fn VisualShaderNodeIs.from_raw(raw: std.ffi.MutPtr<u8>) -> VisualShaderNodeIs { VisualShaderNodeIs { raw } }
+pub fn VisualShaderNodeIs.from_id(id: u64) -> VisualShaderNodeIs { VisualShaderNodeIs { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn VisualShaderNodeIs.none() -> VisualShaderNodeIs { VisualShaderNodeIs { raw: std.ffi.MutPtr.null() } }
-pub fn VisualShaderNodeIs.is_null(obj: VisualShaderNodeIs) -> bool { obj.raw.is_null() }
-pub fn VisualShaderNodeIs.as_gd(obj: VisualShaderNodeIs) -> Gd<VisualShaderNodeIs> { Gd.from_raw(obj.raw) }
-pub fn VisualShaderNodeIs.from_gd(handle: Gd<VisualShaderNodeIs>) -> VisualShaderNodeIs { VisualShaderNodeIs { raw: handle.raw } }
+pub fn VisualShaderNodeIs.none() -> VisualShaderNodeIs { VisualShaderNodeIs { id: 0 } }
+pub fn VisualShaderNodeIs.is_null(obj: VisualShaderNodeIs) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn VisualShaderNodeIs.is_alive(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn VisualShaderNodeIs.as_gd(obj: VisualShaderNodeIs) -> Gd<VisualShaderNodeIs> { Gd.from_id(obj.id) }
+pub fn VisualShaderNodeIs.from_gd(handle: Gd<VisualShaderNodeIs>) -> VisualShaderNodeIs { VisualShaderNodeIs { id: handle.id } }
 pub fn VisualShaderNodeIs.new() -> Ref<VisualShaderNodeIs> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("VisualShaderNodeIs")
-    adopt_ref(VisualShaderNodeIs.from_raw(_raw), _raw)
+    let _id = construct_id("VisualShaderNodeIs")
+    adopt_ref(VisualShaderNodeIs.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn VisualShaderNodeIs.retain(obj: VisualShaderNodeIs) -> Ref<VisualShaderNodeIs> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `VisualShaderNodeIs` if it is one.
 pub fn VisualShaderNodeIs.downcast(obj: Object) -> Option<VisualShaderNodeIs> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("VisualShaderNodeIs") { .Some(VisualShaderNodeIs { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("VisualShaderNodeIs") { .Some(VisualShaderNodeIs { id: obj.id }) } else { .None }
 }
-pub fn VisualShaderNodeIs.as_visual_shader_node(obj: VisualShaderNodeIs) -> VisualShaderNode { VisualShaderNode { raw: obj.raw } }
-pub fn VisualShaderNodeIs.as_resource(obj: VisualShaderNodeIs) -> Resource { Resource { raw: obj.raw } }
-pub fn VisualShaderNodeIs.as_ref_counted(obj: VisualShaderNodeIs) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn VisualShaderNodeIs.as_object(obj: VisualShaderNodeIs) -> Object { Object { raw: obj.raw } }
+pub fn VisualShaderNodeIs.as_visual_shader_node(obj: VisualShaderNodeIs) -> VisualShaderNode { VisualShaderNode { id: obj.id } }
+pub fn VisualShaderNodeIs.as_resource(obj: VisualShaderNodeIs) -> Resource { Resource { id: obj.id } }
+pub fn VisualShaderNodeIs.as_ref_counted(obj: VisualShaderNodeIs) -> RefCounted { RefCounted { id: obj.id } }
+pub fn VisualShaderNodeIs.as_object(obj: VisualShaderNodeIs) -> Object { Object { id: obj.id } }
 
 impl IsVisualShaderNode for VisualShaderNodeIs { fn to_visual_shader_node(x: VisualShaderNodeIs) -> VisualShaderNode { VisualShaderNodeIs.as_visual_shader_node(x) } }
 impl IsResource for VisualShaderNodeIs { fn to_resource(x: VisualShaderNodeIs) -> Resource { VisualShaderNodeIs.as_resource(x) } }
@@ -41,9 +46,9 @@ impl IsObject for VisualShaderNodeIs { fn to_object(x: VisualShaderNodeIs) -> Ob
 impl GodotType for VisualShaderNodeIs {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "VisualShaderNodeIs" }
-    fn to_variant(x: VisualShaderNodeIs) -> Variant { .Object(VisualShaderNodeIs.as_object(x)) }
+    fn to_variant(move x: VisualShaderNodeIs) -> Variant { .Object(VisualShaderNodeIs.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<VisualShaderNodeIs> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VisualShaderNodeIs.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VisualShaderNodeIs.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,53 +57,53 @@ pub const VISUAL_SHADER_NODE_IS_FUNC_IS_NAN: i64 = 1
 pub const VISUAL_SHADER_NODE_IS_FUNC_MAX: i64 = 2
 pub fn VisualShaderNodeIs.set_function(obj: VisualShaderNodeIs, func: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VisualShaderNodeIs").view_of(), std.bytes.of_str("set_function").view_of(), 1438374690)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), func)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, func)
 }
 pub fn VisualShaderNodeIs.get_function(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VisualShaderNodeIs").view_of(), std.bytes.of_str("get_function").view_of(), 580678557)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn VisualShaderNodeIs.on_changed<T: Class + std.Storable + std.Portable>(obj: VisualShaderNodeIs, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VisualShaderNodeIs.as_object(obj), "VisualShaderNodeIs", "changed", me, handler.name, flags) }
 pub fn VisualShaderNodeIs.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: VisualShaderNodeIs, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VisualShaderNodeIs.as_object(obj), "VisualShaderNodeIs", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from VisualShaderNode.
-pub fn VisualShaderNodeIs.get_default_input_port(obj: VisualShaderNodeIs, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_default_input_port(VisualShaderNode.from_raw(obj.raw), r#type) }
-pub fn VisualShaderNodeIs.set_output_port_for_preview(obj: VisualShaderNodeIs, port: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_output_port_for_preview(VisualShaderNode.from_raw(obj.raw), port) }
-pub fn VisualShaderNodeIs.get_output_port_for_preview(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_output_port_for_preview(VisualShaderNode.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_input_port_default_value(obj: VisualShaderNodeIs, port: i64, value: Variant, prev_value: Variant = Variant.Nil) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_input_port_default_value(VisualShaderNode.from_raw(obj.raw), port, value, prev_value) }
-pub fn VisualShaderNodeIs.get_input_port_default_value(obj: VisualShaderNodeIs, port: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_input_port_default_value(VisualShaderNode.from_raw(obj.raw), port) }
-pub fn VisualShaderNodeIs.remove_input_port_default_value(obj: VisualShaderNodeIs, port: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.remove_input_port_default_value(VisualShaderNode.from_raw(obj.raw), port) }
-pub fn VisualShaderNodeIs.clear_default_input_values(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.clear_default_input_values(VisualShaderNode.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_default_input_values(obj: VisualShaderNodeIs, values: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_default_input_values(VisualShaderNode.from_raw(obj.raw), values) }
-pub fn VisualShaderNodeIs.get_default_input_values(obj: VisualShaderNodeIs) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_default_input_values(VisualShaderNode.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_frame(obj: VisualShaderNodeIs, frame: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_frame(VisualShaderNode.from_raw(obj.raw), frame) }
-pub fn VisualShaderNodeIs.get_frame(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_frame(VisualShaderNode.from_raw(obj.raw)) }
+pub fn VisualShaderNodeIs.get_default_input_port(obj: VisualShaderNodeIs, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_default_input_port(VisualShaderNode.from_id(obj.id), r#type) }
+pub fn VisualShaderNodeIs.set_output_port_for_preview(obj: VisualShaderNodeIs, port: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_output_port_for_preview(VisualShaderNode.from_id(obj.id), port) }
+pub fn VisualShaderNodeIs.get_output_port_for_preview(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_output_port_for_preview(VisualShaderNode.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_input_port_default_value(obj: VisualShaderNodeIs, port: i64, value: Variant, prev_value: Variant = Variant.Nil) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_input_port_default_value(VisualShaderNode.from_id(obj.id), port, value, prev_value) }
+pub fn VisualShaderNodeIs.get_input_port_default_value(obj: VisualShaderNodeIs, port: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_input_port_default_value(VisualShaderNode.from_id(obj.id), port) }
+pub fn VisualShaderNodeIs.remove_input_port_default_value(obj: VisualShaderNodeIs, port: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.remove_input_port_default_value(VisualShaderNode.from_id(obj.id), port) }
+pub fn VisualShaderNodeIs.clear_default_input_values(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.clear_default_input_values(VisualShaderNode.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_default_input_values(obj: VisualShaderNodeIs, values: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_default_input_values(VisualShaderNode.from_id(obj.id), values) }
+pub fn VisualShaderNodeIs.get_default_input_values(obj: VisualShaderNodeIs) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_default_input_values(VisualShaderNode.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_frame(obj: VisualShaderNodeIs, frame: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.set_frame(VisualShaderNode.from_id(obj.id), frame) }
+pub fn VisualShaderNodeIs.get_frame(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualShaderNode.get_frame(VisualShaderNode.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn VisualShaderNodeIs.set_path(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn VisualShaderNodeIs.take_over_path(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn VisualShaderNodeIs.get_path(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_path_cache(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn VisualShaderNodeIs.set_name(obj: VisualShaderNodeIs, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn VisualShaderNodeIs.get_name(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.get_rid(obj: VisualShaderNodeIs) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_local_to_scene(obj: VisualShaderNodeIs, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn VisualShaderNodeIs.is_local_to_scene(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.get_local_scene(obj: VisualShaderNodeIs) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.setup_local_to_scene(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.reset_state(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_id_for_path(obj: VisualShaderNodeIs, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn VisualShaderNodeIs.get_id_for_path(obj: VisualShaderNodeIs, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn VisualShaderNodeIs.is_built_in(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.set_scene_unique_id(obj: VisualShaderNodeIs, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn VisualShaderNodeIs.get_scene_unique_id(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.emit_changed(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.duplicate(obj: VisualShaderNodeIs, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn VisualShaderNodeIs.duplicate_deep(obj: VisualShaderNodeIs, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn VisualShaderNodeIs.copy_from_resource<A0: IsResource>(obj: VisualShaderNodeIs, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn VisualShaderNodeIs.set_path(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn VisualShaderNodeIs.take_over_path(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn VisualShaderNodeIs.get_path(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_path_cache(obj: VisualShaderNodeIs, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn VisualShaderNodeIs.set_name(obj: VisualShaderNodeIs, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn VisualShaderNodeIs.get_name(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.get_rid(obj: VisualShaderNodeIs) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_local_to_scene(obj: VisualShaderNodeIs, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn VisualShaderNodeIs.is_local_to_scene(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.get_local_scene(obj: VisualShaderNodeIs) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.setup_local_to_scene(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.reset_state(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_id_for_path(obj: VisualShaderNodeIs, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn VisualShaderNodeIs.get_id_for_path(obj: VisualShaderNodeIs, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn VisualShaderNodeIs.is_built_in(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.set_scene_unique_id(obj: VisualShaderNodeIs, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn VisualShaderNodeIs.get_scene_unique_id(obj: VisualShaderNodeIs) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.emit_changed(obj: VisualShaderNodeIs) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.duplicate(obj: VisualShaderNodeIs, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn VisualShaderNodeIs.duplicate_deep(obj: VisualShaderNodeIs, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn VisualShaderNodeIs.copy_from_resource<A0: IsResource>(obj: VisualShaderNodeIs, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn VisualShaderNodeIs.init_ref(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.reference(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.unreference(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn VisualShaderNodeIs.get_reference_count(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn VisualShaderNodeIs.init_ref(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.reference(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.unreference(obj: VisualShaderNodeIs) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn VisualShaderNodeIs.get_reference_count(obj: VisualShaderNodeIs) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

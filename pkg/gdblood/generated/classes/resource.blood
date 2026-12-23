@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Resource` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Resource {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_RESOURCE: str = "Resource"
 
-pub fn Resource.from_raw(raw: std.ffi.MutPtr<u8>) -> Resource { Resource { raw } }
+pub fn Resource.from_id(id: u64) -> Resource { Resource { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Resource.none() -> Resource { Resource { raw: std.ffi.MutPtr.null() } }
-pub fn Resource.is_null(obj: Resource) -> bool { obj.raw.is_null() }
-pub fn Resource.as_gd(obj: Resource) -> Gd<Resource> { Gd.from_raw(obj.raw) }
-pub fn Resource.from_gd(handle: Gd<Resource>) -> Resource { Resource { raw: handle.raw } }
+pub fn Resource.none() -> Resource { Resource { id: 0 } }
+pub fn Resource.is_null(obj: Resource) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Resource.is_alive(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Resource.as_gd(obj: Resource) -> Gd<Resource> { Gd.from_id(obj.id) }
+pub fn Resource.from_gd(handle: Gd<Resource>) -> Resource { Resource { id: handle.id } }
 pub fn Resource.new() -> Ref<Resource> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Resource")
-    adopt_ref(Resource.from_raw(_raw), _raw)
+    let _id = construct_id("Resource")
+    adopt_ref(Resource.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Resource.retain(obj: Resource) -> Ref<Resource> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Resource` if it is one.
 pub fn Resource.downcast(obj: Object) -> Option<Resource> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Resource") { .Some(Resource { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Resource") { .Some(Resource { id: obj.id }) } else { .None }
 }
-pub fn Resource.as_ref_counted(obj: Resource) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Resource.as_object(obj: Resource) -> Object { Object { raw: obj.raw } }
+pub fn Resource.as_ref_counted(obj: Resource) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Resource.as_object(obj: Resource) -> Object { Object { id: obj.id } }
 
 /// `Resource`, or a class that extends it.
 pub trait IsResource { fn to_resource(x: Self) -> Resource }
@@ -40,9 +45,9 @@ impl IsObject for Resource { fn to_object(x: Resource) -> Object { Resource.as_o
 impl GodotType for Resource {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Resource" }
-    fn to_variant(x: Resource) -> Variant { .Object(Resource.as_object(x)) }
+    fn to_variant(move x: Resource) -> Variant { .Object(Resource.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Resource> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Resource.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Resource.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -57,85 +62,83 @@ pub const VIRTUAL_HASH_RESOURCE_RESET_STATE: u32 = 3218959716
 pub const VIRTUAL_HASH_RESOURCE_SET_PATH_CACHE: u32 = 3089850668
 pub fn Resource.set_path(obj: Resource, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_path").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.take_over_path(obj: Resource, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("take_over_path").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.get_path(obj: Resource) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Resource.set_path_cache(obj: Resource, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_path_cache").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.set_name(obj: Resource, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_name").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.get_name(obj: Resource) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Resource.get_rid(obj: Resource) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_rid").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn Resource.set_local_to_scene(obj: Resource, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_local_to_scene").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Resource.is_local_to_scene(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("is_local_to_scene").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Resource.get_local_scene(obj: Resource) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_local_scene").view_of(), 3160264692)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Resource.setup_local_to_scene(obj: Resource) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("setup_local_to_scene").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Resource.reset_state(obj: Resource) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("reset_state").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Resource.set_id_for_path(obj: Resource, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_id_for_path").view_of(), 3186203200)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(id).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.get_id_for_path(obj: Resource, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_id_for_path").view_of(), 3135753539)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Resource.is_built_in(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("is_built_in").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Resource.generate_scene_unique_id() -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("generate_scene_unique_id").view_of(), 2841200299)
@@ -145,43 +148,39 @@ pub fn Resource.generate_scene_unique_id() -> str needs { gdblood_sys.GdExtensio
 }
 pub fn Resource.set_scene_unique_id(obj: Resource, id: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("set_scene_unique_id").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(id).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Resource.get_scene_unique_id(obj: Resource) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("get_scene_unique_id").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Resource.emit_changed(obj: Resource) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("emit_changed").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Resource.duplicate(obj: Resource, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("duplicate").view_of(), 482882304)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if deep { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Resource.duplicate_deep(obj: Resource, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("duplicate_deep").view_of(), 905779109)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(deep_subresources_mode)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Resource.copy_from_resource<A0: IsResource>(obj: Resource, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _resource = IsResource.to_resource(resource)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Resource").view_of(), std.bytes.of_str("copy_from_resource").view_of(), 3338311164)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_resource.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_resource.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 /// Runs `handler` of `me` on every `changed()`.
@@ -190,10 +189,10 @@ pub fn Resource.on_changed<T: Class + std.Storable + std.Portable>(obj: Resource
 pub fn Resource.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Resource, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Resource.as_object(obj), "Resource", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from RefCounted.
-pub fn Resource.init_ref(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Resource.reference(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Resource.unreference(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Resource.get_reference_count(obj: Resource) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Resource.init_ref(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Resource.reference(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Resource.unreference(obj: Resource) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Resource.get_reference_count(obj: Resource) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `Resource._setup_local_to_scene()`.
 @inline(always)
@@ -202,7 +201,7 @@ pub fn Members.resource_setup_local_to_scene<T: Class + std.Storable + std.Porta
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "Resource", "_setup_local_to_scene", VIRTUAL_HASH_RESOURCE_SETUP_LOCAL_TO_SCENE)
 }
@@ -214,7 +213,7 @@ pub fn Members.resource_get_rid<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> RID,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_rid(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(23)
     }
@@ -228,7 +227,7 @@ pub fn Members.resource_reset_state<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "Resource", "_reset_state", VIRTUAL_HASH_RESOURCE_RESET_STATE)
 }
@@ -241,7 +240,7 @@ pub fn Members.resource_set_path_cache<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Resource", "_set_path_cache", VIRTUAL_HASH_RESOURCE_SET_PATH_CACHE)
 }

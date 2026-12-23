@@ -6,30 +6,35 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `RenderingDevice` (inherits `Object`).
 @derive(Copy)
 pub struct RenderingDevice {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_RENDERING_DEVICE: str = "RenderingDevice"
 
-pub fn RenderingDevice.from_raw(raw: std.ffi.MutPtr<u8>) -> RenderingDevice { RenderingDevice { raw } }
+pub fn RenderingDevice.from_id(id: u64) -> RenderingDevice { RenderingDevice { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn RenderingDevice.none() -> RenderingDevice { RenderingDevice { raw: std.ffi.MutPtr.null() } }
-pub fn RenderingDevice.is_null(obj: RenderingDevice) -> bool { obj.raw.is_null() }
-pub fn RenderingDevice.as_gd(obj: RenderingDevice) -> Gd<RenderingDevice> { Gd.from_raw(obj.raw) }
-pub fn RenderingDevice.from_gd(handle: Gd<RenderingDevice>) -> RenderingDevice { RenderingDevice { raw: handle.raw } }
+pub fn RenderingDevice.none() -> RenderingDevice { RenderingDevice { id: 0 } }
+pub fn RenderingDevice.is_null(obj: RenderingDevice) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn RenderingDevice.is_alive(obj: RenderingDevice) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn RenderingDevice.as_gd(obj: RenderingDevice) -> Gd<RenderingDevice> { Gd.from_id(obj.id) }
+pub fn RenderingDevice.from_gd(handle: Gd<RenderingDevice>) -> RenderingDevice { RenderingDevice { id: handle.id } }
 /// Returns the object as `RenderingDevice` if it is one.
 pub fn RenderingDevice.downcast(obj: Object) -> Option<RenderingDevice> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("RenderingDevice") { .Some(RenderingDevice { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("RenderingDevice") { .Some(RenderingDevice { id: obj.id }) } else { .None }
 }
-pub fn RenderingDevice.as_object(obj: RenderingDevice) -> Object { Object { raw: obj.raw } }
+pub fn RenderingDevice.as_object(obj: RenderingDevice) -> Object { Object { id: obj.id } }
 
 impl IsObject for RenderingDevice { fn to_object(x: RenderingDevice) -> Object { RenderingDevice.as_object(x) } }
 impl GodotType for RenderingDevice {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "RenderingDevice" }
-    fn to_variant(x: RenderingDevice) -> Variant { .Object(RenderingDevice.as_object(x)) }
+    fn to_variant(move x: RenderingDevice) -> Variant { .Object(RenderingDevice.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RenderingDevice> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderingDevice.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderingDevice.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -611,9 +616,9 @@ pub fn RenderingDevice.texture_create<A0: IsRDTextureFormat, A1: IsRDTextureView
     let _format = IsRDTextureFormat.to_rdtexture_format(format)
     let _view = IsRDTextureView.to_rdtexture_view(r#view)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_create").view_of(), 3709173589)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_format.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_view.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_format.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_view.id)
     push_value_elements(data) { _e => push_value_packed_byte_array(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
@@ -621,16 +626,16 @@ pub fn RenderingDevice.texture_create<A0: IsRDTextureFormat, A1: IsRDTextureView
 pub fn RenderingDevice.texture_create_shared<A0: IsRDTextureView>(obj: RenderingDevice, r#view: A0, with_texture: RID) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _view = IsRDTextureView.to_rdtexture_view(r#view)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_create_shared").view_of(), 3178156134)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_view.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_view.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(with_texture.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.texture_create_shared_from_slice<A0: IsRDTextureView>(obj: RenderingDevice, r#view: A0, with_texture: RID, r#layer: i64, mipmap: i64, mipmaps: i64 = 1, slice_type: i64 = 0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _view = IsRDTextureView.to_rdtexture_view(r#view)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_create_shared_from_slice").view_of(), 1808971279)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_view.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_view.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(with_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mipmap)
@@ -640,7 +645,7 @@ pub fn RenderingDevice.texture_create_shared_from_slice<A0: IsRDTextureView>(obj
 }
 pub fn RenderingDevice.texture_create_from_extension(obj: RenderingDevice, r#type: i64, format: i64, samples: i64, usage_flags: i64, image: i64, width: i64, height: i64, depth: i64, layers: i64, mipmaps: i64 = 1) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_create_from_extension").view_of(), 3732868568)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(samples)
@@ -655,7 +660,7 @@ pub fn RenderingDevice.texture_create_from_extension(obj: RenderingDevice, r#typ
 }
 pub fn RenderingDevice.texture_update(obj: RenderingDevice, texture: RID, r#layer: i64, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_update").view_of(), 1349464008)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     push_value_packed_byte_array(data)
@@ -664,7 +669,7 @@ pub fn RenderingDevice.texture_update(obj: RenderingDevice, texture: RID, r#laye
 }
 pub fn RenderingDevice.texture_get_data(obj: RenderingDevice, texture: RID, r#layer: i64) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_get_data").view_of(), 1859412099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
@@ -674,7 +679,7 @@ pub fn RenderingDevice.texture_get_data(obj: RenderingDevice, texture: RID, r#la
 }
 pub fn RenderingDevice.texture_get_data_async(obj: RenderingDevice, texture: RID, r#layer: i64, callback: Callable) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_get_data_async").view_of(), 498832090)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     push_value_callable(callback)
@@ -683,39 +688,39 @@ pub fn RenderingDevice.texture_get_data_async(obj: RenderingDevice, texture: RID
 }
 pub fn RenderingDevice.texture_is_format_supported_for_usage(obj: RenderingDevice, format: i64, usage_flags: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_is_format_supported_for_usage").view_of(), 2592520478)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(usage_flags)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.texture_is_shared(obj: RenderingDevice, texture: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_is_shared").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.texture_is_valid(obj: RenderingDevice, texture: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_is_valid").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.texture_set_discardable(obj: RenderingDevice, texture: RID, discardable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_set_discardable").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if discardable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.texture_is_discardable(obj: RenderingDevice, texture: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_is_discardable").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.texture_copy(obj: RenderingDevice, from_texture: RID, to_texture: RID, from_pos: Vector3, to_pos: Vector3, size: Vector3, src_mipmap: i64, dst_mipmap: i64, src_layer: i64, dst_layer: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_copy").view_of(), 2859522160)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(from_pos.x, from_pos.y, from_pos.z)
@@ -729,7 +734,7 @@ pub fn RenderingDevice.texture_copy(obj: RenderingDevice, from_texture: RID, to_
 }
 pub fn RenderingDevice.texture_clear(obj: RenderingDevice, texture: RID, color: Color, base_mipmap: i64, mipmap_count: i64, base_layer: i64, layer_count: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_clear").view_of(), 3477703247)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(base_mipmap)
@@ -740,60 +745,58 @@ pub fn RenderingDevice.texture_clear(obj: RenderingDevice, texture: RID, color: 
 }
 pub fn RenderingDevice.texture_resolve_multisample(obj: RenderingDevice, from_texture: RID, to_texture: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_resolve_multisample").view_of(), 3181288260)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.texture_get_format(obj: RenderingDevice, texture: RID) -> Option<Ref<RDTextureFormat>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_get_format").view_of(), 1374471690)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(RDTextureFormat.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(RDTextureFormat.from_id(_id), _id)) }
 }
 pub fn RenderingDevice.texture_get_native_handle(obj: RenderingDevice, texture: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_get_native_handle").view_of(), 3917799429)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_format_create(obj: RenderingDevice, attachments: Vec<RDAttachmentFormat>, view_count: i64 = 1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_format_create").view_of(), 697032759)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(attachments) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(attachments) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(view_count)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_format_create_multipass(obj: RenderingDevice, attachments: Vec<RDAttachmentFormat>, passes: Vec<RDFramebufferPass>, view_count: i64 = 1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_format_create_multipass").view_of(), 2647479094)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(attachments) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(attachments) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(passes) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(passes) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(view_count)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_format_create_empty(obj: RenderingDevice, samples: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_format_create_empty").view_of(), 555930169)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(samples)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_format_get_texture_samples(obj: RenderingDevice, format: i64, render_pass: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_format_get_texture_samples").view_of(), 4223391010)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(render_pass)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_create(obj: RenderingDevice, textures: Vec<RID>, validate_with_format: i64 = -1, view_count: i64 = 1) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_create").view_of(), 3284231055)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_elements(textures) { _e => push_value_rid(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(validate_with_format)
@@ -802,10 +805,10 @@ pub fn RenderingDevice.framebuffer_create(obj: RenderingDevice, textures: Vec<RI
 }
 pub fn RenderingDevice.framebuffer_create_multipass(obj: RenderingDevice, textures: Vec<RID>, passes: Vec<RDFramebufferPass>, validate_with_format: i64 = -1, view_count: i64 = 1) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_create_multipass").view_of(), 1750306695)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_elements(textures) { _e => push_value_rid(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(passes) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(passes) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(validate_with_format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(view_count)
@@ -813,7 +816,7 @@ pub fn RenderingDevice.framebuffer_create_multipass(obj: RenderingDevice, textur
 }
 pub fn RenderingDevice.framebuffer_create_empty(obj: RenderingDevice, size: Vector2i, samples: i64 = 0, validate_with_format: i64 = -1) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_create_empty").view_of(), 3058360618)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(samples)
@@ -822,33 +825,33 @@ pub fn RenderingDevice.framebuffer_create_empty(obj: RenderingDevice, size: Vect
 }
 pub fn RenderingDevice.framebuffer_get_format(obj: RenderingDevice, framebuffer: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_get_format").view_of(), 3917799429)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(framebuffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.framebuffer_is_valid(obj: RenderingDevice, framebuffer: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("framebuffer_is_valid").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(framebuffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.sampler_create<A0: IsRDSamplerState>(obj: RenderingDevice, state: A0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _state = IsRDSamplerState.to_rdsampler_state(state)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("sampler_create").view_of(), 2327892535)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_state.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_state.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.sampler_is_format_supported_for_filter(obj: RenderingDevice, format: i64, sampler_filter: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("sampler_is_format_supported_for_filter").view_of(), 2247922238)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(sampler_filter)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.vertex_buffer_create(obj: RenderingDevice, size_bytes: i64, data: Vec<u8> = [], creation_bits: i64 = 0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("vertex_buffer_create").view_of(), 2089548973)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -857,14 +860,14 @@ pub fn RenderingDevice.vertex_buffer_create(obj: RenderingDevice, size_bytes: i6
 }
 pub fn RenderingDevice.vertex_format_create(obj: RenderingDevice, vertex_descriptions: Vec<RDVertexAttribute>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("vertex_format_create").view_of(), 1242678479)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(vertex_descriptions) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(vertex_descriptions) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.vertex_array_create(obj: RenderingDevice, vertex_count: i64, vertex_format: i64, src_buffers: Vec<RID>, offsets: Vec<i64> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("vertex_array_create").view_of(), 3799816279)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_count)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_format)
     push_value_elements(src_buffers) { _e => push_value_rid(_e) }
@@ -875,7 +878,7 @@ pub fn RenderingDevice.vertex_array_create(obj: RenderingDevice, vertex_count: i
 }
 pub fn RenderingDevice.index_buffer_create(obj: RenderingDevice, size_indices: i64, format: i64, data: Vec<u8> = [], use_restart_indices: bool = false, creation_bits: i64 = 0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("index_buffer_create").view_of(), 2368684885)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_indices)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     push_value_packed_byte_array(data)
@@ -886,7 +889,7 @@ pub fn RenderingDevice.index_buffer_create(obj: RenderingDevice, size_indices: i
 }
 pub fn RenderingDevice.index_array_create(obj: RenderingDevice, index_buffer: RID, index_offset: i64, index_count: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("index_array_create").view_of(), 2256026069)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index_buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index_offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index_count)
@@ -895,19 +898,17 @@ pub fn RenderingDevice.index_array_create(obj: RenderingDevice, index_buffer: RI
 pub fn RenderingDevice.shader_compile_spirv_from_source<A0: IsRDShaderSource>(obj: RenderingDevice, shader_source: A0, allow_cache: bool = true) -> Option<Ref<RDShaderSPIRV>> needs { gdblood_sys.GdExtensionDispatch } {
     let _shader_source = IsRDShaderSource.to_rdshader_source(shader_source)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_compile_spirv_from_source").view_of(), 1178973306)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_shader_source.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_shader_source.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if allow_cache { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(RDShaderSPIRV.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(RDShaderSPIRV.from_id(_id), _id)) }
 }
 pub fn RenderingDevice.shader_compile_binary_from_spirv<A0: IsRDShaderSPIRV>(obj: RenderingDevice, spirv_data: A0, name: str = "") -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _spirv_data = IsRDShaderSPIRV.to_rdshader_spirv(spirv_data)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_compile_binary_from_spirv").view_of(), 134910450)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_spirv_data.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_spirv_data.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
@@ -917,14 +918,14 @@ pub fn RenderingDevice.shader_compile_binary_from_spirv<A0: IsRDShaderSPIRV>(obj
 pub fn RenderingDevice.shader_create_from_spirv<A0: IsRDShaderSPIRV>(obj: RenderingDevice, spirv_data: A0, name: str = "") -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _spirv_data = IsRDShaderSPIRV.to_rdshader_spirv(spirv_data)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_create_from_spirv").view_of(), 342949005)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_spirv_data.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_spirv_data.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.shader_create_from_bytecode(obj: RenderingDevice, binary_data: Vec<u8>, placeholder_rid: RID = RID { id: 0 }) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_create_from_bytecode").view_of(), 1687031350)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(binary_data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(placeholder_rid.id)
@@ -932,18 +933,18 @@ pub fn RenderingDevice.shader_create_from_bytecode(obj: RenderingDevice, binary_
 }
 pub fn RenderingDevice.shader_create_placeholder(obj: RenderingDevice) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_create_placeholder").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.shader_get_vertex_input_attribute_mask(obj: RenderingDevice, shader: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("shader_get_vertex_input_attribute_mask").view_of(), 3917799429)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shader.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.uniform_buffer_create(obj: RenderingDevice, size_bytes: i64, data: Vec<u8> = [], creation_bits: i64 = 0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("uniform_buffer_create").view_of(), 2089548973)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -952,7 +953,7 @@ pub fn RenderingDevice.uniform_buffer_create(obj: RenderingDevice, size_bytes: i
 }
 pub fn RenderingDevice.storage_buffer_create(obj: RenderingDevice, size_bytes: i64, data: Vec<u8> = [], usage: i64 = 0, creation_bits: i64 = 0) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("storage_buffer_create").view_of(), 1609052553)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -962,7 +963,7 @@ pub fn RenderingDevice.storage_buffer_create(obj: RenderingDevice, size_bytes: i
 }
 pub fn RenderingDevice.texture_buffer_create(obj: RenderingDevice, size_bytes: i64, format: i64, data: Vec<u8> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("texture_buffer_create").view_of(), 1470338698)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     push_value_packed_byte_array(data)
@@ -971,8 +972,8 @@ pub fn RenderingDevice.texture_buffer_create(obj: RenderingDevice, size_bytes: i
 }
 pub fn RenderingDevice.uniform_set_create(obj: RenderingDevice, uniforms: Vec<RDUniform>, shader: RID, shader_set: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("uniform_set_create").view_of(), 2280795797)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(uniforms) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(uniforms) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shader.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shader_set)
@@ -980,13 +981,13 @@ pub fn RenderingDevice.uniform_set_create(obj: RenderingDevice, uniforms: Vec<RD
 }
 pub fn RenderingDevice.uniform_set_is_valid(obj: RenderingDevice, uniform_set: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("uniform_set_is_valid").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(uniform_set.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.buffer_copy(obj: RenderingDevice, src_buffer: RID, dst_buffer: RID, src_offset: i64, dst_offset: i64, size: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_copy").view_of(), 864257779)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(src_buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dst_buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(src_offset)
@@ -996,7 +997,7 @@ pub fn RenderingDevice.buffer_copy(obj: RenderingDevice, src_buffer: RID, dst_bu
 }
 pub fn RenderingDevice.buffer_update(obj: RenderingDevice, buffer: RID, offset: i64, size_bytes: i64, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_update").view_of(), 3454956949)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
@@ -1006,7 +1007,7 @@ pub fn RenderingDevice.buffer_update(obj: RenderingDevice, buffer: RID, offset: 
 }
 pub fn RenderingDevice.buffer_clear(obj: RenderingDevice, buffer: RID, offset: i64, size_bytes: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_clear").view_of(), 2452320800)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
@@ -1014,7 +1015,7 @@ pub fn RenderingDevice.buffer_clear(obj: RenderingDevice, buffer: RID, offset: i
 }
 pub fn RenderingDevice.buffer_get_data(obj: RenderingDevice, buffer: RID, offset_bytes: i64 = 0, size_bytes: i64 = 0) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_get_data").view_of(), 3101830688)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(offset_bytes)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size_bytes)
@@ -1025,7 +1026,7 @@ pub fn RenderingDevice.buffer_get_data(obj: RenderingDevice, buffer: RID, offset
 }
 pub fn RenderingDevice.buffer_get_data_async(obj: RenderingDevice, buffer: RID, callback: Callable, offset_bytes: i64 = 0, size_bytes: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_get_data_async").view_of(), 2370287848)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -1035,7 +1036,7 @@ pub fn RenderingDevice.buffer_get_data_async(obj: RenderingDevice, buffer: RID, 
 }
 pub fn RenderingDevice.buffer_get_device_address(obj: RenderingDevice, buffer: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("buffer_get_device_address").view_of(), 3917799429)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -1045,119 +1046,119 @@ pub fn RenderingDevice.render_pipeline_create<A4: IsRDPipelineRasterizationState
     let _stencil_state = IsRDPipelineDepthStencilState.to_rdpipeline_depth_stencil_state(stencil_state)
     let _color_blend_state = IsRDPipelineColorBlendState.to_rdpipeline_color_blend_state(color_blend_state)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("render_pipeline_create").view_of(), 2385451958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shader.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(framebuffer_format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(primitive)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_rasterization_state.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_multisample_state.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stencil_state.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_color_blend_state.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_rasterization_state.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_multisample_state.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stencil_state.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_color_blend_state.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dynamic_state_flags)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(for_render_pass)
-    push_value_elements(specialization_constants) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(specialization_constants) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.render_pipeline_is_valid(obj: RenderingDevice, render_pipeline: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("render_pipeline_is_valid").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(render_pipeline.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.compute_pipeline_create(obj: RenderingDevice, shader: RID, specialization_constants: Vec<RDPipelineSpecializationConstant> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_pipeline_create").view_of(), 1448838280)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shader.id)
-    push_value_elements(specialization_constants) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(specialization_constants) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.compute_pipeline_is_valid(obj: RenderingDevice, compute_pipeline: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_pipeline_is_valid").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_pipeline.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.raytracing_pipeline_create(obj: RenderingDevice, raygen_shaders: Vec<RDPipelineShader>, miss_shaders: Vec<RDPipelineShader>, hit_groups: Vec<RDHitGroup>, max_trace_recursion_depth: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_pipeline_create").view_of(), 1489129684)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(raygen_shaders) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(raygen_shaders) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(miss_shaders) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(miss_shaders) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(hit_groups) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(hit_groups) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_trace_recursion_depth)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.raytracing_pipeline_is_valid(obj: RenderingDevice, raytracing_pipeline: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_pipeline_is_valid").view_of(), 3521089500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_pipeline.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.blas_create(obj: RenderingDevice, geometries: Vec<RDAccelerationStructureGeometry>, flags: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("blas_create").view_of(), 1010940044)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(geometries) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(geometries) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.tlas_create(obj: RenderingDevice, max_instance_count: i64, flags: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("tlas_create").view_of(), 592780330)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_instance_count)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.blas_build(obj: RenderingDevice, blas: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("blas_build").view_of(), 813180755)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(blas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.tlas_build(obj: RenderingDevice, tlas: RID, instances: Vec<RDAccelerationStructureInstance>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("tlas_build").view_of(), 261981775)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(tlas.id)
-    push_value_elements(instances) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(instances) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.hit_sbt_create(obj: RenderingDevice, raytracing_pipeline: RID, initial_hit_group_capacity: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("hit_sbt_create").view_of(), 2233757277)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_pipeline.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(initial_hit_group_capacity)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderingDevice.hit_sbt_set_pipeline(obj: RenderingDevice, hit_sbt: RID, raytracing_pipeline: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("hit_sbt_set_pipeline").view_of(), 3181288260)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_sbt.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_pipeline.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.hit_sbt_range_alloc(obj: RenderingDevice, hit_sbt: RID, hit_group_count: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("hit_sbt_range_alloc").view_of(), 2722015314)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_sbt.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_group_count)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.hit_sbt_range_free(obj: RenderingDevice, hit_sbt: RID, range: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("hit_sbt_range_free").view_of(), 3804025326)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_sbt.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(range)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.hit_sbt_range_update(obj: RenderingDevice, hit_sbt: RID, range: i64, offset: i64, hit_group_indices: Vec<i32>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("hit_sbt_range_update").view_of(), 1332346675)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_sbt.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(range)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(offset)
@@ -1167,32 +1168,32 @@ pub fn RenderingDevice.hit_sbt_range_update(obj: RenderingDevice, hit_sbt: RID, 
 }
 pub fn RenderingDevice.screen_get_width(obj: RenderingDevice, screen: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("screen_get_width").view_of(), 1591665591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.screen_get_height(obj: RenderingDevice, screen: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("screen_get_height").view_of(), 1591665591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.screen_get_framebuffer_format(obj: RenderingDevice, screen: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("screen_get_framebuffer_format").view_of(), 1591665591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.draw_list_begin_for_screen(obj: RenderingDevice, screen: i64 = 0, clear_color: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_begin_for_screen").view_of(), 3988079995)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(clear_color.r, clear_color.g, clear_color.b, clear_color.a)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.draw_list_begin(obj: RenderingDevice, framebuffer: RID, draw_flags: i64 = 0, clear_color_values: Vec<Color> = [], clear_depth_value: f64 = 1.0, clear_stencil_value: i64 = 0, r#region: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: 0.0, y: 0.0 } }, breadcrumb: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_begin").view_of(), 1317926357)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(framebuffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_flags)
     push_value_packed_color_array(clear_color_values)
@@ -1206,7 +1207,7 @@ pub fn RenderingDevice.draw_list_begin(obj: RenderingDevice, framebuffer: RID, d
 }
 pub fn RenderingDevice.draw_list_begin_split(obj: RenderingDevice, framebuffer: RID, splits: i64, initial_color_action: i64, final_color_action: i64, initial_depth_action: i64, final_depth_action: i64, clear_color_values: Vec<Color> = [], clear_depth: f64 = 1.0, clear_stencil: i64 = 0, r#region: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: 0.0, y: 0.0 } }, storage_textures: Vec<RID> = []) -> Vec<i64> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_begin_split").view_of(), 2406300660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(framebuffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(splits)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(initial_color_action)
@@ -1228,21 +1229,21 @@ pub fn RenderingDevice.draw_list_begin_split(obj: RenderingDevice, framebuffer: 
 }
 pub fn RenderingDevice.draw_list_set_blend_constants(obj: RenderingDevice, draw_list: i64, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_set_blend_constants").view_of(), 2878471219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_list_bind_render_pipeline(obj: RenderingDevice, draw_list: i64, render_pipeline: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_bind_render_pipeline").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(render_pipeline.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_list_bind_uniform_set(obj: RenderingDevice, draw_list: i64, uniform_set: RID, set_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_bind_uniform_set").view_of(), 749655778)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(uniform_set.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(set_index)
@@ -1250,14 +1251,14 @@ pub fn RenderingDevice.draw_list_bind_uniform_set(obj: RenderingDevice, draw_lis
 }
 pub fn RenderingDevice.draw_list_bind_vertex_array(obj: RenderingDevice, draw_list: i64, vertex_array: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_bind_vertex_array").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_array.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_list_bind_vertex_buffers_format(obj: RenderingDevice, draw_list: i64, vertex_format: i64, vertex_count: i64, vertex_buffers: Vec<RID>, offsets: Vec<i64> = []) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_bind_vertex_buffers_format").view_of(), 2008628980)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_format)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vertex_count)
@@ -1269,14 +1270,14 @@ pub fn RenderingDevice.draw_list_bind_vertex_buffers_format(obj: RenderingDevice
 }
 pub fn RenderingDevice.draw_list_bind_index_array(obj: RenderingDevice, draw_list: i64, index_array: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_bind_index_array").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index_array.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_list_set_push_constant(obj: RenderingDevice, draw_list: i64, buffer: Vec<u8>, size_bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_set_push_constant").view_of(), 2772371345)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -1285,7 +1286,7 @@ pub fn RenderingDevice.draw_list_set_push_constant(obj: RenderingDevice, draw_li
 }
 pub fn RenderingDevice.draw_list_draw(obj: RenderingDevice, draw_list: i64, use_indices: bool, instances: i64, procedural_vertex_count: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_draw").view_of(), 4230067973)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_indices { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(instances)
@@ -1294,7 +1295,7 @@ pub fn RenderingDevice.draw_list_draw(obj: RenderingDevice, draw_list: i64, use_
 }
 pub fn RenderingDevice.draw_list_draw_indirect(obj: RenderingDevice, draw_list: i64, use_indices: bool, buffer: RID, offset: i64 = 0, draw_count: i64 = 1, stride: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_draw_indirect").view_of(), 1092133571)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_indices { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
@@ -1305,7 +1306,7 @@ pub fn RenderingDevice.draw_list_draw_indirect(obj: RenderingDevice, draw_list: 
 }
 pub fn RenderingDevice.draw_list_enable_scissor(obj: RenderingDevice, draw_list: i64, rect: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: 0.0, y: 0.0 } }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_enable_scissor").view_of(), 244650101)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(draw_list)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -1313,15 +1314,15 @@ pub fn RenderingDevice.draw_list_enable_scissor(obj: RenderingDevice, draw_list:
 }
 pub fn RenderingDevice.draw_list_disable_scissor(obj: RenderingDevice, draw_list: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_disable_scissor").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), draw_list)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, draw_list)
 }
 pub fn RenderingDevice.draw_list_switch_to_next_pass(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_switch_to_next_pass").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.draw_list_switch_to_next_pass_split(obj: RenderingDevice, splits: i64) -> Vec<i64> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_switch_to_next_pass_split").view_of(), 2865087369)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(splits)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(31)
     let _value = read_variant_packed_int64_array(std.ffi.Ptr.as_const(_box))
@@ -1330,22 +1331,22 @@ pub fn RenderingDevice.draw_list_switch_to_next_pass_split(obj: RenderingDevice,
 }
 pub fn RenderingDevice.draw_list_end(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_list_end").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.compute_list_begin(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_begin").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.compute_list_bind_compute_pipeline(obj: RenderingDevice, compute_list: i64, compute_pipeline: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_bind_compute_pipeline").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_pipeline.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.compute_list_set_push_constant(obj: RenderingDevice, compute_list: i64, buffer: Vec<u8>, size_bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_set_push_constant").view_of(), 2772371345)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_list)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -1354,7 +1355,7 @@ pub fn RenderingDevice.compute_list_set_push_constant(obj: RenderingDevice, comp
 }
 pub fn RenderingDevice.compute_list_bind_uniform_set(obj: RenderingDevice, compute_list: i64, uniform_set: RID, set_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_bind_uniform_set").view_of(), 749655778)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(uniform_set.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(set_index)
@@ -1362,7 +1363,7 @@ pub fn RenderingDevice.compute_list_bind_uniform_set(obj: RenderingDevice, compu
 }
 pub fn RenderingDevice.compute_list_dispatch(obj: RenderingDevice, compute_list: i64, x_groups: i64, y_groups: i64, z_groups: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_dispatch").view_of(), 4275841770)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(x_groups)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(y_groups)
@@ -1371,7 +1372,7 @@ pub fn RenderingDevice.compute_list_dispatch(obj: RenderingDevice, compute_list:
 }
 pub fn RenderingDevice.compute_list_dispatch_indirect(obj: RenderingDevice, compute_list: i64, buffer: RID, offset: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_dispatch_indirect").view_of(), 749655778)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compute_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(offset)
@@ -1379,26 +1380,26 @@ pub fn RenderingDevice.compute_list_dispatch_indirect(obj: RenderingDevice, comp
 }
 pub fn RenderingDevice.compute_list_add_barrier(obj: RenderingDevice, compute_list: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_add_barrier").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), compute_list)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, compute_list)
 }
 pub fn RenderingDevice.compute_list_end(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("compute_list_end").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.raytracing_list_begin(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_begin").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.raytracing_list_bind_raytracing_pipeline(obj: RenderingDevice, raytracing_list: i64, raytracing_pipeline: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_bind_raytracing_pipeline").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_pipeline.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.raytracing_list_set_push_constant(obj: RenderingDevice, raytracing_list: i64, buffer: Vec<u8>, size_bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_set_push_constant").view_of(), 2772371345)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_list)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -1407,7 +1408,7 @@ pub fn RenderingDevice.raytracing_list_set_push_constant(obj: RenderingDevice, r
 }
 pub fn RenderingDevice.raytracing_list_bind_uniform_set(obj: RenderingDevice, raytracing_list: i64, uniform_set: RID, set_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_bind_uniform_set").view_of(), 749655778)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(uniform_set.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(set_index)
@@ -1415,7 +1416,7 @@ pub fn RenderingDevice.raytracing_list_bind_uniform_set(obj: RenderingDevice, ra
 }
 pub fn RenderingDevice.raytracing_list_trace_rays(obj: RenderingDevice, raytracing_list: i64, raygen_shader_index: i64, hit_sbt: RID, width: i64, height: i64, depth: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_trace_rays").view_of(), 2559472681)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raytracing_list)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(raygen_shader_index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hit_sbt.id)
@@ -1426,141 +1427,139 @@ pub fn RenderingDevice.raytracing_list_trace_rays(obj: RenderingDevice, raytraci
 }
 pub fn RenderingDevice.raytracing_list_end(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("raytracing_list_end").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.free_rid(obj: RenderingDevice, rid: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("free_rid").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(rid.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.capture_timestamp(obj: RenderingDevice, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("capture_timestamp").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.get_captured_timestamps_count(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_captured_timestamps_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_captured_timestamps_frame(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_captured_timestamps_frame").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_captured_timestamp_gpu_time(obj: RenderingDevice, index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_captured_timestamp_gpu_time").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_captured_timestamp_cpu_time(obj: RenderingDevice, index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_captured_timestamp_cpu_time").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_captured_timestamp_name(obj: RenderingDevice, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_captured_timestamp_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.has_feature(obj: RenderingDevice, feature: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("has_feature").view_of(), 1772728326)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(feature)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn RenderingDevice.limit_get(obj: RenderingDevice, limit: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("limit_get").view_of(), 1559202131)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(limit)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_frame_delay(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_frame_delay").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.submit(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("submit").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.sync(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("sync").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.barrier(obj: RenderingDevice, from: i64 = 32767, to: i64 = 32767) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("barrier").view_of(), 3718155691)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.full_barrier(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("full_barrier").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.create_local_device(obj: RenderingDevice) -> Option<RenderingDevice> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("create_local_device").view_of(), 2846302423)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(RenderingDevice.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(RenderingDevice.from_id(_id)) }
 }
 pub fn RenderingDevice.set_resource_name(obj: RenderingDevice, id: RID, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("set_resource_name").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_command_begin_label(obj: RenderingDevice, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_command_begin_label").view_of(), 1636512886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_command_insert_label(obj: RenderingDevice, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_command_insert_label").view_of(), 1636512886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn RenderingDevice.draw_command_end_label(obj: RenderingDevice) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("draw_command_end_label").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_device_vendor_name(obj: RenderingDevice) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_vendor_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_device_name(obj: RenderingDevice) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_device_pipeline_cache_uuid(obj: RenderingDevice) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_pipeline_cache_uuid").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_memory_usage(obj: RenderingDevice, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_memory_usage").view_of(), 251690689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_driver_resource(obj: RenderingDevice, resource: i64, rid: RID, index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_resource").view_of(), 501815484)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(resource)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(rid.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
@@ -1568,64 +1567,64 @@ pub fn RenderingDevice.get_driver_resource(obj: RenderingDevice, resource: i64, 
 }
 pub fn RenderingDevice.get_perf_report(obj: RenderingDevice) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_perf_report").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_driver_and_device_memory_report(obj: RenderingDevice) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_and_device_memory_report").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_tracked_object_name(obj: RenderingDevice, type_index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_tracked_object_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(type_index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn RenderingDevice.get_tracked_object_type_count(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_tracked_object_type_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_driver_total_memory(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_total_memory").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_driver_allocation_count(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_allocation_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_driver_memory_by_object_type(obj: RenderingDevice, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_memory_by_object_type").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_driver_allocs_by_object_type(obj: RenderingDevice, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_driver_allocs_by_object_type").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_device_total_memory(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_total_memory").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_device_allocation_count(obj: RenderingDevice) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_allocation_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RenderingDevice.get_device_memory_by_object_type(obj: RenderingDevice, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_memory_by_object_type").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RenderingDevice.get_device_allocs_by_object_type(obj: RenderingDevice, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderingDevice").view_of(), std.bytes.of_str("get_device_allocs_by_object_type").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }

@@ -6,29 +6,34 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DirectionalLight3D` (inherits `Light3D`).
 @derive(Copy)
 pub struct DirectionalLight3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DIRECTIONAL_LIGHT3D: str = "DirectionalLight3D"
 
-pub fn DirectionalLight3D.from_raw(raw: std.ffi.MutPtr<u8>) -> DirectionalLight3D { DirectionalLight3D { raw } }
+pub fn DirectionalLight3D.from_id(id: u64) -> DirectionalLight3D { DirectionalLight3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DirectionalLight3D.none() -> DirectionalLight3D { DirectionalLight3D { raw: std.ffi.MutPtr.null() } }
-pub fn DirectionalLight3D.is_null(obj: DirectionalLight3D) -> bool { obj.raw.is_null() }
-pub fn DirectionalLight3D.as_gd(obj: DirectionalLight3D) -> Gd<DirectionalLight3D> { Gd.from_raw(obj.raw) }
-pub fn DirectionalLight3D.from_gd(handle: Gd<DirectionalLight3D>) -> DirectionalLight3D { DirectionalLight3D { raw: handle.raw } }
+pub fn DirectionalLight3D.none() -> DirectionalLight3D { DirectionalLight3D { id: 0 } }
+pub fn DirectionalLight3D.is_null(obj: DirectionalLight3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DirectionalLight3D.is_alive(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DirectionalLight3D.as_gd(obj: DirectionalLight3D) -> Gd<DirectionalLight3D> { Gd.from_id(obj.id) }
+pub fn DirectionalLight3D.from_gd(handle: Gd<DirectionalLight3D>) -> DirectionalLight3D { DirectionalLight3D { id: handle.id } }
 pub fn DirectionalLight3D.new() -> DirectionalLight3D needs { gdblood_sys.GdExtensionDispatch } {
-    DirectionalLight3D.from_raw(construct_raw("DirectionalLight3D"))
+    DirectionalLight3D.from_id(construct_id("DirectionalLight3D"))
 }
 /// Returns the object as `DirectionalLight3D` if it is one.
 pub fn DirectionalLight3D.downcast(obj: Object) -> Option<DirectionalLight3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DirectionalLight3D") { .Some(DirectionalLight3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DirectionalLight3D") { .Some(DirectionalLight3D { id: obj.id }) } else { .None }
 }
-pub fn DirectionalLight3D.as_light3d(obj: DirectionalLight3D) -> Light3D { Light3D { raw: obj.raw } }
-pub fn DirectionalLight3D.as_visual_instance3d(obj: DirectionalLight3D) -> VisualInstance3D { VisualInstance3D { raw: obj.raw } }
-pub fn DirectionalLight3D.as_node3d(obj: DirectionalLight3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn DirectionalLight3D.as_node(obj: DirectionalLight3D) -> Node { Node { raw: obj.raw } }
-pub fn DirectionalLight3D.as_object(obj: DirectionalLight3D) -> Object { Object { raw: obj.raw } }
+pub fn DirectionalLight3D.as_light3d(obj: DirectionalLight3D) -> Light3D { Light3D { id: obj.id } }
+pub fn DirectionalLight3D.as_visual_instance3d(obj: DirectionalLight3D) -> VisualInstance3D { VisualInstance3D { id: obj.id } }
+pub fn DirectionalLight3D.as_node3d(obj: DirectionalLight3D) -> Node3D { Node3D { id: obj.id } }
+pub fn DirectionalLight3D.as_node(obj: DirectionalLight3D) -> Node { Node { id: obj.id } }
+pub fn DirectionalLight3D.as_object(obj: DirectionalLight3D) -> Object { Object { id: obj.id } }
 
 impl IsLight3D for DirectionalLight3D { fn to_light3d(x: DirectionalLight3D) -> Light3D { DirectionalLight3D.as_light3d(x) } }
 impl IsNode for DirectionalLight3D { fn to_node(x: DirectionalLight3D) -> Node { DirectionalLight3D.as_node(x) } }
@@ -36,9 +41,9 @@ impl IsObject for DirectionalLight3D { fn to_object(x: DirectionalLight3D) -> Ob
 impl GodotType for DirectionalLight3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DirectionalLight3D" }
-    fn to_variant(x: DirectionalLight3D) -> Variant { .Object(DirectionalLight3D.as_object(x)) }
+    fn to_variant(move x: DirectionalLight3D) -> Variant { .Object(DirectionalLight3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DirectionalLight3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DirectionalLight3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DirectionalLight3D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -50,27 +55,27 @@ pub const DIRECTIONAL_LIGHT3D_SKY_MODE_LIGHT_ONLY: i64 = 1
 pub const DIRECTIONAL_LIGHT3D_SKY_MODE_SKY_ONLY: i64 = 2
 pub fn DirectionalLight3D.set_shadow_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("set_shadow_mode").view_of(), 1261211726)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn DirectionalLight3D.get_shadow_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("get_shadow_mode").view_of(), 2765228544)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DirectionalLight3D.set_blend_splits(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("set_blend_splits").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn DirectionalLight3D.is_blend_splits_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("is_blend_splits_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DirectionalLight3D.set_sky_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("set_sky_mode").view_of(), 2691194817)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn DirectionalLight3D.get_sky_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirectionalLight3D").view_of(), std.bytes.of_str("get_sky_mode").view_of(), 3819982774)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DirectionalLight3D.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: DirectionalLight3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DirectionalLight3D.as_object(obj), "DirectionalLight3D", "visibility_changed", me, handler.name, flags) }
 pub fn DirectionalLight3D.on_ready<T: Class + std.Storable + std.Portable>(obj: DirectionalLight3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DirectionalLight3D.as_object(obj), "DirectionalLight3D", "ready", me, handler.name, flags) }
@@ -86,242 +91,242 @@ pub fn DirectionalLight3D.on_editor_description_changed<T: Class + std.Storable 
 pub fn DirectionalLight3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: DirectionalLight3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DirectionalLight3D.as_object(obj), "DirectionalLight3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Light3D.
-pub fn DirectionalLight3D.set_editor_only(obj: DirectionalLight3D, editor_only: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_editor_only(Light3D.from_raw(obj.raw), editor_only) }
-pub fn DirectionalLight3D.is_editor_only(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_editor_only(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_param(obj: DirectionalLight3D, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_param(Light3D.from_raw(obj.raw), param, value) }
-pub fn DirectionalLight3D.get_param(obj: DirectionalLight3D, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_param(Light3D.from_raw(obj.raw), param) }
-pub fn DirectionalLight3D.set_shadow(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow(Light3D.from_raw(obj.raw), enabled) }
-pub fn DirectionalLight3D.has_shadow(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.has_shadow(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_negative(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_negative(Light3D.from_raw(obj.raw), enabled) }
-pub fn DirectionalLight3D.is_negative(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_negative(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_cull_mask(obj: DirectionalLight3D, cull_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_cull_mask(Light3D.from_raw(obj.raw), cull_mask) }
-pub fn DirectionalLight3D.get_cull_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_cull_mask(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_enable_distance_fade(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_enable_distance_fade(Light3D.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_distance_fade_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_distance_fade_enabled(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_distance_fade_begin(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_begin(Light3D.from_raw(obj.raw), distance) }
-pub fn DirectionalLight3D.get_distance_fade_begin(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_begin(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_distance_fade_shadow(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_shadow(Light3D.from_raw(obj.raw), distance) }
-pub fn DirectionalLight3D.get_distance_fade_shadow(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_shadow(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_distance_fade_length(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_length(Light3D.from_raw(obj.raw), distance) }
-pub fn DirectionalLight3D.get_distance_fade_length(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_length(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_color(obj: DirectionalLight3D, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_color(Light3D.from_raw(obj.raw), color) }
-pub fn DirectionalLight3D.get_color(obj: DirectionalLight3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_color(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_shadow_reverse_cull_face(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow_reverse_cull_face(Light3D.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.get_shadow_reverse_cull_face(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_shadow_reverse_cull_face(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_shadow_caster_mask(obj: DirectionalLight3D, caster_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow_caster_mask(Light3D.from_raw(obj.raw), caster_mask) }
-pub fn DirectionalLight3D.get_shadow_caster_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_shadow_caster_mask(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_bake_mode(obj: DirectionalLight3D, bake_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_bake_mode(Light3D.from_raw(obj.raw), bake_mode) }
-pub fn DirectionalLight3D.get_bake_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_bake_mode(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_projector<A0: IsTexture2D>(obj: DirectionalLight3D, projector: A0) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_projector(Light3D.from_raw(obj.raw), projector) }
-pub fn DirectionalLight3D.get_projector(obj: DirectionalLight3D) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_projector(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_temperature(obj: DirectionalLight3D, temperature: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_temperature(Light3D.from_raw(obj.raw), temperature) }
-pub fn DirectionalLight3D.get_temperature(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_temperature(Light3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_correlated_color(obj: DirectionalLight3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_correlated_color(Light3D.from_raw(obj.raw)) }
+pub fn DirectionalLight3D.set_editor_only(obj: DirectionalLight3D, editor_only: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_editor_only(Light3D.from_id(obj.id), editor_only) }
+pub fn DirectionalLight3D.is_editor_only(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_editor_only(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_param(obj: DirectionalLight3D, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_param(Light3D.from_id(obj.id), param, value) }
+pub fn DirectionalLight3D.get_param(obj: DirectionalLight3D, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_param(Light3D.from_id(obj.id), param) }
+pub fn DirectionalLight3D.set_shadow(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow(Light3D.from_id(obj.id), enabled) }
+pub fn DirectionalLight3D.has_shadow(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.has_shadow(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_negative(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_negative(Light3D.from_id(obj.id), enabled) }
+pub fn DirectionalLight3D.is_negative(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_negative(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_cull_mask(obj: DirectionalLight3D, cull_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_cull_mask(Light3D.from_id(obj.id), cull_mask) }
+pub fn DirectionalLight3D.get_cull_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_cull_mask(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_enable_distance_fade(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_enable_distance_fade(Light3D.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_distance_fade_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.is_distance_fade_enabled(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_distance_fade_begin(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_begin(Light3D.from_id(obj.id), distance) }
+pub fn DirectionalLight3D.get_distance_fade_begin(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_begin(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_distance_fade_shadow(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_shadow(Light3D.from_id(obj.id), distance) }
+pub fn DirectionalLight3D.get_distance_fade_shadow(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_shadow(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_distance_fade_length(obj: DirectionalLight3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_distance_fade_length(Light3D.from_id(obj.id), distance) }
+pub fn DirectionalLight3D.get_distance_fade_length(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_distance_fade_length(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_color(obj: DirectionalLight3D, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_color(Light3D.from_id(obj.id), color) }
+pub fn DirectionalLight3D.get_color(obj: DirectionalLight3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_color(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_shadow_reverse_cull_face(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow_reverse_cull_face(Light3D.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.get_shadow_reverse_cull_face(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_shadow_reverse_cull_face(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_shadow_caster_mask(obj: DirectionalLight3D, caster_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_shadow_caster_mask(Light3D.from_id(obj.id), caster_mask) }
+pub fn DirectionalLight3D.get_shadow_caster_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_shadow_caster_mask(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_bake_mode(obj: DirectionalLight3D, bake_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_bake_mode(Light3D.from_id(obj.id), bake_mode) }
+pub fn DirectionalLight3D.get_bake_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_bake_mode(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_projector<A0: IsTexture2D>(obj: DirectionalLight3D, projector: A0) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_projector(Light3D.from_id(obj.id), projector) }
+pub fn DirectionalLight3D.get_projector(obj: DirectionalLight3D) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_projector(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_temperature(obj: DirectionalLight3D, temperature: f64) needs { gdblood_sys.GdExtensionDispatch } { Light3D.set_temperature(Light3D.from_id(obj.id), temperature) }
+pub fn DirectionalLight3D.get_temperature(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_temperature(Light3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_correlated_color(obj: DirectionalLight3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { Light3D.get_correlated_color(Light3D.from_id(obj.id)) }
 
 // Inherited from VisualInstance3D.
-pub fn DirectionalLight3D.set_base(obj: DirectionalLight3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_raw(obj.raw), base) }
-pub fn DirectionalLight3D.get_base(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_instance(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_layer_mask(obj: DirectionalLight3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_raw(obj.raw), mask) }
-pub fn DirectionalLight3D.get_layer_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_layer_mask_value(obj: DirectionalLight3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number, value) }
-pub fn DirectionalLight3D.get_layer_mask_value(obj: DirectionalLight3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number) }
-pub fn DirectionalLight3D.set_sorting_offset(obj: DirectionalLight3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_raw(obj.raw), offset) }
-pub fn DirectionalLight3D.get_sorting_offset(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_sorting_use_aabb_center(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw), enabled) }
-pub fn DirectionalLight3D.is_sorting_use_aabb_center(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_aabb(obj: DirectionalLight3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_raw(obj.raw)) }
+pub fn DirectionalLight3D.set_base(obj: DirectionalLight3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn DirectionalLight3D.get_base(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_instance(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_layer_mask(obj: DirectionalLight3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn DirectionalLight3D.get_layer_mask(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_layer_mask_value(obj: DirectionalLight3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn DirectionalLight3D.get_layer_mask_value(obj: DirectionalLight3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn DirectionalLight3D.set_sorting_offset(obj: DirectionalLight3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn DirectionalLight3D.get_sorting_offset(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_sorting_use_aabb_center(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn DirectionalLight3D.is_sorting_use_aabb_center(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_aabb(obj: DirectionalLight3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn DirectionalLight3D.set_transform(obj: DirectionalLight3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn DirectionalLight3D.get_transform(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_position(obj: DirectionalLight3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn DirectionalLight3D.get_position(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_rotation(obj: DirectionalLight3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn DirectionalLight3D.get_rotation(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_rotation_degrees(obj: DirectionalLight3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn DirectionalLight3D.get_rotation_degrees(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_rotation_order(obj: DirectionalLight3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn DirectionalLight3D.get_rotation_order(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_rotation_edit_mode(obj: DirectionalLight3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn DirectionalLight3D.get_rotation_edit_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_scale(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn DirectionalLight3D.get_scale(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_quaternion(obj: DirectionalLight3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn DirectionalLight3D.get_quaternion(obj: DirectionalLight3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_basis(obj: DirectionalLight3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn DirectionalLight3D.get_basis(obj: DirectionalLight3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_global_transform(obj: DirectionalLight3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn DirectionalLight3D.get_global_transform(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_global_transform_interpolated(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_global_position(obj: DirectionalLight3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn DirectionalLight3D.get_global_position(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_global_basis(obj: DirectionalLight3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn DirectionalLight3D.get_global_basis(obj: DirectionalLight3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_global_rotation(obj: DirectionalLight3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn DirectionalLight3D.get_global_rotation(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_global_rotation_degrees(obj: DirectionalLight3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn DirectionalLight3D.get_global_rotation_degrees(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_parent_node_3d(obj: DirectionalLight3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_ignore_transform_notification(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn DirectionalLight3D.set_as_top_level(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_set_as_top_level(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_disable_scale(obj: DirectionalLight3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn DirectionalLight3D.is_scale_disabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_world_3d(obj: DirectionalLight3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.force_update_transform(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_visibility_parent(obj: DirectionalLight3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.get_visibility_parent(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.update_gizmos(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.add_gizmo<A0: IsNode3DGizmo>(obj: DirectionalLight3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn DirectionalLight3D.get_gizmos(obj: DirectionalLight3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.clear_gizmos(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: DirectionalLight3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn DirectionalLight3D.clear_subgizmo_selection(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_visible(obj: DirectionalLight3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn DirectionalLight3D.is_visible(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_visible_in_tree(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.show(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.hide(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_notify_local_transform(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_local_transform_notification_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_notify_transform(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_transform_notification_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.rotate(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn DirectionalLight3D.global_rotate(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn DirectionalLight3D.global_scale(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn DirectionalLight3D.global_translate(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn DirectionalLight3D.rotate_object_local(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn DirectionalLight3D.scale_object_local(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn DirectionalLight3D.translate_object_local(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn DirectionalLight3D.rotate_x(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn DirectionalLight3D.rotate_y(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn DirectionalLight3D.rotate_z(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn DirectionalLight3D.translate(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn DirectionalLight3D.orthonormalize(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_identity(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.look_at(obj: DirectionalLight3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn DirectionalLight3D.look_at_from_position(obj: DirectionalLight3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn DirectionalLight3D.to_local(obj: DirectionalLight3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn DirectionalLight3D.to_global(obj: DirectionalLight3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn DirectionalLight3D.set_transform(obj: DirectionalLight3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn DirectionalLight3D.get_transform(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_position(obj: DirectionalLight3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn DirectionalLight3D.get_position(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_rotation(obj: DirectionalLight3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn DirectionalLight3D.get_rotation(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_rotation_degrees(obj: DirectionalLight3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn DirectionalLight3D.get_rotation_degrees(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_rotation_order(obj: DirectionalLight3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn DirectionalLight3D.get_rotation_order(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_rotation_edit_mode(obj: DirectionalLight3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn DirectionalLight3D.get_rotation_edit_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_scale(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn DirectionalLight3D.get_scale(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_quaternion(obj: DirectionalLight3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn DirectionalLight3D.get_quaternion(obj: DirectionalLight3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_basis(obj: DirectionalLight3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn DirectionalLight3D.get_basis(obj: DirectionalLight3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_global_transform(obj: DirectionalLight3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn DirectionalLight3D.get_global_transform(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_global_transform_interpolated(obj: DirectionalLight3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_global_position(obj: DirectionalLight3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn DirectionalLight3D.get_global_position(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_global_basis(obj: DirectionalLight3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn DirectionalLight3D.get_global_basis(obj: DirectionalLight3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_global_rotation(obj: DirectionalLight3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn DirectionalLight3D.get_global_rotation(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_global_rotation_degrees(obj: DirectionalLight3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn DirectionalLight3D.get_global_rotation_degrees(obj: DirectionalLight3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_parent_node_3d(obj: DirectionalLight3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_ignore_transform_notification(obj: DirectionalLight3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn DirectionalLight3D.set_as_top_level(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_set_as_top_level(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_disable_scale(obj: DirectionalLight3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn DirectionalLight3D.is_scale_disabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_world_3d(obj: DirectionalLight3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.force_update_transform(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_visibility_parent(obj: DirectionalLight3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn DirectionalLight3D.get_visibility_parent(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.update_gizmos(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.add_gizmo<A0: IsNode3DGizmo>(obj: DirectionalLight3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn DirectionalLight3D.get_gizmos(obj: DirectionalLight3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.clear_gizmos(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: DirectionalLight3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn DirectionalLight3D.clear_subgizmo_selection(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_visible(obj: DirectionalLight3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn DirectionalLight3D.is_visible(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_visible_in_tree(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.show(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.hide(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_notify_local_transform(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_local_transform_notification_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_notify_transform(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_transform_notification_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.rotate(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn DirectionalLight3D.global_rotate(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn DirectionalLight3D.global_scale(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn DirectionalLight3D.global_translate(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn DirectionalLight3D.rotate_object_local(obj: DirectionalLight3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn DirectionalLight3D.scale_object_local(obj: DirectionalLight3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn DirectionalLight3D.translate_object_local(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn DirectionalLight3D.rotate_x(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn DirectionalLight3D.rotate_y(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn DirectionalLight3D.rotate_z(obj: DirectionalLight3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn DirectionalLight3D.translate(obj: DirectionalLight3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn DirectionalLight3D.orthonormalize(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_identity(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn DirectionalLight3D.look_at(obj: DirectionalLight3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn DirectionalLight3D.look_at_from_position(obj: DirectionalLight3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn DirectionalLight3D.to_local(obj: DirectionalLight3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn DirectionalLight3D.to_global(obj: DirectionalLight3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn DirectionalLight3D.add_sibling<A0: IsNode>(obj: DirectionalLight3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn DirectionalLight3D.set_name(obj: DirectionalLight3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn DirectionalLight3D.get_name(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.add_child<A0: IsNode>(obj: DirectionalLight3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn DirectionalLight3D.remove_child<A0: IsNode>(obj: DirectionalLight3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn DirectionalLight3D.reparent<A0: IsNode>(obj: DirectionalLight3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn DirectionalLight3D.get_child_count(obj: DirectionalLight3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn DirectionalLight3D.get_children(obj: DirectionalLight3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn DirectionalLight3D.get_child(obj: DirectionalLight3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn DirectionalLight3D.has_node(obj: DirectionalLight3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.get_node(obj: DirectionalLight3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.get_node_or_null(obj: DirectionalLight3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.get_parent(obj: DirectionalLight3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.find_child(obj: DirectionalLight3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn DirectionalLight3D.find_children(obj: DirectionalLight3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn DirectionalLight3D.find_parent(obj: DirectionalLight3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn DirectionalLight3D.has_node_and_resource(obj: DirectionalLight3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.get_node_and_resource(obj: DirectionalLight3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn DirectionalLight3D.is_inside_tree(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_part_of_edited_scene(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_ancestor_of<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn DirectionalLight3D.is_greater_than<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn DirectionalLight3D.get_path(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_path_to<A0: IsNode>(obj: DirectionalLight3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn DirectionalLight3D.add_to_group(obj: DirectionalLight3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn DirectionalLight3D.remove_from_group(obj: DirectionalLight3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn DirectionalLight3D.is_in_group(obj: DirectionalLight3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn DirectionalLight3D.move_child<A0: IsNode>(obj: DirectionalLight3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn DirectionalLight3D.get_groups(obj: DirectionalLight3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_owner<A0: IsNode>(obj: DirectionalLight3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn DirectionalLight3D.get_owner(obj: DirectionalLight3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_index(obj: DirectionalLight3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn DirectionalLight3D.print_tree(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.print_tree_pretty(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_tree_string(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_tree_string_pretty(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_scene_file_path(obj: DirectionalLight3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn DirectionalLight3D.get_scene_file_path(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.propagate_notification(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn DirectionalLight3D.propagate_call(obj: DirectionalLight3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn DirectionalLight3D.set_physics_process(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.get_physics_process_delta_time(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_physics_processing(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_process_delta_time(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.set_process_priority(obj: DirectionalLight3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn DirectionalLight3D.get_process_priority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_physics_process_priority(obj: DirectionalLight3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn DirectionalLight3D.get_physics_process_priority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_processing(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_processing_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_shortcut_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_processing_shortcut_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_unhandled_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_processing_unhandled_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_unhandled_key_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_processing_unhandled_key_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn DirectionalLight3D.get_process_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.can_process(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_thread_group(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn DirectionalLight3D.get_process_thread_group(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_thread_messages(obj: DirectionalLight3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn DirectionalLight3D.get_process_thread_messages(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_thread_group_order(obj: DirectionalLight3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn DirectionalLight3D.get_process_thread_group_order(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.queue_accessibility_update(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_accessibility_element(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_display_folded(obj: DirectionalLight3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn DirectionalLight3D.is_displayed_folded(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_process_internal(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_processing_internal(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_physics_process_internal(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_physics_processing_internal(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_physics_interpolation_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn DirectionalLight3D.get_physics_interpolation_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_physics_interpolated(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_physics_interpolated_and_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.reset_physics_interpolation(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_auto_translate_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn DirectionalLight3D.get_auto_translate_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.can_auto_translate(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_translation_domain_inherited(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_window(obj: DirectionalLight3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_last_exclusive_window(obj: DirectionalLight3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_tree(obj: DirectionalLight3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.create_tween(obj: DirectionalLight3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.duplicate(obj: DirectionalLight3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn DirectionalLight3D.replace_by<A0: IsNode>(obj: DirectionalLight3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn DirectionalLight3D.set_scene_instance_load_placeholder(obj: DirectionalLight3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn DirectionalLight3D.get_scene_instance_load_placeholder(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_editable_instance<A0: IsNode>(obj: DirectionalLight3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn DirectionalLight3D.is_editable_instance<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn DirectionalLight3D.get_viewport(obj: DirectionalLight3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.queue_free(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.request_ready(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_node_ready(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_multiplayer_authority(obj: DirectionalLight3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn DirectionalLight3D.get_multiplayer_authority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.is_multiplayer_authority(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.get_multiplayer(obj: DirectionalLight3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.rpc_config(obj: DirectionalLight3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn DirectionalLight3D.get_node_rpc_config(obj: DirectionalLight3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_editor_description(obj: DirectionalLight3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn DirectionalLight3D.get_editor_description(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.set_unique_name_in_owner(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn DirectionalLight3D.is_unique_name_in_owner(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.atr(obj: DirectionalLight3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn DirectionalLight3D.atr_n(obj: DirectionalLight3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn DirectionalLight3D.rpc(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn DirectionalLight3D.rpc_id(obj: DirectionalLight3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn DirectionalLight3D.update_configuration_warnings(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn DirectionalLight3D.call_deferred_thread_group(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn DirectionalLight3D.set_deferred_thread_group(obj: DirectionalLight3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn DirectionalLight3D.notify_deferred_thread_group(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn DirectionalLight3D.call_thread_safe(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn DirectionalLight3D.set_thread_safe(obj: DirectionalLight3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn DirectionalLight3D.notify_thread_safe(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn DirectionalLight3D.add_sibling<A0: IsNode>(obj: DirectionalLight3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn DirectionalLight3D.set_name(obj: DirectionalLight3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn DirectionalLight3D.get_name(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.add_child<A0: IsNode>(obj: DirectionalLight3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn DirectionalLight3D.remove_child<A0: IsNode>(obj: DirectionalLight3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn DirectionalLight3D.reparent<A0: IsNode>(obj: DirectionalLight3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn DirectionalLight3D.get_child_count(obj: DirectionalLight3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn DirectionalLight3D.get_children(obj: DirectionalLight3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn DirectionalLight3D.get_child(obj: DirectionalLight3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn DirectionalLight3D.has_node(obj: DirectionalLight3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn DirectionalLight3D.get_node(obj: DirectionalLight3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn DirectionalLight3D.get_node_or_null(obj: DirectionalLight3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn DirectionalLight3D.get_parent(obj: DirectionalLight3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.find_child(obj: DirectionalLight3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn DirectionalLight3D.find_children(obj: DirectionalLight3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn DirectionalLight3D.find_parent(obj: DirectionalLight3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn DirectionalLight3D.has_node_and_resource(obj: DirectionalLight3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn DirectionalLight3D.get_node_and_resource(obj: DirectionalLight3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn DirectionalLight3D.is_inside_tree(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_part_of_edited_scene(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_ancestor_of<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn DirectionalLight3D.is_greater_than<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn DirectionalLight3D.get_path(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_path_to<A0: IsNode>(obj: DirectionalLight3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn DirectionalLight3D.add_to_group(obj: DirectionalLight3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn DirectionalLight3D.remove_from_group(obj: DirectionalLight3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn DirectionalLight3D.is_in_group(obj: DirectionalLight3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn DirectionalLight3D.move_child<A0: IsNode>(obj: DirectionalLight3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn DirectionalLight3D.get_groups(obj: DirectionalLight3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_owner<A0: IsNode>(obj: DirectionalLight3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn DirectionalLight3D.get_owner(obj: DirectionalLight3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_index(obj: DirectionalLight3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn DirectionalLight3D.print_tree(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.print_tree_pretty(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_tree_string(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_tree_string_pretty(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_scene_file_path(obj: DirectionalLight3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn DirectionalLight3D.get_scene_file_path(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.propagate_notification(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn DirectionalLight3D.propagate_call(obj: DirectionalLight3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn DirectionalLight3D.set_physics_process(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.get_physics_process_delta_time(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_physics_processing(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_process_delta_time(obj: DirectionalLight3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.set_process_priority(obj: DirectionalLight3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn DirectionalLight3D.get_process_priority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_physics_process_priority(obj: DirectionalLight3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn DirectionalLight3D.get_physics_process_priority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_processing(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_processing_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_shortcut_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_processing_shortcut_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_unhandled_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_processing_unhandled_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_unhandled_key_input(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_processing_unhandled_key_input(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn DirectionalLight3D.get_process_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.can_process(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_thread_group(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn DirectionalLight3D.get_process_thread_group(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_thread_messages(obj: DirectionalLight3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn DirectionalLight3D.get_process_thread_messages(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_thread_group_order(obj: DirectionalLight3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn DirectionalLight3D.get_process_thread_group_order(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.queue_accessibility_update(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_accessibility_element(obj: DirectionalLight3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_display_folded(obj: DirectionalLight3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn DirectionalLight3D.is_displayed_folded(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_process_internal(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_processing_internal(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_physics_process_internal(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_physics_processing_internal(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_physics_interpolation_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn DirectionalLight3D.get_physics_interpolation_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_physics_interpolated(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_physics_interpolated_and_enabled(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.reset_physics_interpolation(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_auto_translate_mode(obj: DirectionalLight3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn DirectionalLight3D.get_auto_translate_mode(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.can_auto_translate(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_translation_domain_inherited(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_window(obj: DirectionalLight3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_last_exclusive_window(obj: DirectionalLight3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_tree(obj: DirectionalLight3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.create_tween(obj: DirectionalLight3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.duplicate(obj: DirectionalLight3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn DirectionalLight3D.replace_by<A0: IsNode>(obj: DirectionalLight3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn DirectionalLight3D.set_scene_instance_load_placeholder(obj: DirectionalLight3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn DirectionalLight3D.get_scene_instance_load_placeholder(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_editable_instance<A0: IsNode>(obj: DirectionalLight3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn DirectionalLight3D.is_editable_instance<A0: IsNode>(obj: DirectionalLight3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn DirectionalLight3D.get_viewport(obj: DirectionalLight3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.queue_free(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.request_ready(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_node_ready(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_multiplayer_authority(obj: DirectionalLight3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn DirectionalLight3D.get_multiplayer_authority(obj: DirectionalLight3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.is_multiplayer_authority(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.get_multiplayer(obj: DirectionalLight3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.rpc_config(obj: DirectionalLight3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn DirectionalLight3D.get_node_rpc_config(obj: DirectionalLight3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_editor_description(obj: DirectionalLight3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn DirectionalLight3D.get_editor_description(obj: DirectionalLight3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.set_unique_name_in_owner(obj: DirectionalLight3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn DirectionalLight3D.is_unique_name_in_owner(obj: DirectionalLight3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.atr(obj: DirectionalLight3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn DirectionalLight3D.atr_n(obj: DirectionalLight3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn DirectionalLight3D.rpc(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn DirectionalLight3D.rpc_id(obj: DirectionalLight3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn DirectionalLight3D.update_configuration_warnings(obj: DirectionalLight3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn DirectionalLight3D.call_deferred_thread_group(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn DirectionalLight3D.set_deferred_thread_group(obj: DirectionalLight3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn DirectionalLight3D.notify_deferred_thread_group(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn DirectionalLight3D.call_thread_safe(obj: DirectionalLight3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn DirectionalLight3D.set_thread_safe(obj: DirectionalLight3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn DirectionalLight3D.notify_thread_safe(obj: DirectionalLight3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

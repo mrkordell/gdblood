@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Translation` (inherits `Resource`).
 @derive(Copy)
 pub struct Translation {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TRANSLATION: str = "Translation"
 
-pub fn Translation.from_raw(raw: std.ffi.MutPtr<u8>) -> Translation { Translation { raw } }
+pub fn Translation.from_id(id: u64) -> Translation { Translation { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Translation.none() -> Translation { Translation { raw: std.ffi.MutPtr.null() } }
-pub fn Translation.is_null(obj: Translation) -> bool { obj.raw.is_null() }
-pub fn Translation.as_gd(obj: Translation) -> Gd<Translation> { Gd.from_raw(obj.raw) }
-pub fn Translation.from_gd(handle: Gd<Translation>) -> Translation { Translation { raw: handle.raw } }
+pub fn Translation.none() -> Translation { Translation { id: 0 } }
+pub fn Translation.is_null(obj: Translation) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Translation.is_alive(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Translation.as_gd(obj: Translation) -> Gd<Translation> { Gd.from_id(obj.id) }
+pub fn Translation.from_gd(handle: Gd<Translation>) -> Translation { Translation { id: handle.id } }
 pub fn Translation.new() -> Ref<Translation> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Translation")
-    adopt_ref(Translation.from_raw(_raw), _raw)
+    let _id = construct_id("Translation")
+    adopt_ref(Translation.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Translation.retain(obj: Translation) -> Ref<Translation> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Translation` if it is one.
 pub fn Translation.downcast(obj: Object) -> Option<Translation> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Translation") { .Some(Translation { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Translation") { .Some(Translation { id: obj.id }) } else { .None }
 }
-pub fn Translation.as_resource(obj: Translation) -> Resource { Resource { raw: obj.raw } }
-pub fn Translation.as_ref_counted(obj: Translation) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Translation.as_object(obj: Translation) -> Object { Object { raw: obj.raw } }
+pub fn Translation.as_resource(obj: Translation) -> Resource { Resource { id: obj.id } }
+pub fn Translation.as_ref_counted(obj: Translation) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Translation.as_object(obj: Translation) -> Object { Object { id: obj.id } }
 
 /// `Translation`, or a class that extends it.
 pub trait IsTranslation { fn to_translation(x: Self) -> Translation }
@@ -42,9 +47,9 @@ impl IsObject for Translation { fn to_object(x: Translation) -> Object { Transla
 impl GodotType for Translation {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Translation" }
-    fn to_variant(x: Translation) -> Variant { .Object(Translation.as_object(x)) }
+    fn to_variant(move x: Translation) -> Variant { .Object(Translation.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Translation> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Translation.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Translation.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,19 +57,19 @@ pub const VIRTUAL_HASH_TRANSLATION_GET_PLURAL_MESSAGE: u32 = 1970324172
 pub const VIRTUAL_HASH_TRANSLATION_GET_MESSAGE: u32 = 3639719779
 pub fn Translation.set_locale(obj: Translation, locale: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("set_locale").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(locale).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Translation.get_locale(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_locale").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Translation.add_message(obj: Translation, src_message: str, xlated_message: str, context: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("add_message").view_of(), 3898530326)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(xlated_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(context).view_of())
@@ -72,7 +77,7 @@ pub fn Translation.add_message(obj: Translation, src_message: str, xlated_messag
 }
 pub fn Translation.add_plural_message(obj: Translation, src_message: str, xlated_messages: Vec<str>, context: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("add_plural_message").view_of(), 2356982266)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_message).view_of())
     push_value_packed_string_array(xlated_messages)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
@@ -81,7 +86,7 @@ pub fn Translation.add_plural_message(obj: Translation, src_message: str, xlated
 }
 pub fn Translation.get_message(obj: Translation, src_message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_message").view_of(), 1829228469)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(context).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
@@ -89,7 +94,7 @@ pub fn Translation.get_message(obj: Translation, src_message: str, context: str 
 }
 pub fn Translation.get_plural_message(obj: Translation, src_message: str, src_plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_plural_message").view_of(), 229954002)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_plural_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(n)
@@ -99,14 +104,14 @@ pub fn Translation.get_plural_message(obj: Translation, src_message: str, src_pl
 }
 pub fn Translation.erase_message(obj: Translation, src_message: str, context: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("erase_message").view_of(), 3959009644)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(src_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(context).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Translation.get_message_list(obj: Translation) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_message_list").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -114,7 +119,7 @@ pub fn Translation.get_message_list(obj: Translation) -> Vec<str> needs { gdbloo
 }
 pub fn Translation.get_translated_message_list(obj: Translation) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_translated_message_list").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -122,17 +127,17 @@ pub fn Translation.get_translated_message_list(obj: Translation) -> Vec<str> nee
 }
 pub fn Translation.get_message_count(obj: Translation) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_message_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Translation.set_plural_rules_override(obj: Translation, rules: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("set_plural_rules_override").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(rules).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Translation.get_plural_rules_override(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Translation").view_of(), std.bytes.of_str("get_plural_rules_override").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
@@ -140,33 +145,33 @@ pub fn Translation.on_changed<T: Class + std.Storable + std.Portable>(obj: Trans
 pub fn Translation.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Translation, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Translation.as_object(obj), "Translation", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Translation.set_path(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Translation.take_over_path(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Translation.get_path(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Translation.set_path_cache(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Translation.set_name(obj: Translation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Translation.get_name(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Translation.get_rid(obj: Translation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Translation.set_local_to_scene(obj: Translation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Translation.is_local_to_scene(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Translation.get_local_scene(obj: Translation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Translation.setup_local_to_scene(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Translation.reset_state(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Translation.set_id_for_path(obj: Translation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Translation.get_id_for_path(obj: Translation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Translation.is_built_in(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Translation.set_scene_unique_id(obj: Translation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Translation.get_scene_unique_id(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Translation.emit_changed(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Translation.duplicate(obj: Translation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Translation.duplicate_deep(obj: Translation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Translation.copy_from_resource<A0: IsResource>(obj: Translation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Translation.set_path(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Translation.take_over_path(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Translation.get_path(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Translation.set_path_cache(obj: Translation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Translation.set_name(obj: Translation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Translation.get_name(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Translation.get_rid(obj: Translation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Translation.set_local_to_scene(obj: Translation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Translation.is_local_to_scene(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Translation.get_local_scene(obj: Translation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Translation.setup_local_to_scene(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Translation.reset_state(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Translation.set_id_for_path(obj: Translation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Translation.get_id_for_path(obj: Translation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Translation.is_built_in(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Translation.set_scene_unique_id(obj: Translation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Translation.get_scene_unique_id(obj: Translation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Translation.emit_changed(obj: Translation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Translation.duplicate(obj: Translation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Translation.duplicate_deep(obj: Translation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Translation.copy_from_resource<A0: IsResource>(obj: Translation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Translation.init_ref(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Translation.reference(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Translation.unreference(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Translation.get_reference_count(obj: Translation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Translation.init_ref(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Translation.reference(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Translation.unreference(obj: Translation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Translation.get_reference_count(obj: Translation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `Translation._get_plural_message(src_message, src_plural_message, n, context)`.
 @inline(always)
@@ -185,7 +190,7 @@ pub fn Members.translation_get_plural_message<T: Class + std.Storable + std.Port
         let _box3 = gdblood_sys.GdExtensionDispatch.frame_arg_box(3, 21)
         let _a3 = read_variant_str(std.ffi.Ptr.as_const(_box3))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box3)
-        let _result = body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3)
+        let _result = body(running_instance(m.instance), _a0, _a1, _a2, _a3)
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }
@@ -205,7 +210,7 @@ pub fn Members.translation_get_message<T: Class + std.Storable + std.Portable>(
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 21)
         let _a1 = read_variant_str(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        let _result = body(Instance { handle: m.instance }, _a0, _a1)
+        let _result = body(running_instance(m.instance), _a0, _a1)
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }

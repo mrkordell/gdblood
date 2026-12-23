@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ImageTexture` (inherits `Texture2D`).
 @derive(Copy)
 pub struct ImageTexture {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_IMAGE_TEXTURE: str = "ImageTexture"
 
-pub fn ImageTexture.from_raw(raw: std.ffi.MutPtr<u8>) -> ImageTexture { ImageTexture { raw } }
+pub fn ImageTexture.from_id(id: u64) -> ImageTexture { ImageTexture { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ImageTexture.none() -> ImageTexture { ImageTexture { raw: std.ffi.MutPtr.null() } }
-pub fn ImageTexture.is_null(obj: ImageTexture) -> bool { obj.raw.is_null() }
-pub fn ImageTexture.as_gd(obj: ImageTexture) -> Gd<ImageTexture> { Gd.from_raw(obj.raw) }
-pub fn ImageTexture.from_gd(handle: Gd<ImageTexture>) -> ImageTexture { ImageTexture { raw: handle.raw } }
+pub fn ImageTexture.none() -> ImageTexture { ImageTexture { id: 0 } }
+pub fn ImageTexture.is_null(obj: ImageTexture) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ImageTexture.is_alive(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ImageTexture.as_gd(obj: ImageTexture) -> Gd<ImageTexture> { Gd.from_id(obj.id) }
+pub fn ImageTexture.from_gd(handle: Gd<ImageTexture>) -> ImageTexture { ImageTexture { id: handle.id } }
 pub fn ImageTexture.new() -> Ref<ImageTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ImageTexture")
-    adopt_ref(ImageTexture.from_raw(_raw), _raw)
+    let _id = construct_id("ImageTexture")
+    adopt_ref(ImageTexture.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ImageTexture.retain(obj: ImageTexture) -> Ref<ImageTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ImageTexture` if it is one.
 pub fn ImageTexture.downcast(obj: Object) -> Option<ImageTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ImageTexture") { .Some(ImageTexture { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ImageTexture") { .Some(ImageTexture { id: obj.id }) } else { .None }
 }
-pub fn ImageTexture.as_texture2d(obj: ImageTexture) -> Texture2D { Texture2D { raw: obj.raw } }
-pub fn ImageTexture.as_texture(obj: ImageTexture) -> Texture { Texture { raw: obj.raw } }
-pub fn ImageTexture.as_resource(obj: ImageTexture) -> Resource { Resource { raw: obj.raw } }
-pub fn ImageTexture.as_ref_counted(obj: ImageTexture) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ImageTexture.as_object(obj: ImageTexture) -> Object { Object { raw: obj.raw } }
+pub fn ImageTexture.as_texture2d(obj: ImageTexture) -> Texture2D { Texture2D { id: obj.id } }
+pub fn ImageTexture.as_texture(obj: ImageTexture) -> Texture { Texture { id: obj.id } }
+pub fn ImageTexture.as_resource(obj: ImageTexture) -> Resource { Resource { id: obj.id } }
+pub fn ImageTexture.as_ref_counted(obj: ImageTexture) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ImageTexture.as_object(obj: ImageTexture) -> Object { Object { id: obj.id } }
 
 impl IsTexture2D for ImageTexture { fn to_texture2d(x: ImageTexture) -> Texture2D { ImageTexture.as_texture2d(x) } }
 impl IsTexture for ImageTexture { fn to_texture(x: ImageTexture) -> Texture { ImageTexture.as_texture(x) } }
@@ -43,9 +48,9 @@ impl IsObject for ImageTexture { fn to_object(x: ImageTexture) -> Object { Image
 impl GodotType for ImageTexture {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ImageTexture" }
-    fn to_variant(x: ImageTexture) -> Variant { .Object(ImageTexture.as_object(x)) }
+    fn to_variant(move x: ImageTexture) -> Variant { .Object(ImageTexture.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ImageTexture> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImageTexture.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImageTexture.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -53,25 +58,23 @@ pub fn ImageTexture.create_from_image<A0: IsImage>(image: A0) -> Option<Ref<Imag
     let _image = IsImage.to_image(image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImageTexture").view_of(), std.bytes.of_str("create_from_image").view_of(), 2775144163)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_image.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ImageTexture.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_image.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ImageTexture.from_id(_id), _id)) }
 }
 pub fn ImageTexture.set_image<A0: IsImage>(obj: ImageTexture, image: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _image = IsImage.to_image(image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImageTexture").view_of(), std.bytes.of_str("set_image").view_of(), 532598488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_image.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _image.id)
 }
 pub fn ImageTexture.update<A0: IsImage>(obj: ImageTexture, image: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _image = IsImage.to_image(image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImageTexture").view_of(), std.bytes.of_str("update").view_of(), 532598488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_image.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _image.id)
 }
 pub fn ImageTexture.set_size_override(obj: ImageTexture, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImageTexture").view_of(), std.bytes.of_str("set_size_override").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -80,46 +83,46 @@ pub fn ImageTexture.on_changed<T: Class + std.Storable + std.Portable>(obj: Imag
 pub fn ImageTexture.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: ImageTexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ImageTexture.as_object(obj), "ImageTexture", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Texture2D.
-pub fn ImageTexture.get_format(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.get_mipmap_count(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.get_width(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.get_height(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.get_size(obj: ImageTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.has_alpha(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.has_mipmaps(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.draw(obj: ImageTexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_raw(obj.raw), canvas_item, position, modulate, transpose) }
-pub fn ImageTexture.draw_rect(obj: ImageTexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_raw(obj.raw), canvas_item, rect, tile, modulate, transpose) }
-pub fn ImageTexture.draw_rect_region(obj: ImageTexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_raw(obj.raw), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn ImageTexture.get_image(obj: ImageTexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_raw(obj.raw)) }
-pub fn ImageTexture.create_placeholder(obj: ImageTexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_raw(obj.raw)) }
+pub fn ImageTexture.get_format(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.get_mipmap_count(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.get_width(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.get_height(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.get_size(obj: ImageTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.has_alpha(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.has_mipmaps(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.draw(obj: ImageTexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_id(obj.id), canvas_item, position, modulate, transpose) }
+pub fn ImageTexture.draw_rect(obj: ImageTexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_id(obj.id), canvas_item, rect, tile, modulate, transpose) }
+pub fn ImageTexture.draw_rect_region(obj: ImageTexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_id(obj.id), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn ImageTexture.get_image(obj: ImageTexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_id(obj.id)) }
+pub fn ImageTexture.create_placeholder(obj: ImageTexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_id(obj.id)) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn ImageTexture.set_path(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn ImageTexture.take_over_path(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn ImageTexture.get_path(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.set_path_cache(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn ImageTexture.set_name(obj: ImageTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn ImageTexture.get_name(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.get_rid(obj: ImageTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.set_local_to_scene(obj: ImageTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn ImageTexture.is_local_to_scene(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.get_local_scene(obj: ImageTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.setup_local_to_scene(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.reset_state(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.set_id_for_path(obj: ImageTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn ImageTexture.get_id_for_path(obj: ImageTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn ImageTexture.is_built_in(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.set_scene_unique_id(obj: ImageTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn ImageTexture.get_scene_unique_id(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.emit_changed(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn ImageTexture.duplicate(obj: ImageTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn ImageTexture.duplicate_deep(obj: ImageTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn ImageTexture.copy_from_resource<A0: IsResource>(obj: ImageTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn ImageTexture.set_path(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn ImageTexture.take_over_path(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn ImageTexture.get_path(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn ImageTexture.set_path_cache(obj: ImageTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn ImageTexture.set_name(obj: ImageTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn ImageTexture.get_name(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn ImageTexture.get_rid(obj: ImageTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn ImageTexture.set_local_to_scene(obj: ImageTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn ImageTexture.is_local_to_scene(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ImageTexture.get_local_scene(obj: ImageTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn ImageTexture.setup_local_to_scene(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ImageTexture.reset_state(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn ImageTexture.set_id_for_path(obj: ImageTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn ImageTexture.get_id_for_path(obj: ImageTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn ImageTexture.is_built_in(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn ImageTexture.set_scene_unique_id(obj: ImageTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn ImageTexture.get_scene_unique_id(obj: ImageTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn ImageTexture.emit_changed(obj: ImageTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn ImageTexture.duplicate(obj: ImageTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn ImageTexture.duplicate_deep(obj: ImageTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn ImageTexture.copy_from_resource<A0: IsResource>(obj: ImageTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn ImageTexture.init_ref(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ImageTexture.reference(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ImageTexture.unreference(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ImageTexture.get_reference_count(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ImageTexture.init_ref(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ImageTexture.reference(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ImageTexture.unreference(obj: ImageTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ImageTexture.get_reference_count(obj: ImageTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

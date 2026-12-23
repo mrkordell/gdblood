@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GraphEdit` (inherits `Control`).
 @derive(Copy)
 pub struct GraphEdit {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GRAPH_EDIT: str = "GraphEdit"
 
-pub fn GraphEdit.from_raw(raw: std.ffi.MutPtr<u8>) -> GraphEdit { GraphEdit { raw } }
+pub fn GraphEdit.from_id(id: u64) -> GraphEdit { GraphEdit { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GraphEdit.none() -> GraphEdit { GraphEdit { raw: std.ffi.MutPtr.null() } }
-pub fn GraphEdit.is_null(obj: GraphEdit) -> bool { obj.raw.is_null() }
-pub fn GraphEdit.as_gd(obj: GraphEdit) -> Gd<GraphEdit> { Gd.from_raw(obj.raw) }
-pub fn GraphEdit.from_gd(handle: Gd<GraphEdit>) -> GraphEdit { GraphEdit { raw: handle.raw } }
+pub fn GraphEdit.none() -> GraphEdit { GraphEdit { id: 0 } }
+pub fn GraphEdit.is_null(obj: GraphEdit) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GraphEdit.is_alive(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GraphEdit.as_gd(obj: GraphEdit) -> Gd<GraphEdit> { Gd.from_id(obj.id) }
+pub fn GraphEdit.from_gd(handle: Gd<GraphEdit>) -> GraphEdit { GraphEdit { id: handle.id } }
 pub fn GraphEdit.new() -> GraphEdit needs { gdblood_sys.GdExtensionDispatch } {
-    GraphEdit.from_raw(construct_raw("GraphEdit"))
+    GraphEdit.from_id(construct_id("GraphEdit"))
 }
 /// Returns the object as `GraphEdit` if it is one.
 pub fn GraphEdit.downcast(obj: Object) -> Option<GraphEdit> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GraphEdit") { .Some(GraphEdit { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GraphEdit") { .Some(GraphEdit { id: obj.id }) } else { .None }
 }
-pub fn GraphEdit.as_control(obj: GraphEdit) -> Control { Control { raw: obj.raw } }
-pub fn GraphEdit.as_canvas_item(obj: GraphEdit) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn GraphEdit.as_node(obj: GraphEdit) -> Node { Node { raw: obj.raw } }
-pub fn GraphEdit.as_object(obj: GraphEdit) -> Object { Object { raw: obj.raw } }
+pub fn GraphEdit.as_control(obj: GraphEdit) -> Control { Control { id: obj.id } }
+pub fn GraphEdit.as_canvas_item(obj: GraphEdit) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn GraphEdit.as_node(obj: GraphEdit) -> Node { Node { id: obj.id } }
+pub fn GraphEdit.as_object(obj: GraphEdit) -> Object { Object { id: obj.id } }
 
 impl IsControl for GraphEdit { fn to_control(x: GraphEdit) -> Control { GraphEdit.as_control(x) } }
 impl IsNode for GraphEdit { fn to_node(x: GraphEdit) -> Node { GraphEdit.as_node(x) } }
@@ -35,9 +40,9 @@ impl IsObject for GraphEdit { fn to_object(x: GraphEdit) -> Object { GraphEdit.a
 impl GodotType for GraphEdit {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GraphEdit" }
-    fn to_variant(x: GraphEdit) -> Variant { .Object(GraphEdit.as_object(x)) }
+    fn to_variant(move x: GraphEdit) -> Variant { .Object(GraphEdit.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GraphEdit> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphEdit.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphEdit.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -70,7 +75,7 @@ pub const VIRTUAL_HASH_GRAPH_EDIT_GET_CONNECTION_LINE: u32 = 3932192302
 pub const VIRTUAL_HASH_GRAPH_EDIT_IS_NODE_HOVER_VALID: u32 = 4216241294
 pub fn GraphEdit.connect_node(obj: GraphEdit, from_node: str, from_port: i64, to_node: str, to_port: i64, keep_alive: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("connect_node").view_of(), 1376144231)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from_node).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to_node).view_of())
@@ -80,7 +85,7 @@ pub fn GraphEdit.connect_node(obj: GraphEdit, from_node: str, from_port: i64, to
 }
 pub fn GraphEdit.is_node_connected(obj: GraphEdit, from_node: str, from_port: i64, to_node: str, to_port: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_node_connected").view_of(), 4216241294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from_node).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to_node).view_of())
@@ -89,7 +94,7 @@ pub fn GraphEdit.is_node_connected(obj: GraphEdit, from_node: str, from_port: i6
 }
 pub fn GraphEdit.disconnect_node(obj: GraphEdit, from_node: str, from_port: i64, to_node: str, to_port: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("disconnect_node").view_of(), 1933654315)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from_node).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to_node).view_of())
@@ -98,7 +103,7 @@ pub fn GraphEdit.disconnect_node(obj: GraphEdit, from_node: str, from_port: i64,
 }
 pub fn GraphEdit.set_connection_activity(obj: GraphEdit, from_node: str, from_port: i64, to_node: str, to_port: i64, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_connection_activity").view_of(), 1141899943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from_node).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(to_node).view_of())
@@ -108,27 +113,27 @@ pub fn GraphEdit.set_connection_activity(obj: GraphEdit, from_node: str, from_po
 }
 pub fn GraphEdit.set_connections(obj: GraphEdit, connections: Vec<Vec<DictionaryEntry>>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_connections").view_of(), 381264803)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_elements(connections) { _e => push_value_dictionary(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.get_connection_list(obj: GraphEdit) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn GraphEdit.get_connection_count(obj: GraphEdit, from_node: str, from_port: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_count").view_of(), 861718734)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(from_node).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_port)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GraphEdit.get_closest_connection_at_point(obj: GraphEdit, point: Vector2, max_distance: f64 = 4.0) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_closest_connection_at_point").view_of(), 453879819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max_distance)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
@@ -136,14 +141,14 @@ pub fn GraphEdit.get_closest_connection_at_point(obj: GraphEdit, point: Vector2,
 }
 pub fn GraphEdit.get_connection_list_from_node(obj: GraphEdit, node: str) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_list_from_node").view_of(), 3147814860)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(node).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn GraphEdit.get_connections_intersecting_with_rect(obj: GraphEdit, rect: Rect2) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connections_intersecting_with_rect").view_of(), 2709748719)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -151,62 +156,62 @@ pub fn GraphEdit.get_connections_intersecting_with_rect(obj: GraphEdit, rect: Re
 }
 pub fn GraphEdit.clear_connections(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("clear_connections").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GraphEdit.force_connection_drag_end(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("force_connection_drag_end").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GraphEdit.get_scroll_offset(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_scroll_offset").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn GraphEdit.set_scroll_offset(obj: GraphEdit, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_scroll_offset").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), offset.x, offset.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, offset.x, offset.y)
 }
 pub fn GraphEdit.add_valid_right_disconnect_type(obj: GraphEdit, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("add_valid_right_disconnect_type").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn GraphEdit.remove_valid_right_disconnect_type(obj: GraphEdit, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("remove_valid_right_disconnect_type").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn GraphEdit.add_valid_left_disconnect_type(obj: GraphEdit, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("add_valid_left_disconnect_type").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn GraphEdit.remove_valid_left_disconnect_type(obj: GraphEdit, r#type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("remove_valid_left_disconnect_type").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#type)
 }
 pub fn GraphEdit.add_valid_connection_type(obj: GraphEdit, from_type: i64, to_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("add_valid_connection_type").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_type)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.remove_valid_connection_type(obj: GraphEdit, from_type: i64, to_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("remove_valid_connection_type").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_type)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.is_valid_connection_type(obj: GraphEdit, from_type: i64, to_type: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_valid_connection_type").view_of(), 2522259332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from_type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_type)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn GraphEdit.get_connection_line(obj: GraphEdit, from_node: Vector2, to_node: Vector2) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_line").view_of(), 3932192302)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from_node.x, from_node.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(to_node.x, to_node.y)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(35)
@@ -216,29 +221,27 @@ pub fn GraphEdit.get_connection_line(obj: GraphEdit, from_node: Vector2, to_node
 }
 pub fn GraphEdit.attach_graph_element_to_frame(obj: GraphEdit, element: str, frame: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("attach_graph_element_to_frame").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(element).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(frame).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.detach_graph_element_from_frame(obj: GraphEdit, element: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("detach_graph_element_from_frame").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(element).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.get_element_frame(obj: GraphEdit, element: str) -> Option<GraphFrame> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_element_frame").view_of(), 988084372)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(element).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(GraphFrame.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(GraphFrame.from_id(_id)) }
 }
 pub fn GraphEdit.get_attached_nodes_of_frame(obj: GraphEdit, frame: str) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_attached_nodes_of_frame").view_of(), 689397652)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(frame).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_str(_e) }
@@ -247,210 +250,208 @@ pub fn GraphEdit.get_attached_nodes_of_frame(obj: GraphEdit, frame: str) -> Vec<
 }
 pub fn GraphEdit.set_panning_scheme(obj: GraphEdit, scheme: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_panning_scheme").view_of(), 18893313)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), scheme)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, scheme)
 }
 pub fn GraphEdit.get_panning_scheme(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_panning_scheme").view_of(), 549924446)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_zoom(obj: GraphEdit, zoom: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_zoom").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), zoom)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, zoom)
 }
 pub fn GraphEdit.get_zoom(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_zoom").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_zoom_min(obj: GraphEdit, zoom_min: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_zoom_min").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), zoom_min)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, zoom_min)
 }
 pub fn GraphEdit.get_zoom_min(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_zoom_min").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_zoom_max(obj: GraphEdit, zoom_max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_zoom_max").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), zoom_max)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, zoom_max)
 }
 pub fn GraphEdit.get_zoom_max(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_zoom_max").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_zoom_step(obj: GraphEdit, zoom_step: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_zoom_step").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), zoom_step)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, zoom_step)
 }
 pub fn GraphEdit.get_zoom_step(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_zoom_step").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_show_grid(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_grid").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_grid(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_grid").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_grid_pattern(obj: GraphEdit, pattern: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_grid_pattern").view_of(), 1074098205)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), pattern)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, pattern)
 }
 pub fn GraphEdit.get_grid_pattern(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_grid_pattern").view_of(), 1286127528)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_snapping_enabled(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_snapping_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphEdit.is_snapping_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_snapping_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_snapping_distance(obj: GraphEdit, pixels: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_snapping_distance").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), pixels)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, pixels)
 }
 pub fn GraphEdit.get_snapping_distance(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_snapping_distance").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_connection_lines_curvature(obj: GraphEdit, curvature: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_connection_lines_curvature").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), curvature)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, curvature)
 }
 pub fn GraphEdit.get_connection_lines_curvature(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_lines_curvature").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_connection_lines_thickness(obj: GraphEdit, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_connection_lines_thickness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), pixels)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, pixels)
 }
 pub fn GraphEdit.get_connection_lines_thickness(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_connection_lines_thickness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_connection_lines_antialiased(obj: GraphEdit, pixels: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_connection_lines_antialiased").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if pixels { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if pixels { 1 } else { 0 })
 }
 pub fn GraphEdit.is_connection_lines_antialiased(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_connection_lines_antialiased").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_minimap_size(obj: GraphEdit, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_minimap_size").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), size.x, size.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, size.x, size.y)
 }
 pub fn GraphEdit.get_minimap_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_minimap_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn GraphEdit.set_minimap_opacity(obj: GraphEdit, opacity: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_minimap_opacity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), opacity)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, opacity)
 }
 pub fn GraphEdit.get_minimap_opacity(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_minimap_opacity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_minimap_enabled(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_minimap_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphEdit.is_minimap_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_minimap_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_menu(obj: GraphEdit, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_menu").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if hidden { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if hidden { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_menu(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_menu").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_zoom_label(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_zoom_label").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_zoom_label(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_zoom_label").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_grid_buttons(obj: GraphEdit, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_grid_buttons").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if hidden { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if hidden { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_grid_buttons(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_grid_buttons").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_zoom_buttons(obj: GraphEdit, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_zoom_buttons").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if hidden { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if hidden { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_zoom_buttons(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_zoom_buttons").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_minimap_button(obj: GraphEdit, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_minimap_button").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if hidden { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if hidden { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_minimap_button(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_minimap_button").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_show_arrange_button(obj: GraphEdit, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_show_arrange_button").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if hidden { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if hidden { 1 } else { 0 })
 }
 pub fn GraphEdit.is_showing_arrange_button(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_showing_arrange_button").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_right_disconnects(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_right_disconnects").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphEdit.is_right_disconnects_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("is_right_disconnects_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphEdit.set_type_names(obj: GraphEdit, type_names: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_type_names").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(type_names)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphEdit.get_type_names(obj: GraphEdit) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_type_names").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GraphEdit.get_menu_hbox(obj: GraphEdit) -> Option<HBoxContainer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("get_menu_hbox").view_of(), 3590609951)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(HBoxContainer.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(HBoxContainer.from_id(_id)) }
 }
 pub fn GraphEdit.arrange_nodes(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("arrange_nodes").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn GraphEdit.set_selected<A0: IsNode>(obj: GraphEdit, node: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphEdit").view_of(), std.bytes.of_str("set_selected").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _node.id)
 }
 /// Runs `handler` of `me` on every `connection_request(from_node, from_port, to_node, to_port)`.
 pub fn GraphEdit.on_connection_request<T: Class + std.Storable + std.Portable>(obj: GraphEdit, me: Instance<T>, handler: Handler<T, (str, i64, str, i64)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GraphEdit.as_object(obj), "GraphEdit", "connection_request", me, handler.name, flags) }
@@ -517,403 +518,403 @@ pub fn GraphEdit.on_editor_description_changed<T: Class + std.Storable + std.Por
 pub fn GraphEdit.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: GraphEdit, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GraphEdit.as_object(obj), "GraphEdit", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Control.
-pub fn GraphEdit.accept_event(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_combined_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_combined_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_propagate_maximum_size(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_propagating_maximum_size(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_bound_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_anchors_preset(obj: GraphEdit, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn GraphEdit.set_offsets_preset(obj: GraphEdit, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn GraphEdit.set_anchors_and_offsets_preset(obj: GraphEdit, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn GraphEdit.set_anchor(obj: GraphEdit, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn GraphEdit.get_anchor(obj: GraphEdit, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn GraphEdit.set_offset(obj: GraphEdit, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn GraphEdit.get_offset(obj: GraphEdit, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn GraphEdit.set_anchor_and_offset(obj: GraphEdit, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn GraphEdit.set_begin(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn GraphEdit.set_end(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn GraphEdit.set_position(obj: GraphEdit, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn GraphEdit.set_size(obj: GraphEdit, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn GraphEdit.reset_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_custom_maximum_size(obj: GraphEdit, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn GraphEdit.set_custom_minimum_size(obj: GraphEdit, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn GraphEdit.set_global_position(obj: GraphEdit, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn GraphEdit.set_rotation(obj: GraphEdit, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn GraphEdit.set_rotation_degrees(obj: GraphEdit, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn GraphEdit.set_scale(obj: GraphEdit, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn GraphEdit.set_pivot_offset(obj: GraphEdit, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn GraphEdit.set_pivot_offset_ratio(obj: GraphEdit, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn GraphEdit.get_begin(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_end(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_rotation(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_rotation_degrees(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_scale(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_pivot_offset(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_pivot_offset_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_combined_pivot_offset(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_custom_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_custom_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_parent_area_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_global_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_screen_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_global_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_focus_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_focus_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_focus_mode_with_override(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_focus_behavior_recursive(obj: GraphEdit, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn GraphEdit.get_focus_behavior_recursive(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.has_focus(obj: GraphEdit, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn GraphEdit.grab_focus(obj: GraphEdit, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn GraphEdit.release_focus(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.find_prev_valid_focus(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.find_next_valid_focus(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.find_valid_focus_neighbor(obj: GraphEdit, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn GraphEdit.set_h_size_flags(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn GraphEdit.get_h_size_flags(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_stretch_ratio(obj: GraphEdit, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn GraphEdit.get_stretch_ratio(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_v_size_flags(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn GraphEdit.get_v_size_flags(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_enabled(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn GraphEdit.is_offset_transform_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_position(obj: GraphEdit, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn GraphEdit.get_offset_transform_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_position_ratio(obj: GraphEdit, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn GraphEdit.get_offset_transform_position_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_scale(obj: GraphEdit, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn GraphEdit.get_offset_transform_scale(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_rotation(obj: GraphEdit, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn GraphEdit.get_offset_transform_rotation(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_pivot(obj: GraphEdit, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn GraphEdit.get_offset_transform_pivot(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_pivot_ratio(obj: GraphEdit, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn GraphEdit.get_offset_transform_pivot_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_offset_transform_visual_only(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn GraphEdit.is_offset_transform_visual_only(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_theme<A0: IsTheme>(obj: GraphEdit, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn GraphEdit.get_theme(obj: GraphEdit) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_theme_type_variation(obj: GraphEdit, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn GraphEdit.get_theme_type_variation(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.begin_bulk_theme_override(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.end_bulk_theme_override(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.add_theme_icon_override<A1: IsTexture2D>(obj: GraphEdit, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn GraphEdit.add_theme_stylebox_override<A1: IsStyleBox>(obj: GraphEdit, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn GraphEdit.add_theme_font_override<A1: IsFont>(obj: GraphEdit, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn GraphEdit.add_theme_font_size_override(obj: GraphEdit, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn GraphEdit.add_theme_color_override(obj: GraphEdit, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn GraphEdit.add_theme_constant_override(obj: GraphEdit, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn GraphEdit.remove_theme_icon_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.remove_theme_stylebox_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.remove_theme_font_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.remove_theme_font_size_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.remove_theme_color_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.remove_theme_constant_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.get_theme_icon(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_stylebox(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_font(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_font_size(obj: GraphEdit, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_color(obj: GraphEdit, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_constant(obj: GraphEdit, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_icon_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_stylebox_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_font_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_font_size_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_color_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_constant_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.has_theme_icon(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_stylebox(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_font(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_font_size(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_color(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.has_theme_constant(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphEdit.get_theme_default_base_scale(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_theme_default_font(obj: GraphEdit) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_theme_default_font_size(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_parent_control(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_h_grow_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphEdit.get_h_grow_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_v_grow_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphEdit.get_v_grow_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_tooltip_auto_translate_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_tooltip_auto_translate_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_tooltip_text(obj: GraphEdit, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn GraphEdit.get_tooltip_text(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_tooltip(obj: GraphEdit, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn GraphEdit.set_translation_context(obj: GraphEdit, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn GraphEdit.get_translation_context(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_default_cursor_shape(obj: GraphEdit, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn GraphEdit.get_default_cursor_shape(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_cursor_shape(obj: GraphEdit, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn GraphEdit.set_focus_neighbor(obj: GraphEdit, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn GraphEdit.get_focus_neighbor(obj: GraphEdit, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn GraphEdit.set_focus_next(obj: GraphEdit, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn GraphEdit.get_focus_next(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_focus_previous(obj: GraphEdit, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn GraphEdit.get_focus_previous(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.force_drag<A1: IsControl>(obj: GraphEdit, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn GraphEdit.accessibility_drag(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.accessibility_drop(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_name(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn GraphEdit.get_accessibility_name(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_description(obj: GraphEdit, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn GraphEdit.get_accessibility_description(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_live(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_accessibility_live(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_controls_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphEdit.get_accessibility_controls_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_described_by_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphEdit.get_accessibility_described_by_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_labeled_by_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphEdit.get_accessibility_labeled_by_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_accessibility_flow_to_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphEdit.get_accessibility_flow_to_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_mouse_filter(obj: GraphEdit, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn GraphEdit.get_mouse_filter(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.get_mouse_filter_with_override(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_mouse_behavior_recursive(obj: GraphEdit, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn GraphEdit.get_mouse_behavior_recursive(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_force_pass_scroll_events(obj: GraphEdit, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn GraphEdit.is_force_pass_scroll_events(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_clip_contents(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_clipping_contents(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.grab_click_focus(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_drag_forwarding(obj: GraphEdit, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn GraphEdit.set_drag_preview<A0: IsControl>(obj: GraphEdit, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn GraphEdit.is_drag_successful(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.warp_mouse(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn GraphEdit.set_shortcut_context<A0: IsNode>(obj: GraphEdit, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn GraphEdit.get_shortcut_context(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.update_maximum_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.update_minimum_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_layout_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphEdit.get_layout_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.is_layout_rtl(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_auto_translate(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_auto_translating(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn GraphEdit.set_localize_numeral_system(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_localizing_numeral_system(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn GraphEdit.accept_event(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_combined_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_combined_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_propagate_maximum_size(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn GraphEdit.is_propagating_maximum_size(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_bound_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_anchors_preset(obj: GraphEdit, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn GraphEdit.set_offsets_preset(obj: GraphEdit, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn GraphEdit.set_anchors_and_offsets_preset(obj: GraphEdit, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn GraphEdit.set_anchor(obj: GraphEdit, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn GraphEdit.get_anchor(obj: GraphEdit, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn GraphEdit.set_offset(obj: GraphEdit, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn GraphEdit.get_offset(obj: GraphEdit, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn GraphEdit.set_anchor_and_offset(obj: GraphEdit, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn GraphEdit.set_begin(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn GraphEdit.set_end(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn GraphEdit.set_position(obj: GraphEdit, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn GraphEdit.set_size(obj: GraphEdit, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn GraphEdit.reset_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_custom_maximum_size(obj: GraphEdit, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn GraphEdit.set_custom_minimum_size(obj: GraphEdit, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn GraphEdit.set_global_position(obj: GraphEdit, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn GraphEdit.set_rotation(obj: GraphEdit, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn GraphEdit.set_rotation_degrees(obj: GraphEdit, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn GraphEdit.set_scale(obj: GraphEdit, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn GraphEdit.set_pivot_offset(obj: GraphEdit, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn GraphEdit.set_pivot_offset_ratio(obj: GraphEdit, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn GraphEdit.get_begin(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_end(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_rotation(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_rotation_degrees(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_scale(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_pivot_offset(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_pivot_offset_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_combined_pivot_offset(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_custom_maximum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_custom_minimum_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_parent_area_size(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_global_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_screen_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_global_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_focus_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn GraphEdit.get_focus_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_focus_mode_with_override(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_focus_behavior_recursive(obj: GraphEdit, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn GraphEdit.get_focus_behavior_recursive(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn GraphEdit.has_focus(obj: GraphEdit, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn GraphEdit.grab_focus(obj: GraphEdit, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn GraphEdit.release_focus(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn GraphEdit.find_prev_valid_focus(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn GraphEdit.find_next_valid_focus(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn GraphEdit.find_valid_focus_neighbor(obj: GraphEdit, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn GraphEdit.set_h_size_flags(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn GraphEdit.get_h_size_flags(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_stretch_ratio(obj: GraphEdit, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn GraphEdit.get_stretch_ratio(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_v_size_flags(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn GraphEdit.get_v_size_flags(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_enabled(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn GraphEdit.is_offset_transform_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_position(obj: GraphEdit, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn GraphEdit.get_offset_transform_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_position_ratio(obj: GraphEdit, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn GraphEdit.get_offset_transform_position_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_scale(obj: GraphEdit, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn GraphEdit.get_offset_transform_scale(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_rotation(obj: GraphEdit, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn GraphEdit.get_offset_transform_rotation(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_pivot(obj: GraphEdit, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn GraphEdit.get_offset_transform_pivot(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_pivot_ratio(obj: GraphEdit, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn GraphEdit.get_offset_transform_pivot_ratio(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_offset_transform_visual_only(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn GraphEdit.is_offset_transform_visual_only(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_theme<A0: IsTheme>(obj: GraphEdit, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn GraphEdit.get_theme(obj: GraphEdit) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_theme_type_variation(obj: GraphEdit, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn GraphEdit.get_theme_type_variation(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn GraphEdit.begin_bulk_theme_override(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn GraphEdit.end_bulk_theme_override(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn GraphEdit.add_theme_icon_override<A1: IsTexture2D>(obj: GraphEdit, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn GraphEdit.add_theme_stylebox_override<A1: IsStyleBox>(obj: GraphEdit, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn GraphEdit.add_theme_font_override<A1: IsFont>(obj: GraphEdit, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn GraphEdit.add_theme_font_size_override(obj: GraphEdit, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn GraphEdit.add_theme_color_override(obj: GraphEdit, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn GraphEdit.add_theme_constant_override(obj: GraphEdit, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn GraphEdit.remove_theme_icon_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.remove_theme_stylebox_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.remove_theme_font_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.remove_theme_font_size_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.remove_theme_color_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.remove_theme_constant_override(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.get_theme_icon(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_stylebox(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_font(obj: GraphEdit, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_font_size(obj: GraphEdit, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_color(obj: GraphEdit, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_constant(obj: GraphEdit, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_icon_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_stylebox_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_font_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_font_size_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_color_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_constant_override(obj: GraphEdit, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn GraphEdit.has_theme_icon(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_stylebox(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_font(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_font_size(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_color(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.has_theme_constant(obj: GraphEdit, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphEdit.get_theme_default_base_scale(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_theme_default_font(obj: GraphEdit) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_theme_default_font_size(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_parent_control(obj: GraphEdit) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_h_grow_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn GraphEdit.get_h_grow_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_v_grow_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn GraphEdit.get_v_grow_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_tooltip_auto_translate_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn GraphEdit.get_tooltip_auto_translate_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_tooltip_text(obj: GraphEdit, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn GraphEdit.get_tooltip_text(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_tooltip(obj: GraphEdit, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn GraphEdit.set_translation_context(obj: GraphEdit, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn GraphEdit.get_translation_context(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_default_cursor_shape(obj: GraphEdit, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn GraphEdit.get_default_cursor_shape(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_cursor_shape(obj: GraphEdit, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn GraphEdit.set_focus_neighbor(obj: GraphEdit, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn GraphEdit.get_focus_neighbor(obj: GraphEdit, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn GraphEdit.set_focus_next(obj: GraphEdit, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn GraphEdit.get_focus_next(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_focus_previous(obj: GraphEdit, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn GraphEdit.get_focus_previous(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn GraphEdit.force_drag<A1: IsControl>(obj: GraphEdit, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn GraphEdit.accessibility_drag(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn GraphEdit.accessibility_drop(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_name(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn GraphEdit.get_accessibility_name(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_description(obj: GraphEdit, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn GraphEdit.get_accessibility_description(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_live(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn GraphEdit.get_accessibility_live(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_controls_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphEdit.get_accessibility_controls_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_described_by_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphEdit.get_accessibility_described_by_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_labeled_by_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphEdit.get_accessibility_labeled_by_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_accessibility_flow_to_nodes(obj: GraphEdit, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphEdit.get_accessibility_flow_to_nodes(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_mouse_filter(obj: GraphEdit, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn GraphEdit.get_mouse_filter(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn GraphEdit.get_mouse_filter_with_override(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_mouse_behavior_recursive(obj: GraphEdit, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn GraphEdit.get_mouse_behavior_recursive(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_force_pass_scroll_events(obj: GraphEdit, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn GraphEdit.is_force_pass_scroll_events(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_clip_contents(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn GraphEdit.is_clipping_contents(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn GraphEdit.grab_click_focus(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_drag_forwarding(obj: GraphEdit, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn GraphEdit.set_drag_preview<A0: IsControl>(obj: GraphEdit, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn GraphEdit.is_drag_successful(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn GraphEdit.warp_mouse(obj: GraphEdit, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn GraphEdit.set_shortcut_context<A0: IsNode>(obj: GraphEdit, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn GraphEdit.get_shortcut_context(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn GraphEdit.update_maximum_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.update_minimum_size(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_layout_direction(obj: GraphEdit, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn GraphEdit.get_layout_direction(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn GraphEdit.is_layout_rtl(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_auto_translate(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn GraphEdit.is_auto_translating(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn GraphEdit.set_localize_numeral_system(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn GraphEdit.is_localizing_numeral_system(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn GraphEdit.get_canvas_item(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_visible(obj: GraphEdit, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn GraphEdit.is_visible(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.is_visible_in_tree(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.show(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.hide(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.queue_redraw(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.move_to_front(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_as_top_level(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_set_as_top_level(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_light_mask(obj: GraphEdit, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn GraphEdit.get_light_mask(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_modulate(obj: GraphEdit, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn GraphEdit.get_modulate(obj: GraphEdit) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_self_modulate(obj: GraphEdit, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn GraphEdit.get_self_modulate(obj: GraphEdit) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_z_index(obj: GraphEdit, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn GraphEdit.get_z_index(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_z_as_relative(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_z_relative(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_y_sort_enabled(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GraphEdit.is_y_sort_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_draw_behind_parent(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_draw_behind_parent_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.draw_line(obj: GraphEdit, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn GraphEdit.draw_dashed_line(obj: GraphEdit, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn GraphEdit.draw_polyline(obj: GraphEdit, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GraphEdit.draw_polyline_colors(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GraphEdit.draw_ellipse_arc(obj: GraphEdit, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GraphEdit.draw_arc(obj: GraphEdit, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GraphEdit.draw_multiline(obj: GraphEdit, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GraphEdit.draw_multiline_colors(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GraphEdit.draw_rect(obj: GraphEdit, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn GraphEdit.draw_circle(obj: GraphEdit, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn GraphEdit.draw_ellipse(obj: GraphEdit, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn GraphEdit.draw_texture<A0: IsTexture2D>(obj: GraphEdit, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn GraphEdit.draw_texture_rect<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn GraphEdit.draw_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn GraphEdit.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn GraphEdit.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn GraphEdit.draw_style_box<A0: IsStyleBox>(obj: GraphEdit, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn GraphEdit.draw_primitive(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GraphEdit.draw_polygon(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GraphEdit.draw_colored_polygon(obj: GraphEdit, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn GraphEdit.draw_string<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GraphEdit.draw_multiline_string<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GraphEdit.draw_string_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GraphEdit.draw_multiline_string_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GraphEdit.draw_char<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn GraphEdit.draw_char_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn GraphEdit.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GraphEdit, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn GraphEdit.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GraphEdit, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn GraphEdit.draw_set_transform(obj: GraphEdit, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn GraphEdit.draw_set_transform_matrix(obj: GraphEdit, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn GraphEdit.draw_animation_slice(obj: GraphEdit, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn GraphEdit.draw_end_animation(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_global_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_global_transform_with_canvas(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_viewport_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_viewport_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_canvas_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_screen_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_local_mouse_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_global_mouse_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_canvas(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_canvas_layer_node(obj: GraphEdit) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.get_world_2d(obj: GraphEdit) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_material<A0: IsMaterial>(obj: GraphEdit, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn GraphEdit.get_material(obj: GraphEdit) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_instance_shader_parameter(obj: GraphEdit, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn GraphEdit.get_instance_shader_parameter(obj: GraphEdit, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn GraphEdit.set_use_parent_material(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.get_use_parent_material(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_notify_local_transform(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_local_transform_notification_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_notify_transform(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_transform_notification_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.force_update_transform(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.make_canvas_position_local(obj: GraphEdit, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn GraphEdit.make_input_local<A0: IsInputEvent>(obj: GraphEdit, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn GraphEdit.set_visibility_layer(obj: GraphEdit, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GraphEdit.get_visibility_layer(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_visibility_layer_bit(obj: GraphEdit, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn GraphEdit.get_visibility_layer_bit(obj: GraphEdit, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GraphEdit.set_texture_filter(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_texture_filter(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_texture_repeat(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_texture_repeat(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_clip_children_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_clip_children_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphEdit.set_oversampling_with_scale(obj: GraphEdit, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GraphEdit.get_oversampling_with_scale(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn GraphEdit.get_canvas_item(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_visible(obj: GraphEdit, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn GraphEdit.is_visible(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.is_visible_in_tree(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.show(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.hide(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.queue_redraw(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.move_to_front(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_as_top_level(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.is_set_as_top_level(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_light_mask(obj: GraphEdit, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn GraphEdit.get_light_mask(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_modulate(obj: GraphEdit, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn GraphEdit.get_modulate(obj: GraphEdit) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_self_modulate(obj: GraphEdit, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn GraphEdit.get_self_modulate(obj: GraphEdit) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_z_index(obj: GraphEdit, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn GraphEdit.get_z_index(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_z_as_relative(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.is_z_relative(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_y_sort_enabled(obj: GraphEdit, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn GraphEdit.is_y_sort_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_draw_behind_parent(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.is_draw_behind_parent_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.draw_line(obj: GraphEdit, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn GraphEdit.draw_dashed_line(obj: GraphEdit, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn GraphEdit.draw_polyline(obj: GraphEdit, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GraphEdit.draw_polyline_colors(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GraphEdit.draw_ellipse_arc(obj: GraphEdit, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GraphEdit.draw_arc(obj: GraphEdit, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GraphEdit.draw_multiline(obj: GraphEdit, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GraphEdit.draw_multiline_colors(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GraphEdit.draw_rect(obj: GraphEdit, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn GraphEdit.draw_circle(obj: GraphEdit, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn GraphEdit.draw_ellipse(obj: GraphEdit, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn GraphEdit.draw_texture<A0: IsTexture2D>(obj: GraphEdit, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn GraphEdit.draw_texture_rect<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn GraphEdit.draw_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn GraphEdit.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn GraphEdit.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GraphEdit, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn GraphEdit.draw_style_box<A0: IsStyleBox>(obj: GraphEdit, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn GraphEdit.draw_primitive(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GraphEdit.draw_polygon(obj: GraphEdit, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GraphEdit.draw_colored_polygon(obj: GraphEdit, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn GraphEdit.draw_string<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GraphEdit.draw_multiline_string<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GraphEdit.draw_string_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GraphEdit.draw_multiline_string_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GraphEdit.draw_char<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn GraphEdit.draw_char_outline<A0: IsFont>(obj: GraphEdit, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn GraphEdit.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GraphEdit, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn GraphEdit.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GraphEdit, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn GraphEdit.draw_set_transform(obj: GraphEdit, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn GraphEdit.draw_set_transform_matrix(obj: GraphEdit, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn GraphEdit.draw_animation_slice(obj: GraphEdit, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn GraphEdit.draw_end_animation(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_global_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_global_transform_with_canvas(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_viewport_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_viewport_rect(obj: GraphEdit) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_canvas_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_screen_transform(obj: GraphEdit) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_local_mouse_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_global_mouse_position(obj: GraphEdit) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_canvas(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_canvas_layer_node(obj: GraphEdit) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.get_world_2d(obj: GraphEdit) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_material<A0: IsMaterial>(obj: GraphEdit, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn GraphEdit.get_material(obj: GraphEdit) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_instance_shader_parameter(obj: GraphEdit, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn GraphEdit.get_instance_shader_parameter(obj: GraphEdit, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn GraphEdit.set_use_parent_material(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.get_use_parent_material(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_notify_local_transform(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.is_local_transform_notification_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_notify_transform(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphEdit.is_transform_notification_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.force_update_transform(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.make_canvas_position_local(obj: GraphEdit, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn GraphEdit.make_input_local<A0: IsInputEvent>(obj: GraphEdit, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn GraphEdit.set_visibility_layer(obj: GraphEdit, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GraphEdit.get_visibility_layer(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_visibility_layer_bit(obj: GraphEdit, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn GraphEdit.get_visibility_layer_bit(obj: GraphEdit, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GraphEdit.set_texture_filter(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphEdit.get_texture_filter(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_texture_repeat(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphEdit.get_texture_repeat(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_clip_children_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphEdit.get_clip_children_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn GraphEdit.set_oversampling_with_scale(obj: GraphEdit, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn GraphEdit.get_oversampling_with_scale(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn GraphEdit.add_sibling<A0: IsNode>(obj: GraphEdit, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn GraphEdit.set_name(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn GraphEdit.get_name(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.add_child<A0: IsNode>(obj: GraphEdit, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn GraphEdit.remove_child<A0: IsNode>(obj: GraphEdit, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn GraphEdit.reparent<A0: IsNode>(obj: GraphEdit, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn GraphEdit.get_child_count(obj: GraphEdit, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphEdit.get_children(obj: GraphEdit, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphEdit.get_child(obj: GraphEdit, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn GraphEdit.has_node(obj: GraphEdit, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn GraphEdit.get_node(obj: GraphEdit, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn GraphEdit.get_node_or_null(obj: GraphEdit, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn GraphEdit.get_parent(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.find_child(obj: GraphEdit, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn GraphEdit.find_children(obj: GraphEdit, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn GraphEdit.find_parent(obj: GraphEdit, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn GraphEdit.has_node_and_resource(obj: GraphEdit, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GraphEdit.get_node_and_resource(obj: GraphEdit, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GraphEdit.is_inside_tree(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_part_of_edited_scene(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_ancestor_of<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn GraphEdit.is_greater_than<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn GraphEdit.get_path(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_path_to<A0: IsNode>(obj: GraphEdit, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn GraphEdit.add_to_group(obj: GraphEdit, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn GraphEdit.remove_from_group(obj: GraphEdit, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn GraphEdit.is_in_group(obj: GraphEdit, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn GraphEdit.move_child<A0: IsNode>(obj: GraphEdit, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn GraphEdit.get_groups(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_owner<A0: IsNode>(obj: GraphEdit, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn GraphEdit.get_owner(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_index(obj: GraphEdit, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphEdit.print_tree(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.print_tree_pretty(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_tree_string(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_tree_string_pretty(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_scene_file_path(obj: GraphEdit, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn GraphEdit.get_scene_file_path(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.propagate_notification(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn GraphEdit.propagate_call(obj: GraphEdit, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn GraphEdit.set_physics_process(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.get_physics_process_delta_time(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_physics_processing(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_process_delta_time(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.set_process_priority(obj: GraphEdit, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GraphEdit.get_process_priority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_physics_process_priority(obj: GraphEdit, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GraphEdit.get_physics_process_priority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_processing(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_processing_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_shortcut_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_processing_shortcut_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_unhandled_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_processing_unhandled_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_unhandled_key_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_processing_unhandled_key_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_process_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.can_process(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_thread_group(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_process_thread_group(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_thread_messages(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn GraphEdit.get_process_thread_messages(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_thread_group_order(obj: GraphEdit, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn GraphEdit.get_process_thread_group_order(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.queue_accessibility_update(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_accessibility_element(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_display_folded(obj: GraphEdit, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn GraphEdit.is_displayed_folded(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_process_internal(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_processing_internal(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_physics_process_internal(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_physics_processing_internal(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_physics_interpolation_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_physics_interpolation_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_physics_interpolated(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_physics_interpolated_and_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.reset_physics_interpolation(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_auto_translate_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphEdit.get_auto_translate_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.can_auto_translate(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_translation_domain_inherited(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_window(obj: GraphEdit) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_last_exclusive_window(obj: GraphEdit) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_tree(obj: GraphEdit) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.create_tween(obj: GraphEdit) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.duplicate(obj: GraphEdit, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn GraphEdit.replace_by<A0: IsNode>(obj: GraphEdit, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn GraphEdit.set_scene_instance_load_placeholder(obj: GraphEdit, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn GraphEdit.get_scene_instance_load_placeholder(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_editable_instance<A0: IsNode>(obj: GraphEdit, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn GraphEdit.is_editable_instance<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn GraphEdit.get_viewport(obj: GraphEdit) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.queue_free(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.request_ready(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_node_ready(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_multiplayer_authority(obj: GraphEdit, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn GraphEdit.get_multiplayer_authority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.is_multiplayer_authority(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.get_multiplayer(obj: GraphEdit) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.rpc_config(obj: GraphEdit, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn GraphEdit.get_node_rpc_config(obj: GraphEdit) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_editor_description(obj: GraphEdit, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn GraphEdit.get_editor_description(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.set_unique_name_in_owner(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn GraphEdit.is_unique_name_in_owner(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.atr(obj: GraphEdit, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn GraphEdit.atr_n(obj: GraphEdit, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn GraphEdit.rpc(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphEdit.rpc_id(obj: GraphEdit, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn GraphEdit.update_configuration_warnings(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn GraphEdit.call_deferred_thread_group(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphEdit.set_deferred_thread_group(obj: GraphEdit, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn GraphEdit.notify_deferred_thread_group(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn GraphEdit.call_thread_safe(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphEdit.set_thread_safe(obj: GraphEdit, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn GraphEdit.notify_thread_safe(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn GraphEdit.add_sibling<A0: IsNode>(obj: GraphEdit, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn GraphEdit.set_name(obj: GraphEdit, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn GraphEdit.get_name(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn GraphEdit.add_child<A0: IsNode>(obj: GraphEdit, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn GraphEdit.remove_child<A0: IsNode>(obj: GraphEdit, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn GraphEdit.reparent<A0: IsNode>(obj: GraphEdit, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn GraphEdit.get_child_count(obj: GraphEdit, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn GraphEdit.get_children(obj: GraphEdit, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn GraphEdit.get_child(obj: GraphEdit, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn GraphEdit.has_node(obj: GraphEdit, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn GraphEdit.get_node(obj: GraphEdit, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn GraphEdit.get_node_or_null(obj: GraphEdit, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn GraphEdit.get_parent(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn GraphEdit.find_child(obj: GraphEdit, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn GraphEdit.find_children(obj: GraphEdit, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn GraphEdit.find_parent(obj: GraphEdit, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn GraphEdit.has_node_and_resource(obj: GraphEdit, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GraphEdit.get_node_and_resource(obj: GraphEdit, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GraphEdit.is_inside_tree(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_part_of_edited_scene(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_ancestor_of<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn GraphEdit.is_greater_than<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn GraphEdit.get_path(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_path_to<A0: IsNode>(obj: GraphEdit, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn GraphEdit.add_to_group(obj: GraphEdit, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn GraphEdit.remove_from_group(obj: GraphEdit, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn GraphEdit.is_in_group(obj: GraphEdit, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn GraphEdit.move_child<A0: IsNode>(obj: GraphEdit, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn GraphEdit.get_groups(obj: GraphEdit) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_owner<A0: IsNode>(obj: GraphEdit, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn GraphEdit.get_owner(obj: GraphEdit) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_index(obj: GraphEdit, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn GraphEdit.print_tree(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn GraphEdit.print_tree_pretty(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_tree_string(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_tree_string_pretty(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_scene_file_path(obj: GraphEdit, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn GraphEdit.get_scene_file_path(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn GraphEdit.propagate_notification(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn GraphEdit.propagate_call(obj: GraphEdit, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn GraphEdit.set_physics_process(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.get_physics_process_delta_time(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_physics_processing(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_process_delta_time(obj: GraphEdit) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.set_process_priority(obj: GraphEdit, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn GraphEdit.get_process_priority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_physics_process_priority(obj: GraphEdit, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn GraphEdit.get_physics_process_priority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_processing(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_processing_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_shortcut_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_processing_shortcut_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_unhandled_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_processing_unhandled_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_unhandled_key_input(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_processing_unhandled_key_input(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn GraphEdit.get_process_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn GraphEdit.can_process(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_thread_group(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn GraphEdit.get_process_thread_group(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_thread_messages(obj: GraphEdit, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn GraphEdit.get_process_thread_messages(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_thread_group_order(obj: GraphEdit, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn GraphEdit.get_process_thread_group_order(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn GraphEdit.queue_accessibility_update(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_accessibility_element(obj: GraphEdit) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_display_folded(obj: GraphEdit, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn GraphEdit.is_displayed_folded(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_process_internal(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_processing_internal(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_physics_process_internal(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_physics_processing_internal(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_physics_interpolation_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn GraphEdit.get_physics_interpolation_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_physics_interpolated(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_physics_interpolated_and_enabled(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn GraphEdit.reset_physics_interpolation(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_auto_translate_mode(obj: GraphEdit, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn GraphEdit.get_auto_translate_mode(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn GraphEdit.can_auto_translate(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_translation_domain_inherited(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_window(obj: GraphEdit) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_last_exclusive_window(obj: GraphEdit) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_tree(obj: GraphEdit) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn GraphEdit.create_tween(obj: GraphEdit) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn GraphEdit.duplicate(obj: GraphEdit, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn GraphEdit.replace_by<A0: IsNode>(obj: GraphEdit, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn GraphEdit.set_scene_instance_load_placeholder(obj: GraphEdit, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn GraphEdit.get_scene_instance_load_placeholder(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_editable_instance<A0: IsNode>(obj: GraphEdit, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn GraphEdit.is_editable_instance<A0: IsNode>(obj: GraphEdit, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn GraphEdit.get_viewport(obj: GraphEdit) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn GraphEdit.queue_free(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn GraphEdit.request_ready(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_node_ready(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_multiplayer_authority(obj: GraphEdit, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn GraphEdit.get_multiplayer_authority(obj: GraphEdit) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GraphEdit.is_multiplayer_authority(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GraphEdit.get_multiplayer(obj: GraphEdit) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn GraphEdit.rpc_config(obj: GraphEdit, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn GraphEdit.get_node_rpc_config(obj: GraphEdit) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_editor_description(obj: GraphEdit, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn GraphEdit.get_editor_description(obj: GraphEdit) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn GraphEdit.set_unique_name_in_owner(obj: GraphEdit, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn GraphEdit.is_unique_name_in_owner(obj: GraphEdit) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn GraphEdit.atr(obj: GraphEdit, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn GraphEdit.atr_n(obj: GraphEdit, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn GraphEdit.rpc(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn GraphEdit.rpc_id(obj: GraphEdit, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn GraphEdit.update_configuration_warnings(obj: GraphEdit) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn GraphEdit.call_deferred_thread_group(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn GraphEdit.set_deferred_thread_group(obj: GraphEdit, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn GraphEdit.notify_deferred_thread_group(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn GraphEdit.call_thread_safe(obj: GraphEdit, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn GraphEdit.set_thread_safe(obj: GraphEdit, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn GraphEdit.notify_thread_safe(obj: GraphEdit, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
 
 /// Overrides `GraphEdit._is_in_input_hotzone(in_node, in_port, mouse_position)`.
 @inline(always)
@@ -922,11 +923,11 @@ pub fn Members.graph_edit_is_in_input_hotzone<T: Class + std.Storable + std.Port
     body: |Instance<T>, Object, i64, Vector2| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = Object.from_raw(frame_object_raw(0))
+        let _a0 = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(1)
         gdblood_sys.GdExtensionDispatch.frame_arg_pod(2, 8)
         let _a2 = last_vector2()
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0, _a1, _a2) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0, _a1, _a2) { 1 } else { 0 })
     }
     match_virtual(mut m, "GraphEdit", "_is_in_input_hotzone", VIRTUAL_HASH_GRAPH_EDIT_IS_IN_INPUT_HOTZONE)
 }
@@ -938,11 +939,11 @@ pub fn Members.graph_edit_is_in_output_hotzone<T: Class + std.Storable + std.Por
     body: |Instance<T>, Object, i64, Vector2| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = Object.from_raw(frame_object_raw(0))
+        let _a0 = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(1)
         gdblood_sys.GdExtensionDispatch.frame_arg_pod(2, 8)
         let _a2 = last_vector2()
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0, _a1, _a2) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0, _a1, _a2) { 1 } else { 0 })
     }
     match_virtual(mut m, "GraphEdit", "_is_in_output_hotzone", VIRTUAL_HASH_GRAPH_EDIT_IS_IN_OUTPUT_HOTZONE)
 }
@@ -958,7 +959,7 @@ pub fn Members.graph_edit_get_connection_line<T: Class + std.Storable + std.Port
         let _a0 = last_vector2()
         gdblood_sys.GdExtensionDispatch.frame_arg_pod(1, 8)
         let _a1 = last_vector2()
-        let _result = body(Instance { handle: m.instance }, _a0, _a1)
+        let _result = body(running_instance(m.instance), _a0, _a1)
         push_value_packed_vector2_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(35)
     }
@@ -980,7 +981,7 @@ pub fn Members.graph_edit_is_node_hover_valid<T: Class + std.Storable + std.Port
         let _a2 = read_variant_str(std.ffi.Ptr.as_const(_box2))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box2)
         let _a3 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(3)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0, _a1, _a2, _a3) { 1 } else { 0 })
     }
     match_virtual(mut m, "GraphEdit", "_is_node_hover_valid", VIRTUAL_HASH_GRAPH_EDIT_IS_NODE_HOVER_VALID)
 }

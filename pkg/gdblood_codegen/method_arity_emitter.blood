@@ -29,7 +29,7 @@ priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
     let names = ""
     let types = "Instance<T>"
-    let values = "Instance { handle: m.instance }"
+    let values = "running_instance(m.instance)"
     for i in 0..argc {
         let letter = argument_letter(i)
         bounds.push("${letter}: GodotType")
@@ -37,7 +37,7 @@ priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64) {
         types.push(", ${letter}")
         values.push(", _${i}")
     }
-    bounds.push("R: GodotType")
+    bounds.push("R: ?Discard + GodotType")
     out.push_str(match argc {
         0 => "/// A method GDScript, C# and the editor can call.\n"
         1 => "/// A method with one argument, whose name follows the method's.\n"
@@ -49,7 +49,7 @@ priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64) {
     for i in 0..argc {
         out.push_str("        let .Some(_${i}) = read_argument<${argument_letter(i)}>(${i}) else { return }\n")
     }
-    out.push_str("        write_result<R>(GodotType.to_variant(body(${values})))\n    }\n")
+    out.push_str("        write_result<R>(body(${values}))\n    }\n")
     out.push_str("    if starts_method<T, R>(m, name) {\n")
     for i in 0..argc {
         let letter = argument_letter(i)
@@ -72,7 +72,7 @@ priv fn emit_handler_arity(mut out: std.bytes.Bytes, argc: u64) {
         types.push(letter)
         names.push(", \"argument${i + 1}\"")
     }
-    bounds.push("R: GodotType")
+    bounds.push("R: ?Discard + GodotType")
     out.push_str("/// The method behind `handler`, for a signal with ${argc} argument${if argc == 1 { "" } else { "s" }}.\n")
     out.push_str("@inline(always)\npub fn Members.handler${argc}<${std.text.join(bounds, ", ")}>(\n")
     out.push_str("    mut m: Members<T>,\n    handler: Handler<T, ${argument_tuple(types)}>,\n")

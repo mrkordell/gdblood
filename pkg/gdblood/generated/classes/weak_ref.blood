@@ -6,52 +6,57 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `WeakRef` (inherits `RefCounted`).
 @derive(Copy)
 pub struct WeakRef {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WEAK_REF: str = "WeakRef"
 
-pub fn WeakRef.from_raw(raw: std.ffi.MutPtr<u8>) -> WeakRef { WeakRef { raw } }
+pub fn WeakRef.from_id(id: u64) -> WeakRef { WeakRef { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn WeakRef.none() -> WeakRef { WeakRef { raw: std.ffi.MutPtr.null() } }
-pub fn WeakRef.is_null(obj: WeakRef) -> bool { obj.raw.is_null() }
-pub fn WeakRef.as_gd(obj: WeakRef) -> Gd<WeakRef> { Gd.from_raw(obj.raw) }
-pub fn WeakRef.from_gd(handle: Gd<WeakRef>) -> WeakRef { WeakRef { raw: handle.raw } }
+pub fn WeakRef.none() -> WeakRef { WeakRef { id: 0 } }
+pub fn WeakRef.is_null(obj: WeakRef) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn WeakRef.is_alive(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn WeakRef.as_gd(obj: WeakRef) -> Gd<WeakRef> { Gd.from_id(obj.id) }
+pub fn WeakRef.from_gd(handle: Gd<WeakRef>) -> WeakRef { WeakRef { id: handle.id } }
 pub fn WeakRef.new() -> Ref<WeakRef> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("WeakRef")
-    adopt_ref(WeakRef.from_raw(_raw), _raw)
+    let _id = construct_id("WeakRef")
+    adopt_ref(WeakRef.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn WeakRef.retain(obj: WeakRef) -> Ref<WeakRef> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `WeakRef` if it is one.
 pub fn WeakRef.downcast(obj: Object) -> Option<WeakRef> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("WeakRef") { .Some(WeakRef { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("WeakRef") { .Some(WeakRef { id: obj.id }) } else { .None }
 }
-pub fn WeakRef.as_ref_counted(obj: WeakRef) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn WeakRef.as_object(obj: WeakRef) -> Object { Object { raw: obj.raw } }
+pub fn WeakRef.as_ref_counted(obj: WeakRef) -> RefCounted { RefCounted { id: obj.id } }
+pub fn WeakRef.as_object(obj: WeakRef) -> Object { Object { id: obj.id } }
 
 impl IsObject for WeakRef { fn to_object(x: WeakRef) -> Object { WeakRef.as_object(x) } }
 impl GodotType for WeakRef {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "WeakRef" }
-    fn to_variant(x: WeakRef) -> Variant { .Object(WeakRef.as_object(x)) }
+    fn to_variant(move x: WeakRef) -> Variant { .Object(WeakRef.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WeakRef> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WeakRef.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WeakRef.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn WeakRef.get_ref(obj: WeakRef) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WeakRef").view_of(), std.bytes.of_str("get_ref").view_of(), 1214101251)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 
 // Inherited from RefCounted.
-pub fn WeakRef.init_ref(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn WeakRef.reference(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn WeakRef.unreference(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn WeakRef.get_reference_count(obj: WeakRef) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn WeakRef.init_ref(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn WeakRef.reference(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn WeakRef.unreference(obj: WeakRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn WeakRef.get_reference_count(obj: WeakRef) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

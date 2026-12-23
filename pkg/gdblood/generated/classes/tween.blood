@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Tween` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Tween {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TWEEN: str = "Tween"
 
-pub fn Tween.from_raw(raw: std.ffi.MutPtr<u8>) -> Tween { Tween { raw } }
+pub fn Tween.from_id(id: u64) -> Tween { Tween { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Tween.none() -> Tween { Tween { raw: std.ffi.MutPtr.null() } }
-pub fn Tween.is_null(obj: Tween) -> bool { obj.raw.is_null() }
-pub fn Tween.as_gd(obj: Tween) -> Gd<Tween> { Gd.from_raw(obj.raw) }
-pub fn Tween.from_gd(handle: Gd<Tween>) -> Tween { Tween { raw: handle.raw } }
+pub fn Tween.none() -> Tween { Tween { id: 0 } }
+pub fn Tween.is_null(obj: Tween) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Tween.is_alive(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Tween.as_gd(obj: Tween) -> Gd<Tween> { Gd.from_id(obj.id) }
+pub fn Tween.from_gd(handle: Gd<Tween>) -> Tween { Tween { id: handle.id } }
 pub fn Tween.new() -> Ref<Tween> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Tween")
-    adopt_ref(Tween.from_raw(_raw), _raw)
+    let _id = construct_id("Tween")
+    adopt_ref(Tween.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Tween.retain(obj: Tween) -> Ref<Tween> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Tween` if it is one.
 pub fn Tween.downcast(obj: Object) -> Option<Tween> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Tween") { .Some(Tween { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Tween") { .Some(Tween { id: obj.id }) } else { .None }
 }
-pub fn Tween.as_ref_counted(obj: Tween) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Tween.as_object(obj: Tween) -> Object { Object { raw: obj.raw } }
+pub fn Tween.as_ref_counted(obj: Tween) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Tween.as_object(obj: Tween) -> Object { Object { id: obj.id } }
 
 /// `Tween`, or a class that extends it.
 pub trait IsTween { fn to_tween(x: Self) -> Tween }
@@ -40,9 +45,9 @@ impl IsObject for Tween { fn to_object(x: Tween) -> Object { Tween.as_object(x) 
 impl GodotType for Tween {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Tween" }
-    fn to_variant(x: Tween) -> Variant { .Object(Tween.as_object(x)) }
+    fn to_variant(move x: Tween) -> Variant { .Object(Tween.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Tween> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tween.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tween.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -73,40 +78,34 @@ pub const SIGNAL_TWEEN_FINISHED: str = "finished"
 pub fn Tween.tween_property<A0: IsObject>(obj: Tween, object: A0, property: str, final_val: Variant, duration: f64) -> Option<Ref<PropertyTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_property").view_of(), 4049770449)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     push_value_node_path(property)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     push_value_variant(final_val)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(duration)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(PropertyTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(PropertyTweener.from_id(_id), _id)) }
 }
 pub fn Tween.tween_interval(obj: Tween, time: f64) -> Option<Ref<IntervalTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_interval").view_of(), 413360199)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(IntervalTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(IntervalTweener.from_id(_id), _id)) }
 }
 pub fn Tween.tween_callback(obj: Tween, callback: Callable) -> Option<Ref<CallbackTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_callback").view_of(), 1540176488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(CallbackTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(CallbackTweener.from_id(_id), _id)) }
 }
 pub fn Tween.tween_method(obj: Tween, method: Callable, from: Variant, to: Variant, duration: f64) -> Option<Ref<MethodTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_method").view_of(), 2337877153)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(method)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     push_value_variant(from)
@@ -114,168 +113,140 @@ pub fn Tween.tween_method(obj: Tween, method: Callable, from: Variant, to: Varia
     push_value_variant(to)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(duration)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(MethodTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(MethodTweener.from_id(_id), _id)) }
 }
 pub fn Tween.tween_subtween<A0: IsTween>(obj: Tween, subtween: A0) -> Option<Ref<SubtweenTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _subtween = IsTween.to_tween(subtween)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_subtween").view_of(), 1567358477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_subtween.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(SubtweenTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_subtween.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(SubtweenTweener.from_id(_id), _id)) }
 }
 pub fn Tween.tween_await(obj: Tween, signal: BoundSignal) -> Option<Ref<AwaitTweener>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("tween_await").view_of(), 2242837462)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_signal(signal)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(26)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AwaitTweener.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AwaitTweener.from_id(_id), _id)) }
 }
 pub fn Tween.custom_step(obj: Tween, delta: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("custom_step").view_of(), 330693286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delta)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Tween.stop(obj: Tween) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Tween.pause(obj: Tween) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("pause").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Tween.play(obj: Tween) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("play").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Tween.kill(obj: Tween) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("kill").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Tween.get_total_elapsed_time(obj: Tween) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("get_total_elapsed_time").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Tween.has_tweeners(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("has_tweeners").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Tween.is_running(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("is_running").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Tween.is_valid(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("is_valid").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Tween.bind_node<A0: IsNode>(obj: Tween, node: A0) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("bind_node").view_of(), 2946786331)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_process_mode(obj: Tween, mode: i64) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_process_mode").view_of(), 855258840)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_pause_mode(obj: Tween, mode: i64) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_pause_mode").view_of(), 3363368837)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_ignore_time_scale(obj: Tween, ignore: bool = true) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_ignore_time_scale").view_of(), 1942052223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if ignore { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_parallel(obj: Tween, parallel: bool = true) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_parallel").view_of(), 1942052223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if parallel { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_loops(obj: Tween, loops: i64 = 0) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_loops").view_of(), 2670836414)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(loops)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.get_loops_left(obj: Tween) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("get_loops_left").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Tween.set_speed_scale(obj: Tween, speed: f64) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_speed_scale").view_of(), 3961971106)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(speed)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_trans(obj: Tween, trans: i64) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_trans").view_of(), 3965963875)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(trans)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.set_ease(obj: Tween, ease: i64) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("set_ease").view_of(), 1208117252)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ease)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.parallel(obj: Tween) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("parallel").view_of(), 3426978995)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.chain(obj: Tween) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("chain").view_of(), 3426978995)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Tween.interpolate_value(initial_value: Variant, delta_value: Variant, elapsed_time: f64, duration: f64, trans_type: i64, ease_type: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Tween").view_of(), std.bytes.of_str("interpolate_value").view_of(), 3452526450)
@@ -299,7 +270,7 @@ pub fn Tween.on_loop_finished<T: Class + std.Storable + std.Portable>(obj: Tween
 pub fn Tween.on_finished<T: Class + std.Storable + std.Portable>(obj: Tween, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Tween.as_object(obj), "Tween", "finished", me, handler.name, flags) }
 
 // Inherited from RefCounted.
-pub fn Tween.init_ref(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Tween.reference(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Tween.unreference(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Tween.get_reference_count(obj: Tween) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Tween.init_ref(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Tween.reference(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Tween.unreference(obj: Tween) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Tween.get_reference_count(obj: Tween) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

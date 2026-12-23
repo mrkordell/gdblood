@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `InputEventAction` (inherits `InputEvent`).
 @derive(Copy)
 pub struct InputEventAction {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_INPUT_EVENT_ACTION: str = "InputEventAction"
 
-pub fn InputEventAction.from_raw(raw: std.ffi.MutPtr<u8>) -> InputEventAction { InputEventAction { raw } }
+pub fn InputEventAction.from_id(id: u64) -> InputEventAction { InputEventAction { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn InputEventAction.none() -> InputEventAction { InputEventAction { raw: std.ffi.MutPtr.null() } }
-pub fn InputEventAction.is_null(obj: InputEventAction) -> bool { obj.raw.is_null() }
-pub fn InputEventAction.as_gd(obj: InputEventAction) -> Gd<InputEventAction> { Gd.from_raw(obj.raw) }
-pub fn InputEventAction.from_gd(handle: Gd<InputEventAction>) -> InputEventAction { InputEventAction { raw: handle.raw } }
+pub fn InputEventAction.none() -> InputEventAction { InputEventAction { id: 0 } }
+pub fn InputEventAction.is_null(obj: InputEventAction) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn InputEventAction.is_alive(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn InputEventAction.as_gd(obj: InputEventAction) -> Gd<InputEventAction> { Gd.from_id(obj.id) }
+pub fn InputEventAction.from_gd(handle: Gd<InputEventAction>) -> InputEventAction { InputEventAction { id: handle.id } }
 pub fn InputEventAction.new() -> Ref<InputEventAction> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("InputEventAction")
-    adopt_ref(InputEventAction.from_raw(_raw), _raw)
+    let _id = construct_id("InputEventAction")
+    adopt_ref(InputEventAction.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn InputEventAction.retain(obj: InputEventAction) -> Ref<InputEventAction> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `InputEventAction` if it is one.
 pub fn InputEventAction.downcast(obj: Object) -> Option<InputEventAction> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("InputEventAction") { .Some(InputEventAction { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("InputEventAction") { .Some(InputEventAction { id: obj.id }) } else { .None }
 }
-pub fn InputEventAction.as_input_event(obj: InputEventAction) -> InputEvent { InputEvent { raw: obj.raw } }
-pub fn InputEventAction.as_resource(obj: InputEventAction) -> Resource { Resource { raw: obj.raw } }
-pub fn InputEventAction.as_ref_counted(obj: InputEventAction) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn InputEventAction.as_object(obj: InputEventAction) -> Object { Object { raw: obj.raw } }
+pub fn InputEventAction.as_input_event(obj: InputEventAction) -> InputEvent { InputEvent { id: obj.id } }
+pub fn InputEventAction.as_resource(obj: InputEventAction) -> Resource { Resource { id: obj.id } }
+pub fn InputEventAction.as_ref_counted(obj: InputEventAction) -> RefCounted { RefCounted { id: obj.id } }
+pub fn InputEventAction.as_object(obj: InputEventAction) -> Object { Object { id: obj.id } }
 
 impl IsInputEvent for InputEventAction { fn to_input_event(x: InputEventAction) -> InputEvent { InputEventAction.as_input_event(x) } }
 impl IsResource for InputEventAction { fn to_resource(x: InputEventAction) -> Resource { InputEventAction.as_resource(x) } }
@@ -41,89 +46,89 @@ impl IsObject for InputEventAction { fn to_object(x: InputEventAction) -> Object
 impl GodotType for InputEventAction {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "InputEventAction" }
-    fn to_variant(x: InputEventAction) -> Variant { .Object(InputEventAction.as_object(x)) }
+    fn to_variant(move x: InputEventAction) -> Variant { .Object(InputEventAction.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<InputEventAction> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(InputEventAction.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(InputEventAction.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn InputEventAction.set_action(obj: InputEventAction, action: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("set_action").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn InputEventAction.get_action(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("get_action").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn InputEventAction.set_pressed(obj: InputEventAction, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("set_pressed").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if pressed { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if pressed { 1 } else { 0 })
 }
 pub fn InputEventAction.set_strength(obj: InputEventAction, strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("set_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), strength)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, strength)
 }
 pub fn InputEventAction.get_strength(obj: InputEventAction) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("get_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn InputEventAction.set_event_index(obj: InputEventAction, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("set_event_index").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn InputEventAction.get_event_index(obj: InputEventAction) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventAction").view_of(), std.bytes.of_str("get_event_index").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn InputEventAction.on_changed<T: Class + std.Storable + std.Portable>(obj: InputEventAction, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(InputEventAction.as_object(obj), "InputEventAction", "changed", me, handler.name, flags) }
 pub fn InputEventAction.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: InputEventAction, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(InputEventAction.as_object(obj), "InputEventAction", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from InputEvent.
-pub fn InputEventAction.set_device(obj: InputEventAction, device: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEvent.set_device(InputEvent.from_raw(obj.raw), device) }
-pub fn InputEventAction.get_device(obj: InputEventAction) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_device(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.is_action(obj: InputEventAction, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventAction.is_action_pressed(obj: InputEventAction, action: str, allow_echo: bool = false, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_pressed(InputEvent.from_raw(obj.raw), action, allow_echo, exact_match) }
-pub fn InputEventAction.is_action_released(obj: InputEventAction, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_released(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventAction.get_action_strength(obj: InputEventAction, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_action_strength(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventAction.is_canceled(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_canceled(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.is_pressed(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_pressed(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.is_released(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_released(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.is_echo(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_echo(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.as_text(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { InputEvent.as_text(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.is_match<A0: IsInputEvent>(obj: InputEventAction, event: A0, exact_match: bool = true) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_match(InputEvent.from_raw(obj.raw), event, exact_match) }
-pub fn InputEventAction.is_action_type(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_type(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventAction.accumulate<A0: IsInputEvent>(obj: InputEventAction, with_event: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.accumulate(InputEvent.from_raw(obj.raw), with_event) }
-pub fn InputEventAction.xformed_by(obj: InputEventAction, xform: Transform2D, local_ofs: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { InputEvent.xformed_by(InputEvent.from_raw(obj.raw), xform, local_ofs) }
+pub fn InputEventAction.set_device(obj: InputEventAction, device: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEvent.set_device(InputEvent.from_id(obj.id), device) }
+pub fn InputEventAction.get_device(obj: InputEventAction) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_device(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.is_action(obj: InputEventAction, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventAction.is_action_pressed(obj: InputEventAction, action: str, allow_echo: bool = false, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_pressed(InputEvent.from_id(obj.id), action, allow_echo, exact_match) }
+pub fn InputEventAction.is_action_released(obj: InputEventAction, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_released(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventAction.get_action_strength(obj: InputEventAction, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_action_strength(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventAction.is_canceled(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_canceled(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.is_pressed(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_pressed(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.is_released(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_released(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.is_echo(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_echo(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.as_text(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { InputEvent.as_text(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.is_match<A0: IsInputEvent>(obj: InputEventAction, event: A0, exact_match: bool = true) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_match(InputEvent.from_id(obj.id), event, exact_match) }
+pub fn InputEventAction.is_action_type(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_type(InputEvent.from_id(obj.id)) }
+pub fn InputEventAction.accumulate<A0: IsInputEvent>(obj: InputEventAction, with_event: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.accumulate(InputEvent.from_id(obj.id), with_event) }
+pub fn InputEventAction.xformed_by(obj: InputEventAction, xform: Transform2D, local_ofs: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { InputEvent.xformed_by(InputEvent.from_id(obj.id), xform, local_ofs) }
 
 // Inherited from Resource.
-pub fn InputEventAction.set_path(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventAction.take_over_path(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventAction.get_path(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.set_path_cache(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn InputEventAction.set_name(obj: InputEventAction, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn InputEventAction.get_name(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.get_rid(obj: InputEventAction) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.set_local_to_scene(obj: InputEventAction, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn InputEventAction.is_local_to_scene(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.get_local_scene(obj: InputEventAction) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.setup_local_to_scene(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.reset_state(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.set_id_for_path(obj: InputEventAction, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn InputEventAction.get_id_for_path(obj: InputEventAction, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventAction.is_built_in(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.set_scene_unique_id(obj: InputEventAction, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn InputEventAction.get_scene_unique_id(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.emit_changed(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn InputEventAction.duplicate(obj: InputEventAction, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn InputEventAction.duplicate_deep(obj: InputEventAction, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn InputEventAction.copy_from_resource<A0: IsResource>(obj: InputEventAction, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn InputEventAction.set_path(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn InputEventAction.take_over_path(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn InputEventAction.get_path(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn InputEventAction.set_path_cache(obj: InputEventAction, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn InputEventAction.set_name(obj: InputEventAction, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn InputEventAction.get_name(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn InputEventAction.get_rid(obj: InputEventAction) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn InputEventAction.set_local_to_scene(obj: InputEventAction, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn InputEventAction.is_local_to_scene(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn InputEventAction.get_local_scene(obj: InputEventAction) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn InputEventAction.setup_local_to_scene(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn InputEventAction.reset_state(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn InputEventAction.set_id_for_path(obj: InputEventAction, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn InputEventAction.get_id_for_path(obj: InputEventAction, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn InputEventAction.is_built_in(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn InputEventAction.set_scene_unique_id(obj: InputEventAction, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn InputEventAction.get_scene_unique_id(obj: InputEventAction) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn InputEventAction.emit_changed(obj: InputEventAction) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn InputEventAction.duplicate(obj: InputEventAction, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn InputEventAction.duplicate_deep(obj: InputEventAction, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn InputEventAction.copy_from_resource<A0: IsResource>(obj: InputEventAction, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn InputEventAction.init_ref(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventAction.reference(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventAction.unreference(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventAction.get_reference_count(obj: InputEventAction) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn InputEventAction.init_ref(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn InputEventAction.reference(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn InputEventAction.unreference(obj: InputEventAction) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn InputEventAction.get_reference_count(obj: InputEventAction) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

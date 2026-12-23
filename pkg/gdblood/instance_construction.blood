@@ -15,44 +15,44 @@ namespace gdblood
 pub fn Instance.new<T: Class + std.Storable + std.Portable>() -> Instance<T> needs { Godot } {
     let object = construct_blood_object<T>()
     if !object.is_null() && object.is_class("RefCounted") {
-        release_refcounted(object.raw)
+        release_refcounted(object.id)
         stop("`${Class.class_name<T>()}` extends RefCounted: create it with `Instance.new_counted`")
     }
     instance_of<T>(object)
 }
 
 /// Creates an object of a Blood class that extends `RefCounted`, with the reference that keeps it.
+/// Kept in the state, it stays alive like any other resource.
 pub fn Instance.new_counted<T: Class + std.Storable + std.Portable>() -> Ref<Instance<T>> needs { Godot } {
     let object = construct_blood_object<T>()
     if !object.is_null() && !object.is_class("RefCounted") {
         destroy_object(object)
         stop("`${Class.class_name<T>()}` does not extend RefCounted: create it with `Instance.new`")
     }
-    adopt_ref(instance_of<T>(object), object.raw)
+    adopt_ref(instance_of<T>(object), object.id)
 }
 
-/// No object, for a field that is filled in later. Using it ends the callback with an error.
-pub fn Instance.none<T>() -> Instance<T> { Instance { handle: 0 } }
+/// No object, for a field that is filled in later.
+pub fn Instance.none<T>() -> Instance<T> { Instance { handle: 0, object: Object.none() } }
 
-pub fn Instance.is_none<T>(me: Instance<T>) -> bool { me.handle == 0 }
+pub fn Instance.is_null<T>(me: Instance<T>) -> bool { me.object.is_null() }
+
+/// Whether the object still exists: false for `Instance.none()` and after it has been freed.
+pub fn Instance.is_alive<T>(me: Instance<T>) -> bool needs { Godot } { me.object.is_alive() }
 
 /// The Blood object behind an engine object, if it has the class `T`:
-/// `Instance.downcast<PlayerDetail>(self_node.get_node("Detail"))`.
+/// `Instance.downcast<PlayerDetail>(node.as_object())`.
 pub fn Instance.downcast<T: Class + std.Storable + std.Portable>(object: Object) -> Option<Instance<T>> needs { Godot } {
     let found = instance_of<T>(object)
-    if found.is_none() { .None } else { .Some(found) }
+    if found.is_null() { .None } else { .Some(found) }
 }
 
 priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
-    Object.from_raw(construct_raw(Class.class_name<T>()))
+    Object.from_id(construct_id(Class.class_name<T>()))
 }
 
 priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
-    let class_name = Class.class_name<T>()
-    Instance {
-        handle: gdblood_sys.GdExtensionDispatch.object_state(
-            optional_pointer(object.raw),
-            std.bytes.of_str(class_name).view_of(),
-        )
-    }
+    let class_name = std.bytes.of_str(Class.class_name<T>())
+    let handle = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
+    if handle == 0 { Instance.none() } else { Instance { handle, object } }
 }

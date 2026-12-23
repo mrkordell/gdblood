@@ -6,181 +6,182 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Engine` (inherits `Object`).
 @derive(Copy)
 pub struct Engine {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ENGINE: str = "Engine"
 
-pub fn Engine.from_raw(raw: std.ffi.MutPtr<u8>) -> Engine { Engine { raw } }
+pub fn Engine.from_id(id: u64) -> Engine { Engine { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Engine.none() -> Engine { Engine { raw: std.ffi.MutPtr.null() } }
-pub fn Engine.is_null(obj: Engine) -> bool { obj.raw.is_null() }
-pub fn Engine.as_gd(obj: Engine) -> Gd<Engine> { Gd.from_raw(obj.raw) }
-pub fn Engine.from_gd(handle: Gd<Engine>) -> Engine { Engine { raw: handle.raw } }
+pub fn Engine.none() -> Engine { Engine { id: 0 } }
+pub fn Engine.is_null(obj: Engine) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Engine.is_alive(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Engine.as_gd(obj: Engine) -> Gd<Engine> { Gd.from_id(obj.id) }
+pub fn Engine.from_gd(handle: Gd<Engine>) -> Engine { Engine { id: handle.id } }
 pub fn Engine.singleton() -> Engine needs { gdblood_sys.GdExtensionDispatch } {
-    Engine.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Engine").view_of()) ?? std.ffi.MutPtr.null())
+    Engine.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Engine").view_of()))
 }
 /// Returns the object as `Engine` if it is one.
 pub fn Engine.downcast(obj: Object) -> Option<Engine> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Engine") { .Some(Engine { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Engine") { .Some(Engine { id: obj.id }) } else { .None }
 }
-pub fn Engine.as_object(obj: Engine) -> Object { Object { raw: obj.raw } }
+pub fn Engine.as_object(obj: Engine) -> Object { Object { id: obj.id } }
 
 impl IsObject for Engine { fn to_object(x: Engine) -> Object { Engine.as_object(x) } }
 impl GodotType for Engine {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Engine" }
-    fn to_variant(x: Engine) -> Variant { .Object(Engine.as_object(x)) }
+    fn to_variant(move x: Engine) -> Variant { .Object(Engine.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Engine> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Engine.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Engine.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Engine.set_physics_ticks_per_second(obj: Engine, physics_ticks_per_second: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_physics_ticks_per_second").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), physics_ticks_per_second)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, physics_ticks_per_second)
 }
 pub fn Engine.get_physics_ticks_per_second(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_physics_ticks_per_second").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.set_max_physics_steps_per_frame(obj: Engine, max_physics_steps: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_max_physics_steps_per_frame").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_physics_steps)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_physics_steps)
 }
 pub fn Engine.get_max_physics_steps_per_frame(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_max_physics_steps_per_frame").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.set_physics_jitter_fix(obj: Engine, physics_jitter_fix: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_physics_jitter_fix").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), physics_jitter_fix)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, physics_jitter_fix)
 }
 pub fn Engine.get_physics_jitter_fix(obj: Engine) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_physics_jitter_fix").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Engine.get_physics_interpolation_fraction(obj: Engine) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_physics_interpolation_fraction").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Engine.set_max_fps(obj: Engine, max_fps: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_max_fps").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_fps)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_fps)
 }
 pub fn Engine.get_max_fps(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_max_fps").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.set_time_scale(obj: Engine, time_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_time_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), time_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, time_scale)
 }
 pub fn Engine.get_time_scale(obj: Engine) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_time_scale").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Engine.get_frames_drawn(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_frames_drawn").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.get_frames_per_second(obj: Engine) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_frames_per_second").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Engine.get_physics_frames(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_physics_frames").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.get_process_frames(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_process_frames").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.get_main_loop(obj: Engine) -> Option<MainLoop> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_main_loop").view_of(), 1016888095)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(MainLoop.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(MainLoop.from_id(_id)) }
 }
 pub fn Engine.get_version_info(obj: Engine) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_version_info").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Engine.get_author_info(obj: Engine) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_author_info").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Engine.get_copyright_info(obj: Engine) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_copyright_info").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Engine.get_donor_info(obj: Engine) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_donor_info").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Engine.get_license_info(obj: Engine) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_license_info").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Engine.get_license_text(obj: Engine) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_license_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Engine.get_architecture_name(obj: Engine) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_architecture_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Engine.is_in_physics_frame(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("is_in_physics_frame").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Engine.has_singleton(obj: Engine, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("has_singleton").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Engine.get_singleton(obj: Engine, name: str) -> Option<Object> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_singleton").view_of(), 1371597918)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Object.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Object.from_id(_id)) }
 }
 pub fn Engine.register_singleton<A1: IsObject>(obj: Engine, name: str, instance: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _instance = IsObject.to_object(instance)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("register_singleton").view_of(), 965313290)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_instance.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_instance.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Engine.unregister_singleton(obj: Engine, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("unregister_singleton").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Engine.get_singleton_list(obj: Engine) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_singleton_list").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -189,64 +190,62 @@ pub fn Engine.get_singleton_list(obj: Engine) -> Vec<str> needs { gdblood_sys.Gd
 pub fn Engine.register_script_language<A0: IsScriptLanguage>(obj: Engine, language: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _language = IsScriptLanguage.to_script_language(language)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("register_script_language").view_of(), 1850254898)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_language.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_language.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Engine.unregister_script_language<A0: IsScriptLanguage>(obj: Engine, language: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _language = IsScriptLanguage.to_script_language(language)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("unregister_script_language").view_of(), 1850254898)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_language.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_language.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Engine.get_script_language_count(obj: Engine) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_script_language_count").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Engine.get_script_language(obj: Engine, index: i64) -> Option<ScriptLanguage> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_script_language").view_of(), 2151255799)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(ScriptLanguage.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(ScriptLanguage.from_id(_id)) }
 }
 pub fn Engine.capture_script_backtraces(obj: Engine, include_variables: bool = false) -> Held<Vec<ScriptBacktrace>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("capture_script_backtraces").view_of(), 873284517)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_variables { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => ScriptBacktrace.from_raw(read_variant_object_raw(_e)) }, _box)
+    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => ScriptBacktrace.from_id(read_variant_object_id(_e)) }, _box)
 }
 pub fn Engine.is_editor_hint(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("is_editor_hint").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Engine.is_embedded_in_editor(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("is_embedded_in_editor").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Engine.get_write_movie_path(obj: Engine) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("get_write_movie_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Engine.set_print_to_stdout(obj: Engine, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_print_to_stdout").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn Engine.is_printing_to_stdout(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("is_printing_to_stdout").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Engine.set_print_error_messages(obj: Engine, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("set_print_error_messages").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn Engine.is_printing_error_messages(obj: Engine) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Engine").view_of(), std.bytes.of_str("is_printing_error_messages").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }

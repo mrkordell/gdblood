@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `FramebufferCacheRD` (inherits `Object`).
 @derive(Copy)
 pub struct FramebufferCacheRD {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FRAMEBUFFER_CACHE_RD: str = "FramebufferCacheRD"
 
-pub fn FramebufferCacheRD.from_raw(raw: std.ffi.MutPtr<u8>) -> FramebufferCacheRD { FramebufferCacheRD { raw } }
+pub fn FramebufferCacheRD.from_id(id: u64) -> FramebufferCacheRD { FramebufferCacheRD { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn FramebufferCacheRD.none() -> FramebufferCacheRD { FramebufferCacheRD { raw: std.ffi.MutPtr.null() } }
-pub fn FramebufferCacheRD.is_null(obj: FramebufferCacheRD) -> bool { obj.raw.is_null() }
-pub fn FramebufferCacheRD.as_gd(obj: FramebufferCacheRD) -> Gd<FramebufferCacheRD> { Gd.from_raw(obj.raw) }
-pub fn FramebufferCacheRD.from_gd(handle: Gd<FramebufferCacheRD>) -> FramebufferCacheRD { FramebufferCacheRD { raw: handle.raw } }
+pub fn FramebufferCacheRD.none() -> FramebufferCacheRD { FramebufferCacheRD { id: 0 } }
+pub fn FramebufferCacheRD.is_null(obj: FramebufferCacheRD) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn FramebufferCacheRD.is_alive(obj: FramebufferCacheRD) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn FramebufferCacheRD.as_gd(obj: FramebufferCacheRD) -> Gd<FramebufferCacheRD> { Gd.from_id(obj.id) }
+pub fn FramebufferCacheRD.from_gd(handle: Gd<FramebufferCacheRD>) -> FramebufferCacheRD { FramebufferCacheRD { id: handle.id } }
 pub fn FramebufferCacheRD.new() -> FramebufferCacheRD needs { gdblood_sys.GdExtensionDispatch } {
-    FramebufferCacheRD.from_raw(construct_raw("FramebufferCacheRD"))
+    FramebufferCacheRD.from_id(construct_id("FramebufferCacheRD"))
 }
 /// Returns the object as `FramebufferCacheRD` if it is one.
 pub fn FramebufferCacheRD.downcast(obj: Object) -> Option<FramebufferCacheRD> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("FramebufferCacheRD") { .Some(FramebufferCacheRD { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("FramebufferCacheRD") { .Some(FramebufferCacheRD { id: obj.id }) } else { .None }
 }
-pub fn FramebufferCacheRD.as_object(obj: FramebufferCacheRD) -> Object { Object { raw: obj.raw } }
+pub fn FramebufferCacheRD.as_object(obj: FramebufferCacheRD) -> Object { Object { id: obj.id } }
 
 impl IsObject for FramebufferCacheRD { fn to_object(x: FramebufferCacheRD) -> Object { FramebufferCacheRD.as_object(x) } }
 impl GodotType for FramebufferCacheRD {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "FramebufferCacheRD" }
-    fn to_variant(x: FramebufferCacheRD) -> Variant { .Object(FramebufferCacheRD.as_object(x)) }
+    fn to_variant(move x: FramebufferCacheRD) -> Variant { .Object(FramebufferCacheRD.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FramebufferCacheRD> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FramebufferCacheRD.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FramebufferCacheRD.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -41,7 +46,7 @@ pub fn FramebufferCacheRD.get_cache_multipass(textures: Vec<RID>, passes: Vec<RD
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     push_value_elements(textures) { _e => push_value_rid(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(passes) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(passes) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(views)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }

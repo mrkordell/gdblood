@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SystemFont` (inherits `Font`).
 @derive(Copy)
 pub struct SystemFont {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SYSTEM_FONT: str = "SystemFont"
 
-pub fn SystemFont.from_raw(raw: std.ffi.MutPtr<u8>) -> SystemFont { SystemFont { raw } }
+pub fn SystemFont.from_id(id: u64) -> SystemFont { SystemFont { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SystemFont.none() -> SystemFont { SystemFont { raw: std.ffi.MutPtr.null() } }
-pub fn SystemFont.is_null(obj: SystemFont) -> bool { obj.raw.is_null() }
-pub fn SystemFont.as_gd(obj: SystemFont) -> Gd<SystemFont> { Gd.from_raw(obj.raw) }
-pub fn SystemFont.from_gd(handle: Gd<SystemFont>) -> SystemFont { SystemFont { raw: handle.raw } }
+pub fn SystemFont.none() -> SystemFont { SystemFont { id: 0 } }
+pub fn SystemFont.is_null(obj: SystemFont) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SystemFont.is_alive(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SystemFont.as_gd(obj: SystemFont) -> Gd<SystemFont> { Gd.from_id(obj.id) }
+pub fn SystemFont.from_gd(handle: Gd<SystemFont>) -> SystemFont { SystemFont { id: handle.id } }
 pub fn SystemFont.new() -> Ref<SystemFont> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("SystemFont")
-    adopt_ref(SystemFont.from_raw(_raw), _raw)
+    let _id = construct_id("SystemFont")
+    adopt_ref(SystemFont.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SystemFont.retain(obj: SystemFont) -> Ref<SystemFont> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SystemFont` if it is one.
 pub fn SystemFont.downcast(obj: Object) -> Option<SystemFont> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SystemFont") { .Some(SystemFont { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SystemFont") { .Some(SystemFont { id: obj.id }) } else { .None }
 }
-pub fn SystemFont.as_font(obj: SystemFont) -> Font { Font { raw: obj.raw } }
-pub fn SystemFont.as_resource(obj: SystemFont) -> Resource { Resource { raw: obj.raw } }
-pub fn SystemFont.as_ref_counted(obj: SystemFont) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SystemFont.as_object(obj: SystemFont) -> Object { Object { raw: obj.raw } }
+pub fn SystemFont.as_font(obj: SystemFont) -> Font { Font { id: obj.id } }
+pub fn SystemFont.as_resource(obj: SystemFont) -> Resource { Resource { id: obj.id } }
+pub fn SystemFont.as_ref_counted(obj: SystemFont) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SystemFont.as_object(obj: SystemFont) -> Object { Object { id: obj.id } }
 
 impl IsFont for SystemFont { fn to_font(x: SystemFont) -> Font { SystemFont.as_font(x) } }
 impl IsResource for SystemFont { fn to_resource(x: SystemFont) -> Resource { SystemFont.as_resource(x) } }
@@ -41,119 +46,119 @@ impl IsObject for SystemFont { fn to_object(x: SystemFont) -> Object { SystemFon
 impl GodotType for SystemFont {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SystemFont" }
-    fn to_variant(x: SystemFont) -> Variant { .Object(SystemFont.as_object(x)) }
+    fn to_variant(move x: SystemFont) -> Variant { .Object(SystemFont.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SystemFont> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SystemFont.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SystemFont.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn SystemFont.set_antialiasing(obj: SystemFont, antialiasing: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_antialiasing").view_of(), 1669900)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), antialiasing)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, antialiasing)
 }
 pub fn SystemFont.get_antialiasing(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_antialiasing").view_of(), 4262718649)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SystemFont.set_disable_embedded_bitmaps(obj: SystemFont, disable_embedded_bitmaps: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_disable_embedded_bitmaps").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if disable_embedded_bitmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if disable_embedded_bitmaps { 1 } else { 0 })
 }
 pub fn SystemFont.get_disable_embedded_bitmaps(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_disable_embedded_bitmaps").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_generate_mipmaps(obj: SystemFont, generate_mipmaps: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_generate_mipmaps").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if generate_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if generate_mipmaps { 1 } else { 0 })
 }
 pub fn SystemFont.get_generate_mipmaps(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_generate_mipmaps").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_allow_system_fallback(obj: SystemFont, allow_system_fallback: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_allow_system_fallback").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if allow_system_fallback { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if allow_system_fallback { 1 } else { 0 })
 }
 pub fn SystemFont.is_allow_system_fallback(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("is_allow_system_fallback").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_force_autohinter(obj: SystemFont, force_autohinter: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_force_autohinter").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if force_autohinter { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if force_autohinter { 1 } else { 0 })
 }
 pub fn SystemFont.is_force_autohinter(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("is_force_autohinter").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_modulate_color_glyphs(obj: SystemFont, modulate: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_modulate_color_glyphs").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if modulate { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if modulate { 1 } else { 0 })
 }
 pub fn SystemFont.is_modulate_color_glyphs(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("is_modulate_color_glyphs").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_hinting(obj: SystemFont, hinting: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_hinting").view_of(), 1827459492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), hinting)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, hinting)
 }
 pub fn SystemFont.get_hinting(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_hinting").view_of(), 3683214614)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SystemFont.set_subpixel_positioning(obj: SystemFont, subpixel_positioning: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_subpixel_positioning").view_of(), 4225742182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), subpixel_positioning)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, subpixel_positioning)
 }
 pub fn SystemFont.get_subpixel_positioning(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_subpixel_positioning").view_of(), 1069238588)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SystemFont.set_keep_rounding_remainders(obj: SystemFont, keep_rounding_remainders: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_keep_rounding_remainders").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if keep_rounding_remainders { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if keep_rounding_remainders { 1 } else { 0 })
 }
 pub fn SystemFont.get_keep_rounding_remainders(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_keep_rounding_remainders").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_multichannel_signed_distance_field(obj: SystemFont, msdf: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_multichannel_signed_distance_field").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if msdf { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if msdf { 1 } else { 0 })
 }
 pub fn SystemFont.is_multichannel_signed_distance_field(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("is_multichannel_signed_distance_field").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_msdf_pixel_range(obj: SystemFont, msdf_pixel_range: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_msdf_pixel_range").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), msdf_pixel_range)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, msdf_pixel_range)
 }
 pub fn SystemFont.get_msdf_pixel_range(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_msdf_pixel_range").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SystemFont.set_msdf_size(obj: SystemFont, msdf_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_msdf_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), msdf_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, msdf_size)
 }
 pub fn SystemFont.get_msdf_size(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_msdf_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SystemFont.set_oversampling(obj: SystemFont, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_oversampling").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), oversampling)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, oversampling)
 }
 pub fn SystemFont.get_oversampling(obj: SystemFont) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_oversampling").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn SystemFont.get_font_names(obj: SystemFont) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_font_names").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -161,94 +166,94 @@ pub fn SystemFont.get_font_names(obj: SystemFont) -> Vec<str> needs { gdblood_sy
 }
 pub fn SystemFont.set_font_names(obj: SystemFont, names: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_font_names").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(names)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SystemFont.get_font_italic(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("get_font_italic").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SystemFont.set_font_italic(obj: SystemFont, italic: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_font_italic").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if italic { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if italic { 1 } else { 0 })
 }
 pub fn SystemFont.set_font_weight(obj: SystemFont, weight: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_font_weight").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), weight)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, weight)
 }
 pub fn SystemFont.set_font_stretch(obj: SystemFont, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SystemFont").view_of(), std.bytes.of_str("set_font_stretch").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stretch)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stretch)
 }
 pub fn SystemFont.on_changed<T: Class + std.Storable + std.Portable>(obj: SystemFont, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SystemFont.as_object(obj), "SystemFont", "changed", me, handler.name, flags) }
 pub fn SystemFont.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: SystemFont, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SystemFont.as_object(obj), "SystemFont", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Font.
-pub fn SystemFont.set_fallbacks(obj: SystemFont, fallbacks: Vec<Font>) needs { gdblood_sys.GdExtensionDispatch } { Font.set_fallbacks(Font.from_raw(obj.raw), fallbacks) }
-pub fn SystemFont.get_fallbacks(obj: SystemFont) -> Held<Vec<Font>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_fallbacks(Font.from_raw(obj.raw)) }
-pub fn SystemFont.find_variation(obj: SystemFont, variation_coordinates: Vec<DictionaryEntry>, face_index: i64 = 0, strength: f64 = 0.0, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, spacing_top: i64 = 0, spacing_bottom: i64 = 0, spacing_space: i64 = 0, spacing_glyph: i64 = 0, baseline_offset: f64 = 0.0, palette_index: i64 = 0, custom_colors: Vec<Color> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } { Font.find_variation(Font.from_raw(obj.raw), variation_coordinates, face_index, strength, transform, spacing_top, spacing_bottom, spacing_space, spacing_glyph, baseline_offset, palette_index, custom_colors) }
-pub fn SystemFont.get_rids(obj: SystemFont) -> Vec<RID> needs { gdblood_sys.GdExtensionDispatch } { Font.get_rids(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_height(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_height(Font.from_raw(obj.raw), font_size) }
-pub fn SystemFont.get_ascent(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_ascent(Font.from_raw(obj.raw), font_size) }
-pub fn SystemFont.get_descent(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_descent(Font.from_raw(obj.raw), font_size) }
-pub fn SystemFont.get_underline_position(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_underline_position(Font.from_raw(obj.raw), font_size) }
-pub fn SystemFont.get_underline_thickness(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_underline_thickness(Font.from_raw(obj.raw), font_size) }
-pub fn SystemFont.get_font_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_name(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_font_style_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_style_name(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_ot_name_strings(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_ot_name_strings(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_font_style(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_style(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_font_weight(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_weight(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_font_stretch(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_stretch(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_palette_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_count(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_palette_name(obj: SystemFont, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_name(Font.from_raw(obj.raw), index) }
-pub fn SystemFont.get_palette_colors(obj: SystemFont, index: i64) -> Vec<Color> needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_colors(Font.from_raw(obj.raw), index) }
-pub fn SystemFont.get_spacing(obj: SystemFont, spacing: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_spacing(Font.from_raw(obj.raw), spacing) }
-pub fn SystemFont.get_opentype_features(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_opentype_features(Font.from_raw(obj.raw)) }
-pub fn SystemFont.set_cache_capacity(obj: SystemFont, single_line: i64, multi_line: i64) needs { gdblood_sys.GdExtensionDispatch } { Font.set_cache_capacity(Font.from_raw(obj.raw), single_line, multi_line) }
-pub fn SystemFont.get_string_size(obj: SystemFont, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_string_size(Font.from_raw(obj.raw), text, alignment, width, font_size, justification_flags, direction, orientation) }
-pub fn SystemFont.get_multiline_string_size(obj: SystemFont, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_multiline_string_size(Font.from_raw(obj.raw), text, alignment, width, font_size, max_lines, brk_flags, justification_flags, direction, orientation) }
-pub fn SystemFont.draw_string(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_string(Font.from_raw(obj.raw), canvas_item, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn SystemFont.draw_multiline_string(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_multiline_string(Font.from_raw(obj.raw), canvas_item, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn SystemFont.draw_string_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_string_outline(Font.from_raw(obj.raw), canvas_item, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn SystemFont.draw_multiline_string_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_multiline_string_outline(Font.from_raw(obj.raw), canvas_item, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn SystemFont.get_char_size(obj: SystemFont, char: i64, font_size: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_char_size(Font.from_raw(obj.raw), char, font_size) }
-pub fn SystemFont.draw_char(obj: SystemFont, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.draw_char(Font.from_raw(obj.raw), canvas_item, pos, char, font_size, modulate, oversampling) }
-pub fn SystemFont.draw_char_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.draw_char_outline(Font.from_raw(obj.raw), canvas_item, pos, char, font_size, size, modulate, oversampling) }
-pub fn SystemFont.has_char(obj: SystemFont, char: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.has_char(Font.from_raw(obj.raw), char) }
-pub fn SystemFont.get_supported_chars(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_chars(Font.from_raw(obj.raw)) }
-pub fn SystemFont.is_language_supported(obj: SystemFont, language: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.is_language_supported(Font.from_raw(obj.raw), language) }
-pub fn SystemFont.is_script_supported(obj: SystemFont, script: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.is_script_supported(Font.from_raw(obj.raw), script) }
-pub fn SystemFont.get_supported_feature_list(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_feature_list(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_supported_variation_list(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_variation_list(Font.from_raw(obj.raw)) }
-pub fn SystemFont.get_face_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_face_count(Font.from_raw(obj.raw)) }
+pub fn SystemFont.set_fallbacks(obj: SystemFont, fallbacks: Vec<Font>) needs { gdblood_sys.GdExtensionDispatch } { Font.set_fallbacks(Font.from_id(obj.id), fallbacks) }
+pub fn SystemFont.get_fallbacks(obj: SystemFont) -> Held<Vec<Font>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_fallbacks(Font.from_id(obj.id)) }
+pub fn SystemFont.find_variation(obj: SystemFont, variation_coordinates: Vec<DictionaryEntry>, face_index: i64 = 0, strength: f64 = 0.0, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, spacing_top: i64 = 0, spacing_bottom: i64 = 0, spacing_space: i64 = 0, spacing_glyph: i64 = 0, baseline_offset: f64 = 0.0, palette_index: i64 = 0, custom_colors: Vec<Color> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } { Font.find_variation(Font.from_id(obj.id), variation_coordinates, face_index, strength, transform, spacing_top, spacing_bottom, spacing_space, spacing_glyph, baseline_offset, palette_index, custom_colors) }
+pub fn SystemFont.get_rids(obj: SystemFont) -> Vec<RID> needs { gdblood_sys.GdExtensionDispatch } { Font.get_rids(Font.from_id(obj.id)) }
+pub fn SystemFont.get_height(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_height(Font.from_id(obj.id), font_size) }
+pub fn SystemFont.get_ascent(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_ascent(Font.from_id(obj.id), font_size) }
+pub fn SystemFont.get_descent(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_descent(Font.from_id(obj.id), font_size) }
+pub fn SystemFont.get_underline_position(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_underline_position(Font.from_id(obj.id), font_size) }
+pub fn SystemFont.get_underline_thickness(obj: SystemFont, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_underline_thickness(Font.from_id(obj.id), font_size) }
+pub fn SystemFont.get_font_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_name(Font.from_id(obj.id)) }
+pub fn SystemFont.get_font_style_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_style_name(Font.from_id(obj.id)) }
+pub fn SystemFont.get_ot_name_strings(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_ot_name_strings(Font.from_id(obj.id)) }
+pub fn SystemFont.get_font_style(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_style(Font.from_id(obj.id)) }
+pub fn SystemFont.get_font_weight(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_weight(Font.from_id(obj.id)) }
+pub fn SystemFont.get_font_stretch(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_font_stretch(Font.from_id(obj.id)) }
+pub fn SystemFont.get_palette_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_count(Font.from_id(obj.id)) }
+pub fn SystemFont.get_palette_name(obj: SystemFont, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_name(Font.from_id(obj.id), index) }
+pub fn SystemFont.get_palette_colors(obj: SystemFont, index: i64) -> Vec<Color> needs { gdblood_sys.GdExtensionDispatch } { Font.get_palette_colors(Font.from_id(obj.id), index) }
+pub fn SystemFont.get_spacing(obj: SystemFont, spacing: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_spacing(Font.from_id(obj.id), spacing) }
+pub fn SystemFont.get_opentype_features(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_opentype_features(Font.from_id(obj.id)) }
+pub fn SystemFont.set_cache_capacity(obj: SystemFont, single_line: i64, multi_line: i64) needs { gdblood_sys.GdExtensionDispatch } { Font.set_cache_capacity(Font.from_id(obj.id), single_line, multi_line) }
+pub fn SystemFont.get_string_size(obj: SystemFont, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_string_size(Font.from_id(obj.id), text, alignment, width, font_size, justification_flags, direction, orientation) }
+pub fn SystemFont.get_multiline_string_size(obj: SystemFont, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_multiline_string_size(Font.from_id(obj.id), text, alignment, width, font_size, max_lines, brk_flags, justification_flags, direction, orientation) }
+pub fn SystemFont.draw_string(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_string(Font.from_id(obj.id), canvas_item, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn SystemFont.draw_multiline_string(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_multiline_string(Font.from_id(obj.id), canvas_item, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn SystemFont.draw_string_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_string_outline(Font.from_id(obj.id), canvas_item, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn SystemFont.draw_multiline_string_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { Font.draw_multiline_string_outline(Font.from_id(obj.id), canvas_item, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn SystemFont.get_char_size(obj: SystemFont, char: i64, font_size: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Font.get_char_size(Font.from_id(obj.id), char, font_size) }
+pub fn SystemFont.draw_char(obj: SystemFont, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.draw_char(Font.from_id(obj.id), canvas_item, pos, char, font_size, modulate, oversampling) }
+pub fn SystemFont.draw_char_outline(obj: SystemFont, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Font.draw_char_outline(Font.from_id(obj.id), canvas_item, pos, char, font_size, size, modulate, oversampling) }
+pub fn SystemFont.has_char(obj: SystemFont, char: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.has_char(Font.from_id(obj.id), char) }
+pub fn SystemFont.get_supported_chars(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_chars(Font.from_id(obj.id)) }
+pub fn SystemFont.is_language_supported(obj: SystemFont, language: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.is_language_supported(Font.from_id(obj.id), language) }
+pub fn SystemFont.is_script_supported(obj: SystemFont, script: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Font.is_script_supported(Font.from_id(obj.id), script) }
+pub fn SystemFont.get_supported_feature_list(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_feature_list(Font.from_id(obj.id)) }
+pub fn SystemFont.get_supported_variation_list(obj: SystemFont) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } { Font.get_supported_variation_list(Font.from_id(obj.id)) }
+pub fn SystemFont.get_face_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Font.get_face_count(Font.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn SystemFont.set_path(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn SystemFont.take_over_path(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn SystemFont.get_path(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.set_path_cache(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn SystemFont.set_name(obj: SystemFont, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn SystemFont.get_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.get_rid(obj: SystemFont) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.set_local_to_scene(obj: SystemFont, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn SystemFont.is_local_to_scene(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.get_local_scene(obj: SystemFont) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.setup_local_to_scene(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.reset_state(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.set_id_for_path(obj: SystemFont, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn SystemFont.get_id_for_path(obj: SystemFont, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn SystemFont.is_built_in(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.set_scene_unique_id(obj: SystemFont, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn SystemFont.get_scene_unique_id(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.emit_changed(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn SystemFont.duplicate(obj: SystemFont, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn SystemFont.duplicate_deep(obj: SystemFont, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn SystemFont.copy_from_resource<A0: IsResource>(obj: SystemFont, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn SystemFont.set_path(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn SystemFont.take_over_path(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn SystemFont.get_path(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn SystemFont.set_path_cache(obj: SystemFont, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn SystemFont.set_name(obj: SystemFont, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn SystemFont.get_name(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn SystemFont.get_rid(obj: SystemFont) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn SystemFont.set_local_to_scene(obj: SystemFont, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn SystemFont.is_local_to_scene(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SystemFont.get_local_scene(obj: SystemFont) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn SystemFont.setup_local_to_scene(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SystemFont.reset_state(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn SystemFont.set_id_for_path(obj: SystemFont, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn SystemFont.get_id_for_path(obj: SystemFont, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn SystemFont.is_built_in(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn SystemFont.set_scene_unique_id(obj: SystemFont, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn SystemFont.get_scene_unique_id(obj: SystemFont) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn SystemFont.emit_changed(obj: SystemFont) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn SystemFont.duplicate(obj: SystemFont, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn SystemFont.duplicate_deep(obj: SystemFont, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn SystemFont.copy_from_resource<A0: IsResource>(obj: SystemFont, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn SystemFont.init_ref(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SystemFont.reference(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SystemFont.unreference(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SystemFont.get_reference_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SystemFont.init_ref(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SystemFont.reference(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SystemFont.unreference(obj: SystemFont) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SystemFont.get_reference_count(obj: SystemFont) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

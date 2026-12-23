@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DirAccess` (inherits `RefCounted`).
 @derive(Copy)
 pub struct DirAccess {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DIR_ACCESS: str = "DirAccess"
 
-pub fn DirAccess.from_raw(raw: std.ffi.MutPtr<u8>) -> DirAccess { DirAccess { raw } }
+pub fn DirAccess.from_id(id: u64) -> DirAccess { DirAccess { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DirAccess.none() -> DirAccess { DirAccess { raw: std.ffi.MutPtr.null() } }
-pub fn DirAccess.is_null(obj: DirAccess) -> bool { obj.raw.is_null() }
-pub fn DirAccess.as_gd(obj: DirAccess) -> Gd<DirAccess> { Gd.from_raw(obj.raw) }
-pub fn DirAccess.from_gd(handle: Gd<DirAccess>) -> DirAccess { DirAccess { raw: handle.raw } }
+pub fn DirAccess.none() -> DirAccess { DirAccess { id: 0 } }
+pub fn DirAccess.is_null(obj: DirAccess) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DirAccess.is_alive(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DirAccess.as_gd(obj: DirAccess) -> Gd<DirAccess> { Gd.from_id(obj.id) }
+pub fn DirAccess.from_gd(handle: Gd<DirAccess>) -> DirAccess { DirAccess { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn DirAccess.retain(obj: DirAccess) -> Ref<DirAccess> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `DirAccess` if it is one.
 pub fn DirAccess.downcast(obj: Object) -> Option<DirAccess> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DirAccess") { .Some(DirAccess { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DirAccess") { .Some(DirAccess { id: obj.id }) } else { .None }
 }
-pub fn DirAccess.as_ref_counted(obj: DirAccess) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn DirAccess.as_object(obj: DirAccess) -> Object { Object { raw: obj.raw } }
+pub fn DirAccess.as_ref_counted(obj: DirAccess) -> RefCounted { RefCounted { id: obj.id } }
+pub fn DirAccess.as_object(obj: DirAccess) -> Object { Object { id: obj.id } }
 
 impl IsObject for DirAccess { fn to_object(x: DirAccess) -> Object { DirAccess.as_object(x) } }
 impl GodotType for DirAccess {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DirAccess" }
-    fn to_variant(x: DirAccess) -> Variant { .Object(DirAccess.as_object(x)) }
+    fn to_variant(move x: DirAccess) -> Variant { .Object(DirAccess.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DirAccess> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DirAccess.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DirAccess.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -43,10 +48,8 @@ pub fn DirAccess.open(path: str) -> Option<Ref<DirAccess>> needs { gdblood_sys.G
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("open").view_of(), 1923528528)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(DirAccess.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(DirAccess.from_id(_id), _id)) }
 }
 pub fn DirAccess.get_open_error() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_open_error").view_of(), 166280745)
@@ -58,32 +61,30 @@ pub fn DirAccess.create_temp(prefix: str = "", keep: bool = false) -> Option<Ref
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(prefix).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if keep { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(DirAccess.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(DirAccess.from_id(_id), _id)) }
 }
 pub fn DirAccess.list_dir_begin(obj: DirAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("list_dir_begin").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DirAccess.get_next(obj: DirAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_next").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DirAccess.current_is_dir(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("current_is_dir").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DirAccess.list_dir_end(obj: DirAccess) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("list_dir_end").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DirAccess.get_files(obj: DirAccess) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_files").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -100,7 +101,7 @@ pub fn DirAccess.get_files_at(path: str) -> Vec<str> needs { gdblood_sys.GdExten
 }
 pub fn DirAccess.get_directories(obj: DirAccess) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_directories").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -136,24 +137,24 @@ pub fn DirAccess.get_drive_label(idx: i64) -> str needs { gdblood_sys.GdExtensio
 }
 pub fn DirAccess.get_current_drive(obj: DirAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_current_drive").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DirAccess.change_dir(obj: DirAccess, to_dir: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("change_dir").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(to_dir).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DirAccess.get_current_dir(obj: DirAccess, include_drive: bool = true) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_current_dir").view_of(), 1287308131)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_drive { 1 } else { 0 })
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DirAccess.make_dir(obj: DirAccess, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("make_dir").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -165,7 +166,7 @@ pub fn DirAccess.make_dir_absolute(path: str) -> i64 needs { gdblood_sys.GdExten
 }
 pub fn DirAccess.make_dir_recursive(obj: DirAccess, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("make_dir_recursive").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -177,13 +178,13 @@ pub fn DirAccess.make_dir_recursive_absolute(path: str) -> i64 needs { gdblood_s
 }
 pub fn DirAccess.file_exists(obj: DirAccess, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("file_exists").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DirAccess.dir_exists(obj: DirAccess, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("dir_exists").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
@@ -195,11 +196,11 @@ pub fn DirAccess.dir_exists_absolute(path: str) -> bool needs { gdblood_sys.GdEx
 }
 pub fn DirAccess.get_space_left(obj: DirAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_space_left").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DirAccess.copy_(obj: DirAccess, from: str, to: str, chmod_flags: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("copy").view_of(), 1063198817)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(to).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(chmod_flags)
@@ -215,7 +216,7 @@ pub fn DirAccess.copy_absolute(from: str, to: str, chmod_flags: i64 = -1) -> i64
 }
 pub fn DirAccess.rename(obj: DirAccess, from: str, to: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("rename").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(to).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
@@ -229,7 +230,7 @@ pub fn DirAccess.rename_absolute(from: str, to: str) -> i64 needs { gdblood_sys.
 }
 pub fn DirAccess.remove(obj: DirAccess, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("remove").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -241,68 +242,68 @@ pub fn DirAccess.remove_absolute(path: str) -> i64 needs { gdblood_sys.GdExtensi
 }
 pub fn DirAccess.is_link(obj: DirAccess, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("is_link").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DirAccess.read_link(obj: DirAccess, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("read_link").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DirAccess.create_link(obj: DirAccess, source: str, target: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("create_link").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(source).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(target).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DirAccess.is_bundle(obj: DirAccess, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("is_bundle").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DirAccess.set_include_navigational(obj: DirAccess, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("set_include_navigational").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn DirAccess.get_include_navigational(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_include_navigational").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DirAccess.set_include_hidden(obj: DirAccess, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("set_include_hidden").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn DirAccess.get_include_hidden(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_include_hidden").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DirAccess.get_filesystem_type(obj: DirAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("get_filesystem_type").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DirAccess.is_case_sensitive(obj: DirAccess, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("is_case_sensitive").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DirAccess.is_equivalent(obj: DirAccess, path_a: str, path_b: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DirAccess").view_of(), std.bytes.of_str("is_equivalent").view_of(), 820780508)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path_a).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path_b).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 
 // Inherited from RefCounted.
-pub fn DirAccess.init_ref(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn DirAccess.reference(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn DirAccess.unreference(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn DirAccess.get_reference_count(obj: DirAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn DirAccess.init_ref(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn DirAccess.reference(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn DirAccess.unreference(obj: DirAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn DirAccess.get_reference_count(obj: DirAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

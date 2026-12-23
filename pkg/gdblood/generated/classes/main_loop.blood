@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MainLoop` (inherits `Object`).
 @derive(Copy)
 pub struct MainLoop {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MAIN_LOOP: str = "MainLoop"
 
-pub fn MainLoop.from_raw(raw: std.ffi.MutPtr<u8>) -> MainLoop { MainLoop { raw } }
+pub fn MainLoop.from_id(id: u64) -> MainLoop { MainLoop { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MainLoop.none() -> MainLoop { MainLoop { raw: std.ffi.MutPtr.null() } }
-pub fn MainLoop.is_null(obj: MainLoop) -> bool { obj.raw.is_null() }
-pub fn MainLoop.as_gd(obj: MainLoop) -> Gd<MainLoop> { Gd.from_raw(obj.raw) }
-pub fn MainLoop.from_gd(handle: Gd<MainLoop>) -> MainLoop { MainLoop { raw: handle.raw } }
+pub fn MainLoop.none() -> MainLoop { MainLoop { id: 0 } }
+pub fn MainLoop.is_null(obj: MainLoop) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MainLoop.is_alive(obj: MainLoop) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MainLoop.as_gd(obj: MainLoop) -> Gd<MainLoop> { Gd.from_id(obj.id) }
+pub fn MainLoop.from_gd(handle: Gd<MainLoop>) -> MainLoop { MainLoop { id: handle.id } }
 pub fn MainLoop.new() -> MainLoop needs { gdblood_sys.GdExtensionDispatch } {
-    MainLoop.from_raw(construct_raw("MainLoop"))
+    MainLoop.from_id(construct_id("MainLoop"))
 }
 /// Returns the object as `MainLoop` if it is one.
 pub fn MainLoop.downcast(obj: Object) -> Option<MainLoop> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MainLoop") { .Some(MainLoop { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MainLoop") { .Some(MainLoop { id: obj.id }) } else { .None }
 }
-pub fn MainLoop.as_object(obj: MainLoop) -> Object { Object { raw: obj.raw } }
+pub fn MainLoop.as_object(obj: MainLoop) -> Object { Object { id: obj.id } }
 
 impl IsObject for MainLoop { fn to_object(x: MainLoop) -> Object { MainLoop.as_object(x) } }
 impl GodotType for MainLoop {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MainLoop" }
-    fn to_variant(x: MainLoop) -> Variant { .Object(MainLoop.as_object(x)) }
+    fn to_variant(move x: MainLoop) -> Variant { .Object(MainLoop.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MainLoop> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MainLoop.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MainLoop.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -63,7 +68,7 @@ pub fn Members.main_loop_initialize<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "MainLoop", "_initialize", VIRTUAL_HASH_MAIN_LOOP_INITIALIZE)
 }
@@ -76,7 +81,7 @@ pub fn Members.main_loop_physics_process<T: Class + std.Storable + std.Portable>
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "MainLoop", "_physics_process", VIRTUAL_HASH_MAIN_LOOP_PHYSICS_PROCESS)
 }
@@ -89,7 +94,7 @@ pub fn Members.main_loop_process<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "MainLoop", "_process", VIRTUAL_HASH_MAIN_LOOP_PROCESS)
 }
@@ -101,7 +106,7 @@ pub fn Members.main_loop_finalize<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "MainLoop", "_finalize", VIRTUAL_HASH_MAIN_LOOP_FINALIZE)
 }

@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `VideoStream` (inherits `Resource`).
 @derive(Copy)
 pub struct VideoStream {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_VIDEO_STREAM: str = "VideoStream"
 
-pub fn VideoStream.from_raw(raw: std.ffi.MutPtr<u8>) -> VideoStream { VideoStream { raw } }
+pub fn VideoStream.from_id(id: u64) -> VideoStream { VideoStream { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn VideoStream.none() -> VideoStream { VideoStream { raw: std.ffi.MutPtr.null() } }
-pub fn VideoStream.is_null(obj: VideoStream) -> bool { obj.raw.is_null() }
-pub fn VideoStream.as_gd(obj: VideoStream) -> Gd<VideoStream> { Gd.from_raw(obj.raw) }
-pub fn VideoStream.from_gd(handle: Gd<VideoStream>) -> VideoStream { VideoStream { raw: handle.raw } }
+pub fn VideoStream.none() -> VideoStream { VideoStream { id: 0 } }
+pub fn VideoStream.is_null(obj: VideoStream) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn VideoStream.is_alive(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn VideoStream.as_gd(obj: VideoStream) -> Gd<VideoStream> { Gd.from_id(obj.id) }
+pub fn VideoStream.from_gd(handle: Gd<VideoStream>) -> VideoStream { VideoStream { id: handle.id } }
 pub fn VideoStream.new() -> Ref<VideoStream> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("VideoStream")
-    adopt_ref(VideoStream.from_raw(_raw), _raw)
+    let _id = construct_id("VideoStream")
+    adopt_ref(VideoStream.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn VideoStream.retain(obj: VideoStream) -> Ref<VideoStream> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `VideoStream` if it is one.
 pub fn VideoStream.downcast(obj: Object) -> Option<VideoStream> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("VideoStream") { .Some(VideoStream { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("VideoStream") { .Some(VideoStream { id: obj.id }) } else { .None }
 }
-pub fn VideoStream.as_resource(obj: VideoStream) -> Resource { Resource { raw: obj.raw } }
-pub fn VideoStream.as_ref_counted(obj: VideoStream) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn VideoStream.as_object(obj: VideoStream) -> Object { Object { raw: obj.raw } }
+pub fn VideoStream.as_resource(obj: VideoStream) -> Resource { Resource { id: obj.id } }
+pub fn VideoStream.as_ref_counted(obj: VideoStream) -> RefCounted { RefCounted { id: obj.id } }
+pub fn VideoStream.as_object(obj: VideoStream) -> Object { Object { id: obj.id } }
 
 /// `VideoStream`, or a class that extends it.
 pub trait IsVideoStream { fn to_video_stream(x: Self) -> VideoStream }
@@ -42,22 +47,22 @@ impl IsObject for VideoStream { fn to_object(x: VideoStream) -> Object { VideoSt
 impl GodotType for VideoStream {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "VideoStream" }
-    fn to_variant(x: VideoStream) -> Variant { .Object(VideoStream.as_object(x)) }
+    fn to_variant(move x: VideoStream) -> Variant { .Object(VideoStream.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<VideoStream> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VideoStream.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VideoStream.from_id(_x.id)) } else { .None }
     }
 }
 
 pub const VIRTUAL_HASH_VIDEO_STREAM_INSTANTIATE_PLAYBACK: u32 = 294648086
 pub fn VideoStream.set_file(obj: VideoStream, file: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VideoStream").view_of(), std.bytes.of_str("set_file").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn VideoStream.get_file(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VideoStream").view_of(), std.bytes.of_str("get_file").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
@@ -65,33 +70,33 @@ pub fn VideoStream.on_changed<T: Class + std.Storable + std.Portable>(obj: Video
 pub fn VideoStream.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: VideoStream, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VideoStream.as_object(obj), "VideoStream", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn VideoStream.set_path(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStream.take_over_path(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStream.get_path(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.set_path_cache(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn VideoStream.set_name(obj: VideoStream, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn VideoStream.get_name(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.get_rid(obj: VideoStream) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.set_local_to_scene(obj: VideoStream, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn VideoStream.is_local_to_scene(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.get_local_scene(obj: VideoStream) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.setup_local_to_scene(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.reset_state(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.set_id_for_path(obj: VideoStream, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn VideoStream.get_id_for_path(obj: VideoStream, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStream.is_built_in(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.set_scene_unique_id(obj: VideoStream, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn VideoStream.get_scene_unique_id(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.emit_changed(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn VideoStream.duplicate(obj: VideoStream, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn VideoStream.duplicate_deep(obj: VideoStream, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn VideoStream.copy_from_resource<A0: IsResource>(obj: VideoStream, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn VideoStream.set_path(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn VideoStream.take_over_path(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn VideoStream.get_path(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn VideoStream.set_path_cache(obj: VideoStream, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn VideoStream.set_name(obj: VideoStream, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn VideoStream.get_name(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn VideoStream.get_rid(obj: VideoStream) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn VideoStream.set_local_to_scene(obj: VideoStream, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn VideoStream.is_local_to_scene(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VideoStream.get_local_scene(obj: VideoStream) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn VideoStream.setup_local_to_scene(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VideoStream.reset_state(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn VideoStream.set_id_for_path(obj: VideoStream, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn VideoStream.get_id_for_path(obj: VideoStream, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn VideoStream.is_built_in(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn VideoStream.set_scene_unique_id(obj: VideoStream, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn VideoStream.get_scene_unique_id(obj: VideoStream) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn VideoStream.emit_changed(obj: VideoStream) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn VideoStream.duplicate(obj: VideoStream, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn VideoStream.duplicate_deep(obj: VideoStream, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn VideoStream.copy_from_resource<A0: IsResource>(obj: VideoStream, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn VideoStream.init_ref(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStream.reference(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStream.unreference(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStream.get_reference_count(obj: VideoStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn VideoStream.init_ref(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn VideoStream.reference(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn VideoStream.unreference(obj: VideoStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn VideoStream.get_reference_count(obj: VideoStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `VideoStream._instantiate_playback()`.
 @inline(always)
@@ -100,8 +105,8 @@ pub fn Members.video_stream_instantiate_playback<T: Class + std.Storable + std.P
     body: |Instance<T>| -> Option<Ref<VideoStreamPlayback>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if body(Instance { handle: m.instance }) is .Some(_result) {
-            gdblood_sys.GdExtensionDispatch.frame_return_ref(optional_pointer(_result.object.raw))
+        if body(running_instance(m.instance)) is .Some(_result) {
+            gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
     }

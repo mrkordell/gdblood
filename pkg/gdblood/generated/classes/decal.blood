@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Decal` (inherits `VisualInstance3D`).
 @derive(Copy)
 pub struct Decal {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DECAL: str = "Decal"
 
-pub fn Decal.from_raw(raw: std.ffi.MutPtr<u8>) -> Decal { Decal { raw } }
+pub fn Decal.from_id(id: u64) -> Decal { Decal { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Decal.none() -> Decal { Decal { raw: std.ffi.MutPtr.null() } }
-pub fn Decal.is_null(obj: Decal) -> bool { obj.raw.is_null() }
-pub fn Decal.as_gd(obj: Decal) -> Gd<Decal> { Gd.from_raw(obj.raw) }
-pub fn Decal.from_gd(handle: Gd<Decal>) -> Decal { Decal { raw: handle.raw } }
+pub fn Decal.none() -> Decal { Decal { id: 0 } }
+pub fn Decal.is_null(obj: Decal) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Decal.is_alive(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Decal.as_gd(obj: Decal) -> Gd<Decal> { Gd.from_id(obj.id) }
+pub fn Decal.from_gd(handle: Gd<Decal>) -> Decal { Decal { id: handle.id } }
 pub fn Decal.new() -> Decal needs { gdblood_sys.GdExtensionDispatch } {
-    Decal.from_raw(construct_raw("Decal"))
+    Decal.from_id(construct_id("Decal"))
 }
 /// Returns the object as `Decal` if it is one.
 pub fn Decal.downcast(obj: Object) -> Option<Decal> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Decal") { .Some(Decal { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Decal") { .Some(Decal { id: obj.id }) } else { .None }
 }
-pub fn Decal.as_visual_instance3d(obj: Decal) -> VisualInstance3D { VisualInstance3D { raw: obj.raw } }
-pub fn Decal.as_node3d(obj: Decal) -> Node3D { Node3D { raw: obj.raw } }
-pub fn Decal.as_node(obj: Decal) -> Node { Node { raw: obj.raw } }
-pub fn Decal.as_object(obj: Decal) -> Object { Object { raw: obj.raw } }
+pub fn Decal.as_visual_instance3d(obj: Decal) -> VisualInstance3D { VisualInstance3D { id: obj.id } }
+pub fn Decal.as_node3d(obj: Decal) -> Node3D { Node3D { id: obj.id } }
+pub fn Decal.as_node(obj: Decal) -> Node { Node { id: obj.id } }
+pub fn Decal.as_object(obj: Decal) -> Object { Object { id: obj.id } }
 
 impl IsNode for Decal { fn to_node(x: Decal) -> Node { Decal.as_node(x) } }
 impl IsObject for Decal { fn to_object(x: Decal) -> Object { Decal.as_object(x) } }
 impl GodotType for Decal {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Decal" }
-    fn to_variant(x: Decal) -> Variant { .Object(Decal.as_object(x)) }
+    fn to_variant(move x: Decal) -> Variant { .Object(Decal.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Decal> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Decal.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Decal.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,112 +52,110 @@ pub const DECAL_TEXTURE_EMISSION: i64 = 3
 pub const DECAL_TEXTURE_MAX: i64 = 4
 pub fn Decal.set_size(obj: Decal, size: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_size").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), size.x, size.y, size.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, size.x, size.y, size.z)
 }
 pub fn Decal.get_size(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_size").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Decal.set_texture<A1: IsTexture2D>(obj: Decal, r#type: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_texture").view_of(), 2086764391)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Decal.get_texture(obj: Decal, r#type: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_texture").view_of(), 3244119503)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn Decal.set_emission_energy(obj: Decal, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_emission_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), energy)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
 }
 pub fn Decal.get_emission_energy(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_emission_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_albedo_mix(obj: Decal, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_albedo_mix").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), energy)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
 }
 pub fn Decal.get_albedo_mix(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_albedo_mix").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_modulate(obj: Decal, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_modulate").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn Decal.get_modulate(obj: Decal) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_modulate").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn Decal.set_upper_fade(obj: Decal, fade: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_upper_fade").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), fade)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fade)
 }
 pub fn Decal.get_upper_fade(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_upper_fade").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_lower_fade(obj: Decal, fade: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_lower_fade").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), fade)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fade)
 }
 pub fn Decal.get_lower_fade(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_lower_fade").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_normal_fade(obj: Decal, fade: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_normal_fade").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), fade)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fade)
 }
 pub fn Decal.get_normal_fade(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_normal_fade").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_enable_distance_fade(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_enable_distance_fade").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Decal.is_distance_fade_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("is_distance_fade_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Decal.set_distance_fade_begin(obj: Decal, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_distance_fade_begin").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn Decal.get_distance_fade_begin(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_distance_fade_begin").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_distance_fade_length(obj: Decal, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_distance_fade_length").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn Decal.get_distance_fade_length(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_distance_fade_length").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Decal.set_cull_mask(obj: Decal, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("set_cull_mask").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mask)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mask)
 }
 pub fn Decal.get_cull_mask(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Decal").view_of(), std.bytes.of_str("get_cull_mask").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Decal.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: Decal, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Decal.as_object(obj), "Decal", "visibility_changed", me, handler.name, flags) }
 pub fn Decal.on_ready<T: Class + std.Storable + std.Portable>(obj: Decal, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Decal.as_object(obj), "Decal", "ready", me, handler.name, flags) }
@@ -168,209 +171,209 @@ pub fn Decal.on_editor_description_changed<T: Class + std.Storable + std.Portabl
 pub fn Decal.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Decal, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Decal.as_object(obj), "Decal", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from VisualInstance3D.
-pub fn Decal.set_base(obj: Decal, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_raw(obj.raw), base) }
-pub fn Decal.get_base(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Decal.get_instance(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Decal.set_layer_mask(obj: Decal, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_raw(obj.raw), mask) }
-pub fn Decal.get_layer_mask(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Decal.set_layer_mask_value(obj: Decal, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number, value) }
-pub fn Decal.get_layer_mask_value(obj: Decal, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number) }
-pub fn Decal.set_sorting_offset(obj: Decal, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_raw(obj.raw), offset) }
-pub fn Decal.get_sorting_offset(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Decal.set_sorting_use_aabb_center(obj: Decal, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw), enabled) }
-pub fn Decal.is_sorting_use_aabb_center(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Decal.get_aabb(obj: Decal) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_raw(obj.raw)) }
+pub fn Decal.set_base(obj: Decal, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn Decal.get_base(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn Decal.get_instance(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn Decal.set_layer_mask(obj: Decal, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn Decal.get_layer_mask(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn Decal.set_layer_mask_value(obj: Decal, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn Decal.get_layer_mask_value(obj: Decal, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn Decal.set_sorting_offset(obj: Decal, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn Decal.get_sorting_offset(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn Decal.set_sorting_use_aabb_center(obj: Decal, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn Decal.is_sorting_use_aabb_center(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn Decal.get_aabb(obj: Decal) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn Decal.set_transform(obj: Decal, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn Decal.get_transform(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_position(obj: Decal, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn Decal.get_position(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_rotation(obj: Decal, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn Decal.get_rotation(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_rotation_degrees(obj: Decal, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn Decal.get_rotation_degrees(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_rotation_order(obj: Decal, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn Decal.get_rotation_order(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_rotation_edit_mode(obj: Decal, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn Decal.get_rotation_edit_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_scale(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn Decal.get_scale(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_quaternion(obj: Decal, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn Decal.get_quaternion(obj: Decal) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_basis(obj: Decal, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn Decal.get_basis(obj: Decal) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_global_transform(obj: Decal, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn Decal.get_global_transform(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn Decal.get_global_transform_interpolated(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_global_position(obj: Decal, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn Decal.get_global_position(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_global_basis(obj: Decal, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn Decal.get_global_basis(obj: Decal) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_global_rotation(obj: Decal, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn Decal.get_global_rotation(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_global_rotation_degrees(obj: Decal, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn Decal.get_global_rotation_degrees(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn Decal.get_parent_node_3d(obj: Decal) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_ignore_transform_notification(obj: Decal, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn Decal.set_as_top_level(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn Decal.is_set_as_top_level(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_disable_scale(obj: Decal, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn Decal.is_scale_disabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn Decal.get_world_3d(obj: Decal) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn Decal.force_update_transform(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_visibility_parent(obj: Decal, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn Decal.get_visibility_parent(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn Decal.update_gizmos(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Decal.add_gizmo<A0: IsNode3DGizmo>(obj: Decal, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn Decal.get_gizmos(obj: Decal) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Decal.clear_gizmos(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: Decal, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn Decal.clear_subgizmo_selection(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_visible(obj: Decal, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn Decal.is_visible(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn Decal.is_visible_in_tree(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn Decal.show(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn Decal.hide(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_notify_local_transform(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn Decal.is_local_transform_notification_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_notify_transform(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn Decal.is_transform_notification_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn Decal.rotate(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Decal.global_rotate(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Decal.global_scale(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn Decal.global_translate(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn Decal.rotate_object_local(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Decal.scale_object_local(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn Decal.translate_object_local(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn Decal.rotate_x(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn Decal.rotate_y(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn Decal.rotate_z(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn Decal.translate(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn Decal.orthonormalize(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn Decal.set_identity(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn Decal.look_at(obj: Decal, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn Decal.look_at_from_position(obj: Decal, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn Decal.to_local(obj: Decal, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn Decal.to_global(obj: Decal, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn Decal.set_transform(obj: Decal, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn Decal.get_transform(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn Decal.set_position(obj: Decal, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn Decal.get_position(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn Decal.set_rotation(obj: Decal, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn Decal.get_rotation(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn Decal.set_rotation_degrees(obj: Decal, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn Decal.get_rotation_degrees(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn Decal.set_rotation_order(obj: Decal, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn Decal.get_rotation_order(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn Decal.set_rotation_edit_mode(obj: Decal, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn Decal.get_rotation_edit_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn Decal.set_scale(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn Decal.get_scale(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn Decal.set_quaternion(obj: Decal, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn Decal.get_quaternion(obj: Decal) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn Decal.set_basis(obj: Decal, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn Decal.get_basis(obj: Decal) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn Decal.set_global_transform(obj: Decal, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn Decal.get_global_transform(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn Decal.get_global_transform_interpolated(obj: Decal) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn Decal.set_global_position(obj: Decal, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn Decal.get_global_position(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn Decal.set_global_basis(obj: Decal, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn Decal.get_global_basis(obj: Decal) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn Decal.set_global_rotation(obj: Decal, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn Decal.get_global_rotation(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn Decal.set_global_rotation_degrees(obj: Decal, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn Decal.get_global_rotation_degrees(obj: Decal) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn Decal.get_parent_node_3d(obj: Decal) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn Decal.set_ignore_transform_notification(obj: Decal, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn Decal.set_as_top_level(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn Decal.is_set_as_top_level(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn Decal.set_disable_scale(obj: Decal, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn Decal.is_scale_disabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn Decal.get_world_3d(obj: Decal) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn Decal.force_update_transform(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn Decal.set_visibility_parent(obj: Decal, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn Decal.get_visibility_parent(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn Decal.update_gizmos(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn Decal.add_gizmo<A0: IsNode3DGizmo>(obj: Decal, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn Decal.get_gizmos(obj: Decal) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn Decal.clear_gizmos(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn Decal.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: Decal, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn Decal.clear_subgizmo_selection(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn Decal.set_visible(obj: Decal, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn Decal.is_visible(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn Decal.is_visible_in_tree(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn Decal.show(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn Decal.hide(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn Decal.set_notify_local_transform(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn Decal.is_local_transform_notification_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn Decal.set_notify_transform(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn Decal.is_transform_notification_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn Decal.rotate(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn Decal.global_rotate(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn Decal.global_scale(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn Decal.global_translate(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn Decal.rotate_object_local(obj: Decal, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn Decal.scale_object_local(obj: Decal, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn Decal.translate_object_local(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn Decal.rotate_x(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn Decal.rotate_y(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn Decal.rotate_z(obj: Decal, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn Decal.translate(obj: Decal, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn Decal.orthonormalize(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn Decal.set_identity(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn Decal.look_at(obj: Decal, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn Decal.look_at_from_position(obj: Decal, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn Decal.to_local(obj: Decal, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn Decal.to_global(obj: Decal, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn Decal.add_sibling<A0: IsNode>(obj: Decal, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn Decal.set_name(obj: Decal, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn Decal.get_name(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn Decal.add_child<A0: IsNode>(obj: Decal, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn Decal.remove_child<A0: IsNode>(obj: Decal, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn Decal.reparent<A0: IsNode>(obj: Decal, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn Decal.get_child_count(obj: Decal, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn Decal.get_children(obj: Decal, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn Decal.get_child(obj: Decal, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn Decal.has_node(obj: Decal, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn Decal.get_node(obj: Decal, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn Decal.get_node_or_null(obj: Decal, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn Decal.get_parent(obj: Decal) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn Decal.find_child(obj: Decal, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn Decal.find_children(obj: Decal, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn Decal.find_parent(obj: Decal, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn Decal.has_node_and_resource(obj: Decal, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Decal.get_node_and_resource(obj: Decal, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Decal.is_inside_tree(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn Decal.is_part_of_edited_scene(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn Decal.is_ancestor_of<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn Decal.is_greater_than<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn Decal.get_path(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn Decal.get_path_to<A0: IsNode>(obj: Decal, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn Decal.add_to_group(obj: Decal, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn Decal.remove_from_group(obj: Decal, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn Decal.is_in_group(obj: Decal, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn Decal.move_child<A0: IsNode>(obj: Decal, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn Decal.get_groups(obj: Decal) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn Decal.set_owner<A0: IsNode>(obj: Decal, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn Decal.get_owner(obj: Decal) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn Decal.get_index(obj: Decal, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn Decal.print_tree(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn Decal.print_tree_pretty(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn Decal.get_tree_string(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn Decal.get_tree_string_pretty(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn Decal.set_scene_file_path(obj: Decal, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn Decal.get_scene_file_path(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn Decal.propagate_notification(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn Decal.propagate_call(obj: Decal, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn Decal.set_physics_process(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn Decal.get_physics_process_delta_time(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Decal.is_physics_processing(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn Decal.get_process_delta_time(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn Decal.set_process_priority(obj: Decal, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Decal.get_process_priority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn Decal.set_physics_process_priority(obj: Decal, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Decal.get_physics_process_priority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn Decal.is_processing(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_processing_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_shortcut_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_processing_shortcut_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_unhandled_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_processing_unhandled_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_unhandled_key_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_processing_unhandled_key_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn Decal.get_process_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn Decal.can_process(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_thread_group(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn Decal.get_process_thread_group(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_thread_messages(obj: Decal, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn Decal.get_process_thread_messages(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_thread_group_order(obj: Decal, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn Decal.get_process_thread_group_order(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn Decal.queue_accessibility_update(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn Decal.get_accessibility_element(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn Decal.set_display_folded(obj: Decal, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn Decal.is_displayed_folded(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn Decal.set_process_internal(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_processing_internal(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Decal.set_physics_process_internal(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_physics_processing_internal(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Decal.set_physics_interpolation_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn Decal.get_physics_interpolation_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn Decal.is_physics_interpolated(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn Decal.is_physics_interpolated_and_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn Decal.reset_physics_interpolation(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn Decal.set_auto_translate_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn Decal.get_auto_translate_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn Decal.can_auto_translate(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn Decal.set_translation_domain_inherited(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn Decal.get_window(obj: Decal) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn Decal.get_last_exclusive_window(obj: Decal) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn Decal.get_tree(obj: Decal) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn Decal.create_tween(obj: Decal) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn Decal.duplicate(obj: Decal, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn Decal.replace_by<A0: IsNode>(obj: Decal, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn Decal.set_scene_instance_load_placeholder(obj: Decal, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn Decal.get_scene_instance_load_placeholder(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn Decal.set_editable_instance<A0: IsNode>(obj: Decal, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn Decal.is_editable_instance<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn Decal.get_viewport(obj: Decal) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn Decal.queue_free(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn Decal.request_ready(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn Decal.is_node_ready(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn Decal.set_multiplayer_authority(obj: Decal, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn Decal.get_multiplayer_authority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Decal.is_multiplayer_authority(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Decal.get_multiplayer(obj: Decal) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn Decal.rpc_config(obj: Decal, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn Decal.get_node_rpc_config(obj: Decal) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn Decal.set_editor_description(obj: Decal, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn Decal.get_editor_description(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn Decal.set_unique_name_in_owner(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn Decal.is_unique_name_in_owner(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn Decal.atr(obj: Decal, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn Decal.atr_n(obj: Decal, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn Decal.rpc(obj: Decal, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn Decal.rpc_id(obj: Decal, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn Decal.update_configuration_warnings(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn Decal.call_deferred_thread_group(obj: Decal, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn Decal.set_deferred_thread_group(obj: Decal, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn Decal.notify_deferred_thread_group(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn Decal.call_thread_safe(obj: Decal, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn Decal.set_thread_safe(obj: Decal, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn Decal.notify_thread_safe(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn Decal.add_sibling<A0: IsNode>(obj: Decal, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Decal.set_name(obj: Decal, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Decal.get_name(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Decal.add_child<A0: IsNode>(obj: Decal, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Decal.remove_child<A0: IsNode>(obj: Decal, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Decal.reparent<A0: IsNode>(obj: Decal, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Decal.get_child_count(obj: Decal, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Decal.get_children(obj: Decal, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Decal.get_child(obj: Decal, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Decal.has_node(obj: Decal, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Decal.get_node(obj: Decal, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Decal.get_node_or_null(obj: Decal, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Decal.get_parent(obj: Decal) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Decal.find_child(obj: Decal, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Decal.find_children(obj: Decal, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Decal.find_parent(obj: Decal, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Decal.has_node_and_resource(obj: Decal, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Decal.get_node_and_resource(obj: Decal, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Decal.is_inside_tree(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Decal.is_part_of_edited_scene(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Decal.is_ancestor_of<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Decal.is_greater_than<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Decal.get_path(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Decal.get_path_to<A0: IsNode>(obj: Decal, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Decal.add_to_group(obj: Decal, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Decal.remove_from_group(obj: Decal, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Decal.is_in_group(obj: Decal, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Decal.move_child<A0: IsNode>(obj: Decal, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Decal.get_groups(obj: Decal) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Decal.set_owner<A0: IsNode>(obj: Decal, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Decal.get_owner(obj: Decal) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Decal.get_index(obj: Decal, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Decal.print_tree(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Decal.print_tree_pretty(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Decal.get_tree_string(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Decal.get_tree_string_pretty(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Decal.set_scene_file_path(obj: Decal, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Decal.get_scene_file_path(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Decal.propagate_notification(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Decal.propagate_call(obj: Decal, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Decal.set_physics_process(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Decal.get_physics_process_delta_time(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Decal.is_physics_processing(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Decal.get_process_delta_time(obj: Decal) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Decal.set_process(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Decal.set_process_priority(obj: Decal, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Decal.get_process_priority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Decal.set_physics_process_priority(obj: Decal, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Decal.get_physics_process_priority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Decal.is_processing(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Decal.set_process_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Decal.is_processing_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Decal.set_process_shortcut_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Decal.is_processing_shortcut_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Decal.set_process_unhandled_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Decal.is_processing_unhandled_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Decal.set_process_unhandled_key_input(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Decal.is_processing_unhandled_key_input(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Decal.set_process_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Decal.get_process_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Decal.can_process(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Decal.set_process_thread_group(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Decal.get_process_thread_group(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Decal.set_process_thread_messages(obj: Decal, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Decal.get_process_thread_messages(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Decal.set_process_thread_group_order(obj: Decal, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Decal.get_process_thread_group_order(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Decal.queue_accessibility_update(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Decal.get_accessibility_element(obj: Decal) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Decal.set_display_folded(obj: Decal, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Decal.is_displayed_folded(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Decal.set_process_internal(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Decal.is_processing_internal(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Decal.set_physics_process_internal(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Decal.is_physics_processing_internal(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Decal.set_physics_interpolation_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Decal.get_physics_interpolation_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Decal.is_physics_interpolated(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Decal.is_physics_interpolated_and_enabled(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Decal.reset_physics_interpolation(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Decal.set_auto_translate_mode(obj: Decal, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Decal.get_auto_translate_mode(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Decal.can_auto_translate(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Decal.set_translation_domain_inherited(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Decal.get_window(obj: Decal) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Decal.get_last_exclusive_window(obj: Decal) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Decal.get_tree(obj: Decal) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Decal.create_tween(obj: Decal) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Decal.duplicate(obj: Decal, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Decal.replace_by<A0: IsNode>(obj: Decal, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Decal.set_scene_instance_load_placeholder(obj: Decal, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Decal.get_scene_instance_load_placeholder(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Decal.set_editable_instance<A0: IsNode>(obj: Decal, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Decal.is_editable_instance<A0: IsNode>(obj: Decal, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Decal.get_viewport(obj: Decal) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Decal.queue_free(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Decal.request_ready(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Decal.is_node_ready(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Decal.set_multiplayer_authority(obj: Decal, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Decal.get_multiplayer_authority(obj: Decal) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Decal.is_multiplayer_authority(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Decal.get_multiplayer(obj: Decal) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Decal.rpc_config(obj: Decal, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Decal.get_node_rpc_config(obj: Decal) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Decal.set_editor_description(obj: Decal, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Decal.get_editor_description(obj: Decal) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Decal.set_unique_name_in_owner(obj: Decal, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Decal.is_unique_name_in_owner(obj: Decal) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Decal.atr(obj: Decal, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Decal.atr_n(obj: Decal, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Decal.rpc(obj: Decal, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Decal.rpc_id(obj: Decal, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Decal.update_configuration_warnings(obj: Decal) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Decal.call_deferred_thread_group(obj: Decal, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Decal.set_deferred_thread_group(obj: Decal, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Decal.notify_deferred_thread_group(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Decal.call_thread_safe(obj: Decal, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Decal.set_thread_safe(obj: Decal, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Decal.notify_thread_safe(obj: Decal, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

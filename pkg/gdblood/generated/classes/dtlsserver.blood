@@ -6,63 +6,66 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DTLSServer` (inherits `RefCounted`).
 @derive(Copy)
 pub struct DTLSServer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DTLSSERVER: str = "DTLSServer"
 
-pub fn DTLSServer.from_raw(raw: std.ffi.MutPtr<u8>) -> DTLSServer { DTLSServer { raw } }
+pub fn DTLSServer.from_id(id: u64) -> DTLSServer { DTLSServer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DTLSServer.none() -> DTLSServer { DTLSServer { raw: std.ffi.MutPtr.null() } }
-pub fn DTLSServer.is_null(obj: DTLSServer) -> bool { obj.raw.is_null() }
-pub fn DTLSServer.as_gd(obj: DTLSServer) -> Gd<DTLSServer> { Gd.from_raw(obj.raw) }
-pub fn DTLSServer.from_gd(handle: Gd<DTLSServer>) -> DTLSServer { DTLSServer { raw: handle.raw } }
+pub fn DTLSServer.none() -> DTLSServer { DTLSServer { id: 0 } }
+pub fn DTLSServer.is_null(obj: DTLSServer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DTLSServer.is_alive(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DTLSServer.as_gd(obj: DTLSServer) -> Gd<DTLSServer> { Gd.from_id(obj.id) }
+pub fn DTLSServer.from_gd(handle: Gd<DTLSServer>) -> DTLSServer { DTLSServer { id: handle.id } }
 pub fn DTLSServer.new() -> Ref<DTLSServer> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("DTLSServer")
-    adopt_ref(DTLSServer.from_raw(_raw), _raw)
+    let _id = construct_id("DTLSServer")
+    adopt_ref(DTLSServer.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn DTLSServer.retain(obj: DTLSServer) -> Ref<DTLSServer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `DTLSServer` if it is one.
 pub fn DTLSServer.downcast(obj: Object) -> Option<DTLSServer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DTLSServer") { .Some(DTLSServer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DTLSServer") { .Some(DTLSServer { id: obj.id }) } else { .None }
 }
-pub fn DTLSServer.as_ref_counted(obj: DTLSServer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn DTLSServer.as_object(obj: DTLSServer) -> Object { Object { raw: obj.raw } }
+pub fn DTLSServer.as_ref_counted(obj: DTLSServer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn DTLSServer.as_object(obj: DTLSServer) -> Object { Object { id: obj.id } }
 
 impl IsObject for DTLSServer { fn to_object(x: DTLSServer) -> Object { DTLSServer.as_object(x) } }
 impl GodotType for DTLSServer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DTLSServer" }
-    fn to_variant(x: DTLSServer) -> Variant { .Object(DTLSServer.as_object(x)) }
+    fn to_variant(move x: DTLSServer) -> Variant { .Object(DTLSServer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DTLSServer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DTLSServer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DTLSServer.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn DTLSServer.setup<A0: IsTLSOptions>(obj: DTLSServer, server_options: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _server_options = IsTLSOptions.to_tlsoptions(server_options)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DTLSServer").view_of(), std.bytes.of_str("setup").view_of(), 1262296096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_server_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_server_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DTLSServer.take_connection<A0: IsPacketPeerUDP>(obj: DTLSServer, udp_peer: A0) -> Option<Ref<PacketPeerDTLS>> needs { gdblood_sys.GdExtensionDispatch } {
     let _udp_peer = IsPacketPeerUDP.to_packet_peer_udp(udp_peer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DTLSServer").view_of(), std.bytes.of_str("take_connection").view_of(), 3946580474)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_udp_peer.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(PacketPeerDTLS.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_udp_peer.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(PacketPeerDTLS.from_id(_id), _id)) }
 }
 
 // Inherited from RefCounted.
-pub fn DTLSServer.init_ref(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn DTLSServer.reference(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn DTLSServer.unreference(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn DTLSServer.get_reference_count(obj: DTLSServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn DTLSServer.init_ref(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn DTLSServer.reference(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn DTLSServer.unreference(obj: DTLSServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn DTLSServer.get_reference_count(obj: DTLSServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

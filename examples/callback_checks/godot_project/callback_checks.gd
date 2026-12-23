@@ -43,7 +43,7 @@ class TrapSetter extends Node:
 
 
 class Killer extends Node:
-	var target: StressNode
+	var target: Object
 
 	func _notification(what: int) -> void:
 		if what == 1234:
@@ -96,6 +96,10 @@ func _ready() -> void:
 	await _check_resources()
 	_check_missing_objects()
 	_check_switchboard()
+	_check_freed_nodes()
+	_check_kept_resources()
+	_check_exported_objects()
+	_check_new_results()
 	_check_threads()
 	_expect_errors([], "the whole run")
 	OS.remove_logger(_log)
@@ -202,13 +206,13 @@ func _check_freeing() -> void:
 
 	node = StressNode.new()
 	_expect(node.free_then_read() == 0 and not is_instance_valid(node), "free_then_read")
-	_expect_errors(["the object has been freed"], "free_then_read")
+	_expect_errors(["`StressNode` used after it was freed"], "free_then_read")
 
 	node = StressNode.new()
 	var killer := Killer.new()
 	killer.target = node
 	_expect(node.poke_then_count(killer) == 0 and not is_instance_valid(node), "a handler frees the object")
-	_expect_errors(["the object has been freed"], "a handler frees the object")
+	_expect_errors(["`StressNode` used after it was freed"], "a handler frees the object")
 	killer.free()
 
 
@@ -255,8 +259,9 @@ func _check_conversions() -> void:
 	var same: Object = node.get_witness()
 	_expect(same == shared, "a typed call returned another object")
 	same = null
-	_expect(is_instance_valid(shared) and shared.get_reference_count() == 1, "a typed call took a reference from its result")
+	_expect(shared.get_reference_count() == 2, "a typed call left its result with %d references" % shared.get_reference_count())
 	node.tell_when_freed(null)
+	_expect(shared.get_reference_count() == 1, "the state did not let go of an object")
 	node.tags = PackedStringArray(["x", "y"])
 	_expect(node.tags == PackedStringArray(["x", "y"]), "tags are %s" % node.tags)
 	_expect(node.level == 1 and node.tint == Color(1, 0.5, 0.25), "exported defaults are wrong")
@@ -299,6 +304,188 @@ func _check_missing_objects() -> void:
 	_expect(found.is_empty(), "lookups that should be empty: %s" % found)
 	_expect_errors(["null object", "null object", "NoSuchClass"], "looking for missing objects")
 	node.free()
+
+
+# A crash here means that a handle reached a freed object.
+func _check_freed_nodes() -> void:
+	var keeper := Keeper.new()
+	var other := Node2D.new()
+	other.name = "Other"
+	keeper.watch(other)
+	keeper.turn_other(0.5)
+	_expect(keeper.sees_other() and is_equal_approx(keeper.other_angle(), 0.5), "a live object does not answer")
+	_expect(keeper.get_other() == other, "get_other gave %s" % keeper.get_other())
+	other.free()
+	# New objects take over the memory and the slots of freed ones.
+	var newer: Array[Node2D] = []
+	for i in 500:
+		newer.append(Node2D.new())
+
+	_expect(not keeper.sees_other(), "a freed object is alive")
+	keeper.turn_other(1.0)
+	_expect_errors(["`Node2D.set_rotation` called on a freed object"], "a setter on a freed object")
+	_expect(newer.all(func(node: Node2D) -> bool: return node.rotation == 0.0), "a stale handle reached a new object")
+	_expect(keeper.other_angle() == 0.0, "a number from a freed object")
+	_expect_errors(["`Node2D.get_rotation` called on a freed object"], "a number from a freed object")
+	_expect(keeper.other_name() == "", "a name from a freed object")
+	_expect_errors(["`Node.get_name` called on a freed object"], "a name from a freed object")
+	_expect(keeper.other_parent() == false, "an object from a freed object")
+	_expect_errors(["`Node.get_parent` called on a freed object"], "an object from a freed object")
+	_expect(keeper.other_position() == Vector2.ZERO, "a vector from a freed object")
+	_expect_errors(["`Node2D.get_position` called on a freed object"], "a vector from a freed object")
+	_expect(keeper.other_children() == 0, "an array from a freed object")
+	_expect_errors(["`Node.get_children` called on a freed object"], "an array from a freed object")
+	keeper.give_other_a_child()
+	_expect_errors(["`Node.add_child` called on a freed object"], "a child for a freed object")
+	keeper.call_other()
+	_expect_errors(["`Object.call` called on a freed object"], "a call by name on a freed object")
+	keeper.emit_from_other()
+	_expect_errors(["signal `noticed` emitted on a freed object"], "a signal of a freed object")
+	keeper.free_other()
+	_expect_errors(["`free` called on a freed object"], "freeing an object twice")
+
+	keeper.adopt_other()
+	_expect_errors(["`Node.add_child` not called: argument 1 is a freed object"], "a freed argument")
+	keeper.tag_with_other()
+	_expect_errors(["`Object.set_meta` not called: an argument holds a freed object"], "a freed object in an array")
+	_expect(keeper.get_child_count() == 0 and not keeper.has_meta("other"), "a call with a freed argument went through")
+	var noticed: Array = []
+	keeper.noticed.connect(func(what: Object) -> void: noticed.append(what))
+	keeper.notice_other()
+	_expect(noticed.size() == 1 and noticed[0] == null, "a signal with a freed object gave %s" % [noticed])
+	_expect_errors(["signal `noticed` carries a freed object"], "a signal with a freed object")
+	_expect(keeper.get_other() == null, "a method returned a freed object")
+	_expect_errors([], "returning a freed object")
+
+	# Freed by what the method calls, between two uses of the same handle.
+	var killer := Killer.new()
+	killer.target = newer.pop_back()
+	keeper.watch(killer.target)
+	_expect(keeper.poke_then_ask_other(killer) == "", "an object freed during the method answered")
+	_expect_errors(["`Node.get_name` called on a freed object"], "an object freed during the method")
+	killer.free()
+
+	var threads: Array[Thread] = []
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 50:
+				keeper.other_angle())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	var errors := _log.take()
+	_expect(errors.size() == 200 and Array(errors).all(func(text: String) -> bool:
+		return text == "`Node2D.get_rotation` called on a freed object"), "threads reported %d errors" % errors.size())
+	for node in newer:
+		node.free()
+	keeper.free()
+	_expect_errors([], "freed nodes")
+
+
+func _check_kept_resources() -> void:
+	var keeper := Keeper.new()
+	var id: int = keeper.make_and_keep_style()
+	_expect(is_instance_id_valid(id), "a style kept in the state was freed")
+	_expect(keeper.style_margin() == 0.0, "the kept style does not answer")
+	var second: int = keeper.make_and_keep_style()
+	_expect(not is_instance_id_valid(id), "a replaced style was not freed")
+
+	var style := StyleBoxEmpty.new()
+	keeper.keep_everywhere(style)
+	_expect(style.get_reference_count() > 1 and is_instance_id_valid(second), "a nested resource is not kept")
+	keeper.keep_icons(3)
+	_expect(keeper.icons_width() == 192, "the kept icons are %d wide" % keeper.icons_width())
+	var kept := style.get_reference_count()
+	keeper.reverse_icons()
+	keeper.reverse_icons()
+	_expect(style.get_reference_count() == kept and keeper.icons_width() == 192, "references change with an unrelated edit")
+	keeper.forget_everything()
+	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(second), "forgotten resources are still kept")
+
+	keeper.keep_everywhere(style)
+	id = keeper.make_and_keep_style()
+	keeper.free()
+	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(id), "a freed object kept its resources")
+
+	keeper = Keeper.new()
+	id = keeper.make_and_keep_style()
+	keeper.keep_style_then_trap(style)
+	_expect_errors(["trap"], "a trap while the state changes")
+	_expect(style.get_reference_count() == 1, "a trap leaked the new resource")
+	keeper.free()
+	_expect(not is_instance_id_valid(id), "a trap leaked the old resource")
+
+	keeper = Keeper.new()
+	keeper.keep_style_then_free_self(style)
+	_expect(not is_instance_valid(keeper) and style.get_reference_count() == 1, "an object freed in its edit kept a resource")
+	_expect_errors([], "kept resources")
+
+
+func _check_exported_objects() -> void:
+	var root := Node.new()
+	var keeper := Keeper.new()
+	var target := Node2D.new()
+	root.add_child(keeper)
+	root.add_child(target)
+	keeper.owner = root
+	target.owner = root
+	var style := StyleBoxFlat.new()
+	style.corner_detail = 3
+	keeper.style = style
+	keeper.target = target
+	_expect(style.get_reference_count() == 2 and keeper.style == style, "an exported style is not kept")
+	for property in keeper.get_property_list():
+		if property.name == "style":
+			_expect(property.hint == PROPERTY_HINT_RESOURCE_TYPE and property.hint_string == "StyleBox", "style is %s" % property)
+		if property.name == "target":
+			_expect(property.hint == PROPERTY_HINT_NODE_TYPE and property.hint_string == "Node2D", "target is %s" % property)
+	keeper.set("style", Gradient.new())
+	_expect_errors(["expected a StyleBox, got a Gradient"], "a resource of the wrong class")
+	keeper.set("target", root)
+	_expect_errors(["expected a Node2D, got a Node"], "a node of the wrong class")
+	_expect(keeper.style == style and keeper.target == target, "an object of the wrong class was kept")
+
+	var scene := PackedScene.new()
+	_expect(scene.pack(root) == OK, "the scene does not pack")
+	keeper.style = null
+	_expect(style.get_reference_count() == 2, "clearing an exported style left %d references" % style.get_reference_count())
+	root.free()
+	var copy := scene.instantiate()
+	scene = null
+	_expect(copy.get_child(0).style == style, "a saved style became %s" % copy.get_child(0).style)
+	_expect(copy.get_child(0).target == copy.get_child(1), "a saved node became %s" % copy.get_child(0).target)
+	copy.free()
+	_expect(style.get_reference_count() == 1, "a loaded scene left %d references" % style.get_reference_count())
+	_expect_errors([], "exported objects")
+
+
+func _check_new_results() -> void:
+	var keeper := Keeper.new()
+	var untyped: Variant = keeper
+	for method in ["make_style", "maybe_make_style", "make_style_as_object"]:
+		var arguments: Array = [true] if method == "maybe_make_style" else []
+		var called: RefCounted = keeper.callv(method, arguments)
+		_expect(called is StyleBoxFlat and called.get_reference_count() == 1, "%s gave %s" % [method, called])
+	var typed: RefCounted = keeper.make_style()
+	_expect(typed.get_reference_count() == 1, "a typed call gave %d references" % typed.get_reference_count())
+	typed = keeper.make_style_as_object()
+	_expect(typed.get_reference_count() == 1, "a typed call gave %d references" % typed.get_reference_count())
+	var dynamic: RefCounted = untyped.maybe_make_style(true)
+	_expect(dynamic.get_reference_count() == 1, "an untyped call gave %d references" % dynamic.get_reference_count())
+	_expect(keeper.maybe_make_style(false) == null, "no style became one")
+
+	keeper.make_and_keep_style()
+	var shared: RefCounted = keeper.share_style()
+	_expect(shared.get_reference_count() == 2, "a shared style has %d references" % shared.get_reference_count())
+
+	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
+	keeper.make_style()
+	keeper.make_style_then_trap()
+	_expect(Performance.get_monitor(Performance.OBJECT_COUNT) == before, "an unused or trapped result leaked")
+	_expect_errors(["trap"], "a trap with a new style")
+	keeper.free()
+	_expect_errors([], "new results")
 
 
 func _check_threads() -> void:
@@ -357,12 +544,13 @@ func _check_switchboard() -> void:
 	_expect_errors(["assert"], "a failing typed call")
 	_expect(after.toggle_lamp() == 1, "the board did not survive a failing typed call")
 
-	after.use_no_lamp()
-	_expect_errors(["`Instance.none()` is no object"], "calling no object")
-	after.free_lamp()
-	_expect_errors(["the object has been freed"], "calling a freed object")
-	after.toggle_lamp()
-	_expect_errors(["the object has been freed"], "calling an object freed earlier")
+	# Like a freed engine object, a freed Blood object is reported and the caller carries on.
+	_expect(after.use_no_lamp() == 0, "a call through `Instance.none()` gave no default")
+	_expect_errors(["`Lamp` used through `Instance.none()`"], "calling no object")
+	_expect(after.free_lamp() == 0, "a call to a freed object gave no default")
+	_expect_errors(["`Lamp` used after it was freed"], "calling a freed object")
+	_expect(after.toggle_lamp() == 1, "a change to a freed object did not start from a blank state")
+	_expect_errors(["`Lamp` used after it was freed", "emitted on a freed object"], "changing a freed object")
 	_expect(after.lamp_times(after) == -1 and after.lamp_times(null) == -1, "`downcast` found a lamp that is none")
 	_expect(after.lamp_times(self) == -1, "`downcast` found a lamp in a GDScript object")
 
@@ -372,6 +560,9 @@ func _check_switchboard() -> void:
 	_expect_errors(["cannot connect it to `Button.pressed`: `Switchboard` has no method `presed`"], "connecting a misspelled method")
 
 	_expect(after.cook() == 8, "a counted Blood object lost its state")
+	after.keep_recipe()
+	_expect(after.kept_servings() == 4, "a counted Blood object in the state was freed")
+	_expect_errors([], "a counted Blood object in the state")
 	after.cook_uncounted()
 	_expect_errors(["create it with `Instance.new_counted`"], "creating a counted object without its reference")
 	_expect(after.sum(1, 2, 3, 4, 5, 6, 7, 8) == 36, "a method with eight arguments")

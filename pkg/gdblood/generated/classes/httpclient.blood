@@ -6,40 +6,45 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `HTTPClient` (inherits `RefCounted`).
 @derive(Copy)
 pub struct HTTPClient {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_HTTPCLIENT: str = "HTTPClient"
 
-pub fn HTTPClient.from_raw(raw: std.ffi.MutPtr<u8>) -> HTTPClient { HTTPClient { raw } }
+pub fn HTTPClient.from_id(id: u64) -> HTTPClient { HTTPClient { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn HTTPClient.none() -> HTTPClient { HTTPClient { raw: std.ffi.MutPtr.null() } }
-pub fn HTTPClient.is_null(obj: HTTPClient) -> bool { obj.raw.is_null() }
-pub fn HTTPClient.as_gd(obj: HTTPClient) -> Gd<HTTPClient> { Gd.from_raw(obj.raw) }
-pub fn HTTPClient.from_gd(handle: Gd<HTTPClient>) -> HTTPClient { HTTPClient { raw: handle.raw } }
+pub fn HTTPClient.none() -> HTTPClient { HTTPClient { id: 0 } }
+pub fn HTTPClient.is_null(obj: HTTPClient) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn HTTPClient.is_alive(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn HTTPClient.as_gd(obj: HTTPClient) -> Gd<HTTPClient> { Gd.from_id(obj.id) }
+pub fn HTTPClient.from_gd(handle: Gd<HTTPClient>) -> HTTPClient { HTTPClient { id: handle.id } }
 pub fn HTTPClient.new() -> Ref<HTTPClient> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("HTTPClient")
-    adopt_ref(HTTPClient.from_raw(_raw), _raw)
+    let _id = construct_id("HTTPClient")
+    adopt_ref(HTTPClient.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn HTTPClient.retain(obj: HTTPClient) -> Ref<HTTPClient> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `HTTPClient` if it is one.
 pub fn HTTPClient.downcast(obj: Object) -> Option<HTTPClient> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("HTTPClient") { .Some(HTTPClient { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("HTTPClient") { .Some(HTTPClient { id: obj.id }) } else { .None }
 }
-pub fn HTTPClient.as_ref_counted(obj: HTTPClient) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn HTTPClient.as_object(obj: HTTPClient) -> Object { Object { raw: obj.raw } }
+pub fn HTTPClient.as_ref_counted(obj: HTTPClient) -> RefCounted { RefCounted { id: obj.id } }
+pub fn HTTPClient.as_object(obj: HTTPClient) -> Object { Object { id: obj.id } }
 
 impl IsObject for HTTPClient { fn to_object(x: HTTPClient) -> Object { HTTPClient.as_object(x) } }
 impl GodotType for HTTPClient {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "HTTPClient" }
-    fn to_variant(x: HTTPClient) -> Variant { .Object(HTTPClient.as_object(x)) }
+    fn to_variant(move x: HTTPClient) -> Variant { .Object(HTTPClient.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<HTTPClient> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(HTTPClient.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(HTTPClient.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -124,29 +129,27 @@ pub const HTTPCLIENT_RESPONSE_INSUFFICIENT_STORAGE: i64 = 507
 pub const HTTPCLIENT_RESPONSE_LOOP_DETECTED: i64 = 508
 pub const HTTPCLIENT_RESPONSE_NOT_EXTENDED: i64 = 510
 pub const HTTPCLIENT_RESPONSE_NETWORK_AUTH_REQUIRED: i64 = 511
-pub fn HTTPClient.connect_to_host(obj: HTTPClient, host: str, port: i64 = -1, tls_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn HTTPClient.connect_to_host(obj: HTTPClient, host: str, port: i64 = -1, tls_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("connect_to_host").view_of(), 504540374)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(tls_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(tls_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn HTTPClient.set_connection<A0: IsStreamPeer>(obj: HTTPClient, connection: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _connection = IsStreamPeer.to_stream_peer(connection)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("set_connection").view_of(), 3281897016)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_connection.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _connection.id)
 }
 pub fn HTTPClient.get_connection(obj: HTTPClient) -> Option<Ref<StreamPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_connection").view_of(), 2741655269)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(StreamPeer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(StreamPeer.from_id(_id), _id)) }
 }
 pub fn HTTPClient.request_raw(obj: HTTPClient, method: i64, url: str, headers: Vec<str>, body: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("request_raw").view_of(), 540161961)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(url).view_of())
     push_value_packed_string_array(headers)
@@ -157,7 +160,7 @@ pub fn HTTPClient.request_raw(obj: HTTPClient, method: i64, url: str, headers: V
 }
 pub fn HTTPClient.request(obj: HTTPClient, method: i64, url: str, headers: Vec<str>, body: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("request").view_of(), 3778990155)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(url).view_of())
     push_value_packed_string_array(headers)
@@ -167,23 +170,23 @@ pub fn HTTPClient.request(obj: HTTPClient, method: i64, url: str, headers: Vec<s
 }
 pub fn HTTPClient.close(obj: HTTPClient) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("close").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn HTTPClient.has_response(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("has_response").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn HTTPClient.is_response_chunked(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("is_response_chunked").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn HTTPClient.get_response_code(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_response_code").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn HTTPClient.get_response_headers(obj: HTTPClient) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_response_headers").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -191,17 +194,17 @@ pub fn HTTPClient.get_response_headers(obj: HTTPClient) -> Vec<str> needs { gdbl
 }
 pub fn HTTPClient.get_response_headers_as_dictionary(obj: HTTPClient) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_response_headers_as_dictionary").view_of(), 2382534195)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn HTTPClient.get_response_body_length(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_response_body_length").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn HTTPClient.read_response_body_chunk(obj: HTTPClient) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("read_response_body_chunk").view_of(), 2115431945)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -209,45 +212,45 @@ pub fn HTTPClient.read_response_body_chunk(obj: HTTPClient) -> Vec<u8> needs { g
 }
 pub fn HTTPClient.set_read_chunk_size(obj: HTTPClient, bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("set_read_chunk_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), bytes)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, bytes)
 }
 pub fn HTTPClient.get_read_chunk_size(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_read_chunk_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn HTTPClient.set_blocking_mode(obj: HTTPClient, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("set_blocking_mode").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn HTTPClient.is_blocking_mode_enabled(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("is_blocking_mode_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn HTTPClient.get_status(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("get_status").view_of(), 1426656811)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn HTTPClient.poll(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("poll").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn HTTPClient.set_http_proxy(obj: HTTPClient, host: str, port: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("set_http_proxy").view_of(), 2956805083)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn HTTPClient.set_https_proxy(obj: HTTPClient, host: str, port: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("set_https_proxy").view_of(), 2956805083)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn HTTPClient.query_string_from_dict(obj: HTTPClient, fields: Vec<DictionaryEntry>) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("HTTPClient").view_of(), std.bytes.of_str("query_string_from_dict").view_of(), 2538086567)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(fields)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -255,7 +258,7 @@ pub fn HTTPClient.query_string_from_dict(obj: HTTPClient, fields: Vec<Dictionary
 }
 
 // Inherited from RefCounted.
-pub fn HTTPClient.init_ref(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn HTTPClient.reference(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn HTTPClient.unreference(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn HTTPClient.get_reference_count(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn HTTPClient.init_ref(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn HTTPClient.reference(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn HTTPClient.unreference(obj: HTTPClient) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn HTTPClient.get_reference_count(obj: HTTPClient) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DisplayServer` (inherits `Object`).
 @derive(Copy)
 pub struct DisplayServer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DISPLAY_SERVER: str = "DisplayServer"
 
-pub fn DisplayServer.from_raw(raw: std.ffi.MutPtr<u8>) -> DisplayServer { DisplayServer { raw } }
+pub fn DisplayServer.from_id(id: u64) -> DisplayServer { DisplayServer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DisplayServer.none() -> DisplayServer { DisplayServer { raw: std.ffi.MutPtr.null() } }
-pub fn DisplayServer.is_null(obj: DisplayServer) -> bool { obj.raw.is_null() }
-pub fn DisplayServer.as_gd(obj: DisplayServer) -> Gd<DisplayServer> { Gd.from_raw(obj.raw) }
-pub fn DisplayServer.from_gd(handle: Gd<DisplayServer>) -> DisplayServer { DisplayServer { raw: handle.raw } }
+pub fn DisplayServer.none() -> DisplayServer { DisplayServer { id: 0 } }
+pub fn DisplayServer.is_null(obj: DisplayServer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DisplayServer.is_alive(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DisplayServer.as_gd(obj: DisplayServer) -> Gd<DisplayServer> { Gd.from_id(obj.id) }
+pub fn DisplayServer.from_gd(handle: Gd<DisplayServer>) -> DisplayServer { DisplayServer { id: handle.id } }
 pub fn DisplayServer.singleton() -> DisplayServer needs { gdblood_sys.GdExtensionDispatch } {
-    DisplayServer.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("DisplayServer").view_of()) ?? std.ffi.MutPtr.null())
+    DisplayServer.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("DisplayServer").view_of()))
 }
 /// Returns the object as `DisplayServer` if it is one.
 pub fn DisplayServer.downcast(obj: Object) -> Option<DisplayServer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DisplayServer") { .Some(DisplayServer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DisplayServer") { .Some(DisplayServer { id: obj.id }) } else { .None }
 }
-pub fn DisplayServer.as_object(obj: DisplayServer) -> Object { Object { raw: obj.raw } }
+pub fn DisplayServer.as_object(obj: DisplayServer) -> Object { Object { id: obj.id } }
 
 impl IsObject for DisplayServer { fn to_object(x: DisplayServer) -> Object { DisplayServer.as_object(x) } }
 impl GodotType for DisplayServer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DisplayServer" }
-    fn to_variant(x: DisplayServer) -> Variant { .Object(DisplayServer.as_object(x)) }
+    fn to_variant(move x: DisplayServer) -> Variant { .Object(DisplayServer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DisplayServer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DisplayServer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DisplayServer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -282,19 +287,19 @@ pub const DISPLAY_SERVER_TTS_UTTERANCE_BOUNDARY: i64 = 3
 pub const SIGNAL_DISPLAY_SERVER_ORIENTATION_CHANGED: str = "orientation_changed"
 pub fn DisplayServer.has_feature(obj: DisplayServer, feature: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("has_feature").view_of(), 334065950)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(feature)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.get_name(obj: DisplayServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.help_set_search_callbacks(obj: DisplayServer, search_callback: Callable, action_callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("help_set_search_callbacks").view_of(), 1687350599)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(search_callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     push_value_callable(action_callback)
@@ -303,7 +308,7 @@ pub fn DisplayServer.help_set_search_callbacks(obj: DisplayServer, search_callba
 }
 pub fn DisplayServer.global_menu_set_popup_callbacks(obj: DisplayServer, menu_root: str, open_callback: Callable, close_callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_popup_callbacks").view_of(), 3893727526)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     push_value_callable(open_callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -313,7 +318,7 @@ pub fn DisplayServer.global_menu_set_popup_callbacks(obj: DisplayServer, menu_ro
 }
 pub fn DisplayServer.global_menu_add_submenu_item(obj: DisplayServer, menu_root: str, label: str, submenu: str, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_submenu_item").view_of(), 2828985934)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(submenu).view_of())
@@ -322,7 +327,7 @@ pub fn DisplayServer.global_menu_add_submenu_item(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_add_item(obj: DisplayServer, menu_root: str, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_item").view_of(), 3616842746)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
@@ -337,7 +342,7 @@ pub fn DisplayServer.global_menu_add_item(obj: DisplayServer, menu_root: str, la
 }
 pub fn DisplayServer.global_menu_add_check_item(obj: DisplayServer, menu_root: str, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_check_item").view_of(), 3616842746)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
@@ -353,9 +358,9 @@ pub fn DisplayServer.global_menu_add_check_item(obj: DisplayServer, menu_root: s
 pub fn DisplayServer.global_menu_add_icon_item<A1: IsTexture2D>(obj: DisplayServer, menu_root: str, icon: A1, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_icon_item").view_of(), 3867083847)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -370,9 +375,9 @@ pub fn DisplayServer.global_menu_add_icon_item<A1: IsTexture2D>(obj: DisplayServ
 pub fn DisplayServer.global_menu_add_icon_check_item<A1: IsTexture2D>(obj: DisplayServer, menu_root: str, icon: A1, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_icon_check_item").view_of(), 3867083847)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -386,7 +391,7 @@ pub fn DisplayServer.global_menu_add_icon_check_item<A1: IsTexture2D>(obj: Displ
 }
 pub fn DisplayServer.global_menu_add_radio_check_item(obj: DisplayServer, menu_root: str, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_radio_check_item").view_of(), 3616842746)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
@@ -402,9 +407,9 @@ pub fn DisplayServer.global_menu_add_radio_check_item(obj: DisplayServer, menu_r
 pub fn DisplayServer.global_menu_add_icon_radio_check_item<A1: IsTexture2D>(obj: DisplayServer, menu_root: str, icon: A1, label: str, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_icon_radio_check_item").view_of(), 3867083847)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -418,7 +423,7 @@ pub fn DisplayServer.global_menu_add_icon_radio_check_item<A1: IsTexture2D>(obj:
 }
 pub fn DisplayServer.global_menu_add_multistate_item(obj: DisplayServer, menu_root: str, label: str, max_states: i64, default_state: i64, callback: Callable = Callable.none(), key_callback: Callable = Callable.none(), tag: Variant = Variant.Nil, accelerator: i64 = 0, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_multistate_item").view_of(), 3297554655)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(label).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_states)
@@ -435,21 +440,21 @@ pub fn DisplayServer.global_menu_add_multistate_item(obj: DisplayServer, menu_ro
 }
 pub fn DisplayServer.global_menu_add_separator(obj: DisplayServer, menu_root: str, index: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_add_separator").view_of(), 3214812433)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_get_item_index_from_text(obj: DisplayServer, menu_root: str, text: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_index_from_text").view_of(), 2878152881)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_get_item_index_from_tag(obj: DisplayServer, menu_root: str, tag: Variant) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_index_from_tag").view_of(), 2941063483)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     push_value_variant(tag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -457,28 +462,28 @@ pub fn DisplayServer.global_menu_get_item_index_from_tag(obj: DisplayServer, men
 }
 pub fn DisplayServer.global_menu_is_item_checked(obj: DisplayServer, menu_root: str, idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_is_item_checked").view_of(), 3511468594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.global_menu_is_item_checkable(obj: DisplayServer, menu_root: str, idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_is_item_checkable").view_of(), 3511468594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.global_menu_is_item_radio_checkable(obj: DisplayServer, menu_root: str, idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_is_item_radio_checkable").view_of(), 3511468594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.global_menu_get_item_callback(obj: DisplayServer, menu_root: str, idx: i64) -> Held<Callable> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_callback").view_of(), 748666903)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(25)
@@ -486,7 +491,7 @@ pub fn DisplayServer.global_menu_get_item_callback(obj: DisplayServer, menu_root
 }
 pub fn DisplayServer.global_menu_get_item_key_callback(obj: DisplayServer, menu_root: str, idx: i64) -> Held<Callable> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_key_callback").view_of(), 748666903)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(25)
@@ -494,7 +499,7 @@ pub fn DisplayServer.global_menu_get_item_key_callback(obj: DisplayServer, menu_
 }
 pub fn DisplayServer.global_menu_get_item_tag(obj: DisplayServer, menu_root: str, idx: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_tag").view_of(), 330672633)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
@@ -502,7 +507,7 @@ pub fn DisplayServer.global_menu_get_item_tag(obj: DisplayServer, menu_root: str
 }
 pub fn DisplayServer.global_menu_get_item_text(obj: DisplayServer, menu_root: str, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_text").view_of(), 591067909)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -510,7 +515,7 @@ pub fn DisplayServer.global_menu_get_item_text(obj: DisplayServer, menu_root: st
 }
 pub fn DisplayServer.global_menu_get_item_submenu(obj: DisplayServer, menu_root: str, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_submenu").view_of(), 591067909)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -518,28 +523,28 @@ pub fn DisplayServer.global_menu_get_item_submenu(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_get_item_accelerator(obj: DisplayServer, menu_root: str, idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_accelerator").view_of(), 936065394)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_is_item_disabled(obj: DisplayServer, menu_root: str, idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_is_item_disabled").view_of(), 3511468594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.global_menu_is_item_hidden(obj: DisplayServer, menu_root: str, idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_is_item_hidden").view_of(), 3511468594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.global_menu_get_item_tooltip(obj: DisplayServer, menu_root: str, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_tooltip").view_of(), 591067909)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -547,38 +552,36 @@ pub fn DisplayServer.global_menu_get_item_tooltip(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_get_item_state(obj: DisplayServer, menu_root: str, idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_state").view_of(), 3422818498)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_get_item_max_states(obj: DisplayServer, menu_root: str, idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_max_states").view_of(), 3422818498)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_get_item_icon(obj: DisplayServer, menu_root: str, idx: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_icon").view_of(), 3591713183)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn DisplayServer.global_menu_get_item_indentation_level(obj: DisplayServer, menu_root: str, idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_indentation_level").view_of(), 3422818498)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_set_item_checked(obj: DisplayServer, menu_root: str, idx: i64, checked: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_checked").view_of(), 4108344793)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if checked { 1 } else { 0 })
@@ -586,7 +589,7 @@ pub fn DisplayServer.global_menu_set_item_checked(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_set_item_checkable(obj: DisplayServer, menu_root: str, idx: i64, checkable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_checkable").view_of(), 4108344793)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if checkable { 1 } else { 0 })
@@ -594,7 +597,7 @@ pub fn DisplayServer.global_menu_set_item_checkable(obj: DisplayServer, menu_roo
 }
 pub fn DisplayServer.global_menu_set_item_radio_checkable(obj: DisplayServer, menu_root: str, idx: i64, checkable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_radio_checkable").view_of(), 4108344793)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if checkable { 1 } else { 0 })
@@ -602,7 +605,7 @@ pub fn DisplayServer.global_menu_set_item_radio_checkable(obj: DisplayServer, me
 }
 pub fn DisplayServer.global_menu_set_item_callback(obj: DisplayServer, menu_root: str, idx: i64, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_callback").view_of(), 3809915389)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     push_value_callable(callback)
@@ -611,7 +614,7 @@ pub fn DisplayServer.global_menu_set_item_callback(obj: DisplayServer, menu_root
 }
 pub fn DisplayServer.global_menu_set_item_hover_callbacks(obj: DisplayServer, menu_root: str, idx: i64, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_hover_callbacks").view_of(), 3809915389)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     push_value_callable(callback)
@@ -620,7 +623,7 @@ pub fn DisplayServer.global_menu_set_item_hover_callbacks(obj: DisplayServer, me
 }
 pub fn DisplayServer.global_menu_set_item_key_callback(obj: DisplayServer, menu_root: str, idx: i64, key_callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_key_callback").view_of(), 3809915389)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     push_value_callable(key_callback)
@@ -629,7 +632,7 @@ pub fn DisplayServer.global_menu_set_item_key_callback(obj: DisplayServer, menu_
 }
 pub fn DisplayServer.global_menu_set_item_tag(obj: DisplayServer, menu_root: str, idx: i64, tag: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_tag").view_of(), 453659863)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     push_value_variant(tag)
@@ -638,7 +641,7 @@ pub fn DisplayServer.global_menu_set_item_tag(obj: DisplayServer, menu_root: str
 }
 pub fn DisplayServer.global_menu_set_item_text(obj: DisplayServer, menu_root: str, idx: i64, text: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_text").view_of(), 965966136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
@@ -646,7 +649,7 @@ pub fn DisplayServer.global_menu_set_item_text(obj: DisplayServer, menu_root: st
 }
 pub fn DisplayServer.global_menu_set_item_submenu(obj: DisplayServer, menu_root: str, idx: i64, submenu: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_submenu").view_of(), 965966136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(submenu).view_of())
@@ -654,7 +657,7 @@ pub fn DisplayServer.global_menu_set_item_submenu(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_set_item_accelerator(obj: DisplayServer, menu_root: str, idx: i64, keycode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_accelerator").view_of(), 566943293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
@@ -662,7 +665,7 @@ pub fn DisplayServer.global_menu_set_item_accelerator(obj: DisplayServer, menu_r
 }
 pub fn DisplayServer.global_menu_set_item_disabled(obj: DisplayServer, menu_root: str, idx: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_disabled").view_of(), 4108344793)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
@@ -670,7 +673,7 @@ pub fn DisplayServer.global_menu_set_item_disabled(obj: DisplayServer, menu_root
 }
 pub fn DisplayServer.global_menu_set_item_hidden(obj: DisplayServer, menu_root: str, idx: i64, hidden: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_hidden").view_of(), 4108344793)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if hidden { 1 } else { 0 })
@@ -678,7 +681,7 @@ pub fn DisplayServer.global_menu_set_item_hidden(obj: DisplayServer, menu_root: 
 }
 pub fn DisplayServer.global_menu_set_item_tooltip(obj: DisplayServer, menu_root: str, idx: i64, tooltip: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_tooltip").view_of(), 965966136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
@@ -686,7 +689,7 @@ pub fn DisplayServer.global_menu_set_item_tooltip(obj: DisplayServer, menu_root:
 }
 pub fn DisplayServer.global_menu_set_item_state(obj: DisplayServer, menu_root: str, idx: i64, state: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_state").view_of(), 3474840532)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
@@ -694,7 +697,7 @@ pub fn DisplayServer.global_menu_set_item_state(obj: DisplayServer, menu_root: s
 }
 pub fn DisplayServer.global_menu_set_item_max_states(obj: DisplayServer, menu_root: str, idx: i64, max_states: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_max_states").view_of(), 3474840532)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(max_states)
@@ -703,15 +706,15 @@ pub fn DisplayServer.global_menu_set_item_max_states(obj: DisplayServer, menu_ro
 pub fn DisplayServer.global_menu_set_item_icon<A2: IsTexture2D>(obj: DisplayServer, menu_root: str, idx: i64, icon: A2) needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_icon").view_of(), 3201338066)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.global_menu_set_item_indentation_level(obj: DisplayServer, menu_root: str, idx: i64, level: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_set_item_indentation_level").view_of(), 3474840532)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(level)
@@ -719,46 +722,46 @@ pub fn DisplayServer.global_menu_set_item_indentation_level(obj: DisplayServer, 
 }
 pub fn DisplayServer.global_menu_get_item_count(obj: DisplayServer, menu_root: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_item_count").view_of(), 1321353865)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.global_menu_remove_item(obj: DisplayServer, menu_root: str, idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_remove_item").view_of(), 2956805083)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.global_menu_clear(obj: DisplayServer, menu_root: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_clear").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(menu_root).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.global_menu_get_system_menu_roots(obj: DisplayServer) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("global_menu_get_system_menu_roots").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn DisplayServer.tts_is_speaking(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_is_speaking").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.tts_is_paused(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_is_paused").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.tts_get_voices(obj: DisplayServer) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_get_voices").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn DisplayServer.tts_get_voices_for_language(obj: DisplayServer, language: str) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_get_voices_for_language").view_of(), 4291131558)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
@@ -767,7 +770,7 @@ pub fn DisplayServer.tts_get_voices_for_language(obj: DisplayServer, language: s
 }
 pub fn DisplayServer.tts_speak(obj: DisplayServer, text: str, voice: str, volume: i64 = 50, pitch: f64 = 1.0, rate: f64 = 1.0, utterance_id: i64 = 0, interrupt: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_speak").view_of(), 903992738)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(voice).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(volume)
@@ -779,19 +782,19 @@ pub fn DisplayServer.tts_speak(obj: DisplayServer, text: str, voice: str, volume
 }
 pub fn DisplayServer.tts_pause(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_pause").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.tts_resume(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_resume").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.tts_stop(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.tts_set_utterance_callback(obj: DisplayServer, event: i64, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tts_set_utterance_callback").view_of(), 109679083)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(event)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -799,98 +802,96 @@ pub fn DisplayServer.tts_set_utterance_callback(obj: DisplayServer, event: i64, 
 }
 pub fn DisplayServer.is_dark_mode_supported(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("is_dark_mode_supported").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.is_dark_mode(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("is_dark_mode").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.get_accent_color(obj: DisplayServer) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_accent_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn DisplayServer.get_base_color(obj: DisplayServer) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_base_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn DisplayServer.set_system_theme_change_callback(obj: DisplayServer, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("set_system_theme_change_callback").view_of(), 1611583062)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.mouse_set_mode(obj: DisplayServer, mouse_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("mouse_set_mode").view_of(), 348288463)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mouse_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mouse_mode)
 }
 pub fn DisplayServer.mouse_get_mode(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("mouse_get_mode").view_of(), 1353961651)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.warp_mouse(obj: DisplayServer, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("warp_mouse").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.mouse_get_position(obj: DisplayServer) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("mouse_get_position").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.mouse_get_button_state(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("mouse_get_button_state").view_of(), 2512161324)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.clipboard_set(obj: DisplayServer, clipboard: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_set").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(clipboard).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.clipboard_get(obj: DisplayServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_get").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.clipboard_get_image(obj: DisplayServer) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_get_image").view_of(), 4190603485)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn DisplayServer.clipboard_has(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_has").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.clipboard_has_image(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_has_image").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.clipboard_set_primary(obj: DisplayServer, clipboard_primary: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_set_primary").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(clipboard_primary).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.clipboard_get_primary(obj: DisplayServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("clipboard_get_primary").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.get_display_cutouts(obj: DisplayServer) -> Vec<Rect2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_display_cutouts").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_rect2(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -898,79 +899,79 @@ pub fn DisplayServer.get_display_cutouts(obj: DisplayServer) -> Vec<Rect2> needs
 }
 pub fn DisplayServer.get_display_safe_area(obj: DisplayServer) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_display_safe_area").view_of(), 410525958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2i()
 }
 pub fn DisplayServer.get_screen_count(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_screen_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.get_primary_screen(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_primary_screen").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.get_keyboard_focus_screen(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_keyboard_focus_screen").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.get_screen_from_rect(obj: DisplayServer, rect: Rect2) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_screen_from_rect").view_of(), 741354659)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.screen_get_position(obj: DisplayServer, screen: i64 = -1) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_position").view_of(), 1725937825)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.screen_get_size(obj: DisplayServer, screen: i64 = -1) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_size").view_of(), 1725937825)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.screen_get_usable_rect(obj: DisplayServer, screen: i64 = -1) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_usable_rect").view_of(), 2439012528)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2i()
 }
 pub fn DisplayServer.screen_get_dpi(obj: DisplayServer, screen: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_dpi").view_of(), 181039630)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.screen_get_scale(obj: DisplayServer, screen: i64 = -1) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_scale").view_of(), 909105437)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.is_touchscreen_available(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("is_touchscreen_available").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.screen_get_max_scale(obj: DisplayServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_max_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn DisplayServer.screen_get_refresh_rate(obj: DisplayServer, screen: i64 = -1) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_refresh_rate").view_of(), 909105437)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.screen_get_pixel(obj: DisplayServer, position: Vector2i) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_pixel").view_of(), 1532707496)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -978,47 +979,43 @@ pub fn DisplayServer.screen_get_pixel(obj: DisplayServer, position: Vector2i) ->
 }
 pub fn DisplayServer.screen_get_image(obj: DisplayServer, screen: i64 = -1) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_image").view_of(), 3813388802)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn DisplayServer.screen_get_image_rect(obj: DisplayServer, rect: Rect2i) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_image_rect").view_of(), 2601441065)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn DisplayServer.screen_set_orientation(obj: DisplayServer, orientation: i64, screen: i64 = -1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_set_orientation").view_of(), 2211511631)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(orientation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.screen_get_orientation(obj: DisplayServer, screen: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_get_orientation").view_of(), 133818562)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.screen_set_keep_on(obj: DisplayServer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_set_keep_on").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn DisplayServer.screen_is_kept_on(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("screen_is_kept_on").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.get_window_list(obj: DisplayServer) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_window_list").view_of(), 1930428628)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
     let _value = read_variant_packed_int32_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -1026,25 +1023,25 @@ pub fn DisplayServer.get_window_list(obj: DisplayServer) -> Vec<i32> needs { gdb
 }
 pub fn DisplayServer.get_window_at_screen_position(obj: DisplayServer, position: Vector2i) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_window_at_screen_position").view_of(), 2485466453)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_get_native_handle(obj: DisplayServer, handle_type: i64, window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_native_handle").view_of(), 1096425680)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(handle_type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_get_active_popup(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_active_popup").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.window_set_popup_safe_rect(obj: DisplayServer, window: i64, rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_popup_safe_rect").view_of(), 3317281434)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -1052,21 +1049,21 @@ pub fn DisplayServer.window_set_popup_safe_rect(obj: DisplayServer, window: i64,
 }
 pub fn DisplayServer.window_get_popup_safe_rect(obj: DisplayServer, window: i64) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_popup_safe_rect").view_of(), 2161169500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2i()
 }
 pub fn DisplayServer.window_set_title(obj: DisplayServer, title: str, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_title").view_of(), 441246282)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_get_title_size(obj: DisplayServer, title: str, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_title_size").view_of(), 2925301799)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -1074,7 +1071,7 @@ pub fn DisplayServer.window_get_title_size(obj: DisplayServer, title: str, windo
 }
 pub fn DisplayServer.window_set_mouse_passthrough(obj: DisplayServer, r#region: Vec<Vector2>, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_mouse_passthrough").view_of(), 1993637420)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(r#region)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1082,34 +1079,34 @@ pub fn DisplayServer.window_set_mouse_passthrough(obj: DisplayServer, r#region: 
 }
 pub fn DisplayServer.window_get_current_screen(obj: DisplayServer, window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_current_screen").view_of(), 1591665591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_set_current_screen(obj: DisplayServer, screen: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_current_screen").view_of(), 2230941749)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(screen)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_get_position(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_position").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_get_position_with_decorations(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_position_with_decorations").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_set_position(obj: DisplayServer, position: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_position").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1117,14 +1114,14 @@ pub fn DisplayServer.window_set_position(obj: DisplayServer, position: Vector2i,
 }
 pub fn DisplayServer.window_get_size(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_size").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_set_size(obj: DisplayServer, size: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_size").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1132,7 +1129,7 @@ pub fn DisplayServer.window_set_size(obj: DisplayServer, size: Vector2i, window_
 }
 pub fn DisplayServer.window_set_rect_changed_callback(obj: DisplayServer, callback: Callable, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_rect_changed_callback").view_of(), 1091192925)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1140,7 +1137,7 @@ pub fn DisplayServer.window_set_rect_changed_callback(obj: DisplayServer, callba
 }
 pub fn DisplayServer.window_set_window_event_callback(obj: DisplayServer, callback: Callable, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_window_event_callback").view_of(), 1091192925)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1148,7 +1145,7 @@ pub fn DisplayServer.window_set_window_event_callback(obj: DisplayServer, callba
 }
 pub fn DisplayServer.window_set_input_event_callback(obj: DisplayServer, callback: Callable, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_input_event_callback").view_of(), 1091192925)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1156,7 +1153,7 @@ pub fn DisplayServer.window_set_input_event_callback(obj: DisplayServer, callbac
 }
 pub fn DisplayServer.window_set_input_text_callback(obj: DisplayServer, callback: Callable, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_input_text_callback").view_of(), 1091192925)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1164,7 +1161,7 @@ pub fn DisplayServer.window_set_input_text_callback(obj: DisplayServer, callback
 }
 pub fn DisplayServer.window_set_drop_files_callback(obj: DisplayServer, callback: Callable, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_drop_files_callback").view_of(), 1091192925)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1172,20 +1169,20 @@ pub fn DisplayServer.window_set_drop_files_callback(obj: DisplayServer, callback
 }
 pub fn DisplayServer.window_get_attached_instance_id(obj: DisplayServer, window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_attached_instance_id").view_of(), 1591665591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_get_max_size(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_max_size").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_set_max_size(obj: DisplayServer, max_size: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_max_size").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(max_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1193,14 +1190,14 @@ pub fn DisplayServer.window_set_max_size(obj: DisplayServer, max_size: Vector2i,
 }
 pub fn DisplayServer.window_get_min_size(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_min_size").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_set_min_size(obj: DisplayServer, min_size: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_min_size").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(min_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1208,27 +1205,27 @@ pub fn DisplayServer.window_set_min_size(obj: DisplayServer, min_size: Vector2i,
 }
 pub fn DisplayServer.window_get_size_with_decorations(obj: DisplayServer, window_id: i64 = 0) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_size_with_decorations").view_of(), 763922886)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.window_get_mode(obj: DisplayServer, window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_mode").view_of(), 2185728461)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_set_mode(obj: DisplayServer, mode: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_mode").view_of(), 1319965401)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_flag(obj: DisplayServer, flag: i64, enabled: bool, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_flag").view_of(), 254894155)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1236,7 +1233,7 @@ pub fn DisplayServer.window_set_flag(obj: DisplayServer, flag: i64, enabled: boo
 }
 pub fn DisplayServer.window_get_flag(obj: DisplayServer, flag: i64, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_flag").view_of(), 802816991)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
@@ -1244,14 +1241,14 @@ pub fn DisplayServer.window_get_flag(obj: DisplayServer, flag: i64, window_id: i
 pub fn DisplayServer.window_set_icon<A0: IsImage>(obj: DisplayServer, icon: A0, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsImage.to_image(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_icon").view_of(), 2457502155)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_window_buttons_offset(obj: DisplayServer, offset: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_window_buttons_offset").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1259,69 +1256,69 @@ pub fn DisplayServer.window_set_window_buttons_offset(obj: DisplayServer, offset
 }
 pub fn DisplayServer.window_get_safe_title_margins(obj: DisplayServer, window_id: i64 = 0) -> Vector3i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_safe_title_margins").view_of(), 2295066620)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3i()
 }
 pub fn DisplayServer.window_request_attention(obj: DisplayServer, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_request_attention").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), window_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, window_id)
 }
 pub fn DisplayServer.window_set_taskbar_progress_value(obj: DisplayServer, value: f64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_taskbar_progress_value").view_of(), 3506631519)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_taskbar_progress_state(obj: DisplayServer, state: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_taskbar_progress_state").view_of(), 4119882768)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_move_to_foreground(obj: DisplayServer, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_move_to_foreground").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), window_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, window_id)
 }
 pub fn DisplayServer.window_is_focused(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_is_focused").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_can_draw(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_can_draw").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_set_transient(obj: DisplayServer, window_id: i64, parent_window_id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_transient").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(parent_window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_exclusive(obj: DisplayServer, window_id: i64, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_exclusive").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exclusive { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_ime_active(obj: DisplayServer, active: bool, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_ime_active").view_of(), 1661950165)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if active { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_ime_position(obj: DisplayServer, position: Vector2i, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_ime_position").view_of(), 2019273902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -1329,141 +1326,141 @@ pub fn DisplayServer.window_set_ime_position(obj: DisplayServer, position: Vecto
 }
 pub fn DisplayServer.window_set_vsync_mode(obj: DisplayServer, vsync_mode: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_vsync_mode").view_of(), 2179333492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vsync_mode)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_get_vsync_mode(obj: DisplayServer, window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_vsync_mode").view_of(), 578873795)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.window_is_hdr_output_supported(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_is_hdr_output_supported").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_request_hdr_output(obj: DisplayServer, enable: bool, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_request_hdr_output").view_of(), 1661950165)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_is_hdr_output_requested(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_is_hdr_output_requested").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_is_hdr_output_enabled(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_is_hdr_output_enabled").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_set_hdr_output_reference_luminance(obj: DisplayServer, reference_luminance: f64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_hdr_output_reference_luminance").view_of(), 3506631519)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(reference_luminance)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_get_hdr_output_reference_luminance(obj: DisplayServer, window_id: i64 = 0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_hdr_output_reference_luminance").view_of(), 218038398)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.window_get_hdr_output_current_reference_luminance(obj: DisplayServer, window_id: i64 = 0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_hdr_output_current_reference_luminance").view_of(), 218038398)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.window_set_hdr_output_max_luminance(obj: DisplayServer, max_luminance: f64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_hdr_output_max_luminance").view_of(), 3506631519)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max_luminance)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_get_hdr_output_max_luminance(obj: DisplayServer, window_id: i64 = 0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_hdr_output_max_luminance").view_of(), 218038398)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.window_get_hdr_output_current_max_luminance(obj: DisplayServer, window_id: i64 = 0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_hdr_output_current_max_luminance").view_of(), 218038398)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.window_get_output_max_linear_value(obj: DisplayServer, window_id: i64 = 0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_get_output_max_linear_value").view_of(), 218038398)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn DisplayServer.window_is_maximize_allowed(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_is_maximize_allowed").view_of(), 1051549951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.window_maximize_on_title_dbl_click(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_maximize_on_title_dbl_click").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.window_minimize_on_title_dbl_click(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_minimize_on_title_dbl_click").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.window_start_drag(obj: DisplayServer, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_start_drag").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), window_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, window_id)
 }
 pub fn DisplayServer.window_start_resize(obj: DisplayServer, edge: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_start_resize").view_of(), 4009722312)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(edge)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.window_set_color(obj: DisplayServer, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("window_set_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn DisplayServer.accessibility_should_increase_contrast(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_should_increase_contrast").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.accessibility_should_reduce_animation(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_should_reduce_animation").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.accessibility_should_reduce_transparency(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_should_reduce_transparency").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.accessibility_screen_reader_active(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_screen_reader_active").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.accessibility_create_element(obj: DisplayServer, window_id: i64, role: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_create_element").view_of(), 2968347744)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(role)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn DisplayServer.accessibility_create_sub_element(obj: DisplayServer, parent_rid: RID, role: i64, insert_pos: i64 = -1) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_create_sub_element").view_of(), 1949948826)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(parent_rid.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(role)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(insert_pos)
@@ -1471,7 +1468,7 @@ pub fn DisplayServer.accessibility_create_sub_element(obj: DisplayServer, parent
 }
 pub fn DisplayServer.accessibility_create_sub_text_edit_elements(obj: DisplayServer, parent_rid: RID, shaped_text: RID, min_height: f64, insert_pos: i64 = -1, is_last_line: bool = false) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_create_sub_text_edit_elements").view_of(), 2702009895)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(parent_rid.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shaped_text.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min_height)
@@ -1481,19 +1478,19 @@ pub fn DisplayServer.accessibility_create_sub_text_edit_elements(obj: DisplaySer
 }
 pub fn DisplayServer.accessibility_has_element(obj: DisplayServer, id: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_has_element").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.accessibility_free_element(obj: DisplayServer, id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_free_element").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_element_set_meta(obj: DisplayServer, id: RID, meta: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_element_set_meta").view_of(), 3175752987)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     push_value_variant(meta)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -1501,14 +1498,14 @@ pub fn DisplayServer.accessibility_element_set_meta(obj: DisplayServer, id: RID,
 }
 pub fn DisplayServer.accessibility_element_get_meta(obj: DisplayServer, id: RID) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_element_get_meta").view_of(), 4171304767)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn DisplayServer.accessibility_set_window_rect(obj: DisplayServer, window_id: i64, rect_out: Rect2, rect_in: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_set_window_rect").view_of(), 2386961724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     stage_rect2(rect_out)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -1518,68 +1515,68 @@ pub fn DisplayServer.accessibility_set_window_rect(obj: DisplayServer, window_id
 }
 pub fn DisplayServer.accessibility_set_window_focused(obj: DisplayServer, window_id: i64, focused: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_set_window_focused").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if focused { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_focus(obj: DisplayServer, id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_focus").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_get_window_root(obj: DisplayServer, window_id: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_get_window_root").view_of(), 495598643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn DisplayServer.accessibility_update_set_role(obj: DisplayServer, id: RID, role: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_role").view_of(), 3352768215)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(role)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_name(obj: DisplayServer, id: RID, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_name").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_extra_info(obj: DisplayServer, id: RID, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_extra_info").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_description(obj: DisplayServer, id: RID, description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_description").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_value(obj: DisplayServer, id: RID, value: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_value").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(value).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_tooltip(obj: DisplayServer, id: RID, tooltip: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_tooltip").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_bounds(obj: DisplayServer, id: RID, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_bounds").view_of(), 1378122625)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -1587,7 +1584,7 @@ pub fn DisplayServer.accessibility_update_set_bounds(obj: DisplayServer, id: RID
 }
 pub fn DisplayServer.accessibility_update_set_transform(obj: DisplayServer, id: RID, transform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_transform").view_of(), 1246044741)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     stage_transform2d(transform)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -1595,105 +1592,105 @@ pub fn DisplayServer.accessibility_update_set_transform(obj: DisplayServer, id: 
 }
 pub fn DisplayServer.accessibility_update_add_child(obj: DisplayServer, id: RID, child_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_child").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(child_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_controls(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_controls").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_details(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_details").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_described_by(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_described_by").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_flow_to(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_flow_to").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_labeled_by(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_labeled_by").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_related_radio_group(obj: DisplayServer, id: RID, related_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_related_radio_group").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(related_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_active_descendant(obj: DisplayServer, id: RID, other_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_active_descendant").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(other_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_next_on_line(obj: DisplayServer, id: RID, other_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_next_on_line").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(other_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_previous_on_line(obj: DisplayServer, id: RID, other_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_previous_on_line").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(other_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_member_of(obj: DisplayServer, id: RID, group_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_member_of").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(group_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_in_page_link_target(obj: DisplayServer, id: RID, other_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_in_page_link_target").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(other_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_error_message(obj: DisplayServer, id: RID, other_id: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_error_message").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(other_id.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_live(obj: DisplayServer, id: RID, live: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_live").view_of(), 2683302212)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(live)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_add_action(obj: DisplayServer, id: RID, action: i64, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_action").view_of(), 2898696987)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(action)
     push_value_callable(callable)
@@ -1702,7 +1699,7 @@ pub fn DisplayServer.accessibility_update_add_action(obj: DisplayServer, id: RID
 }
 pub fn DisplayServer.accessibility_update_add_custom_action(obj: DisplayServer, id: RID, action_id: i64, action_description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_add_custom_action").view_of(), 4153150897)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(action_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(action_description).view_of())
@@ -1710,35 +1707,35 @@ pub fn DisplayServer.accessibility_update_add_custom_action(obj: DisplayServer, 
 }
 pub fn DisplayServer.accessibility_update_set_table_row_count(obj: DisplayServer, id: RID, count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_row_count").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(count)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_table_column_count(obj: DisplayServer, id: RID, count: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_column_count").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(count)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_table_row_index(obj: DisplayServer, id: RID, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_row_index").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_table_column_index(obj: DisplayServer, id: RID, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_column_index").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_table_cell_position(obj: DisplayServer, id: RID, row_index: i64, column_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_cell_position").view_of(), 4288446313)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(row_index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column_index)
@@ -1746,7 +1743,7 @@ pub fn DisplayServer.accessibility_update_set_table_cell_position(obj: DisplaySe
 }
 pub fn DisplayServer.accessibility_update_set_table_cell_span(obj: DisplayServer, id: RID, row_span: i64, column_span: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_table_cell_span").view_of(), 4288446313)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(row_span)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column_span)
@@ -1754,63 +1751,63 @@ pub fn DisplayServer.accessibility_update_set_table_cell_span(obj: DisplayServer
 }
 pub fn DisplayServer.accessibility_update_set_list_item_count(obj: DisplayServer, id: RID, size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_item_count").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_list_item_index(obj: DisplayServer, id: RID, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_item_index").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_list_item_level(obj: DisplayServer, id: RID, level: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_item_level").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(level)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_list_item_selected(obj: DisplayServer, id: RID, selected: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_item_selected").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if selected { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_list_item_expanded(obj: DisplayServer, id: RID, expanded: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_item_expanded").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if expanded { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_popup_type(obj: DisplayServer, id: RID, popup: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_popup_type").view_of(), 2040885448)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(popup)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_checked(obj: DisplayServer, id: RID, checekd: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_checked").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if checekd { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_num_value(obj: DisplayServer, id: RID, position: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_num_value").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(position)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_num_range(obj: DisplayServer, id: RID, min: f64, max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_num_range").view_of(), 2513314492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max)
@@ -1818,28 +1815,28 @@ pub fn DisplayServer.accessibility_update_set_num_range(obj: DisplayServer, id: 
 }
 pub fn DisplayServer.accessibility_update_set_num_step(obj: DisplayServer, id: RID, step: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_num_step").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(step)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_num_jump(obj: DisplayServer, id: RID, jump: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_num_jump").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(jump)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_scroll_x(obj: DisplayServer, id: RID, position: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_scroll_x").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(position)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_scroll_x_range(obj: DisplayServer, id: RID, min: f64, max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_scroll_x_range").view_of(), 2513314492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max)
@@ -1847,14 +1844,14 @@ pub fn DisplayServer.accessibility_update_set_scroll_x_range(obj: DisplayServer,
 }
 pub fn DisplayServer.accessibility_update_set_scroll_y(obj: DisplayServer, id: RID, position: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_scroll_y").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(position)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_scroll_y_range(obj: DisplayServer, id: RID, min: f64, max: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_scroll_y_range").view_of(), 2513314492)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max)
@@ -1862,7 +1859,7 @@ pub fn DisplayServer.accessibility_update_set_scroll_y_range(obj: DisplayServer,
 }
 pub fn DisplayServer.accessibility_update_set_text_decorations(obj: DisplayServer, id: RID, underline: bool, strikethrough: bool, overline: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_text_decorations").view_of(), 1672422386)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if underline { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if strikethrough { 1 } else { 0 })
@@ -1871,14 +1868,14 @@ pub fn DisplayServer.accessibility_update_set_text_decorations(obj: DisplayServe
 }
 pub fn DisplayServer.accessibility_update_set_text_align(obj: DisplayServer, id: RID, align: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_text_align").view_of(), 3725995085)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(align)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_text_selection(obj: DisplayServer, id: RID, text_start_id: RID, start_char: i64, text_end_id: RID, end_char: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_text_selection").view_of(), 3119144029)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(text_start_id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(start_char)
@@ -1888,7 +1885,7 @@ pub fn DisplayServer.accessibility_update_set_text_selection(obj: DisplayServer,
 }
 pub fn DisplayServer.accessibility_update_set_flag(obj: DisplayServer, id: RID, flag: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_flag").view_of(), 3758675396)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if value { 1 } else { 0 })
@@ -1896,103 +1893,103 @@ pub fn DisplayServer.accessibility_update_set_flag(obj: DisplayServer, id: RID, 
 }
 pub fn DisplayServer.accessibility_update_set_classname(obj: DisplayServer, id: RID, classname: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_classname").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(classname).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_placeholder(obj: DisplayServer, id: RID, placeholder: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_placeholder").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(placeholder).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_language(obj: DisplayServer, id: RID, language: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_language").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_text_orientation(obj: DisplayServer, id: RID, vertical: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_text_orientation").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if vertical { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_list_orientation(obj: DisplayServer, id: RID, vertical: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_list_orientation").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if vertical { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_shortcut(obj: DisplayServer, id: RID, shortcut: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_shortcut").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(shortcut).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_url(obj: DisplayServer, id: RID, url: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_url").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(url).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_role_description(obj: DisplayServer, id: RID, description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_role_description").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_state_description(obj: DisplayServer, id: RID, description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_state_description").view_of(), 2726140452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_color_value(obj: DisplayServer, id: RID, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_color_value").view_of(), 2948539648)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_background_color(obj: DisplayServer, id: RID, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_background_color").view_of(), 2948539648)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.accessibility_update_set_foreground_color(obj: DisplayServer, id: RID, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("accessibility_update_set_foreground_color").view_of(), 2948539648)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.ime_get_selection(obj: DisplayServer) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("ime_get_selection").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn DisplayServer.ime_get_text(obj: DisplayServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("ime_get_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.virtual_keyboard_show(obj: DisplayServer, existing_text: str, position: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: 0.0, y: 0.0 } }, r#type: i64 = 0, max_length: i64 = -1, cursor_start: i64 = -1, cursor_end: i64 = -1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("virtual_keyboard_show").view_of(), 3042891259)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(existing_text).view_of())
     stage_rect2(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -2004,51 +2001,51 @@ pub fn DisplayServer.virtual_keyboard_show(obj: DisplayServer, existing_text: st
 }
 pub fn DisplayServer.virtual_keyboard_hide(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("virtual_keyboard_hide").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.virtual_keyboard_get_height(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("virtual_keyboard_get_height").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.has_hardware_keyboard(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("has_hardware_keyboard").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.set_hardware_keyboard_connection_change_callback(obj: DisplayServer, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("set_hardware_keyboard_connection_change_callback").view_of(), 1611583062)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.cursor_set_shape(obj: DisplayServer, shape: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("cursor_set_shape").view_of(), 2026291549)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), shape)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, shape)
 }
 pub fn DisplayServer.cursor_get_shape(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("cursor_get_shape").view_of(), 1087724927)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.cursor_set_custom_image<A0: IsResource>(obj: DisplayServer, cursor: A0, shape: i64 = 0, hotspot: Vector2 = Vector2 { x: 0.0, y: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _cursor = IsResource.to_resource(cursor)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("cursor_set_custom_image").view_of(), 1816663697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_cursor.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_cursor.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(hotspot.x, hotspot.y)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.get_swap_cancel_ok(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("get_swap_cancel_ok").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.enable_for_stealing_focus(obj: DisplayServer, process_id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("enable_for_stealing_focus").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), process_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, process_id)
 }
 pub fn DisplayServer.dialog_show(obj: DisplayServer, title: str, description: str, buttons: Vec<str>, callback: Callable) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("dialog_show").view_of(), 4115553226)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     push_value_packed_string_array(buttons)
@@ -2059,7 +2056,7 @@ pub fn DisplayServer.dialog_show(obj: DisplayServer, title: str, description: st
 }
 pub fn DisplayServer.dialog_input_text(obj: DisplayServer, title: str, description: str, existing_text: str, callback: Callable) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("dialog_input_text").view_of(), 3088703427)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(existing_text).view_of())
@@ -2069,7 +2066,7 @@ pub fn DisplayServer.dialog_input_text(obj: DisplayServer, title: str, descripti
 }
 pub fn DisplayServer.file_dialog_show(obj: DisplayServer, title: str, current_directory: str, filename: str, show_hidden: bool, mode: i64, filters: Vec<str>, callback: Callable, parent_window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("file_dialog_show").view_of(), 1386825884)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(current_directory).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(filename).view_of())
@@ -2084,7 +2081,7 @@ pub fn DisplayServer.file_dialog_show(obj: DisplayServer, title: str, current_di
 }
 pub fn DisplayServer.file_dialog_with_options_show(obj: DisplayServer, title: str, current_directory: str, root: str, filename: str, show_hidden: bool, mode: i64, filters: Vec<str>, options: Vec<Vec<DictionaryEntry>>, callback: Callable, parent_window_id: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("file_dialog_with_options_show").view_of(), 1448789813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(current_directory).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(root).view_of())
@@ -2102,81 +2099,81 @@ pub fn DisplayServer.file_dialog_with_options_show(obj: DisplayServer, title: st
 }
 pub fn DisplayServer.beep(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("beep").view_of(), 4051624405)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.keyboard_get_layout_count(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_layout_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.keyboard_get_current_layout(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_current_layout").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.keyboard_set_current_layout(obj: DisplayServer, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_set_current_layout").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn DisplayServer.keyboard_get_layout_language(obj: DisplayServer, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_layout_language").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.keyboard_get_layout_name(obj: DisplayServer, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_layout_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.keyboard_get_keycode_from_physical(obj: DisplayServer, keycode: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_keycode_from_physical").view_of(), 3447613187)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.keyboard_get_label_from_physical(obj: DisplayServer, keycode: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("keyboard_get_label_from_physical").view_of(), 3447613187)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn DisplayServer.show_emoji_and_symbol_picker(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("show_emoji_and_symbol_picker").view_of(), 4051624405)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.color_picker(obj: DisplayServer, callback: Callable) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("color_picker").view_of(), 151643214)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.process_events(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("process_events").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.force_process_and_drop_events(obj: DisplayServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("force_process_and_drop_events").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DisplayServer.set_native_icon(obj: DisplayServer, filename: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("set_native_icon").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(filename).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.set_icon<A0: IsImage>(obj: DisplayServer, image: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _image = IsImage.to_image(image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("set_icon").view_of(), 532598488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_image.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _image.id)
 }
 pub fn DisplayServer.create_status_indicator<A0: IsTexture2D>(obj: DisplayServer, icon: A0, tooltip: str, callback: Callable) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("create_status_indicator").view_of(), 1904285171)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -2185,28 +2182,28 @@ pub fn DisplayServer.create_status_indicator<A0: IsTexture2D>(obj: DisplayServer
 pub fn DisplayServer.status_indicator_set_icon<A1: IsTexture2D>(obj: DisplayServer, id: i64, icon: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _icon = IsTexture2D.to_texture2d(icon)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("status_indicator_set_icon").view_of(), 666127730)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_icon.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_icon.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.status_indicator_set_tooltip(obj: DisplayServer, id: i64, tooltip: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("status_indicator_set_tooltip").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.status_indicator_set_menu(obj: DisplayServer, id: i64, menu_rid: RID) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("status_indicator_set_menu").view_of(), 4040184819)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(menu_rid.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.status_indicator_set_callback(obj: DisplayServer, id: i64, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("status_indicator_set_callback").view_of(), 957362965)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -2214,69 +2211,69 @@ pub fn DisplayServer.status_indicator_set_callback(obj: DisplayServer, id: i64, 
 }
 pub fn DisplayServer.status_indicator_get_rect(obj: DisplayServer, id: i64) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("status_indicator_get_rect").view_of(), 3327874267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn DisplayServer.delete_status_indicator(obj: DisplayServer, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("delete_status_indicator").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, id)
 }
 pub fn DisplayServer.tablet_get_driver_count(obj: DisplayServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tablet_get_driver_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn DisplayServer.tablet_get_driver_name(obj: DisplayServer, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tablet_get_driver_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.tablet_get_current_driver(obj: DisplayServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tablet_get_current_driver").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DisplayServer.tablet_set_current_driver(obj: DisplayServer, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("tablet_set_current_driver").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DisplayServer.is_window_transparency_available(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("is_window_transparency_available").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.register_additional_output<A0: IsObject>(obj: DisplayServer, object: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("register_additional_output").view_of(), 3975164845)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _object.id)
 }
 pub fn DisplayServer.unregister_additional_output<A0: IsObject>(obj: DisplayServer, object: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("unregister_additional_output").view_of(), 3975164845)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _object.id)
 }
 pub fn DisplayServer.has_additional_outputs(obj: DisplayServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("has_additional_outputs").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DisplayServer.is_in_pip_mode(obj: DisplayServer, window_id: i64 = 0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("is_in_pip_mode").view_of(), 1885608816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn DisplayServer.pip_mode_enter(obj: DisplayServer, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("pip_mode_enter").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), window_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, window_id)
 }
 pub fn DisplayServer.pip_mode_set_aspect_ratio(obj: DisplayServer, numerator: i64, denominator: i64, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("pip_mode_set_aspect_ratio").view_of(), 3471927553)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(numerator)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(denominator)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
@@ -2284,7 +2281,7 @@ pub fn DisplayServer.pip_mode_set_aspect_ratio(obj: DisplayServer, numerator: i6
 }
 pub fn DisplayServer.pip_mode_set_auto_enter_on_background(obj: DisplayServer, auto_enter_on_background: bool, window_id: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DisplayServer").view_of(), std.bytes.of_str("pip_mode_set_auto_enter_on_background").view_of(), 1661950165)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if auto_enter_on_background { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(window_id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()

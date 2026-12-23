@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ClassDB` (inherits `Object`).
 @derive(Copy)
 pub struct ClassDB {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CLASS_DB: str = "ClassDB"
 
-pub fn ClassDB.from_raw(raw: std.ffi.MutPtr<u8>) -> ClassDB { ClassDB { raw } }
+pub fn ClassDB.from_id(id: u64) -> ClassDB { ClassDB { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ClassDB.none() -> ClassDB { ClassDB { raw: std.ffi.MutPtr.null() } }
-pub fn ClassDB.is_null(obj: ClassDB) -> bool { obj.raw.is_null() }
-pub fn ClassDB.as_gd(obj: ClassDB) -> Gd<ClassDB> { Gd.from_raw(obj.raw) }
-pub fn ClassDB.from_gd(handle: Gd<ClassDB>) -> ClassDB { ClassDB { raw: handle.raw } }
+pub fn ClassDB.none() -> ClassDB { ClassDB { id: 0 } }
+pub fn ClassDB.is_null(obj: ClassDB) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ClassDB.is_alive(obj: ClassDB) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ClassDB.as_gd(obj: ClassDB) -> Gd<ClassDB> { Gd.from_id(obj.id) }
+pub fn ClassDB.from_gd(handle: Gd<ClassDB>) -> ClassDB { ClassDB { id: handle.id } }
 pub fn ClassDB.singleton() -> ClassDB needs { gdblood_sys.GdExtensionDispatch } {
-    ClassDB.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("ClassDB").view_of()) ?? std.ffi.MutPtr.null())
+    ClassDB.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("ClassDB").view_of()))
 }
 /// Returns the object as `ClassDB` if it is one.
 pub fn ClassDB.downcast(obj: Object) -> Option<ClassDB> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ClassDB") { .Some(ClassDB { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ClassDB") { .Some(ClassDB { id: obj.id }) } else { .None }
 }
-pub fn ClassDB.as_object(obj: ClassDB) -> Object { Object { raw: obj.raw } }
+pub fn ClassDB.as_object(obj: ClassDB) -> Object { Object { id: obj.id } }
 
 impl IsObject for ClassDB { fn to_object(x: ClassDB) -> Object { ClassDB.as_object(x) } }
 impl GodotType for ClassDB {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ClassDB" }
-    fn to_variant(x: ClassDB) -> Variant { .Object(ClassDB.as_object(x)) }
+    fn to_variant(move x: ClassDB) -> Variant { .Object(ClassDB.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ClassDB> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ClassDB.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ClassDB.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -43,7 +48,7 @@ pub const CLASS_DB_API_EDITOR_EXTENSION: i64 = 3
 pub const CLASS_DB_API_NONE: i64 = 4
 pub fn ClassDB.get_class_list(obj: ClassDB) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("get_class_list").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -51,7 +56,7 @@ pub fn ClassDB.get_class_list(obj: ClassDB) -> Vec<str> needs { gdblood_sys.GdEx
 }
 pub fn ClassDB.get_inheriters_from_class(obj: ClassDB, class: str) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("get_inheriters_from_class").view_of(), 1761182771)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
@@ -60,53 +65,53 @@ pub fn ClassDB.get_inheriters_from_class(obj: ClassDB, class: str) -> Vec<str> n
 }
 pub fn ClassDB.get_parent_class(obj: ClassDB, class: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("get_parent_class").view_of(), 1965194235)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn ClassDB.class_exists(obj: ClassDB, class: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_exists").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ClassDB.is_parent_class(obj: ClassDB, class: str, inherits: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("is_parent_class").view_of(), 471820014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(inherits).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ClassDB.can_instantiate(obj: ClassDB, class: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("can_instantiate").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ClassDB.instantiate(obj: ClassDB, class: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("instantiate").view_of(), 2760726917)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn ClassDB.class_get_api_type(obj: ClassDB, class: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_api_type").view_of(), 2475317043)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ClassDB.class_has_signal(obj: ClassDB, class: str, signal: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_has_signal").view_of(), 471820014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ClassDB.class_get_signal(obj: ClassDB, class: str, signal: str) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_signal").view_of(), 3061114238)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
@@ -114,7 +119,7 @@ pub fn ClassDB.class_get_signal(obj: ClassDB, class: str, signal: str) -> Held<V
 }
 pub fn ClassDB.class_get_signal_list(obj: ClassDB, class: str, no_inheritance: bool = false) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_signal_list").view_of(), 3504980660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -122,7 +127,7 @@ pub fn ClassDB.class_get_signal_list(obj: ClassDB, class: str, no_inheritance: b
 }
 pub fn ClassDB.class_get_property_list(obj: ClassDB, class: str, no_inheritance: bool = false) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_property_list").view_of(), 3504980660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -130,7 +135,7 @@ pub fn ClassDB.class_get_property_list(obj: ClassDB, class: str, no_inheritance:
 }
 pub fn ClassDB.class_get_property_getter(obj: ClassDB, class: str, property: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_property_getter").view_of(), 3770832642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
@@ -138,7 +143,7 @@ pub fn ClassDB.class_get_property_getter(obj: ClassDB, class: str, property: str
 }
 pub fn ClassDB.class_get_property_setter(obj: ClassDB, class: str, property: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_property_setter").view_of(), 3770832642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
@@ -147,8 +152,8 @@ pub fn ClassDB.class_get_property_setter(obj: ClassDB, class: str, property: str
 pub fn ClassDB.class_get_property<A0: IsObject>(obj: ClassDB, object: A0, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_property").view_of(), 2498641674)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
@@ -156,8 +161,8 @@ pub fn ClassDB.class_get_property<A0: IsObject>(obj: ClassDB, object: A0, proper
 pub fn ClassDB.class_set_property<A0: IsObject>(obj: ClassDB, object: A0, property: str, value: Variant) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_set_property").view_of(), 1690314931)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -165,7 +170,7 @@ pub fn ClassDB.class_set_property<A0: IsObject>(obj: ClassDB, object: A0, proper
 }
 pub fn ClassDB.class_get_property_default_value(obj: ClassDB, class: str, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_property_default_value").view_of(), 2718203076)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
@@ -173,7 +178,7 @@ pub fn ClassDB.class_get_property_default_value(obj: ClassDB, class: str, proper
 }
 pub fn ClassDB.class_has_method(obj: ClassDB, class: str, method: str, no_inheritance: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_has_method").view_of(), 3860701026)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -181,7 +186,7 @@ pub fn ClassDB.class_has_method(obj: ClassDB, class: str, method: str, no_inheri
 }
 pub fn ClassDB.class_get_method_argument_count(obj: ClassDB, class: str, method: str, no_inheritance: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_method_argument_count").view_of(), 3885694822)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -189,7 +194,7 @@ pub fn ClassDB.class_get_method_argument_count(obj: ClassDB, class: str, method:
 }
 pub fn ClassDB.class_get_method_list(obj: ClassDB, class: str, no_inheritance: bool = false) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_method_list").view_of(), 3504980660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -202,12 +207,12 @@ pub fn ClassDB.class_call_static(obj: ClassDB, class: str, method: str, varargs:
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 2 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 2 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn ClassDB.class_get_integer_constant_list(obj: ClassDB, class: str, no_inheritance: bool = false) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_integer_constant_list").view_of(), 3031669221)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
@@ -217,21 +222,21 @@ pub fn ClassDB.class_get_integer_constant_list(obj: ClassDB, class: str, no_inhe
 }
 pub fn ClassDB.class_has_integer_constant(obj: ClassDB, class: str, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_has_integer_constant").view_of(), 471820014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ClassDB.class_get_integer_constant(obj: ClassDB, class: str, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_integer_constant").view_of(), 2419549490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ClassDB.class_has_enum(obj: ClassDB, class: str, name: str, no_inheritance: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_has_enum").view_of(), 3860701026)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -239,7 +244,7 @@ pub fn ClassDB.class_has_enum(obj: ClassDB, class: str, name: str, no_inheritanc
 }
 pub fn ClassDB.class_get_enum_list(obj: ClassDB, class: str, no_inheritance: bool = false) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_enum_list").view_of(), 3031669221)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
@@ -249,7 +254,7 @@ pub fn ClassDB.class_get_enum_list(obj: ClassDB, class: str, no_inheritance: boo
 }
 pub fn ClassDB.class_get_enum_constants(obj: ClassDB, class: str, r#enum: str, no_inheritance: bool = false) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_enum_constants").view_of(), 661528303)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(r#enum).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -260,7 +265,7 @@ pub fn ClassDB.class_get_enum_constants(obj: ClassDB, class: str, r#enum: str, n
 }
 pub fn ClassDB.class_get_integer_constant_enum(obj: ClassDB, class: str, name: str, no_inheritance: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("class_get_integer_constant_enum").view_of(), 2457504236)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -269,7 +274,7 @@ pub fn ClassDB.class_get_integer_constant_enum(obj: ClassDB, class: str, name: s
 }
 pub fn ClassDB.is_class_enum_bitfield(obj: ClassDB, class: str, r#enum: str, no_inheritance: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("is_class_enum_bitfield").view_of(), 3860701026)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(r#enum).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if no_inheritance { 1 } else { 0 })
@@ -277,7 +282,7 @@ pub fn ClassDB.is_class_enum_bitfield(obj: ClassDB, class: str, r#enum: str, no_
 }
 pub fn ClassDB.is_class_enabled(obj: ClassDB, class: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ClassDB").view_of(), std.bytes.of_str("is_class_enabled").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }

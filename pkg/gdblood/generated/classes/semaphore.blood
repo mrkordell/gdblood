@@ -6,58 +6,63 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Semaphore` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Semaphore {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SEMAPHORE: str = "Semaphore"
 
-pub fn Semaphore.from_raw(raw: std.ffi.MutPtr<u8>) -> Semaphore { Semaphore { raw } }
+pub fn Semaphore.from_id(id: u64) -> Semaphore { Semaphore { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Semaphore.none() -> Semaphore { Semaphore { raw: std.ffi.MutPtr.null() } }
-pub fn Semaphore.is_null(obj: Semaphore) -> bool { obj.raw.is_null() }
-pub fn Semaphore.as_gd(obj: Semaphore) -> Gd<Semaphore> { Gd.from_raw(obj.raw) }
-pub fn Semaphore.from_gd(handle: Gd<Semaphore>) -> Semaphore { Semaphore { raw: handle.raw } }
+pub fn Semaphore.none() -> Semaphore { Semaphore { id: 0 } }
+pub fn Semaphore.is_null(obj: Semaphore) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Semaphore.is_alive(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Semaphore.as_gd(obj: Semaphore) -> Gd<Semaphore> { Gd.from_id(obj.id) }
+pub fn Semaphore.from_gd(handle: Gd<Semaphore>) -> Semaphore { Semaphore { id: handle.id } }
 pub fn Semaphore.new() -> Ref<Semaphore> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Semaphore")
-    adopt_ref(Semaphore.from_raw(_raw), _raw)
+    let _id = construct_id("Semaphore")
+    adopt_ref(Semaphore.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Semaphore.retain(obj: Semaphore) -> Ref<Semaphore> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Semaphore` if it is one.
 pub fn Semaphore.downcast(obj: Object) -> Option<Semaphore> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Semaphore") { .Some(Semaphore { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Semaphore") { .Some(Semaphore { id: obj.id }) } else { .None }
 }
-pub fn Semaphore.as_ref_counted(obj: Semaphore) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Semaphore.as_object(obj: Semaphore) -> Object { Object { raw: obj.raw } }
+pub fn Semaphore.as_ref_counted(obj: Semaphore) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Semaphore.as_object(obj: Semaphore) -> Object { Object { id: obj.id } }
 
 impl IsObject for Semaphore { fn to_object(x: Semaphore) -> Object { Semaphore.as_object(x) } }
 impl GodotType for Semaphore {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Semaphore" }
-    fn to_variant(x: Semaphore) -> Variant { .Object(Semaphore.as_object(x)) }
+    fn to_variant(move x: Semaphore) -> Variant { .Object(Semaphore.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Semaphore> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Semaphore.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Semaphore.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Semaphore.wait(obj: Semaphore) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Semaphore").view_of(), std.bytes.of_str("wait").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Semaphore.try_wait(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Semaphore").view_of(), std.bytes.of_str("try_wait").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Semaphore.post(obj: Semaphore, count: i64 = 1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Semaphore").view_of(), std.bytes.of_str("post").view_of(), 1667783136)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), count)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, count)
 }
 
 // Inherited from RefCounted.
-pub fn Semaphore.init_ref(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Semaphore.reference(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Semaphore.unreference(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Semaphore.get_reference_count(obj: Semaphore) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Semaphore.init_ref(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Semaphore.reference(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Semaphore.unreference(obj: Semaphore) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Semaphore.get_reference_count(obj: Semaphore) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

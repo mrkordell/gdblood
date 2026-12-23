@@ -6,53 +6,58 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TriangleMesh` (inherits `RefCounted`).
 @derive(Copy)
 pub struct TriangleMesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TRIANGLE_MESH: str = "TriangleMesh"
 
-pub fn TriangleMesh.from_raw(raw: std.ffi.MutPtr<u8>) -> TriangleMesh { TriangleMesh { raw } }
+pub fn TriangleMesh.from_id(id: u64) -> TriangleMesh { TriangleMesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TriangleMesh.none() -> TriangleMesh { TriangleMesh { raw: std.ffi.MutPtr.null() } }
-pub fn TriangleMesh.is_null(obj: TriangleMesh) -> bool { obj.raw.is_null() }
-pub fn TriangleMesh.as_gd(obj: TriangleMesh) -> Gd<TriangleMesh> { Gd.from_raw(obj.raw) }
-pub fn TriangleMesh.from_gd(handle: Gd<TriangleMesh>) -> TriangleMesh { TriangleMesh { raw: handle.raw } }
+pub fn TriangleMesh.none() -> TriangleMesh { TriangleMesh { id: 0 } }
+pub fn TriangleMesh.is_null(obj: TriangleMesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TriangleMesh.is_alive(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TriangleMesh.as_gd(obj: TriangleMesh) -> Gd<TriangleMesh> { Gd.from_id(obj.id) }
+pub fn TriangleMesh.from_gd(handle: Gd<TriangleMesh>) -> TriangleMesh { TriangleMesh { id: handle.id } }
 pub fn TriangleMesh.new() -> Ref<TriangleMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("TriangleMesh")
-    adopt_ref(TriangleMesh.from_raw(_raw), _raw)
+    let _id = construct_id("TriangleMesh")
+    adopt_ref(TriangleMesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn TriangleMesh.retain(obj: TriangleMesh) -> Ref<TriangleMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `TriangleMesh` if it is one.
 pub fn TriangleMesh.downcast(obj: Object) -> Option<TriangleMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TriangleMesh") { .Some(TriangleMesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TriangleMesh") { .Some(TriangleMesh { id: obj.id }) } else { .None }
 }
-pub fn TriangleMesh.as_ref_counted(obj: TriangleMesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn TriangleMesh.as_object(obj: TriangleMesh) -> Object { Object { raw: obj.raw } }
+pub fn TriangleMesh.as_ref_counted(obj: TriangleMesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn TriangleMesh.as_object(obj: TriangleMesh) -> Object { Object { id: obj.id } }
 
 impl IsObject for TriangleMesh { fn to_object(x: TriangleMesh) -> Object { TriangleMesh.as_object(x) } }
 impl GodotType for TriangleMesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TriangleMesh" }
-    fn to_variant(x: TriangleMesh) -> Variant { .Object(TriangleMesh.as_object(x)) }
+    fn to_variant(move x: TriangleMesh) -> Variant { .Object(TriangleMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TriangleMesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TriangleMesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TriangleMesh.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn TriangleMesh.create_from_faces(obj: TriangleMesh, faces: Vec<Vector3>) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TriangleMesh").view_of(), std.bytes.of_str("create_from_faces").view_of(), 2637816732)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector3_array(faces)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(36)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn TriangleMesh.get_faces(obj: TriangleMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TriangleMesh").view_of(), std.bytes.of_str("get_faces").view_of(), 497664490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(36)
     let _value = read_variant_packed_vector3_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -60,7 +65,7 @@ pub fn TriangleMesh.get_faces(obj: TriangleMesh) -> Vec<Vector3> needs { gdblood
 }
 pub fn TriangleMesh.intersect_segment(obj: TriangleMesh, begin: Vector3, end: Vector3) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TriangleMesh").view_of(), std.bytes.of_str("intersect_segment").view_of(), 3648293151)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(begin.x, begin.y, begin.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(end.x, end.y, end.z)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
@@ -68,7 +73,7 @@ pub fn TriangleMesh.intersect_segment(obj: TriangleMesh, begin: Vector3, end: Ve
 }
 pub fn TriangleMesh.intersect_ray(obj: TriangleMesh, begin: Vector3, dir: Vector3) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TriangleMesh").view_of(), std.bytes.of_str("intersect_ray").view_of(), 3648293151)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(begin.x, begin.y, begin.z)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(dir.x, dir.y, dir.z)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
@@ -76,7 +81,7 @@ pub fn TriangleMesh.intersect_ray(obj: TriangleMesh, begin: Vector3, dir: Vector
 }
 
 // Inherited from RefCounted.
-pub fn TriangleMesh.init_ref(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn TriangleMesh.reference(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn TriangleMesh.unreference(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn TriangleMesh.get_reference_count(obj: TriangleMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn TriangleMesh.init_ref(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn TriangleMesh.reference(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn TriangleMesh.unreference(obj: TriangleMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn TriangleMesh.get_reference_count(obj: TriangleMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

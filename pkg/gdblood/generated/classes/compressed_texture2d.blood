@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CompressedTexture2D` (inherits `Texture2D`).
 @derive(Copy)
 pub struct CompressedTexture2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_COMPRESSED_TEXTURE2D: str = "CompressedTexture2D"
 
-pub fn CompressedTexture2D.from_raw(raw: std.ffi.MutPtr<u8>) -> CompressedTexture2D { CompressedTexture2D { raw } }
+pub fn CompressedTexture2D.from_id(id: u64) -> CompressedTexture2D { CompressedTexture2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CompressedTexture2D.none() -> CompressedTexture2D { CompressedTexture2D { raw: std.ffi.MutPtr.null() } }
-pub fn CompressedTexture2D.is_null(obj: CompressedTexture2D) -> bool { obj.raw.is_null() }
-pub fn CompressedTexture2D.as_gd(obj: CompressedTexture2D) -> Gd<CompressedTexture2D> { Gd.from_raw(obj.raw) }
-pub fn CompressedTexture2D.from_gd(handle: Gd<CompressedTexture2D>) -> CompressedTexture2D { CompressedTexture2D { raw: handle.raw } }
+pub fn CompressedTexture2D.none() -> CompressedTexture2D { CompressedTexture2D { id: 0 } }
+pub fn CompressedTexture2D.is_null(obj: CompressedTexture2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CompressedTexture2D.is_alive(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CompressedTexture2D.as_gd(obj: CompressedTexture2D) -> Gd<CompressedTexture2D> { Gd.from_id(obj.id) }
+pub fn CompressedTexture2D.from_gd(handle: Gd<CompressedTexture2D>) -> CompressedTexture2D { CompressedTexture2D { id: handle.id } }
 pub fn CompressedTexture2D.new() -> Ref<CompressedTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("CompressedTexture2D")
-    adopt_ref(CompressedTexture2D.from_raw(_raw), _raw)
+    let _id = construct_id("CompressedTexture2D")
+    adopt_ref(CompressedTexture2D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn CompressedTexture2D.retain(obj: CompressedTexture2D) -> Ref<CompressedTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `CompressedTexture2D` if it is one.
 pub fn CompressedTexture2D.downcast(obj: Object) -> Option<CompressedTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CompressedTexture2D") { .Some(CompressedTexture2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CompressedTexture2D") { .Some(CompressedTexture2D { id: obj.id }) } else { .None }
 }
-pub fn CompressedTexture2D.as_texture2d(obj: CompressedTexture2D) -> Texture2D { Texture2D { raw: obj.raw } }
-pub fn CompressedTexture2D.as_texture(obj: CompressedTexture2D) -> Texture { Texture { raw: obj.raw } }
-pub fn CompressedTexture2D.as_resource(obj: CompressedTexture2D) -> Resource { Resource { raw: obj.raw } }
-pub fn CompressedTexture2D.as_ref_counted(obj: CompressedTexture2D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn CompressedTexture2D.as_object(obj: CompressedTexture2D) -> Object { Object { raw: obj.raw } }
+pub fn CompressedTexture2D.as_texture2d(obj: CompressedTexture2D) -> Texture2D { Texture2D { id: obj.id } }
+pub fn CompressedTexture2D.as_texture(obj: CompressedTexture2D) -> Texture { Texture { id: obj.id } }
+pub fn CompressedTexture2D.as_resource(obj: CompressedTexture2D) -> Resource { Resource { id: obj.id } }
+pub fn CompressedTexture2D.as_ref_counted(obj: CompressedTexture2D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn CompressedTexture2D.as_object(obj: CompressedTexture2D) -> Object { Object { id: obj.id } }
 
 impl IsTexture2D for CompressedTexture2D { fn to_texture2d(x: CompressedTexture2D) -> Texture2D { CompressedTexture2D.as_texture2d(x) } }
 impl IsTexture for CompressedTexture2D { fn to_texture(x: CompressedTexture2D) -> Texture { CompressedTexture2D.as_texture(x) } }
@@ -43,21 +48,21 @@ impl IsObject for CompressedTexture2D { fn to_object(x: CompressedTexture2D) -> 
 impl GodotType for CompressedTexture2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CompressedTexture2D" }
-    fn to_variant(x: CompressedTexture2D) -> Variant { .Object(CompressedTexture2D.as_object(x)) }
+    fn to_variant(move x: CompressedTexture2D) -> Variant { .Object(CompressedTexture2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CompressedTexture2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CompressedTexture2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CompressedTexture2D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn CompressedTexture2D.load(obj: CompressedTexture2D, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CompressedTexture2D").view_of(), std.bytes.of_str("load").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn CompressedTexture2D.get_load_path(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CompressedTexture2D").view_of(), std.bytes.of_str("get_load_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
@@ -65,46 +70,46 @@ pub fn CompressedTexture2D.on_changed<T: Class + std.Storable + std.Portable>(ob
 pub fn CompressedTexture2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: CompressedTexture2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CompressedTexture2D.as_object(obj), "CompressedTexture2D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Texture2D.
-pub fn CompressedTexture2D.get_format(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_mipmap_count(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_width(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_height(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_size(obj: CompressedTexture2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.has_alpha(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.has_mipmaps(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.draw(obj: CompressedTexture2D, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_raw(obj.raw), canvas_item, position, modulate, transpose) }
-pub fn CompressedTexture2D.draw_rect(obj: CompressedTexture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_raw(obj.raw), canvas_item, rect, tile, modulate, transpose) }
-pub fn CompressedTexture2D.draw_rect_region(obj: CompressedTexture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_raw(obj.raw), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn CompressedTexture2D.get_image(obj: CompressedTexture2D) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.create_placeholder(obj: CompressedTexture2D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_raw(obj.raw)) }
+pub fn CompressedTexture2D.get_format(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_mipmap_count(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_width(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_height(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_size(obj: CompressedTexture2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.has_alpha(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.has_mipmaps(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.draw(obj: CompressedTexture2D, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_id(obj.id), canvas_item, position, modulate, transpose) }
+pub fn CompressedTexture2D.draw_rect(obj: CompressedTexture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_id(obj.id), canvas_item, rect, tile, modulate, transpose) }
+pub fn CompressedTexture2D.draw_rect_region(obj: CompressedTexture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_id(obj.id), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn CompressedTexture2D.get_image(obj: CompressedTexture2D) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_id(obj.id)) }
+pub fn CompressedTexture2D.create_placeholder(obj: CompressedTexture2D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_id(obj.id)) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn CompressedTexture2D.set_path(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedTexture2D.take_over_path(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedTexture2D.get_path(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.set_path_cache(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn CompressedTexture2D.set_name(obj: CompressedTexture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn CompressedTexture2D.get_name(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_rid(obj: CompressedTexture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.set_local_to_scene(obj: CompressedTexture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn CompressedTexture2D.is_local_to_scene(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_local_scene(obj: CompressedTexture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.setup_local_to_scene(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.reset_state(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.set_id_for_path(obj: CompressedTexture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn CompressedTexture2D.get_id_for_path(obj: CompressedTexture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn CompressedTexture2D.is_built_in(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.set_scene_unique_id(obj: CompressedTexture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn CompressedTexture2D.get_scene_unique_id(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.emit_changed(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.duplicate(obj: CompressedTexture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn CompressedTexture2D.duplicate_deep(obj: CompressedTexture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn CompressedTexture2D.copy_from_resource<A0: IsResource>(obj: CompressedTexture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn CompressedTexture2D.set_path(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn CompressedTexture2D.take_over_path(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn CompressedTexture2D.get_path(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.set_path_cache(obj: CompressedTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn CompressedTexture2D.set_name(obj: CompressedTexture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn CompressedTexture2D.get_name(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_rid(obj: CompressedTexture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.set_local_to_scene(obj: CompressedTexture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn CompressedTexture2D.is_local_to_scene(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_local_scene(obj: CompressedTexture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.setup_local_to_scene(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.reset_state(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.set_id_for_path(obj: CompressedTexture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn CompressedTexture2D.get_id_for_path(obj: CompressedTexture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn CompressedTexture2D.is_built_in(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.set_scene_unique_id(obj: CompressedTexture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn CompressedTexture2D.get_scene_unique_id(obj: CompressedTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.emit_changed(obj: CompressedTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn CompressedTexture2D.duplicate(obj: CompressedTexture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn CompressedTexture2D.duplicate_deep(obj: CompressedTexture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn CompressedTexture2D.copy_from_resource<A0: IsResource>(obj: CompressedTexture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn CompressedTexture2D.init_ref(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.reference(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.unreference(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn CompressedTexture2D.get_reference_count(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn CompressedTexture2D.init_ref(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn CompressedTexture2D.reference(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn CompressedTexture2D.unreference(obj: CompressedTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn CompressedTexture2D.get_reference_count(obj: CompressedTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Window` (inherits `Viewport`).
 @derive(Copy)
 pub struct Window {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WINDOW: str = "Window"
 
-pub fn Window.from_raw(raw: std.ffi.MutPtr<u8>) -> Window { Window { raw } }
+pub fn Window.from_id(id: u64) -> Window { Window { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Window.none() -> Window { Window { raw: std.ffi.MutPtr.null() } }
-pub fn Window.is_null(obj: Window) -> bool { obj.raw.is_null() }
-pub fn Window.as_gd(obj: Window) -> Gd<Window> { Gd.from_raw(obj.raw) }
-pub fn Window.from_gd(handle: Gd<Window>) -> Window { Window { raw: handle.raw } }
+pub fn Window.none() -> Window { Window { id: 0 } }
+pub fn Window.is_null(obj: Window) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Window.is_alive(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Window.as_gd(obj: Window) -> Gd<Window> { Gd.from_id(obj.id) }
+pub fn Window.from_gd(handle: Gd<Window>) -> Window { Window { id: handle.id } }
 pub fn Window.new() -> Window needs { gdblood_sys.GdExtensionDispatch } {
-    Window.from_raw(construct_raw("Window"))
+    Window.from_id(construct_id("Window"))
 }
 /// Returns the object as `Window` if it is one.
 pub fn Window.downcast(obj: Object) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Window") { .Some(Window { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Window") { .Some(Window { id: obj.id }) } else { .None }
 }
-pub fn Window.as_viewport(obj: Window) -> Viewport { Viewport { raw: obj.raw } }
-pub fn Window.as_node(obj: Window) -> Node { Node { raw: obj.raw } }
-pub fn Window.as_object(obj: Window) -> Object { Object { raw: obj.raw } }
+pub fn Window.as_viewport(obj: Window) -> Viewport { Viewport { id: obj.id } }
+pub fn Window.as_node(obj: Window) -> Node { Node { id: obj.id } }
+pub fn Window.as_object(obj: Window) -> Object { Object { id: obj.id } }
 
 impl IsNode for Window { fn to_node(x: Window) -> Node { Window.as_node(x) } }
 impl IsObject for Window { fn to_object(x: Window) -> Object { Window.as_object(x) } }
 impl GodotType for Window {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Window" }
-    fn to_variant(x: Window) -> Variant { .Object(Window.as_object(x)) }
+    fn to_variant(move x: Window) -> Variant { .Object(Window.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Window> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Window.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Window.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -102,326 +107,326 @@ pub const SIGNAL_WINDOW_OUTPUT_MAX_LINEAR_VALUE_CHANGED: str = "output_max_linea
 pub const VIRTUAL_HASH_WINDOW_GET_CONTENTS_MINIMUM_SIZE: u32 = 3341600327
 pub fn Window.set_title(obj: Window, title: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_title").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_title(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_title").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Window.set_initial_position(obj: Window, initial_position: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_initial_position").view_of(), 4084468099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), initial_position)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, initial_position)
 }
 pub fn Window.get_initial_position(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_initial_position").view_of(), 4294066647)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_current_screen(obj: Window, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_current_screen").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn Window.get_current_screen(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_current_screen").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_position(obj: Window, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_position").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_position(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_position").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.move_to_center(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("move_to_center").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.set_size(obj: Window, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_size").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_size(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_size").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.reset_size(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("reset_size").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.get_position_with_decorations(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_position_with_decorations").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.get_size_with_decorations(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_size_with_decorations").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.set_max_size(obj: Window, max_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_max_size").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(max_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_max_size(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_max_size").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.set_min_size(obj: Window, min_size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_min_size").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(min_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_min_size(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_min_size").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.set_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_mode").view_of(), 3095236531)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Window.get_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_mode").view_of(), 2566346114)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_flag(obj: Window, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_flag").view_of(), 3426449779)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_flag(obj: Window, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_flag").view_of(), 3062752289)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.set_hdr_output_requested(obj: Window, requested: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_hdr_output_requested").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if requested { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if requested { 1 } else { 0 })
 }
 pub fn Window.is_hdr_output_requested(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_hdr_output_requested").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.get_output_max_linear_value(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_output_max_linear_value").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Window.is_maximize_allowed(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_maximize_allowed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.request_attention(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("request_attention").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.set_taskbar_progress_value(obj: Window, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_taskbar_progress_value").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), value)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, value)
 }
 pub fn Window.set_taskbar_progress_state(obj: Window, state: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_taskbar_progress_state").view_of(), 824071031)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, state)
 }
 pub fn Window.move_to_foreground(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("move_to_foreground").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.set_visible(obj: Window, visible: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if visible { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if visible { 1 } else { 0 })
 }
 pub fn Window.is_visible(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_visible").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.hide(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("hide").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.show(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("show").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.set_transient(obj: Window, transient: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_transient").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if transient { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if transient { 1 } else { 0 })
 }
 pub fn Window.is_transient(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_transient").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_transient_to_focused(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_transient_to_focused").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Window.is_transient_to_focused(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_transient_to_focused").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_exclusive(obj: Window, exclusive: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_exclusive").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if exclusive { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if exclusive { 1 } else { 0 })
 }
 pub fn Window.is_exclusive(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_exclusive").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_unparent_when_invisible(obj: Window, unparent: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_unparent_when_invisible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if unparent { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if unparent { 1 } else { 0 })
 }
 pub fn Window.can_draw(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("can_draw").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.has_focus(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_focus").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.grab_focus(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("grab_focus").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.start_drag(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("start_drag").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.start_resize(obj: Window, edge: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("start_resize").view_of(), 122288853)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), edge)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, edge)
 }
 pub fn Window.set_ime_active(obj: Window, active: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_ime_active").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if active { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if active { 1 } else { 0 })
 }
 pub fn Window.set_ime_position(obj: Window, position: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_ime_position").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.is_embedded(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_embedded").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.get_contents_minimum_size(obj: Window) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_contents_minimum_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Window.set_force_native(obj: Window, force_native: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_force_native").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if force_native { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if force_native { 1 } else { 0 })
 }
 pub fn Window.get_force_native(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_force_native").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_content_scale_size(obj: Window, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_content_scale_size").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_content_scale_size(obj: Window) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_content_scale_size").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Window.set_content_scale_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_content_scale_mode").view_of(), 2937716473)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Window.get_content_scale_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_content_scale_mode").view_of(), 161585230)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_content_scale_aspect(obj: Window, aspect: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_content_scale_aspect").view_of(), 2370399418)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), aspect)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, aspect)
 }
 pub fn Window.get_content_scale_aspect(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_content_scale_aspect").view_of(), 4158790715)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_content_scale_stretch(obj: Window, stretch: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_content_scale_stretch").view_of(), 349355940)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), stretch)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, stretch)
 }
 pub fn Window.get_content_scale_stretch(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_content_scale_stretch").view_of(), 536857316)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_nonclient_area(obj: Window, area: Rect2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_nonclient_area").view_of(), 1763793166)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(area)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_nonclient_area(obj: Window) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_nonclient_area").view_of(), 410525958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2i()
 }
 pub fn Window.set_keep_title_visible(obj: Window, title_visible: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_keep_title_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if title_visible { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if title_visible { 1 } else { 0 })
 }
 pub fn Window.get_keep_title_visible(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_keep_title_visible").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_content_scale_factor(obj: Window, factor: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_content_scale_factor").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), factor)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, factor)
 }
 pub fn Window.get_content_scale_factor(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_content_scale_factor").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Window.set_mouse_passthrough_polygon(obj: Window, polygon: Vec<Vector2>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_mouse_passthrough_polygon").view_of(), 1509147220)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_mouse_passthrough_polygon(obj: Window) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_mouse_passthrough_polygon").view_of(), 2961356807)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(35)
     let _value = read_variant_packed_vector2_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -429,169 +434,161 @@ pub fn Window.get_mouse_passthrough_polygon(obj: Window) -> Vec<Vector2> needs {
 }
 pub fn Window.set_wrap_controls(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_wrap_controls").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Window.is_wrapping_controls(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_wrapping_controls").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.child_controls_changed(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("child_controls_changed").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.set_theme<A0: IsTheme>(obj: Window, theme: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _theme = IsTheme.to_theme(theme)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_theme").view_of(), 2326690814)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_theme.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _theme.id)
 }
 pub fn Window.get_theme(obj: Window) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme").view_of(), 3846893731)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Theme.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Theme.from_id(_id), _id)) }
 }
 pub fn Window.set_theme_type_variation(obj: Window, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_theme_type_variation").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_theme_type_variation(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_type_variation").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Window.begin_bulk_theme_override(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("begin_bulk_theme_override").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.end_bulk_theme_override(obj: Window) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("end_bulk_theme_override").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Window.add_theme_icon_override<A1: IsTexture2D>(obj: Window, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_icon_override").view_of(), 1373065600)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.add_theme_stylebox_override<A1: IsStyleBox>(obj: Window, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _stylebox = IsStyleBox.to_style_box(stylebox)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_stylebox_override").view_of(), 4188838905)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stylebox.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stylebox.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.add_theme_font_override<A1: IsFont>(obj: Window, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_font_override").view_of(), 3518018674)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.add_theme_font_size_override(obj: Window, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_font_size_override").view_of(), 2415702435)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.add_theme_color_override(obj: Window, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_color_override").view_of(), 4260178595)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.add_theme_constant_override(obj: Window, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("add_theme_constant_override").view_of(), 2415702435)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(constant)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_icon_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_icon_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_stylebox_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_stylebox_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_font_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_font_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_font_size_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_font_size_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_color_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_color_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.remove_theme_constant_override(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("remove_theme_constant_override").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_theme_icon(obj: Window, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_icon").view_of(), 3163973443)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn Window.get_theme_stylebox(obj: Window, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_stylebox").view_of(), 604739069)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(StyleBox.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(StyleBox.from_id(_id), _id)) }
 }
 pub fn Window.get_theme_font(obj: Window, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_font").view_of(), 2826986490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Font.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Font.from_id(_id), _id)) }
 }
 pub fn Window.get_theme_font_size(obj: Window, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_font_size").view_of(), 1327056374)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Window.get_theme_color(obj: Window, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_color").view_of(), 2798751242)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -599,196 +596,192 @@ pub fn Window.get_theme_color(obj: Window, name: str, theme_type: str = "") -> C
 }
 pub fn Window.get_theme_constant(obj: Window, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_constant").view_of(), 1327056374)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Window.has_theme_icon_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_icon_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_stylebox_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_stylebox_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_font_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_font_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_font_size_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_font_size_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_color_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_color_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_constant_override(obj: Window, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_constant_override").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_icon(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_icon").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_stylebox(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_stylebox").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_font(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_font").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_font_size(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_font_size").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_color(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_color").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.has_theme_constant(obj: Window, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("has_theme_constant").view_of(), 866386512)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(theme_type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Window.get_theme_default_base_scale(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_default_base_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Window.get_theme_default_font(obj: Window) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_default_font").view_of(), 3229501585)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Font.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Font.from_id(_id), _id)) }
 }
 pub fn Window.get_theme_default_font_size(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_theme_default_font_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.get_window_id(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_window_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.set_accessibility_name(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_accessibility_name").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_accessibility_name(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_accessibility_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Window.set_accessibility_description(obj: Window, description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_accessibility_description").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.get_accessibility_description(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_accessibility_description").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Window.get_focused_window() -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_focused_window").view_of(), 1835468782)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Window.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Window.from_id(_id)) }
 }
 pub fn Window.set_layout_direction(obj: Window, direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_layout_direction").view_of(), 3094704184)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), direction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, direction)
 }
 pub fn Window.get_layout_direction(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("get_layout_direction").view_of(), 3909617982)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Window.is_layout_rtl(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_layout_rtl").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_auto_translate(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_auto_translate").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Window.is_auto_translating(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_auto_translating").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.set_use_font_oversampling(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("set_use_font_oversampling").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Window.is_using_font_oversampling(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("is_using_font_oversampling").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Window.popup(obj: Window, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup").view_of(), 1680304321)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.popup_on_parent(obj: Window, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_on_parent").view_of(), 1763793166)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(parent_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.popup_centered(obj: Window, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_centered").view_of(), 3447975422)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(minsize)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.popup_centered_ratio(obj: Window, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_centered_ratio").view_of(), 1014814997)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), ratio)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ratio)
 }
 pub fn Window.popup_centered_clamped(obj: Window, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_centered_clamped").view_of(), 2613752477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(minsize)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(fallback_ratio)
@@ -797,8 +790,8 @@ pub fn Window.popup_centered_clamped(obj: Window, minsize: Vector2i = Vector2i {
 pub fn Window.popup_exclusive<A0: IsNode>(obj: Window, from_node: A0, rect: Rect2i = Rect2i { position: Vector2i { x: 0, y: 0 }, size: Vector2i { x: 0, y: 0 } }) needs { gdblood_sys.GdExtensionDispatch } {
     let _from_node = IsNode.to_node(from_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_exclusive").view_of(), 2134721627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_from_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_from_node.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -806,8 +799,8 @@ pub fn Window.popup_exclusive<A0: IsNode>(obj: Window, from_node: A0, rect: Rect
 pub fn Window.popup_exclusive_on_parent<A0: IsNode>(obj: Window, from_node: A0, parent_rect: Rect2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _from_node = IsNode.to_node(from_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_exclusive_on_parent").view_of(), 2344671043)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_from_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_from_node.id)
     stage_rect2i(parent_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -815,8 +808,8 @@ pub fn Window.popup_exclusive_on_parent<A0: IsNode>(obj: Window, from_node: A0, 
 pub fn Window.popup_exclusive_centered<A0: IsNode>(obj: Window, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _from_node = IsNode.to_node(from_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_exclusive_centered").view_of(), 3357594017)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_from_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_from_node.id)
     stage_vector2i(minsize)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -824,16 +817,16 @@ pub fn Window.popup_exclusive_centered<A0: IsNode>(obj: Window, from_node: A0, m
 pub fn Window.popup_exclusive_centered_ratio<A0: IsNode>(obj: Window, from_node: A0, ratio: f64 = 0.8) needs { gdblood_sys.GdExtensionDispatch } {
     let _from_node = IsNode.to_node(from_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_exclusive_centered_ratio").view_of(), 2284776287)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_from_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_from_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(ratio)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Window.popup_exclusive_centered_clamped<A0: IsNode>(obj: Window, from_node: A0, minsize: Vector2i = Vector2i { x: 0, y: 0 }, fallback_ratio: f64 = 0.75) needs { gdblood_sys.GdExtensionDispatch } {
     let _from_node = IsNode.to_node(from_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Window").view_of(), std.bytes.of_str("popup_exclusive_centered_clamped").view_of(), 2612708785)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_from_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_from_node.id)
     stage_vector2i(minsize)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(fallback_ratio)
@@ -886,257 +879,257 @@ pub fn Window.on_editor_description_changed<T: Class + std.Storable + std.Portab
 pub fn Window.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Window, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Window.as_object(obj), "Window", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Viewport.
-pub fn Window.set_world_2d<A0: IsWorld2D>(obj: Window, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_raw(obj.raw), world_2d) }
-pub fn Window.get_world_2d(obj: Window) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.find_world_2d(obj: Window) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_canvas_transform(obj: Window, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn Window.get_canvas_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_global_canvas_transform(obj: Window, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_raw(obj.raw), xform) }
-pub fn Window.get_global_canvas_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_stretch_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_final_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_screen_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_visible_rect(obj: Window) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_transparent_background(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.has_transparent_background(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_hdr_2d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_hdr_2d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_msaa_2d(obj: Window, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_raw(obj.raw), msaa) }
-pub fn Window.get_msaa_2d(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_msaa_3d(obj: Window, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_raw(obj.raw), msaa) }
-pub fn Window.get_msaa_3d(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_screen_space_aa(obj: Window, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_raw(obj.raw), screen_space_aa) }
-pub fn Window.get_screen_space_aa(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_taa(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_taa(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_debanding(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_debanding(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_occlusion_culling(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_occlusion_culling(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_debug_draw(obj: Window, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_raw(obj.raw), debug_draw) }
-pub fn Window.get_debug_draw(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_oversampling(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_oversampling(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_oversampling_override(obj: Window, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_raw(obj.raw), oversampling) }
-pub fn Window.get_oversampling_override(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_oversampling(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_render_info(obj: Window, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_raw(obj.raw), r#type, info) }
-pub fn Window.get_texture(obj: Window) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_physics_object_picking(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.get_physics_object_picking(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_physics_object_picking_sort(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.get_physics_object_picking_sort(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_physics_object_picking_first_only(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.get_physics_object_picking_first_only(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_viewport_rid(obj: Window) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_raw(obj.raw)) }
-pub fn Window.push_text_input(obj: Window, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_raw(obj.raw), text) }
-pub fn Window.push_input<A0: IsInputEvent>(obj: Window, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn Window.push_unhandled_input<A0: IsInputEvent>(obj: Window, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_raw(obj.raw), event, in_local_coords) }
-pub fn Window.notify_mouse_entered(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_raw(obj.raw)) }
-pub fn Window.notify_mouse_exited(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_mouse_position(obj: Window) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_raw(obj.raw)) }
-pub fn Window.warp_mouse(obj: Window, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_raw(obj.raw), position) }
-pub fn Window.update_mouse_cursor_state(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_cancel_drag(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_get_drag_data(obj: Window) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_get_drag_description(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_set_drag_description(obj: Window, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_raw(obj.raw), description) }
-pub fn Window.gui_is_dragging(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_is_drag_successful(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_release_focus(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_get_focus_owner(obj: Window) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_raw(obj.raw)) }
-pub fn Window.gui_get_hovered_control(obj: Window) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_disable_input(obj: Window, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_raw(obj.raw), disable) }
-pub fn Window.is_input_disabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_positional_shadow_atlas_size(obj: Window, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_raw(obj.raw), size) }
-pub fn Window.get_positional_shadow_atlas_size(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_positional_shadow_atlas_16_bits(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.get_positional_shadow_atlas_16_bits(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_snap_controls_to_pixels(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_raw(obj.raw), enabled) }
-pub fn Window.is_snap_controls_to_pixels_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_snap_2d_transforms_to_pixel(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn Window.is_snap_2d_transforms_to_pixel_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_snap_2d_vertices_to_pixel(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_raw(obj.raw), enabled) }
-pub fn Window.is_snap_2d_vertices_to_pixel_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant, subdiv) }
-pub fn Window.get_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_raw(obj.raw), quadrant) }
-pub fn Window.set_input_as_handled(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_raw(obj.raw)) }
-pub fn Window.is_input_handled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_handle_input_locally(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_handling_input_locally(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_default_canvas_item_texture_filter(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw), mode) }
-pub fn Window.get_default_canvas_item_texture_filter(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_embedding_subwindows(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_embedding_subwindows(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_embedded_subwindows(obj: Window) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_drag_threshold(obj: Window, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_raw(obj.raw), threshold) }
-pub fn Window.get_drag_threshold(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_canvas_cull_mask(obj: Window, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_raw(obj.raw), mask) }
-pub fn Window.get_canvas_cull_mask(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_canvas_cull_mask_bit(obj: Window, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer, enable) }
-pub fn Window.get_canvas_cull_mask_bit(obj: Window, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_raw(obj.raw), r#layer) }
-pub fn Window.set_default_canvas_item_texture_repeat(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw), mode) }
-pub fn Window.get_default_canvas_item_texture_repeat(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_sdf_oversize(obj: Window, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_raw(obj.raw), oversize) }
-pub fn Window.get_sdf_oversize(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_sdf_scale(obj: Window, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn Window.get_sdf_scale(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_mesh_lod_threshold(obj: Window, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_raw(obj.raw), pixels) }
-pub fn Window.get_mesh_lod_threshold(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_as_audio_listener_2d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_audio_listener_2d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_audio_listener_2d(obj: Window) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_camera_2d(obj: Window) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_world_3d<A0: IsWorld3D>(obj: Window, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_raw(obj.raw), world_3d) }
-pub fn Window.get_world_3d(obj: Window) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.find_world_3d(obj: Window) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_own_world_3d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_using_own_world_3d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_audio_listener_3d(obj: Window) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.get_camera_3d(obj: Window) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_as_audio_listener_3d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_raw(obj.raw), enable) }
-pub fn Window.is_audio_listener_3d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_disable_3d(obj: Window, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_raw(obj.raw), disable) }
-pub fn Window.is_3d_disabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_use_xr(obj: Window, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_raw(obj.raw), use) }
-pub fn Window.is_using_xr(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_scaling_3d_mode(obj: Window, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_raw(obj.raw), scaling_3d_mode) }
-pub fn Window.get_scaling_3d_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_scaling_3d_scale(obj: Window, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_raw(obj.raw), scale) }
-pub fn Window.get_scaling_3d_scale(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_fsr_sharpness(obj: Window, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_raw(obj.raw), fsr_sharpness) }
-pub fn Window.get_fsr_sharpness(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_texture_mipmap_bias(obj: Window, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_raw(obj.raw), texture_mipmap_bias) }
-pub fn Window.get_texture_mipmap_bias(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_anisotropic_filtering_level(obj: Window, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_raw(obj.raw), anisotropic_filtering_level) }
-pub fn Window.get_anisotropic_filtering_level(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_vrs_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn Window.get_vrs_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_vrs_update_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_raw(obj.raw), mode) }
-pub fn Window.get_vrs_update_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_raw(obj.raw)) }
-pub fn Window.set_vrs_texture<A0: IsTexture2D>(obj: Window, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_raw(obj.raw), texture) }
-pub fn Window.get_vrs_texture(obj: Window) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_raw(obj.raw)) }
+pub fn Window.set_world_2d<A0: IsWorld2D>(obj: Window, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_2d(Viewport.from_id(obj.id), world_2d) }
+pub fn Window.get_world_2d(obj: Window) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_2d(Viewport.from_id(obj.id)) }
+pub fn Window.find_world_2d(obj: Window) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_2d(Viewport.from_id(obj.id)) }
+pub fn Window.set_canvas_transform(obj: Window, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn Window.get_canvas_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn Window.set_global_canvas_transform(obj: Window, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_global_canvas_transform(Viewport.from_id(obj.id), xform) }
+pub fn Window.get_global_canvas_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_global_canvas_transform(Viewport.from_id(obj.id)) }
+pub fn Window.get_stretch_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_stretch_transform(Viewport.from_id(obj.id)) }
+pub fn Window.get_final_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_final_transform(Viewport.from_id(obj.id)) }
+pub fn Window.get_screen_transform(obj: Window) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_transform(Viewport.from_id(obj.id)) }
+pub fn Window.get_visible_rect(obj: Window) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_visible_rect(Viewport.from_id(obj.id)) }
+pub fn Window.set_transparent_background(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_transparent_background(Viewport.from_id(obj.id), enable) }
+pub fn Window.has_transparent_background(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.has_transparent_background(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_hdr_2d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_hdr_2d(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_hdr_2d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_hdr_2d(Viewport.from_id(obj.id)) }
+pub fn Window.set_msaa_2d(obj: Window, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_2d(Viewport.from_id(obj.id), msaa) }
+pub fn Window.get_msaa_2d(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_2d(Viewport.from_id(obj.id)) }
+pub fn Window.set_msaa_3d(obj: Window, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_msaa_3d(Viewport.from_id(obj.id), msaa) }
+pub fn Window.get_msaa_3d(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_msaa_3d(Viewport.from_id(obj.id)) }
+pub fn Window.set_screen_space_aa(obj: Window, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_screen_space_aa(Viewport.from_id(obj.id), screen_space_aa) }
+pub fn Window.get_screen_space_aa(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_screen_space_aa(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_taa(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_taa(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_taa(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_taa(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_debanding(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_debanding(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_debanding(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_debanding(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_occlusion_culling(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_occlusion_culling(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_occlusion_culling(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_occlusion_culling(Viewport.from_id(obj.id)) }
+pub fn Window.set_debug_draw(obj: Window, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_debug_draw(Viewport.from_id(obj.id), debug_draw) }
+pub fn Window.get_debug_draw(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_debug_draw(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_oversampling(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_oversampling(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_oversampling(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_oversampling(Viewport.from_id(obj.id)) }
+pub fn Window.set_oversampling_override(obj: Window, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_oversampling_override(Viewport.from_id(obj.id), oversampling) }
+pub fn Window.get_oversampling_override(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling_override(Viewport.from_id(obj.id)) }
+pub fn Window.get_oversampling(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_oversampling(Viewport.from_id(obj.id)) }
+pub fn Window.get_render_info(obj: Window, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_render_info(Viewport.from_id(obj.id), r#type, info) }
+pub fn Window.get_texture(obj: Window) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture(Viewport.from_id(obj.id)) }
+pub fn Window.set_physics_object_picking(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking(Viewport.from_id(obj.id), enable) }
+pub fn Window.get_physics_object_picking(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking(Viewport.from_id(obj.id)) }
+pub fn Window.set_physics_object_picking_sort(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_sort(Viewport.from_id(obj.id), enable) }
+pub fn Window.get_physics_object_picking_sort(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_sort(Viewport.from_id(obj.id)) }
+pub fn Window.set_physics_object_picking_first_only(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_physics_object_picking_first_only(Viewport.from_id(obj.id), enable) }
+pub fn Window.get_physics_object_picking_first_only(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_physics_object_picking_first_only(Viewport.from_id(obj.id)) }
+pub fn Window.get_viewport_rid(obj: Window) -> RID needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_viewport_rid(Viewport.from_id(obj.id)) }
+pub fn Window.push_text_input(obj: Window, text: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_text_input(Viewport.from_id(obj.id), text) }
+pub fn Window.push_input<A0: IsInputEvent>(obj: Window, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn Window.push_unhandled_input<A0: IsInputEvent>(obj: Window, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Viewport.push_unhandled_input(Viewport.from_id(obj.id), event, in_local_coords) }
+pub fn Window.notify_mouse_entered(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_entered(Viewport.from_id(obj.id)) }
+pub fn Window.notify_mouse_exited(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.notify_mouse_exited(Viewport.from_id(obj.id)) }
+pub fn Window.get_mouse_position(obj: Window) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mouse_position(Viewport.from_id(obj.id)) }
+pub fn Window.warp_mouse(obj: Window, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Viewport.warp_mouse(Viewport.from_id(obj.id), position) }
+pub fn Window.update_mouse_cursor_state(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.update_mouse_cursor_state(Viewport.from_id(obj.id)) }
+pub fn Window.gui_cancel_drag(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_cancel_drag(Viewport.from_id(obj.id)) }
+pub fn Window.gui_get_drag_data(obj: Window) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_data(Viewport.from_id(obj.id)) }
+pub fn Window.gui_get_drag_description(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_drag_description(Viewport.from_id(obj.id)) }
+pub fn Window.gui_set_drag_description(obj: Window, description: str) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_set_drag_description(Viewport.from_id(obj.id), description) }
+pub fn Window.gui_is_dragging(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_dragging(Viewport.from_id(obj.id)) }
+pub fn Window.gui_is_drag_successful(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_is_drag_successful(Viewport.from_id(obj.id)) }
+pub fn Window.gui_release_focus(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_release_focus(Viewport.from_id(obj.id)) }
+pub fn Window.gui_get_focus_owner(obj: Window) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_focus_owner(Viewport.from_id(obj.id)) }
+pub fn Window.gui_get_hovered_control(obj: Window) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Viewport.gui_get_hovered_control(Viewport.from_id(obj.id)) }
+pub fn Window.set_disable_input(obj: Window, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_input(Viewport.from_id(obj.id), disable) }
+pub fn Window.is_input_disabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_disabled(Viewport.from_id(obj.id)) }
+pub fn Window.set_positional_shadow_atlas_size(obj: Window, size: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_size(Viewport.from_id(obj.id), size) }
+pub fn Window.get_positional_shadow_atlas_size(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_size(Viewport.from_id(obj.id)) }
+pub fn Window.set_positional_shadow_atlas_16_bits(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id), enable) }
+pub fn Window.get_positional_shadow_atlas_16_bits(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_16_bits(Viewport.from_id(obj.id)) }
+pub fn Window.set_snap_controls_to_pixels(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_controls_to_pixels(Viewport.from_id(obj.id), enabled) }
+pub fn Window.is_snap_controls_to_pixels_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_controls_to_pixels_enabled(Viewport.from_id(obj.id)) }
+pub fn Window.set_snap_2d_transforms_to_pixel(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_transforms_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn Window.is_snap_2d_transforms_to_pixel_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn Window.set_snap_2d_vertices_to_pixel(obj: Window, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_id(obj.id), enabled) }
+pub fn Window.is_snap_2d_vertices_to_pixel_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_id(obj.id)) }
+pub fn Window.set_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant, subdiv) }
+pub fn Window.get_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant) }
+pub fn Window.set_input_as_handled(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_input_as_handled(Viewport.from_id(obj.id)) }
+pub fn Window.is_input_handled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_input_handled(Viewport.from_id(obj.id)) }
+pub fn Window.set_handle_input_locally(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_handle_input_locally(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_handling_input_locally(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_handling_input_locally(Viewport.from_id(obj.id)) }
+pub fn Window.set_default_canvas_item_texture_filter(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_default_canvas_item_texture_filter(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_id(obj.id)) }
+pub fn Window.set_embedding_subwindows(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_embedding_subwindows(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_embedding_subwindows(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_embedding_subwindows(Viewport.from_id(obj.id)) }
+pub fn Window.get_embedded_subwindows(obj: Window) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_embedded_subwindows(Viewport.from_id(obj.id)) }
+pub fn Window.set_drag_threshold(obj: Window, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_drag_threshold(Viewport.from_id(obj.id), threshold) }
+pub fn Window.get_drag_threshold(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_drag_threshold(Viewport.from_id(obj.id)) }
+pub fn Window.set_canvas_cull_mask(obj: Window, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask(Viewport.from_id(obj.id), mask) }
+pub fn Window.get_canvas_cull_mask(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask(Viewport.from_id(obj.id)) }
+pub fn Window.set_canvas_cull_mask_bit(obj: Window, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer, enable) }
+pub fn Window.get_canvas_cull_mask_bit(obj: Window, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer) }
+pub fn Window.set_default_canvas_item_texture_repeat(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_default_canvas_item_texture_repeat(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_id(obj.id)) }
+pub fn Window.set_sdf_oversize(obj: Window, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_oversize(Viewport.from_id(obj.id), oversize) }
+pub fn Window.get_sdf_oversize(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_oversize(Viewport.from_id(obj.id)) }
+pub fn Window.set_sdf_scale(obj: Window, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_sdf_scale(Viewport.from_id(obj.id), scale) }
+pub fn Window.get_sdf_scale(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_sdf_scale(Viewport.from_id(obj.id)) }
+pub fn Window.set_mesh_lod_threshold(obj: Window, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_mesh_lod_threshold(Viewport.from_id(obj.id), pixels) }
+pub fn Window.get_mesh_lod_threshold(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_mesh_lod_threshold(Viewport.from_id(obj.id)) }
+pub fn Window.set_as_audio_listener_2d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_2d(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_audio_listener_2d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn Window.get_audio_listener_2d(obj: Window) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_2d(Viewport.from_id(obj.id)) }
+pub fn Window.get_camera_2d(obj: Window) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_2d(Viewport.from_id(obj.id)) }
+pub fn Window.set_world_3d<A0: IsWorld3D>(obj: Window, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_world_3d(Viewport.from_id(obj.id), world_3d) }
+pub fn Window.get_world_3d(obj: Window) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_world_3d(Viewport.from_id(obj.id)) }
+pub fn Window.find_world_3d(obj: Window) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.find_world_3d(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_own_world_3d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_own_world_3d(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_using_own_world_3d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_own_world_3d(Viewport.from_id(obj.id)) }
+pub fn Window.get_audio_listener_3d(obj: Window) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn Window.get_camera_3d(obj: Window) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_camera_3d(Viewport.from_id(obj.id)) }
+pub fn Window.set_as_audio_listener_3d(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_as_audio_listener_3d(Viewport.from_id(obj.id), enable) }
+pub fn Window.is_audio_listener_3d(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_audio_listener_3d(Viewport.from_id(obj.id)) }
+pub fn Window.set_disable_3d(obj: Window, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_disable_3d(Viewport.from_id(obj.id), disable) }
+pub fn Window.is_3d_disabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_3d_disabled(Viewport.from_id(obj.id)) }
+pub fn Window.set_use_xr(obj: Window, use: bool) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_use_xr(Viewport.from_id(obj.id), use) }
+pub fn Window.is_using_xr(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Viewport.is_using_xr(Viewport.from_id(obj.id)) }
+pub fn Window.set_scaling_3d_mode(obj: Window, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_mode(Viewport.from_id(obj.id), scaling_3d_mode) }
+pub fn Window.get_scaling_3d_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_scaling_3d_scale(obj: Window, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_scaling_3d_scale(Viewport.from_id(obj.id), scale) }
+pub fn Window.get_scaling_3d_scale(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_scaling_3d_scale(Viewport.from_id(obj.id)) }
+pub fn Window.set_fsr_sharpness(obj: Window, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_fsr_sharpness(Viewport.from_id(obj.id), fsr_sharpness) }
+pub fn Window.get_fsr_sharpness(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_fsr_sharpness(Viewport.from_id(obj.id)) }
+pub fn Window.set_texture_mipmap_bias(obj: Window, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_texture_mipmap_bias(Viewport.from_id(obj.id), texture_mipmap_bias) }
+pub fn Window.get_texture_mipmap_bias(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_texture_mipmap_bias(Viewport.from_id(obj.id)) }
+pub fn Window.set_anisotropic_filtering_level(obj: Window, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_anisotropic_filtering_level(Viewport.from_id(obj.id), anisotropic_filtering_level) }
+pub fn Window.get_anisotropic_filtering_level(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_anisotropic_filtering_level(Viewport.from_id(obj.id)) }
+pub fn Window.set_vrs_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_mode(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_vrs_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_vrs_update_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_update_mode(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_vrs_update_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_update_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_vrs_texture<A0: IsTexture2D>(obj: Window, texture: A0) needs { gdblood_sys.GdExtensionDispatch } { Viewport.set_vrs_texture(Viewport.from_id(obj.id), texture) }
+pub fn Window.get_vrs_texture(obj: Window) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Viewport.get_vrs_texture(Viewport.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn Window.add_sibling<A0: IsNode>(obj: Window, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn Window.set_name(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn Window.get_name(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn Window.add_child<A0: IsNode>(obj: Window, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn Window.remove_child<A0: IsNode>(obj: Window, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn Window.reparent<A0: IsNode>(obj: Window, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn Window.get_child_count(obj: Window, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn Window.get_children(obj: Window, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn Window.get_child(obj: Window, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn Window.has_node(obj: Window, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn Window.get_node(obj: Window, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn Window.get_node_or_null(obj: Window, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn Window.get_parent(obj: Window) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn Window.find_child(obj: Window, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn Window.find_children(obj: Window, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn Window.find_parent(obj: Window, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn Window.has_node_and_resource(obj: Window, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Window.get_node_and_resource(obj: Window, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Window.is_inside_tree(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn Window.is_part_of_edited_scene(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn Window.is_ancestor_of<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn Window.is_greater_than<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn Window.get_path(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn Window.get_path_to<A0: IsNode>(obj: Window, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn Window.add_to_group(obj: Window, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn Window.remove_from_group(obj: Window, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn Window.is_in_group(obj: Window, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn Window.move_child<A0: IsNode>(obj: Window, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn Window.get_groups(obj: Window) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn Window.set_owner<A0: IsNode>(obj: Window, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn Window.get_owner(obj: Window) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn Window.get_index(obj: Window, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn Window.print_tree(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn Window.print_tree_pretty(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn Window.get_tree_string(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn Window.get_tree_string_pretty(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn Window.set_scene_file_path(obj: Window, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn Window.get_scene_file_path(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn Window.propagate_notification(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn Window.propagate_call(obj: Window, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn Window.set_physics_process(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn Window.get_physics_process_delta_time(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Window.is_physics_processing(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn Window.get_process_delta_time(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Window.set_process(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn Window.set_process_priority(obj: Window, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Window.get_process_priority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn Window.set_physics_process_priority(obj: Window, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Window.get_physics_process_priority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn Window.is_processing(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_processing_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_shortcut_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_processing_shortcut_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_unhandled_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_processing_unhandled_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_unhandled_key_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_processing_unhandled_key_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn Window.get_process_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn Window.can_process(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_thread_group(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn Window.get_process_thread_group(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_thread_messages(obj: Window, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn Window.get_process_thread_messages(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_thread_group_order(obj: Window, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn Window.get_process_thread_group_order(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn Window.queue_accessibility_update(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn Window.get_accessibility_element(obj: Window) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn Window.set_display_folded(obj: Window, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn Window.is_displayed_folded(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn Window.set_process_internal(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_processing_internal(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Window.set_physics_process_internal(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_physics_processing_internal(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Window.set_physics_interpolation_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn Window.get_physics_interpolation_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn Window.is_physics_interpolated(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn Window.is_physics_interpolated_and_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn Window.reset_physics_interpolation(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn Window.set_auto_translate_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn Window.get_auto_translate_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn Window.can_auto_translate(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn Window.set_translation_domain_inherited(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn Window.get_window(obj: Window) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn Window.get_last_exclusive_window(obj: Window) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn Window.get_tree(obj: Window) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn Window.create_tween(obj: Window) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn Window.duplicate(obj: Window, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn Window.replace_by<A0: IsNode>(obj: Window, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn Window.set_scene_instance_load_placeholder(obj: Window, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn Window.get_scene_instance_load_placeholder(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn Window.set_editable_instance<A0: IsNode>(obj: Window, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn Window.is_editable_instance<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn Window.get_viewport(obj: Window) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn Window.queue_free(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn Window.request_ready(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn Window.is_node_ready(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn Window.set_multiplayer_authority(obj: Window, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn Window.get_multiplayer_authority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Window.is_multiplayer_authority(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Window.get_multiplayer(obj: Window) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn Window.rpc_config(obj: Window, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn Window.get_node_rpc_config(obj: Window) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn Window.set_editor_description(obj: Window, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn Window.get_editor_description(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn Window.set_unique_name_in_owner(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn Window.is_unique_name_in_owner(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn Window.atr(obj: Window, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn Window.atr_n(obj: Window, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn Window.rpc(obj: Window, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn Window.rpc_id(obj: Window, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn Window.update_configuration_warnings(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn Window.call_deferred_thread_group(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn Window.set_deferred_thread_group(obj: Window, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn Window.notify_deferred_thread_group(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn Window.call_thread_safe(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn Window.set_thread_safe(obj: Window, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn Window.notify_thread_safe(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn Window.add_sibling<A0: IsNode>(obj: Window, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Window.set_name(obj: Window, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Window.get_name(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Window.add_child<A0: IsNode>(obj: Window, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Window.remove_child<A0: IsNode>(obj: Window, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Window.reparent<A0: IsNode>(obj: Window, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Window.get_child_count(obj: Window, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Window.get_children(obj: Window, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Window.get_child(obj: Window, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Window.has_node(obj: Window, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Window.get_node(obj: Window, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Window.get_node_or_null(obj: Window, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Window.get_parent(obj: Window) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Window.find_child(obj: Window, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Window.find_children(obj: Window, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Window.find_parent(obj: Window, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Window.has_node_and_resource(obj: Window, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Window.get_node_and_resource(obj: Window, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Window.is_inside_tree(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Window.is_part_of_edited_scene(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Window.is_ancestor_of<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Window.is_greater_than<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Window.get_path(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Window.get_path_to<A0: IsNode>(obj: Window, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Window.add_to_group(obj: Window, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Window.remove_from_group(obj: Window, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Window.is_in_group(obj: Window, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Window.move_child<A0: IsNode>(obj: Window, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Window.get_groups(obj: Window) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Window.set_owner<A0: IsNode>(obj: Window, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Window.get_owner(obj: Window) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Window.get_index(obj: Window, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Window.print_tree(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Window.print_tree_pretty(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Window.get_tree_string(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Window.get_tree_string_pretty(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Window.set_scene_file_path(obj: Window, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Window.get_scene_file_path(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Window.propagate_notification(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Window.propagate_call(obj: Window, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Window.set_physics_process(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Window.get_physics_process_delta_time(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Window.is_physics_processing(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Window.get_process_delta_time(obj: Window) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Window.set_process(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Window.set_process_priority(obj: Window, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Window.get_process_priority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Window.set_physics_process_priority(obj: Window, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Window.get_physics_process_priority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Window.is_processing(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Window.set_process_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Window.is_processing_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Window.set_process_shortcut_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Window.is_processing_shortcut_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Window.set_process_unhandled_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Window.is_processing_unhandled_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Window.set_process_unhandled_key_input(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Window.is_processing_unhandled_key_input(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Window.set_process_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_process_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Window.can_process(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Window.set_process_thread_group(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Window.get_process_thread_group(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Window.set_process_thread_messages(obj: Window, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Window.get_process_thread_messages(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Window.set_process_thread_group_order(obj: Window, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Window.get_process_thread_group_order(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Window.queue_accessibility_update(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Window.get_accessibility_element(obj: Window) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Window.set_display_folded(obj: Window, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Window.is_displayed_folded(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Window.set_process_internal(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Window.is_processing_internal(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Window.set_physics_process_internal(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Window.is_physics_processing_internal(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Window.set_physics_interpolation_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_physics_interpolation_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Window.is_physics_interpolated(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Window.is_physics_interpolated_and_enabled(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Window.reset_physics_interpolation(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Window.set_auto_translate_mode(obj: Window, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_auto_translate_mode(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Window.can_auto_translate(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Window.set_translation_domain_inherited(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Window.get_window(obj: Window) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Window.get_last_exclusive_window(obj: Window) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Window.get_tree(obj: Window) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Window.create_tween(obj: Window) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Window.duplicate(obj: Window, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Window.replace_by<A0: IsNode>(obj: Window, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Window.set_scene_instance_load_placeholder(obj: Window, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Window.get_scene_instance_load_placeholder(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Window.set_editable_instance<A0: IsNode>(obj: Window, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Window.is_editable_instance<A0: IsNode>(obj: Window, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Window.get_viewport(obj: Window) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Window.queue_free(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Window.request_ready(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Window.is_node_ready(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Window.set_multiplayer_authority(obj: Window, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Window.get_multiplayer_authority(obj: Window) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Window.is_multiplayer_authority(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Window.get_multiplayer(obj: Window) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Window.rpc_config(obj: Window, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Window.get_node_rpc_config(obj: Window) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Window.set_editor_description(obj: Window, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Window.get_editor_description(obj: Window) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Window.set_unique_name_in_owner(obj: Window, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Window.is_unique_name_in_owner(obj: Window) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Window.atr(obj: Window, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Window.atr_n(obj: Window, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Window.rpc(obj: Window, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Window.rpc_id(obj: Window, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Window.update_configuration_warnings(obj: Window) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Window.call_deferred_thread_group(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Window.set_deferred_thread_group(obj: Window, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Window.notify_deferred_thread_group(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Window.call_thread_safe(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Window.set_thread_safe(obj: Window, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Window.notify_thread_safe(obj: Window, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
 
 /// Overrides `Window._get_contents_minimum_size()`.
 @inline(always)
@@ -1145,7 +1138,7 @@ pub fn Members.window_get_contents_minimum_size<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> Vector2,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_vector2(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(5)
     }

@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PrismMesh` (inherits `PrimitiveMesh`).
 @derive(Copy)
 pub struct PrismMesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PRISM_MESH: str = "PrismMesh"
 
-pub fn PrismMesh.from_raw(raw: std.ffi.MutPtr<u8>) -> PrismMesh { PrismMesh { raw } }
+pub fn PrismMesh.from_id(id: u64) -> PrismMesh { PrismMesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PrismMesh.none() -> PrismMesh { PrismMesh { raw: std.ffi.MutPtr.null() } }
-pub fn PrismMesh.is_null(obj: PrismMesh) -> bool { obj.raw.is_null() }
-pub fn PrismMesh.as_gd(obj: PrismMesh) -> Gd<PrismMesh> { Gd.from_raw(obj.raw) }
-pub fn PrismMesh.from_gd(handle: Gd<PrismMesh>) -> PrismMesh { PrismMesh { raw: handle.raw } }
+pub fn PrismMesh.none() -> PrismMesh { PrismMesh { id: 0 } }
+pub fn PrismMesh.is_null(obj: PrismMesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PrismMesh.is_alive(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PrismMesh.as_gd(obj: PrismMesh) -> Gd<PrismMesh> { Gd.from_id(obj.id) }
+pub fn PrismMesh.from_gd(handle: Gd<PrismMesh>) -> PrismMesh { PrismMesh { id: handle.id } }
 pub fn PrismMesh.new() -> Ref<PrismMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PrismMesh")
-    adopt_ref(PrismMesh.from_raw(_raw), _raw)
+    let _id = construct_id("PrismMesh")
+    adopt_ref(PrismMesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PrismMesh.retain(obj: PrismMesh) -> Ref<PrismMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PrismMesh` if it is one.
 pub fn PrismMesh.downcast(obj: Object) -> Option<PrismMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PrismMesh") { .Some(PrismMesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PrismMesh") { .Some(PrismMesh { id: obj.id }) } else { .None }
 }
-pub fn PrismMesh.as_primitive_mesh(obj: PrismMesh) -> PrimitiveMesh { PrimitiveMesh { raw: obj.raw } }
-pub fn PrismMesh.as_mesh(obj: PrismMesh) -> Mesh { Mesh { raw: obj.raw } }
-pub fn PrismMesh.as_resource(obj: PrismMesh) -> Resource { Resource { raw: obj.raw } }
-pub fn PrismMesh.as_ref_counted(obj: PrismMesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PrismMesh.as_object(obj: PrismMesh) -> Object { Object { raw: obj.raw } }
+pub fn PrismMesh.as_primitive_mesh(obj: PrismMesh) -> PrimitiveMesh { PrimitiveMesh { id: obj.id } }
+pub fn PrismMesh.as_mesh(obj: PrismMesh) -> Mesh { Mesh { id: obj.id } }
+pub fn PrismMesh.as_resource(obj: PrismMesh) -> Resource { Resource { id: obj.id } }
+pub fn PrismMesh.as_ref_counted(obj: PrismMesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PrismMesh.as_object(obj: PrismMesh) -> Object { Object { id: obj.id } }
 
 impl IsMesh for PrismMesh { fn to_mesh(x: PrismMesh) -> Mesh { PrismMesh.as_mesh(x) } }
 impl IsResource for PrismMesh { fn to_resource(x: PrismMesh) -> Resource { PrismMesh.as_resource(x) } }
@@ -42,112 +47,112 @@ impl IsObject for PrismMesh { fn to_object(x: PrismMesh) -> Object { PrismMesh.a
 impl GodotType for PrismMesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PrismMesh" }
-    fn to_variant(x: PrismMesh) -> Variant { .Object(PrismMesh.as_object(x)) }
+    fn to_variant(move x: PrismMesh) -> Variant { .Object(PrismMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PrismMesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PrismMesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PrismMesh.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn PrismMesh.set_left_to_right(obj: PrismMesh, left_to_right: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("set_left_to_right").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), left_to_right)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, left_to_right)
 }
 pub fn PrismMesh.get_left_to_right(obj: PrismMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("get_left_to_right").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn PrismMesh.set_size(obj: PrismMesh, size: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("set_size").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), size.x, size.y, size.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, size.x, size.y, size.z)
 }
 pub fn PrismMesh.get_size(obj: PrismMesh) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("get_size").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn PrismMesh.set_subdivide_width(obj: PrismMesh, segments: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("set_subdivide_width").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), segments)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, segments)
 }
 pub fn PrismMesh.get_subdivide_width(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("get_subdivide_width").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PrismMesh.set_subdivide_height(obj: PrismMesh, segments: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("set_subdivide_height").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), segments)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, segments)
 }
 pub fn PrismMesh.get_subdivide_height(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("get_subdivide_height").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PrismMesh.set_subdivide_depth(obj: PrismMesh, segments: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("set_subdivide_depth").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), segments)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, segments)
 }
 pub fn PrismMesh.get_subdivide_depth(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PrismMesh").view_of(), std.bytes.of_str("get_subdivide_depth").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PrismMesh.on_changed<T: Class + std.Storable + std.Portable>(obj: PrismMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(PrismMesh.as_object(obj), "PrismMesh", "changed", me, handler.name, flags) }
 pub fn PrismMesh.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: PrismMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(PrismMesh.as_object(obj), "PrismMesh", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from PrimitiveMesh.
-pub fn PrismMesh.set_material<A0: IsMaterial>(obj: PrismMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_raw(obj.raw), material) }
-pub fn PrismMesh.get_material(obj: PrismMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.get_mesh_arrays(obj: PrismMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.set_custom_aabb(obj: PrismMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_raw(obj.raw), aabb) }
-pub fn PrismMesh.get_custom_aabb(obj: PrismMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.set_flip_faces(obj: PrismMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_raw(obj.raw), flip_faces) }
-pub fn PrismMesh.get_flip_faces(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.set_add_uv2(obj: PrismMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_raw(obj.raw), add_uv2) }
-pub fn PrismMesh.get_add_uv2(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.set_uv2_padding(obj: PrismMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_raw(obj.raw), uv2_padding) }
-pub fn PrismMesh.get_uv2_padding(obj: PrismMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_raw(obj.raw)) }
-pub fn PrismMesh.request_update(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_raw(obj.raw)) }
+pub fn PrismMesh.set_material<A0: IsMaterial>(obj: PrismMesh, material: A0) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_material(PrimitiveMesh.from_id(obj.id), material) }
+pub fn PrismMesh.get_material(obj: PrismMesh) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_material(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.get_mesh_arrays(obj: PrismMesh) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_mesh_arrays(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.set_custom_aabb(obj: PrismMesh, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_custom_aabb(PrimitiveMesh.from_id(obj.id), aabb) }
+pub fn PrismMesh.get_custom_aabb(obj: PrismMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_custom_aabb(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.set_flip_faces(obj: PrismMesh, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_flip_faces(PrimitiveMesh.from_id(obj.id), flip_faces) }
+pub fn PrismMesh.get_flip_faces(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_flip_faces(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.set_add_uv2(obj: PrismMesh, add_uv2: bool) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_add_uv2(PrimitiveMesh.from_id(obj.id), add_uv2) }
+pub fn PrismMesh.get_add_uv2(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_add_uv2(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.set_uv2_padding(obj: PrismMesh, uv2_padding: f64) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.set_uv2_padding(PrimitiveMesh.from_id(obj.id), uv2_padding) }
+pub fn PrismMesh.get_uv2_padding(obj: PrismMesh) -> f64 needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.get_uv2_padding(PrimitiveMesh.from_id(obj.id)) }
+pub fn PrismMesh.request_update(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { PrimitiveMesh.request_update(PrimitiveMesh.from_id(obj.id)) }
 
 // Inherited from Mesh.
-pub fn PrismMesh.set_lightmap_size_hint(obj: PrismMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_raw(obj.raw), size) }
-pub fn PrismMesh.get_lightmap_size_hint(obj: PrismMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.get_aabb(obj: PrismMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.get_faces(obj: PrismMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.get_surface_count(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.surface_get_arrays(obj: PrismMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn PrismMesh.surface_get_blend_shape_arrays(obj: PrismMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn PrismMesh.surface_set_material<A1: IsMaterial>(obj: PrismMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_raw(obj.raw), surf_idx, material) }
-pub fn PrismMesh.surface_get_material(obj: PrismMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_raw(obj.raw), surf_idx) }
-pub fn PrismMesh.create_placeholder(obj: PrismMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.create_trimesh_shape(obj: PrismMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_raw(obj.raw)) }
-pub fn PrismMesh.create_convex_shape(obj: PrismMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_raw(obj.raw), clean, simplify) }
-pub fn PrismMesh.create_outline(obj: PrismMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_raw(obj.raw), margin) }
-pub fn PrismMesh.generate_triangle_mesh(obj: PrismMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_raw(obj.raw)) }
+pub fn PrismMesh.set_lightmap_size_hint(obj: PrismMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { Mesh.set_lightmap_size_hint(Mesh.from_id(obj.id), size) }
+pub fn PrismMesh.get_lightmap_size_hint(obj: PrismMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_lightmap_size_hint(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.get_aabb(obj: PrismMesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_aabb(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.get_faces(obj: PrismMesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_faces(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.get_surface_count(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Mesh.get_surface_count(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.surface_get_arrays(obj: PrismMesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn PrismMesh.surface_get_blend_shape_arrays(obj: PrismMesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_blend_shape_arrays(Mesh.from_id(obj.id), surf_idx) }
+pub fn PrismMesh.surface_set_material<A1: IsMaterial>(obj: PrismMesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_set_material(Mesh.from_id(obj.id), surf_idx, material) }
+pub fn PrismMesh.surface_get_material(obj: PrismMesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.surface_get_material(Mesh.from_id(obj.id), surf_idx) }
+pub fn PrismMesh.create_placeholder(obj: PrismMesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_placeholder(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.create_trimesh_shape(obj: PrismMesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_trimesh_shape(Mesh.from_id(obj.id)) }
+pub fn PrismMesh.create_convex_shape(obj: PrismMesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_convex_shape(Mesh.from_id(obj.id), clean, simplify) }
+pub fn PrismMesh.create_outline(obj: PrismMesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.create_outline(Mesh.from_id(obj.id), margin) }
+pub fn PrismMesh.generate_triangle_mesh(obj: PrismMesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { Mesh.generate_triangle_mesh(Mesh.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn PrismMesh.set_path(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn PrismMesh.take_over_path(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn PrismMesh.get_path(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.set_path_cache(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn PrismMesh.set_name(obj: PrismMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn PrismMesh.get_name(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.get_rid(obj: PrismMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.set_local_to_scene(obj: PrismMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn PrismMesh.is_local_to_scene(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.get_local_scene(obj: PrismMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.setup_local_to_scene(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.reset_state(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.set_id_for_path(obj: PrismMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn PrismMesh.get_id_for_path(obj: PrismMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn PrismMesh.is_built_in(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.set_scene_unique_id(obj: PrismMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn PrismMesh.get_scene_unique_id(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.emit_changed(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn PrismMesh.duplicate(obj: PrismMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn PrismMesh.duplicate_deep(obj: PrismMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn PrismMesh.copy_from_resource<A0: IsResource>(obj: PrismMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn PrismMesh.set_path(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn PrismMesh.take_over_path(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn PrismMesh.get_path(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn PrismMesh.set_path_cache(obj: PrismMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn PrismMesh.set_name(obj: PrismMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn PrismMesh.get_name(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn PrismMesh.get_rid(obj: PrismMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn PrismMesh.set_local_to_scene(obj: PrismMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn PrismMesh.is_local_to_scene(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PrismMesh.get_local_scene(obj: PrismMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn PrismMesh.setup_local_to_scene(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PrismMesh.reset_state(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn PrismMesh.set_id_for_path(obj: PrismMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn PrismMesh.get_id_for_path(obj: PrismMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn PrismMesh.is_built_in(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn PrismMesh.set_scene_unique_id(obj: PrismMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn PrismMesh.get_scene_unique_id(obj: PrismMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn PrismMesh.emit_changed(obj: PrismMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn PrismMesh.duplicate(obj: PrismMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn PrismMesh.duplicate_deep(obj: PrismMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn PrismMesh.copy_from_resource<A0: IsResource>(obj: PrismMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn PrismMesh.init_ref(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PrismMesh.reference(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PrismMesh.unreference(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PrismMesh.get_reference_count(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PrismMesh.init_ref(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PrismMesh.reference(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PrismMesh.unreference(obj: PrismMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PrismMesh.get_reference_count(obj: PrismMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

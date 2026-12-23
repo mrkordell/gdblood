@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `LightmapGI` (inherits `VisualInstance3D`).
 @derive(Copy)
 pub struct LightmapGI {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_LIGHTMAP_GI: str = "LightmapGI"
 
-pub fn LightmapGI.from_raw(raw: std.ffi.MutPtr<u8>) -> LightmapGI { LightmapGI { raw } }
+pub fn LightmapGI.from_id(id: u64) -> LightmapGI { LightmapGI { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn LightmapGI.none() -> LightmapGI { LightmapGI { raw: std.ffi.MutPtr.null() } }
-pub fn LightmapGI.is_null(obj: LightmapGI) -> bool { obj.raw.is_null() }
-pub fn LightmapGI.as_gd(obj: LightmapGI) -> Gd<LightmapGI> { Gd.from_raw(obj.raw) }
-pub fn LightmapGI.from_gd(handle: Gd<LightmapGI>) -> LightmapGI { LightmapGI { raw: handle.raw } }
+pub fn LightmapGI.none() -> LightmapGI { LightmapGI { id: 0 } }
+pub fn LightmapGI.is_null(obj: LightmapGI) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn LightmapGI.is_alive(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn LightmapGI.as_gd(obj: LightmapGI) -> Gd<LightmapGI> { Gd.from_id(obj.id) }
+pub fn LightmapGI.from_gd(handle: Gd<LightmapGI>) -> LightmapGI { LightmapGI { id: handle.id } }
 pub fn LightmapGI.new() -> LightmapGI needs { gdblood_sys.GdExtensionDispatch } {
-    LightmapGI.from_raw(construct_raw("LightmapGI"))
+    LightmapGI.from_id(construct_id("LightmapGI"))
 }
 /// Returns the object as `LightmapGI` if it is one.
 pub fn LightmapGI.downcast(obj: Object) -> Option<LightmapGI> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("LightmapGI") { .Some(LightmapGI { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("LightmapGI") { .Some(LightmapGI { id: obj.id }) } else { .None }
 }
-pub fn LightmapGI.as_visual_instance3d(obj: LightmapGI) -> VisualInstance3D { VisualInstance3D { raw: obj.raw } }
-pub fn LightmapGI.as_node3d(obj: LightmapGI) -> Node3D { Node3D { raw: obj.raw } }
-pub fn LightmapGI.as_node(obj: LightmapGI) -> Node { Node { raw: obj.raw } }
-pub fn LightmapGI.as_object(obj: LightmapGI) -> Object { Object { raw: obj.raw } }
+pub fn LightmapGI.as_visual_instance3d(obj: LightmapGI) -> VisualInstance3D { VisualInstance3D { id: obj.id } }
+pub fn LightmapGI.as_node3d(obj: LightmapGI) -> Node3D { Node3D { id: obj.id } }
+pub fn LightmapGI.as_node(obj: LightmapGI) -> Node { Node { id: obj.id } }
+pub fn LightmapGI.as_object(obj: LightmapGI) -> Object { Object { id: obj.id } }
 
 impl IsNode for LightmapGI { fn to_node(x: LightmapGI) -> Node { LightmapGI.as_node(x) } }
 impl IsObject for LightmapGI { fn to_object(x: LightmapGI) -> Object { LightmapGI.as_object(x) } }
 impl GodotType for LightmapGI {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "LightmapGI" }
-    fn to_variant(x: LightmapGI) -> Variant { .Object(LightmapGI.as_object(x)) }
+    fn to_variant(move x: LightmapGI) -> Variant { .Object(LightmapGI.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<LightmapGI> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(LightmapGI.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(LightmapGI.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -68,192 +73,186 @@ pub const LIGHTMAP_GI_ENVIRONMENT_MODE_CUSTOM_COLOR: i64 = 3
 pub fn LightmapGI.set_light_data<A0: IsLightmapGIData>(obj: LightmapGI, data: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _data = IsLightmapGIData.to_lightmap_gidata(data)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_light_data").view_of(), 1790597277)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_data.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _data.id)
 }
 pub fn LightmapGI.get_light_data(obj: LightmapGI) -> Option<Ref<LightmapGIData>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_light_data").view_of(), 290354153)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(LightmapGIData.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(LightmapGIData.from_id(_id), _id)) }
 }
 pub fn LightmapGI.set_bake_quality(obj: LightmapGI, bake_quality: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_bake_quality").view_of(), 1192215803)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), bake_quality)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, bake_quality)
 }
 pub fn LightmapGI.get_bake_quality(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_bake_quality").view_of(), 688832735)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_bounces(obj: LightmapGI, bounces: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_bounces").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), bounces)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, bounces)
 }
 pub fn LightmapGI.get_bounces(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_bounces").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_bounce_indirect_energy(obj: LightmapGI, bounce_indirect_energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_bounce_indirect_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), bounce_indirect_energy)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bounce_indirect_energy)
 }
 pub fn LightmapGI.get_bounce_indirect_energy(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_bounce_indirect_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_generate_probes(obj: LightmapGI, subdivision: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_generate_probes").view_of(), 549981046)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), subdivision)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, subdivision)
 }
 pub fn LightmapGI.get_generate_probes(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_generate_probes").view_of(), 3930596226)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_bias(obj: LightmapGI, bias: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_bias").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), bias)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bias)
 }
 pub fn LightmapGI.get_bias(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_bias").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_environment_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_environment_mode").view_of(), 2282650285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn LightmapGI.get_environment_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_environment_mode").view_of(), 4128646479)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_environment_custom_sky<A0: IsSky>(obj: LightmapGI, sky: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _sky = IsSky.to_sky(sky)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_environment_custom_sky").view_of(), 3336722921)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_sky.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _sky.id)
 }
 pub fn LightmapGI.get_environment_custom_sky(obj: LightmapGI) -> Option<Ref<Sky>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_environment_custom_sky").view_of(), 1177136966)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Sky.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Sky.from_id(_id), _id)) }
 }
 pub fn LightmapGI.set_environment_custom_color(obj: LightmapGI, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_environment_custom_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn LightmapGI.get_environment_custom_color(obj: LightmapGI) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_environment_custom_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn LightmapGI.set_environment_custom_energy(obj: LightmapGI, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_environment_custom_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), energy)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
 }
 pub fn LightmapGI.get_environment_custom_energy(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_environment_custom_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_texel_scale(obj: LightmapGI, texel_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_texel_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), texel_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, texel_scale)
 }
 pub fn LightmapGI.get_texel_scale(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_texel_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_max_texture_size(obj: LightmapGI, max_texture_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_max_texture_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_texture_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_texture_size)
 }
 pub fn LightmapGI.get_max_texture_size(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_max_texture_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_supersampling_enabled(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_supersampling_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn LightmapGI.is_supersampling_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("is_supersampling_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn LightmapGI.set_supersampling_factor(obj: LightmapGI, factor: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_supersampling_factor").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), factor)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, factor)
 }
 pub fn LightmapGI.get_supersampling_factor(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_supersampling_factor").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_use_denoiser(obj: LightmapGI, use_denoiser: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_use_denoiser").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if use_denoiser { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if use_denoiser { 1 } else { 0 })
 }
 pub fn LightmapGI.is_using_denoiser(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("is_using_denoiser").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn LightmapGI.set_denoiser_strength(obj: LightmapGI, denoiser_strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_denoiser_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), denoiser_strength)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, denoiser_strength)
 }
 pub fn LightmapGI.get_denoiser_strength(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_denoiser_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_denoiser_range(obj: LightmapGI, denoiser_range: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_denoiser_range").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), denoiser_range)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, denoiser_range)
 }
 pub fn LightmapGI.get_denoiser_range(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_denoiser_range").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_interior(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_interior").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn LightmapGI.is_interior(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("is_interior").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn LightmapGI.set_directional(obj: LightmapGI, directional: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_directional").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if directional { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if directional { 1 } else { 0 })
 }
 pub fn LightmapGI.is_directional(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("is_directional").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn LightmapGI.set_shadowmask_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_shadowmask_mode").view_of(), 3451066572)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn LightmapGI.get_shadowmask_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_shadowmask_mode").view_of(), 785478560)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn LightmapGI.set_use_texture_for_bounces(obj: LightmapGI, use_texture_for_bounces: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_use_texture_for_bounces").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if use_texture_for_bounces { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if use_texture_for_bounces { 1 } else { 0 })
 }
 pub fn LightmapGI.is_using_texture_for_bounces(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("is_using_texture_for_bounces").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn LightmapGI.set_camera_attributes<A0: IsCameraAttributes>(obj: LightmapGI, camera_attributes: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _camera_attributes = IsCameraAttributes.to_camera_attributes(camera_attributes)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("set_camera_attributes").view_of(), 2817810567)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_camera_attributes.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _camera_attributes.id)
 }
 pub fn LightmapGI.get_camera_attributes(obj: LightmapGI) -> Option<Ref<CameraAttributes>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("LightmapGI").view_of(), std.bytes.of_str("get_camera_attributes").view_of(), 3921283215)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(CameraAttributes.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(CameraAttributes.from_id(_id), _id)) }
 }
 pub fn LightmapGI.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: LightmapGI, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(LightmapGI.as_object(obj), "LightmapGI", "visibility_changed", me, handler.name, flags) }
 pub fn LightmapGI.on_ready<T: Class + std.Storable + std.Portable>(obj: LightmapGI, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(LightmapGI.as_object(obj), "LightmapGI", "ready", me, handler.name, flags) }
@@ -269,209 +268,209 @@ pub fn LightmapGI.on_editor_description_changed<T: Class + std.Storable + std.Po
 pub fn LightmapGI.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: LightmapGI, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(LightmapGI.as_object(obj), "LightmapGI", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from VisualInstance3D.
-pub fn LightmapGI.set_base(obj: LightmapGI, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_raw(obj.raw), base) }
-pub fn LightmapGI.get_base(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_raw(obj.raw)) }
-pub fn LightmapGI.get_instance(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_layer_mask(obj: LightmapGI, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_raw(obj.raw), mask) }
-pub fn LightmapGI.get_layer_mask(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_layer_mask_value(obj: LightmapGI, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number, value) }
-pub fn LightmapGI.get_layer_mask_value(obj: LightmapGI, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number) }
-pub fn LightmapGI.set_sorting_offset(obj: LightmapGI, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_raw(obj.raw), offset) }
-pub fn LightmapGI.get_sorting_offset(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_sorting_use_aabb_center(obj: LightmapGI, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw), enabled) }
-pub fn LightmapGI.is_sorting_use_aabb_center(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw)) }
-pub fn LightmapGI.get_aabb(obj: LightmapGI) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_raw(obj.raw)) }
+pub fn LightmapGI.set_base(obj: LightmapGI, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn LightmapGI.get_base(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn LightmapGI.get_instance(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn LightmapGI.set_layer_mask(obj: LightmapGI, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn LightmapGI.get_layer_mask(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn LightmapGI.set_layer_mask_value(obj: LightmapGI, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn LightmapGI.get_layer_mask_value(obj: LightmapGI, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn LightmapGI.set_sorting_offset(obj: LightmapGI, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn LightmapGI.get_sorting_offset(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn LightmapGI.set_sorting_use_aabb_center(obj: LightmapGI, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn LightmapGI.is_sorting_use_aabb_center(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn LightmapGI.get_aabb(obj: LightmapGI) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn LightmapGI.set_transform(obj: LightmapGI, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn LightmapGI.get_transform(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_position(obj: LightmapGI, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn LightmapGI.get_position(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_rotation(obj: LightmapGI, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn LightmapGI.get_rotation(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_rotation_degrees(obj: LightmapGI, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn LightmapGI.get_rotation_degrees(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_rotation_order(obj: LightmapGI, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn LightmapGI.get_rotation_order(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_rotation_edit_mode(obj: LightmapGI, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn LightmapGI.get_rotation_edit_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_scale(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn LightmapGI.get_scale(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_quaternion(obj: LightmapGI, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn LightmapGI.get_quaternion(obj: LightmapGI) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_basis(obj: LightmapGI, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn LightmapGI.get_basis(obj: LightmapGI) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_global_transform(obj: LightmapGI, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn LightmapGI.get_global_transform(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.get_global_transform_interpolated(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_global_position(obj: LightmapGI, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn LightmapGI.get_global_position(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_global_basis(obj: LightmapGI, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn LightmapGI.get_global_basis(obj: LightmapGI) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_global_rotation(obj: LightmapGI, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn LightmapGI.get_global_rotation(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_global_rotation_degrees(obj: LightmapGI, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn LightmapGI.get_global_rotation_degrees(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.get_parent_node_3d(obj: LightmapGI) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_ignore_transform_notification(obj: LightmapGI, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn LightmapGI.set_as_top_level(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_set_as_top_level(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_disable_scale(obj: LightmapGI, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn LightmapGI.is_scale_disabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.get_world_3d(obj: LightmapGI) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.force_update_transform(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_visibility_parent(obj: LightmapGI, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn LightmapGI.get_visibility_parent(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.update_gizmos(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.add_gizmo<A0: IsNode3DGizmo>(obj: LightmapGI, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn LightmapGI.get_gizmos(obj: LightmapGI) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.clear_gizmos(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: LightmapGI, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn LightmapGI.clear_subgizmo_selection(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_visible(obj: LightmapGI, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn LightmapGI.is_visible(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.is_visible_in_tree(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.show(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.hide(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_notify_local_transform(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_local_transform_notification_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_notify_transform(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_transform_notification_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.rotate(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn LightmapGI.global_rotate(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn LightmapGI.global_scale(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn LightmapGI.global_translate(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn LightmapGI.rotate_object_local(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn LightmapGI.scale_object_local(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn LightmapGI.translate_object_local(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn LightmapGI.rotate_x(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn LightmapGI.rotate_y(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn LightmapGI.rotate_z(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn LightmapGI.translate(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn LightmapGI.orthonormalize(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.set_identity(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn LightmapGI.look_at(obj: LightmapGI, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn LightmapGI.look_at_from_position(obj: LightmapGI, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn LightmapGI.to_local(obj: LightmapGI, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn LightmapGI.to_global(obj: LightmapGI, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn LightmapGI.set_transform(obj: LightmapGI, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn LightmapGI.get_transform(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_position(obj: LightmapGI, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn LightmapGI.get_position(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_rotation(obj: LightmapGI, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn LightmapGI.get_rotation(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_rotation_degrees(obj: LightmapGI, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn LightmapGI.get_rotation_degrees(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_rotation_order(obj: LightmapGI, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn LightmapGI.get_rotation_order(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_rotation_edit_mode(obj: LightmapGI, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn LightmapGI.get_rotation_edit_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_scale(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn LightmapGI.get_scale(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_quaternion(obj: LightmapGI, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn LightmapGI.get_quaternion(obj: LightmapGI) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_basis(obj: LightmapGI, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn LightmapGI.get_basis(obj: LightmapGI) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_global_transform(obj: LightmapGI, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn LightmapGI.get_global_transform(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.get_global_transform_interpolated(obj: LightmapGI) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_global_position(obj: LightmapGI, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn LightmapGI.get_global_position(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_global_basis(obj: LightmapGI, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn LightmapGI.get_global_basis(obj: LightmapGI) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_global_rotation(obj: LightmapGI, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn LightmapGI.get_global_rotation(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_global_rotation_degrees(obj: LightmapGI, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn LightmapGI.get_global_rotation_degrees(obj: LightmapGI) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.get_parent_node_3d(obj: LightmapGI) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_ignore_transform_notification(obj: LightmapGI, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn LightmapGI.set_as_top_level(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn LightmapGI.is_set_as_top_level(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_disable_scale(obj: LightmapGI, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn LightmapGI.is_scale_disabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.get_world_3d(obj: LightmapGI) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.force_update_transform(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_visibility_parent(obj: LightmapGI, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn LightmapGI.get_visibility_parent(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.update_gizmos(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.add_gizmo<A0: IsNode3DGizmo>(obj: LightmapGI, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn LightmapGI.get_gizmos(obj: LightmapGI) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.clear_gizmos(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: LightmapGI, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn LightmapGI.clear_subgizmo_selection(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_visible(obj: LightmapGI, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn LightmapGI.is_visible(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.is_visible_in_tree(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.show(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.hide(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_notify_local_transform(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn LightmapGI.is_local_transform_notification_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_notify_transform(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn LightmapGI.is_transform_notification_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.rotate(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn LightmapGI.global_rotate(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn LightmapGI.global_scale(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn LightmapGI.global_translate(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn LightmapGI.rotate_object_local(obj: LightmapGI, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn LightmapGI.scale_object_local(obj: LightmapGI, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn LightmapGI.translate_object_local(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn LightmapGI.rotate_x(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn LightmapGI.rotate_y(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn LightmapGI.rotate_z(obj: LightmapGI, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn LightmapGI.translate(obj: LightmapGI, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn LightmapGI.orthonormalize(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.set_identity(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn LightmapGI.look_at(obj: LightmapGI, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn LightmapGI.look_at_from_position(obj: LightmapGI, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn LightmapGI.to_local(obj: LightmapGI, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn LightmapGI.to_global(obj: LightmapGI, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn LightmapGI.add_sibling<A0: IsNode>(obj: LightmapGI, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn LightmapGI.set_name(obj: LightmapGI, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn LightmapGI.get_name(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.add_child<A0: IsNode>(obj: LightmapGI, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn LightmapGI.remove_child<A0: IsNode>(obj: LightmapGI, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn LightmapGI.reparent<A0: IsNode>(obj: LightmapGI, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn LightmapGI.get_child_count(obj: LightmapGI, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn LightmapGI.get_children(obj: LightmapGI, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn LightmapGI.get_child(obj: LightmapGI, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn LightmapGI.has_node(obj: LightmapGI, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn LightmapGI.get_node(obj: LightmapGI, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn LightmapGI.get_node_or_null(obj: LightmapGI, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn LightmapGI.get_parent(obj: LightmapGI) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.find_child(obj: LightmapGI, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn LightmapGI.find_children(obj: LightmapGI, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn LightmapGI.find_parent(obj: LightmapGI, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn LightmapGI.has_node_and_resource(obj: LightmapGI, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn LightmapGI.get_node_and_resource(obj: LightmapGI, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn LightmapGI.is_inside_tree(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_part_of_edited_scene(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_ancestor_of<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn LightmapGI.is_greater_than<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn LightmapGI.get_path(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_path_to<A0: IsNode>(obj: LightmapGI, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn LightmapGI.add_to_group(obj: LightmapGI, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn LightmapGI.remove_from_group(obj: LightmapGI, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn LightmapGI.is_in_group(obj: LightmapGI, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn LightmapGI.move_child<A0: IsNode>(obj: LightmapGI, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn LightmapGI.get_groups(obj: LightmapGI) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_owner<A0: IsNode>(obj: LightmapGI, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn LightmapGI.get_owner(obj: LightmapGI) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_index(obj: LightmapGI, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn LightmapGI.print_tree(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.print_tree_pretty(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_tree_string(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_tree_string_pretty(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_scene_file_path(obj: LightmapGI, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn LightmapGI.get_scene_file_path(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.propagate_notification(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn LightmapGI.propagate_call(obj: LightmapGI, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn LightmapGI.set_physics_process(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.get_physics_process_delta_time(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_physics_processing(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_process_delta_time(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.set_process_priority(obj: LightmapGI, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn LightmapGI.get_process_priority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_physics_process_priority(obj: LightmapGI, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn LightmapGI.get_physics_process_priority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_processing(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_processing_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_shortcut_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_processing_shortcut_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_unhandled_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_processing_unhandled_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_unhandled_key_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_processing_unhandled_key_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn LightmapGI.get_process_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.can_process(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_thread_group(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn LightmapGI.get_process_thread_group(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_thread_messages(obj: LightmapGI, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn LightmapGI.get_process_thread_messages(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_thread_group_order(obj: LightmapGI, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn LightmapGI.get_process_thread_group_order(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.queue_accessibility_update(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_accessibility_element(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_display_folded(obj: LightmapGI, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn LightmapGI.is_displayed_folded(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_process_internal(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_processing_internal(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_physics_process_internal(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_physics_processing_internal(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_physics_interpolation_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn LightmapGI.get_physics_interpolation_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_physics_interpolated(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_physics_interpolated_and_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.reset_physics_interpolation(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_auto_translate_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn LightmapGI.get_auto_translate_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.can_auto_translate(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_translation_domain_inherited(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_window(obj: LightmapGI) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_last_exclusive_window(obj: LightmapGI) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_tree(obj: LightmapGI) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.create_tween(obj: LightmapGI) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.duplicate(obj: LightmapGI, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn LightmapGI.replace_by<A0: IsNode>(obj: LightmapGI, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn LightmapGI.set_scene_instance_load_placeholder(obj: LightmapGI, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn LightmapGI.get_scene_instance_load_placeholder(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_editable_instance<A0: IsNode>(obj: LightmapGI, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn LightmapGI.is_editable_instance<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn LightmapGI.get_viewport(obj: LightmapGI) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.queue_free(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.request_ready(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_node_ready(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_multiplayer_authority(obj: LightmapGI, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn LightmapGI.get_multiplayer_authority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.is_multiplayer_authority(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.get_multiplayer(obj: LightmapGI) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.rpc_config(obj: LightmapGI, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn LightmapGI.get_node_rpc_config(obj: LightmapGI) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_editor_description(obj: LightmapGI, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn LightmapGI.get_editor_description(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.set_unique_name_in_owner(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn LightmapGI.is_unique_name_in_owner(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.atr(obj: LightmapGI, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn LightmapGI.atr_n(obj: LightmapGI, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn LightmapGI.rpc(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn LightmapGI.rpc_id(obj: LightmapGI, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn LightmapGI.update_configuration_warnings(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn LightmapGI.call_deferred_thread_group(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn LightmapGI.set_deferred_thread_group(obj: LightmapGI, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn LightmapGI.notify_deferred_thread_group(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn LightmapGI.call_thread_safe(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn LightmapGI.set_thread_safe(obj: LightmapGI, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn LightmapGI.notify_thread_safe(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn LightmapGI.add_sibling<A0: IsNode>(obj: LightmapGI, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn LightmapGI.set_name(obj: LightmapGI, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn LightmapGI.get_name(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn LightmapGI.add_child<A0: IsNode>(obj: LightmapGI, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn LightmapGI.remove_child<A0: IsNode>(obj: LightmapGI, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn LightmapGI.reparent<A0: IsNode>(obj: LightmapGI, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn LightmapGI.get_child_count(obj: LightmapGI, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn LightmapGI.get_children(obj: LightmapGI, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn LightmapGI.get_child(obj: LightmapGI, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn LightmapGI.has_node(obj: LightmapGI, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn LightmapGI.get_node(obj: LightmapGI, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn LightmapGI.get_node_or_null(obj: LightmapGI, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn LightmapGI.get_parent(obj: LightmapGI) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn LightmapGI.find_child(obj: LightmapGI, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn LightmapGI.find_children(obj: LightmapGI, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn LightmapGI.find_parent(obj: LightmapGI, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn LightmapGI.has_node_and_resource(obj: LightmapGI, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn LightmapGI.get_node_and_resource(obj: LightmapGI, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn LightmapGI.is_inside_tree(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_part_of_edited_scene(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_ancestor_of<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn LightmapGI.is_greater_than<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn LightmapGI.get_path(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_path_to<A0: IsNode>(obj: LightmapGI, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn LightmapGI.add_to_group(obj: LightmapGI, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn LightmapGI.remove_from_group(obj: LightmapGI, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn LightmapGI.is_in_group(obj: LightmapGI, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn LightmapGI.move_child<A0: IsNode>(obj: LightmapGI, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn LightmapGI.get_groups(obj: LightmapGI) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_owner<A0: IsNode>(obj: LightmapGI, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn LightmapGI.get_owner(obj: LightmapGI) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_index(obj: LightmapGI, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn LightmapGI.print_tree(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn LightmapGI.print_tree_pretty(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_tree_string(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_tree_string_pretty(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_scene_file_path(obj: LightmapGI, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn LightmapGI.get_scene_file_path(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn LightmapGI.propagate_notification(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn LightmapGI.propagate_call(obj: LightmapGI, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn LightmapGI.set_physics_process(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.get_physics_process_delta_time(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_physics_processing(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_process_delta_time(obj: LightmapGI) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.set_process_priority(obj: LightmapGI, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn LightmapGI.get_process_priority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_physics_process_priority(obj: LightmapGI, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn LightmapGI.get_physics_process_priority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_processing(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_processing_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_shortcut_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_processing_shortcut_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_unhandled_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_processing_unhandled_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_unhandled_key_input(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_processing_unhandled_key_input(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn LightmapGI.get_process_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn LightmapGI.can_process(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_thread_group(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn LightmapGI.get_process_thread_group(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_thread_messages(obj: LightmapGI, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn LightmapGI.get_process_thread_messages(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_thread_group_order(obj: LightmapGI, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn LightmapGI.get_process_thread_group_order(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn LightmapGI.queue_accessibility_update(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_accessibility_element(obj: LightmapGI) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_display_folded(obj: LightmapGI, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn LightmapGI.is_displayed_folded(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_process_internal(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_processing_internal(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_physics_process_internal(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_physics_processing_internal(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_physics_interpolation_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn LightmapGI.get_physics_interpolation_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_physics_interpolated(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_physics_interpolated_and_enabled(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn LightmapGI.reset_physics_interpolation(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_auto_translate_mode(obj: LightmapGI, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn LightmapGI.get_auto_translate_mode(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn LightmapGI.can_auto_translate(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_translation_domain_inherited(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_window(obj: LightmapGI) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_last_exclusive_window(obj: LightmapGI) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_tree(obj: LightmapGI) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn LightmapGI.create_tween(obj: LightmapGI) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn LightmapGI.duplicate(obj: LightmapGI, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn LightmapGI.replace_by<A0: IsNode>(obj: LightmapGI, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn LightmapGI.set_scene_instance_load_placeholder(obj: LightmapGI, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn LightmapGI.get_scene_instance_load_placeholder(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_editable_instance<A0: IsNode>(obj: LightmapGI, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn LightmapGI.is_editable_instance<A0: IsNode>(obj: LightmapGI, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn LightmapGI.get_viewport(obj: LightmapGI) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn LightmapGI.queue_free(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn LightmapGI.request_ready(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_node_ready(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_multiplayer_authority(obj: LightmapGI, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn LightmapGI.get_multiplayer_authority(obj: LightmapGI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn LightmapGI.is_multiplayer_authority(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn LightmapGI.get_multiplayer(obj: LightmapGI) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn LightmapGI.rpc_config(obj: LightmapGI, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn LightmapGI.get_node_rpc_config(obj: LightmapGI) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_editor_description(obj: LightmapGI, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn LightmapGI.get_editor_description(obj: LightmapGI) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn LightmapGI.set_unique_name_in_owner(obj: LightmapGI, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn LightmapGI.is_unique_name_in_owner(obj: LightmapGI) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn LightmapGI.atr(obj: LightmapGI, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn LightmapGI.atr_n(obj: LightmapGI, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn LightmapGI.rpc(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn LightmapGI.rpc_id(obj: LightmapGI, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn LightmapGI.update_configuration_warnings(obj: LightmapGI) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn LightmapGI.call_deferred_thread_group(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn LightmapGI.set_deferred_thread_group(obj: LightmapGI, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn LightmapGI.notify_deferred_thread_group(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn LightmapGI.call_thread_safe(obj: LightmapGI, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn LightmapGI.set_thread_safe(obj: LightmapGI, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn LightmapGI.notify_thread_safe(obj: LightmapGI, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

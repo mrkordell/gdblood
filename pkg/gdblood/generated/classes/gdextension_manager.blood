@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GDExtensionManager` (inherits `Object`).
 @derive(Copy)
 pub struct GDExtensionManager {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GDEXTENSION_MANAGER: str = "GDExtensionManager"
 
-pub fn GDExtensionManager.from_raw(raw: std.ffi.MutPtr<u8>) -> GDExtensionManager { GDExtensionManager { raw } }
+pub fn GDExtensionManager.from_id(id: u64) -> GDExtensionManager { GDExtensionManager { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GDExtensionManager.none() -> GDExtensionManager { GDExtensionManager { raw: std.ffi.MutPtr.null() } }
-pub fn GDExtensionManager.is_null(obj: GDExtensionManager) -> bool { obj.raw.is_null() }
-pub fn GDExtensionManager.as_gd(obj: GDExtensionManager) -> Gd<GDExtensionManager> { Gd.from_raw(obj.raw) }
-pub fn GDExtensionManager.from_gd(handle: Gd<GDExtensionManager>) -> GDExtensionManager { GDExtensionManager { raw: handle.raw } }
+pub fn GDExtensionManager.none() -> GDExtensionManager { GDExtensionManager { id: 0 } }
+pub fn GDExtensionManager.is_null(obj: GDExtensionManager) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GDExtensionManager.is_alive(obj: GDExtensionManager) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GDExtensionManager.as_gd(obj: GDExtensionManager) -> Gd<GDExtensionManager> { Gd.from_id(obj.id) }
+pub fn GDExtensionManager.from_gd(handle: Gd<GDExtensionManager>) -> GDExtensionManager { GDExtensionManager { id: handle.id } }
 pub fn GDExtensionManager.singleton() -> GDExtensionManager needs { gdblood_sys.GdExtensionDispatch } {
-    GDExtensionManager.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("GDExtensionManager").view_of()) ?? std.ffi.MutPtr.null())
+    GDExtensionManager.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("GDExtensionManager").view_of()))
 }
 /// Returns the object as `GDExtensionManager` if it is one.
 pub fn GDExtensionManager.downcast(obj: Object) -> Option<GDExtensionManager> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GDExtensionManager") { .Some(GDExtensionManager { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GDExtensionManager") { .Some(GDExtensionManager { id: obj.id }) } else { .None }
 }
-pub fn GDExtensionManager.as_object(obj: GDExtensionManager) -> Object { Object { raw: obj.raw } }
+pub fn GDExtensionManager.as_object(obj: GDExtensionManager) -> Object { Object { id: obj.id } }
 
 impl IsObject for GDExtensionManager { fn to_object(x: GDExtensionManager) -> Object { GDExtensionManager.as_object(x) } }
 impl GodotType for GDExtensionManager {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GDExtensionManager" }
-    fn to_variant(x: GDExtensionManager) -> Variant { .Object(GDExtensionManager.as_object(x)) }
+    fn to_variant(move x: GDExtensionManager) -> Variant { .Object(GDExtensionManager.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GDExtensionManager> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GDExtensionManager.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GDExtensionManager.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -46,32 +51,32 @@ pub const SIGNAL_GDEXTENSION_MANAGER_EXTENSION_LOADED: str = "extension_loaded"
 pub const SIGNAL_GDEXTENSION_MANAGER_EXTENSION_UNLOADING: str = "extension_unloading"
 pub fn GDExtensionManager.load_extension(obj: GDExtensionManager, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("load_extension").view_of(), 4024158731)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 // not bound: GDExtensionManager.load_extension_from_function uses a raw C pointer
 pub fn GDExtensionManager.reload_extension(obj: GDExtensionManager, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("reload_extension").view_of(), 4024158731)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GDExtensionManager.unload_extension(obj: GDExtensionManager, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("unload_extension").view_of(), 4024158731)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn GDExtensionManager.is_extension_loaded(obj: GDExtensionManager, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("is_extension_loaded").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn GDExtensionManager.get_loaded_extensions(obj: GDExtensionManager) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("get_loaded_extensions").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -79,12 +84,10 @@ pub fn GDExtensionManager.get_loaded_extensions(obj: GDExtensionManager) -> Vec<
 }
 pub fn GDExtensionManager.get_extension(obj: GDExtensionManager, path: str) -> Option<Ref<GDExtension>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtensionManager").view_of(), std.bytes.of_str("get_extension").view_of(), 49743343)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(GDExtension.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(GDExtension.from_id(_id), _id)) }
 }
 /// Runs `handler` of `me` on every `extensions_reloaded()`.
 pub fn GDExtensionManager.on_extensions_reloaded<T: Class + std.Storable + std.Portable>(obj: GDExtensionManager, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GDExtensionManager.as_object(obj), "GDExtensionManager", "extensions_reloaded", me, handler.name, flags) }

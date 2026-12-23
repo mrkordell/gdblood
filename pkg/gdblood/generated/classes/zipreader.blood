@@ -6,56 +6,61 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ZIPReader` (inherits `RefCounted`).
 @derive(Copy)
 pub struct ZIPReader {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ZIPREADER: str = "ZIPReader"
 
-pub fn ZIPReader.from_raw(raw: std.ffi.MutPtr<u8>) -> ZIPReader { ZIPReader { raw } }
+pub fn ZIPReader.from_id(id: u64) -> ZIPReader { ZIPReader { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ZIPReader.none() -> ZIPReader { ZIPReader { raw: std.ffi.MutPtr.null() } }
-pub fn ZIPReader.is_null(obj: ZIPReader) -> bool { obj.raw.is_null() }
-pub fn ZIPReader.as_gd(obj: ZIPReader) -> Gd<ZIPReader> { Gd.from_raw(obj.raw) }
-pub fn ZIPReader.from_gd(handle: Gd<ZIPReader>) -> ZIPReader { ZIPReader { raw: handle.raw } }
+pub fn ZIPReader.none() -> ZIPReader { ZIPReader { id: 0 } }
+pub fn ZIPReader.is_null(obj: ZIPReader) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ZIPReader.is_alive(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ZIPReader.as_gd(obj: ZIPReader) -> Gd<ZIPReader> { Gd.from_id(obj.id) }
+pub fn ZIPReader.from_gd(handle: Gd<ZIPReader>) -> ZIPReader { ZIPReader { id: handle.id } }
 pub fn ZIPReader.new() -> Ref<ZIPReader> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ZIPReader")
-    adopt_ref(ZIPReader.from_raw(_raw), _raw)
+    let _id = construct_id("ZIPReader")
+    adopt_ref(ZIPReader.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ZIPReader.retain(obj: ZIPReader) -> Ref<ZIPReader> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ZIPReader` if it is one.
 pub fn ZIPReader.downcast(obj: Object) -> Option<ZIPReader> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ZIPReader") { .Some(ZIPReader { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ZIPReader") { .Some(ZIPReader { id: obj.id }) } else { .None }
 }
-pub fn ZIPReader.as_ref_counted(obj: ZIPReader) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ZIPReader.as_object(obj: ZIPReader) -> Object { Object { raw: obj.raw } }
+pub fn ZIPReader.as_ref_counted(obj: ZIPReader) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ZIPReader.as_object(obj: ZIPReader) -> Object { Object { id: obj.id } }
 
 impl IsObject for ZIPReader { fn to_object(x: ZIPReader) -> Object { ZIPReader.as_object(x) } }
 impl GodotType for ZIPReader {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ZIPReader" }
-    fn to_variant(x: ZIPReader) -> Variant { .Object(ZIPReader.as_object(x)) }
+    fn to_variant(move x: ZIPReader) -> Variant { .Object(ZIPReader.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ZIPReader> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ZIPReader.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ZIPReader.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn ZIPReader.open(obj: ZIPReader, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("open").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ZIPReader.close(obj: ZIPReader) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("close").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ZIPReader.get_files(obj: ZIPReader) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("get_files").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -63,7 +68,7 @@ pub fn ZIPReader.get_files(obj: ZIPReader) -> Vec<str> needs { gdblood_sys.GdExt
 }
 pub fn ZIPReader.read_file(obj: ZIPReader, path: str, case_sensitive: bool = true) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("read_file").view_of(), 740857591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if case_sensitive { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
@@ -73,21 +78,21 @@ pub fn ZIPReader.read_file(obj: ZIPReader, path: str, case_sensitive: bool = tru
 }
 pub fn ZIPReader.file_exists(obj: ZIPReader, path: str, case_sensitive: bool = true) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("file_exists").view_of(), 35364943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if case_sensitive { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ZIPReader.get_compression_level(obj: ZIPReader, path: str, case_sensitive: bool = true) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPReader").view_of(), std.bytes.of_str("get_compression_level").view_of(), 3694577386)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if case_sensitive { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 
 // Inherited from RefCounted.
-pub fn ZIPReader.init_ref(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ZIPReader.reference(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ZIPReader.unreference(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ZIPReader.get_reference_count(obj: ZIPReader) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ZIPReader.init_ref(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ZIPReader.reference(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ZIPReader.unreference(obj: ZIPReader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ZIPReader.get_reference_count(obj: ZIPReader) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

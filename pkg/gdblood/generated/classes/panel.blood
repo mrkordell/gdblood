@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Panel` (inherits `Control`).
 @derive(Copy)
 pub struct Panel {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PANEL: str = "Panel"
 
-pub fn Panel.from_raw(raw: std.ffi.MutPtr<u8>) -> Panel { Panel { raw } }
+pub fn Panel.from_id(id: u64) -> Panel { Panel { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Panel.none() -> Panel { Panel { raw: std.ffi.MutPtr.null() } }
-pub fn Panel.is_null(obj: Panel) -> bool { obj.raw.is_null() }
-pub fn Panel.as_gd(obj: Panel) -> Gd<Panel> { Gd.from_raw(obj.raw) }
-pub fn Panel.from_gd(handle: Gd<Panel>) -> Panel { Panel { raw: handle.raw } }
+pub fn Panel.none() -> Panel { Panel { id: 0 } }
+pub fn Panel.is_null(obj: Panel) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Panel.is_alive(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Panel.as_gd(obj: Panel) -> Gd<Panel> { Gd.from_id(obj.id) }
+pub fn Panel.from_gd(handle: Gd<Panel>) -> Panel { Panel { id: handle.id } }
 pub fn Panel.new() -> Panel needs { gdblood_sys.GdExtensionDispatch } {
-    Panel.from_raw(construct_raw("Panel"))
+    Panel.from_id(construct_id("Panel"))
 }
 /// Returns the object as `Panel` if it is one.
 pub fn Panel.downcast(obj: Object) -> Option<Panel> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Panel") { .Some(Panel { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Panel") { .Some(Panel { id: obj.id }) } else { .None }
 }
-pub fn Panel.as_control(obj: Panel) -> Control { Control { raw: obj.raw } }
-pub fn Panel.as_canvas_item(obj: Panel) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn Panel.as_node(obj: Panel) -> Node { Node { raw: obj.raw } }
-pub fn Panel.as_object(obj: Panel) -> Object { Object { raw: obj.raw } }
+pub fn Panel.as_control(obj: Panel) -> Control { Control { id: obj.id } }
+pub fn Panel.as_canvas_item(obj: Panel) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn Panel.as_node(obj: Panel) -> Node { Node { id: obj.id } }
+pub fn Panel.as_object(obj: Panel) -> Object { Object { id: obj.id } }
 
 impl IsControl for Panel { fn to_control(x: Panel) -> Control { Panel.as_control(x) } }
 impl IsNode for Panel { fn to_node(x: Panel) -> Node { Panel.as_node(x) } }
@@ -35,9 +40,9 @@ impl IsObject for Panel { fn to_object(x: Panel) -> Object { Panel.as_object(x) 
 impl GodotType for Panel {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Panel" }
-    fn to_variant(x: Panel) -> Variant { .Object(Panel.as_object(x)) }
+    fn to_variant(move x: Panel) -> Variant { .Object(Panel.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Panel> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Panel.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Panel.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -68,400 +73,400 @@ pub fn Panel.on_editor_description_changed<T: Class + std.Storable + std.Portabl
 pub fn Panel.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Panel, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Panel.as_object(obj), "Panel", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Control.
-pub fn Panel.accept_event(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn Panel.get_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_combined_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_combined_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.set_propagate_maximum_size(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn Panel.is_propagating_maximum_size(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_bound_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.set_anchors_preset(obj: Panel, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn Panel.set_offsets_preset(obj: Panel, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn Panel.set_anchors_and_offsets_preset(obj: Panel, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn Panel.set_anchor(obj: Panel, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn Panel.get_anchor(obj: Panel, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn Panel.set_offset(obj: Panel, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn Panel.get_offset(obj: Panel, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn Panel.set_anchor_and_offset(obj: Panel, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn Panel.set_begin(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn Panel.set_end(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn Panel.set_position(obj: Panel, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn Panel.set_size(obj: Panel, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn Panel.reset_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn Panel.set_custom_maximum_size(obj: Panel, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn Panel.set_custom_minimum_size(obj: Panel, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn Panel.set_global_position(obj: Panel, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn Panel.set_rotation(obj: Panel, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn Panel.set_rotation_degrees(obj: Panel, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn Panel.set_scale(obj: Panel, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn Panel.set_pivot_offset(obj: Panel, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn Panel.set_pivot_offset_ratio(obj: Panel, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn Panel.get_begin(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn Panel.get_end(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn Panel.get_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn Panel.get_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_rotation(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn Panel.get_rotation_degrees(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn Panel.get_scale(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn Panel.get_pivot_offset(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn Panel.get_pivot_offset_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn Panel.get_combined_pivot_offset(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn Panel.get_custom_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_custom_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_parent_area_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_global_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn Panel.get_screen_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn Panel.get_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn Panel.get_global_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn Panel.set_focus_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn Panel.get_focus_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn Panel.get_focus_mode_with_override(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn Panel.set_focus_behavior_recursive(obj: Panel, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn Panel.get_focus_behavior_recursive(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn Panel.has_focus(obj: Panel, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn Panel.grab_focus(obj: Panel, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn Panel.release_focus(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn Panel.find_prev_valid_focus(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn Panel.find_next_valid_focus(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn Panel.find_valid_focus_neighbor(obj: Panel, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn Panel.set_h_size_flags(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn Panel.get_h_size_flags(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn Panel.set_stretch_ratio(obj: Panel, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn Panel.get_stretch_ratio(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn Panel.set_v_size_flags(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn Panel.get_v_size_flags(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_enabled(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn Panel.is_offset_transform_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_position(obj: Panel, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn Panel.get_offset_transform_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_position_ratio(obj: Panel, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn Panel.get_offset_transform_position_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_scale(obj: Panel, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn Panel.get_offset_transform_scale(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_rotation(obj: Panel, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn Panel.get_offset_transform_rotation(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_pivot(obj: Panel, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn Panel.get_offset_transform_pivot(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_pivot_ratio(obj: Panel, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn Panel.get_offset_transform_pivot_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn Panel.set_offset_transform_visual_only(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn Panel.is_offset_transform_visual_only(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn Panel.set_theme<A0: IsTheme>(obj: Panel, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn Panel.get_theme(obj: Panel) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn Panel.set_theme_type_variation(obj: Panel, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn Panel.get_theme_type_variation(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn Panel.begin_bulk_theme_override(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn Panel.end_bulk_theme_override(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn Panel.add_theme_icon_override<A1: IsTexture2D>(obj: Panel, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn Panel.add_theme_stylebox_override<A1: IsStyleBox>(obj: Panel, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn Panel.add_theme_font_override<A1: IsFont>(obj: Panel, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn Panel.add_theme_font_size_override(obj: Panel, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn Panel.add_theme_color_override(obj: Panel, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn Panel.add_theme_constant_override(obj: Panel, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn Panel.remove_theme_icon_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.remove_theme_stylebox_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.remove_theme_font_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.remove_theme_font_size_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.remove_theme_color_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.remove_theme_constant_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.get_theme_icon(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_stylebox(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_font(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_font_size(obj: Panel, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_color(obj: Panel, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_constant(obj: Panel, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_icon_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_stylebox_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_font_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_font_size_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_color_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_constant_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn Panel.has_theme_icon(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_stylebox(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_font(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_font_size(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_color(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.has_theme_constant(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn Panel.get_theme_default_base_scale(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn Panel.get_theme_default_font(obj: Panel) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn Panel.get_theme_default_font_size(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn Panel.get_parent_control(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn Panel.set_h_grow_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn Panel.get_h_grow_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn Panel.set_v_grow_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn Panel.get_v_grow_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn Panel.set_tooltip_auto_translate_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn Panel.get_tooltip_auto_translate_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn Panel.set_tooltip_text(obj: Panel, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn Panel.get_tooltip_text(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn Panel.get_tooltip(obj: Panel, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn Panel.set_translation_context(obj: Panel, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn Panel.get_translation_context(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn Panel.set_default_cursor_shape(obj: Panel, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn Panel.get_default_cursor_shape(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn Panel.get_cursor_shape(obj: Panel, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn Panel.set_focus_neighbor(obj: Panel, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn Panel.get_focus_neighbor(obj: Panel, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn Panel.set_focus_next(obj: Panel, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn Panel.get_focus_next(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn Panel.set_focus_previous(obj: Panel, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn Panel.get_focus_previous(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn Panel.force_drag<A1: IsControl>(obj: Panel, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn Panel.accessibility_drag(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn Panel.accessibility_drop(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_name(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn Panel.get_accessibility_name(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_description(obj: Panel, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn Panel.get_accessibility_description(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_live(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn Panel.get_accessibility_live(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_controls_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn Panel.get_accessibility_controls_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_described_by_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn Panel.get_accessibility_described_by_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_labeled_by_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn Panel.get_accessibility_labeled_by_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn Panel.set_accessibility_flow_to_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn Panel.get_accessibility_flow_to_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn Panel.set_mouse_filter(obj: Panel, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn Panel.get_mouse_filter(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn Panel.get_mouse_filter_with_override(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn Panel.set_mouse_behavior_recursive(obj: Panel, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn Panel.get_mouse_behavior_recursive(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn Panel.set_force_pass_scroll_events(obj: Panel, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn Panel.is_force_pass_scroll_events(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn Panel.set_clip_contents(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn Panel.is_clipping_contents(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn Panel.grab_click_focus(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn Panel.set_drag_forwarding(obj: Panel, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn Panel.set_drag_preview<A0: IsControl>(obj: Panel, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn Panel.is_drag_successful(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn Panel.warp_mouse(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn Panel.set_shortcut_context<A0: IsNode>(obj: Panel, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn Panel.get_shortcut_context(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn Panel.update_maximum_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.update_minimum_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn Panel.set_layout_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn Panel.get_layout_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn Panel.is_layout_rtl(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn Panel.set_auto_translate(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn Panel.is_auto_translating(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn Panel.set_localize_numeral_system(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn Panel.is_localizing_numeral_system(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn Panel.accept_event(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn Panel.get_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_combined_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_combined_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn Panel.set_propagate_maximum_size(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn Panel.is_propagating_maximum_size(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_bound_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn Panel.set_anchors_preset(obj: Panel, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn Panel.set_offsets_preset(obj: Panel, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn Panel.set_anchors_and_offsets_preset(obj: Panel, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn Panel.set_anchor(obj: Panel, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn Panel.get_anchor(obj: Panel, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn Panel.set_offset(obj: Panel, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn Panel.get_offset(obj: Panel, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn Panel.set_anchor_and_offset(obj: Panel, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn Panel.set_begin(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn Panel.set_end(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn Panel.set_position(obj: Panel, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn Panel.set_size(obj: Panel, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn Panel.reset_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn Panel.set_custom_maximum_size(obj: Panel, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn Panel.set_custom_minimum_size(obj: Panel, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn Panel.set_global_position(obj: Panel, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn Panel.set_rotation(obj: Panel, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn Panel.set_rotation_degrees(obj: Panel, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn Panel.set_scale(obj: Panel, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn Panel.set_pivot_offset(obj: Panel, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn Panel.set_pivot_offset_ratio(obj: Panel, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn Panel.get_begin(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn Panel.get_end(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn Panel.get_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn Panel.get_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn Panel.get_rotation(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn Panel.get_rotation_degrees(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn Panel.get_scale(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn Panel.get_pivot_offset(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn Panel.get_pivot_offset_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn Panel.get_combined_pivot_offset(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn Panel.get_custom_maximum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_custom_minimum_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn Panel.get_parent_area_size(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn Panel.get_global_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn Panel.get_screen_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn Panel.get_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn Panel.get_global_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn Panel.set_focus_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn Panel.get_focus_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn Panel.get_focus_mode_with_override(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn Panel.set_focus_behavior_recursive(obj: Panel, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn Panel.get_focus_behavior_recursive(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn Panel.has_focus(obj: Panel, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn Panel.grab_focus(obj: Panel, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn Panel.release_focus(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn Panel.find_prev_valid_focus(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn Panel.find_next_valid_focus(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn Panel.find_valid_focus_neighbor(obj: Panel, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn Panel.set_h_size_flags(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn Panel.get_h_size_flags(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn Panel.set_stretch_ratio(obj: Panel, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn Panel.get_stretch_ratio(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn Panel.set_v_size_flags(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn Panel.get_v_size_flags(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_enabled(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn Panel.is_offset_transform_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_position(obj: Panel, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn Panel.get_offset_transform_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_position_ratio(obj: Panel, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn Panel.get_offset_transform_position_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_scale(obj: Panel, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn Panel.get_offset_transform_scale(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_rotation(obj: Panel, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn Panel.get_offset_transform_rotation(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_pivot(obj: Panel, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn Panel.get_offset_transform_pivot(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_pivot_ratio(obj: Panel, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn Panel.get_offset_transform_pivot_ratio(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn Panel.set_offset_transform_visual_only(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn Panel.is_offset_transform_visual_only(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn Panel.set_theme<A0: IsTheme>(obj: Panel, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn Panel.get_theme(obj: Panel) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn Panel.set_theme_type_variation(obj: Panel, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn Panel.get_theme_type_variation(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn Panel.begin_bulk_theme_override(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn Panel.end_bulk_theme_override(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn Panel.add_theme_icon_override<A1: IsTexture2D>(obj: Panel, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn Panel.add_theme_stylebox_override<A1: IsStyleBox>(obj: Panel, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn Panel.add_theme_font_override<A1: IsFont>(obj: Panel, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn Panel.add_theme_font_size_override(obj: Panel, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn Panel.add_theme_color_override(obj: Panel, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn Panel.add_theme_constant_override(obj: Panel, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn Panel.remove_theme_icon_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn Panel.remove_theme_stylebox_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn Panel.remove_theme_font_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn Panel.remove_theme_font_size_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn Panel.remove_theme_color_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn Panel.remove_theme_constant_override(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn Panel.get_theme_icon(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_stylebox(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_font(obj: Panel, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_font_size(obj: Panel, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_color(obj: Panel, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_constant(obj: Panel, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_icon_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_stylebox_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_font_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_font_size_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_color_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_constant_override(obj: Panel, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn Panel.has_theme_icon(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_stylebox(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_font(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_font_size(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_color(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.has_theme_constant(obj: Panel, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn Panel.get_theme_default_base_scale(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn Panel.get_theme_default_font(obj: Panel) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn Panel.get_theme_default_font_size(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn Panel.get_parent_control(obj: Panel) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn Panel.set_h_grow_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn Panel.get_h_grow_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn Panel.set_v_grow_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn Panel.get_v_grow_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn Panel.set_tooltip_auto_translate_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn Panel.get_tooltip_auto_translate_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn Panel.set_tooltip_text(obj: Panel, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn Panel.get_tooltip_text(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn Panel.get_tooltip(obj: Panel, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn Panel.set_translation_context(obj: Panel, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn Panel.get_translation_context(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn Panel.set_default_cursor_shape(obj: Panel, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn Panel.get_default_cursor_shape(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn Panel.get_cursor_shape(obj: Panel, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn Panel.set_focus_neighbor(obj: Panel, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn Panel.get_focus_neighbor(obj: Panel, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn Panel.set_focus_next(obj: Panel, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn Panel.get_focus_next(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn Panel.set_focus_previous(obj: Panel, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn Panel.get_focus_previous(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn Panel.force_drag<A1: IsControl>(obj: Panel, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn Panel.accessibility_drag(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn Panel.accessibility_drop(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_name(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn Panel.get_accessibility_name(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_description(obj: Panel, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn Panel.get_accessibility_description(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_live(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn Panel.get_accessibility_live(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_controls_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn Panel.get_accessibility_controls_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_described_by_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn Panel.get_accessibility_described_by_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_labeled_by_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn Panel.get_accessibility_labeled_by_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn Panel.set_accessibility_flow_to_nodes(obj: Panel, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn Panel.get_accessibility_flow_to_nodes(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn Panel.set_mouse_filter(obj: Panel, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn Panel.get_mouse_filter(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn Panel.get_mouse_filter_with_override(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn Panel.set_mouse_behavior_recursive(obj: Panel, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn Panel.get_mouse_behavior_recursive(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn Panel.set_force_pass_scroll_events(obj: Panel, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn Panel.is_force_pass_scroll_events(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn Panel.set_clip_contents(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn Panel.is_clipping_contents(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn Panel.grab_click_focus(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn Panel.set_drag_forwarding(obj: Panel, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn Panel.set_drag_preview<A0: IsControl>(obj: Panel, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn Panel.is_drag_successful(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn Panel.warp_mouse(obj: Panel, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn Panel.set_shortcut_context<A0: IsNode>(obj: Panel, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn Panel.get_shortcut_context(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn Panel.update_maximum_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn Panel.update_minimum_size(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn Panel.set_layout_direction(obj: Panel, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn Panel.get_layout_direction(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn Panel.is_layout_rtl(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn Panel.set_auto_translate(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn Panel.is_auto_translating(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn Panel.set_localize_numeral_system(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn Panel.is_localizing_numeral_system(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn Panel.get_canvas_item(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_visible(obj: Panel, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn Panel.is_visible(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.is_visible_in_tree(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.show(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.hide(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.queue_redraw(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.move_to_front(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_as_top_level(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.is_set_as_top_level(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_light_mask(obj: Panel, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn Panel.get_light_mask(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_modulate(obj: Panel, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn Panel.get_modulate(obj: Panel) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_self_modulate(obj: Panel, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn Panel.get_self_modulate(obj: Panel) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_z_index(obj: Panel, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn Panel.get_z_index(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_z_as_relative(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.is_z_relative(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_y_sort_enabled(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn Panel.is_y_sort_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_draw_behind_parent(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.is_draw_behind_parent_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.draw_line(obj: Panel, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn Panel.draw_dashed_line(obj: Panel, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn Panel.draw_polyline(obj: Panel, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn Panel.draw_polyline_colors(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn Panel.draw_ellipse_arc(obj: Panel, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn Panel.draw_arc(obj: Panel, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn Panel.draw_multiline(obj: Panel, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn Panel.draw_multiline_colors(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn Panel.draw_rect(obj: Panel, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn Panel.draw_circle(obj: Panel, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn Panel.draw_ellipse(obj: Panel, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn Panel.draw_texture<A0: IsTexture2D>(obj: Panel, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn Panel.draw_texture_rect<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn Panel.draw_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn Panel.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn Panel.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn Panel.draw_style_box<A0: IsStyleBox>(obj: Panel, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn Panel.draw_primitive(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn Panel.draw_polygon(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn Panel.draw_colored_polygon(obj: Panel, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn Panel.draw_string<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn Panel.draw_multiline_string<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn Panel.draw_string_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn Panel.draw_multiline_string_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn Panel.draw_char<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn Panel.draw_char_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn Panel.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: Panel, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn Panel.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: Panel, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn Panel.draw_set_transform(obj: Panel, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn Panel.draw_set_transform_matrix(obj: Panel, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn Panel.draw_animation_slice(obj: Panel, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn Panel.draw_end_animation(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_global_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_global_transform_with_canvas(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_viewport_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_viewport_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_canvas_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_screen_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_local_mouse_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_global_mouse_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_canvas(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_canvas_layer_node(obj: Panel) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.get_world_2d(obj: Panel) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_material<A0: IsMaterial>(obj: Panel, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn Panel.get_material(obj: Panel) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_instance_shader_parameter(obj: Panel, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn Panel.get_instance_shader_parameter(obj: Panel, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn Panel.set_use_parent_material(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.get_use_parent_material(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_notify_local_transform(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.is_local_transform_notification_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_notify_transform(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn Panel.is_transform_notification_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.force_update_transform(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.make_canvas_position_local(obj: Panel, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn Panel.make_input_local<A0: IsInputEvent>(obj: Panel, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn Panel.set_visibility_layer(obj: Panel, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn Panel.get_visibility_layer(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_visibility_layer_bit(obj: Panel, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn Panel.get_visibility_layer_bit(obj: Panel, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn Panel.set_texture_filter(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn Panel.get_texture_filter(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_texture_repeat(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn Panel.get_texture_repeat(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_clip_children_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn Panel.get_clip_children_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn Panel.set_oversampling_with_scale(obj: Panel, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn Panel.get_oversampling_with_scale(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn Panel.get_canvas_item(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_visible(obj: Panel, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn Panel.is_visible(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn Panel.is_visible_in_tree(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn Panel.show(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn Panel.hide(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn Panel.queue_redraw(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn Panel.move_to_front(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_as_top_level(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.is_set_as_top_level(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_light_mask(obj: Panel, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn Panel.get_light_mask(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_modulate(obj: Panel, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn Panel.get_modulate(obj: Panel) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_self_modulate(obj: Panel, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn Panel.get_self_modulate(obj: Panel) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_z_index(obj: Panel, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn Panel.get_z_index(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_z_as_relative(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.is_z_relative(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_y_sort_enabled(obj: Panel, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn Panel.is_y_sort_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_draw_behind_parent(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.is_draw_behind_parent_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn Panel.draw_line(obj: Panel, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn Panel.draw_dashed_line(obj: Panel, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn Panel.draw_polyline(obj: Panel, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn Panel.draw_polyline_colors(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn Panel.draw_ellipse_arc(obj: Panel, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn Panel.draw_arc(obj: Panel, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn Panel.draw_multiline(obj: Panel, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn Panel.draw_multiline_colors(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn Panel.draw_rect(obj: Panel, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn Panel.draw_circle(obj: Panel, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn Panel.draw_ellipse(obj: Panel, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn Panel.draw_texture<A0: IsTexture2D>(obj: Panel, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn Panel.draw_texture_rect<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn Panel.draw_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn Panel.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn Panel.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: Panel, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn Panel.draw_style_box<A0: IsStyleBox>(obj: Panel, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn Panel.draw_primitive(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn Panel.draw_polygon(obj: Panel, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn Panel.draw_colored_polygon(obj: Panel, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn Panel.draw_string<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn Panel.draw_multiline_string<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn Panel.draw_string_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn Panel.draw_multiline_string_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn Panel.draw_char<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn Panel.draw_char_outline<A0: IsFont>(obj: Panel, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn Panel.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: Panel, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn Panel.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: Panel, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn Panel.draw_set_transform(obj: Panel, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn Panel.draw_set_transform_matrix(obj: Panel, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn Panel.draw_animation_slice(obj: Panel, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn Panel.draw_end_animation(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_global_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_global_transform_with_canvas(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_viewport_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_viewport_rect(obj: Panel) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_canvas_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_screen_transform(obj: Panel) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_local_mouse_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_global_mouse_position(obj: Panel) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_canvas(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_canvas_layer_node(obj: Panel) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn Panel.get_world_2d(obj: Panel) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_material<A0: IsMaterial>(obj: Panel, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn Panel.get_material(obj: Panel) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_instance_shader_parameter(obj: Panel, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn Panel.get_instance_shader_parameter(obj: Panel, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn Panel.set_use_parent_material(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.get_use_parent_material(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_notify_local_transform(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.is_local_transform_notification_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_notify_transform(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn Panel.is_transform_notification_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn Panel.force_update_transform(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn Panel.make_canvas_position_local(obj: Panel, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn Panel.make_input_local<A0: IsInputEvent>(obj: Panel, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn Panel.set_visibility_layer(obj: Panel, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn Panel.get_visibility_layer(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_visibility_layer_bit(obj: Panel, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn Panel.get_visibility_layer_bit(obj: Panel, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn Panel.set_texture_filter(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn Panel.get_texture_filter(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_texture_repeat(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn Panel.get_texture_repeat(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_clip_children_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn Panel.get_clip_children_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn Panel.set_oversampling_with_scale(obj: Panel, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn Panel.get_oversampling_with_scale(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn Panel.add_sibling<A0: IsNode>(obj: Panel, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn Panel.set_name(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn Panel.get_name(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn Panel.add_child<A0: IsNode>(obj: Panel, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn Panel.remove_child<A0: IsNode>(obj: Panel, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn Panel.reparent<A0: IsNode>(obj: Panel, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn Panel.get_child_count(obj: Panel, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn Panel.get_children(obj: Panel, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn Panel.get_child(obj: Panel, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn Panel.has_node(obj: Panel, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn Panel.get_node(obj: Panel, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn Panel.get_node_or_null(obj: Panel, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn Panel.get_parent(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn Panel.find_child(obj: Panel, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn Panel.find_children(obj: Panel, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn Panel.find_parent(obj: Panel, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn Panel.has_node_and_resource(obj: Panel, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Panel.get_node_and_resource(obj: Panel, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Panel.is_inside_tree(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn Panel.is_part_of_edited_scene(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn Panel.is_ancestor_of<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn Panel.is_greater_than<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn Panel.get_path(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn Panel.get_path_to<A0: IsNode>(obj: Panel, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn Panel.add_to_group(obj: Panel, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn Panel.remove_from_group(obj: Panel, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn Panel.is_in_group(obj: Panel, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn Panel.move_child<A0: IsNode>(obj: Panel, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn Panel.get_groups(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn Panel.set_owner<A0: IsNode>(obj: Panel, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn Panel.get_owner(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn Panel.get_index(obj: Panel, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn Panel.print_tree(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn Panel.print_tree_pretty(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn Panel.get_tree_string(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn Panel.get_tree_string_pretty(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn Panel.set_scene_file_path(obj: Panel, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn Panel.get_scene_file_path(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn Panel.propagate_notification(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn Panel.propagate_call(obj: Panel, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn Panel.set_physics_process(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn Panel.get_physics_process_delta_time(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Panel.is_physics_processing(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn Panel.get_process_delta_time(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn Panel.set_process_priority(obj: Panel, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Panel.get_process_priority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn Panel.set_physics_process_priority(obj: Panel, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Panel.get_physics_process_priority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn Panel.is_processing(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_processing_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_shortcut_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_processing_shortcut_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_unhandled_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_processing_unhandled_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_unhandled_key_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_processing_unhandled_key_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn Panel.get_process_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn Panel.can_process(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_thread_group(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn Panel.get_process_thread_group(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_thread_messages(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn Panel.get_process_thread_messages(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_thread_group_order(obj: Panel, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn Panel.get_process_thread_group_order(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn Panel.queue_accessibility_update(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn Panel.get_accessibility_element(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn Panel.set_display_folded(obj: Panel, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn Panel.is_displayed_folded(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn Panel.set_process_internal(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_processing_internal(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Panel.set_physics_process_internal(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_physics_processing_internal(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Panel.set_physics_interpolation_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn Panel.get_physics_interpolation_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn Panel.is_physics_interpolated(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn Panel.is_physics_interpolated_and_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn Panel.reset_physics_interpolation(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn Panel.set_auto_translate_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn Panel.get_auto_translate_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn Panel.can_auto_translate(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn Panel.set_translation_domain_inherited(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn Panel.get_window(obj: Panel) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn Panel.get_last_exclusive_window(obj: Panel) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn Panel.get_tree(obj: Panel) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn Panel.create_tween(obj: Panel) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn Panel.duplicate(obj: Panel, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn Panel.replace_by<A0: IsNode>(obj: Panel, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn Panel.set_scene_instance_load_placeholder(obj: Panel, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn Panel.get_scene_instance_load_placeholder(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn Panel.set_editable_instance<A0: IsNode>(obj: Panel, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn Panel.is_editable_instance<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn Panel.get_viewport(obj: Panel) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn Panel.queue_free(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn Panel.request_ready(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn Panel.is_node_ready(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn Panel.set_multiplayer_authority(obj: Panel, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn Panel.get_multiplayer_authority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Panel.is_multiplayer_authority(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Panel.get_multiplayer(obj: Panel) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn Panel.rpc_config(obj: Panel, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn Panel.get_node_rpc_config(obj: Panel) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn Panel.set_editor_description(obj: Panel, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn Panel.get_editor_description(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn Panel.set_unique_name_in_owner(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn Panel.is_unique_name_in_owner(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn Panel.atr(obj: Panel, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn Panel.atr_n(obj: Panel, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn Panel.rpc(obj: Panel, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn Panel.rpc_id(obj: Panel, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn Panel.update_configuration_warnings(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn Panel.call_deferred_thread_group(obj: Panel, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn Panel.set_deferred_thread_group(obj: Panel, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn Panel.notify_deferred_thread_group(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn Panel.call_thread_safe(obj: Panel, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn Panel.set_thread_safe(obj: Panel, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn Panel.notify_thread_safe(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn Panel.add_sibling<A0: IsNode>(obj: Panel, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Panel.set_name(obj: Panel, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Panel.get_name(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Panel.add_child<A0: IsNode>(obj: Panel, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Panel.remove_child<A0: IsNode>(obj: Panel, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Panel.reparent<A0: IsNode>(obj: Panel, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Panel.get_child_count(obj: Panel, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Panel.get_children(obj: Panel, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Panel.get_child(obj: Panel, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Panel.has_node(obj: Panel, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Panel.get_node(obj: Panel, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Panel.get_node_or_null(obj: Panel, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Panel.get_parent(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Panel.find_child(obj: Panel, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Panel.find_children(obj: Panel, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Panel.find_parent(obj: Panel, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Panel.has_node_and_resource(obj: Panel, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Panel.get_node_and_resource(obj: Panel, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Panel.is_inside_tree(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Panel.is_part_of_edited_scene(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Panel.is_ancestor_of<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Panel.is_greater_than<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Panel.get_path(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Panel.get_path_to<A0: IsNode>(obj: Panel, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Panel.add_to_group(obj: Panel, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Panel.remove_from_group(obj: Panel, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Panel.is_in_group(obj: Panel, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Panel.move_child<A0: IsNode>(obj: Panel, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Panel.get_groups(obj: Panel) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Panel.set_owner<A0: IsNode>(obj: Panel, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Panel.get_owner(obj: Panel) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Panel.get_index(obj: Panel, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Panel.print_tree(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Panel.print_tree_pretty(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Panel.get_tree_string(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Panel.get_tree_string_pretty(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Panel.set_scene_file_path(obj: Panel, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Panel.get_scene_file_path(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Panel.propagate_notification(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Panel.propagate_call(obj: Panel, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Panel.set_physics_process(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Panel.get_physics_process_delta_time(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Panel.is_physics_processing(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Panel.get_process_delta_time(obj: Panel) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Panel.set_process(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Panel.set_process_priority(obj: Panel, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Panel.get_process_priority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Panel.set_physics_process_priority(obj: Panel, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Panel.get_physics_process_priority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Panel.is_processing(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Panel.set_process_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Panel.is_processing_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Panel.set_process_shortcut_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Panel.is_processing_shortcut_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Panel.set_process_unhandled_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Panel.is_processing_unhandled_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Panel.set_process_unhandled_key_input(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Panel.is_processing_unhandled_key_input(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Panel.set_process_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Panel.get_process_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Panel.can_process(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Panel.set_process_thread_group(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Panel.get_process_thread_group(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Panel.set_process_thread_messages(obj: Panel, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Panel.get_process_thread_messages(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Panel.set_process_thread_group_order(obj: Panel, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Panel.get_process_thread_group_order(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Panel.queue_accessibility_update(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Panel.get_accessibility_element(obj: Panel) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Panel.set_display_folded(obj: Panel, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Panel.is_displayed_folded(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Panel.set_process_internal(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Panel.is_processing_internal(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Panel.set_physics_process_internal(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Panel.is_physics_processing_internal(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Panel.set_physics_interpolation_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Panel.get_physics_interpolation_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Panel.is_physics_interpolated(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Panel.is_physics_interpolated_and_enabled(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Panel.reset_physics_interpolation(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Panel.set_auto_translate_mode(obj: Panel, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Panel.get_auto_translate_mode(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Panel.can_auto_translate(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Panel.set_translation_domain_inherited(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Panel.get_window(obj: Panel) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Panel.get_last_exclusive_window(obj: Panel) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Panel.get_tree(obj: Panel) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Panel.create_tween(obj: Panel) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Panel.duplicate(obj: Panel, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Panel.replace_by<A0: IsNode>(obj: Panel, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Panel.set_scene_instance_load_placeholder(obj: Panel, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Panel.get_scene_instance_load_placeholder(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Panel.set_editable_instance<A0: IsNode>(obj: Panel, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Panel.is_editable_instance<A0: IsNode>(obj: Panel, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Panel.get_viewport(obj: Panel) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Panel.queue_free(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Panel.request_ready(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Panel.is_node_ready(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Panel.set_multiplayer_authority(obj: Panel, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Panel.get_multiplayer_authority(obj: Panel) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Panel.is_multiplayer_authority(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Panel.get_multiplayer(obj: Panel) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Panel.rpc_config(obj: Panel, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Panel.get_node_rpc_config(obj: Panel) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Panel.set_editor_description(obj: Panel, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Panel.get_editor_description(obj: Panel) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Panel.set_unique_name_in_owner(obj: Panel, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Panel.is_unique_name_in_owner(obj: Panel) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Panel.atr(obj: Panel, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Panel.atr_n(obj: Panel, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Panel.rpc(obj: Panel, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Panel.rpc_id(obj: Panel, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Panel.update_configuration_warnings(obj: Panel) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Panel.call_deferred_thread_group(obj: Panel, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Panel.set_deferred_thread_group(obj: Panel, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Panel.notify_deferred_thread_group(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Panel.call_thread_safe(obj: Panel, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Panel.set_thread_safe(obj: Panel, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Panel.notify_thread_safe(obj: Panel, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

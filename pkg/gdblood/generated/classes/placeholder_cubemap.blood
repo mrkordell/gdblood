@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PlaceholderCubemap` (inherits `PlaceholderTextureLayered`).
 @derive(Copy)
 pub struct PlaceholderCubemap {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PLACEHOLDER_CUBEMAP: str = "PlaceholderCubemap"
 
-pub fn PlaceholderCubemap.from_raw(raw: std.ffi.MutPtr<u8>) -> PlaceholderCubemap { PlaceholderCubemap { raw } }
+pub fn PlaceholderCubemap.from_id(id: u64) -> PlaceholderCubemap { PlaceholderCubemap { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PlaceholderCubemap.none() -> PlaceholderCubemap { PlaceholderCubemap { raw: std.ffi.MutPtr.null() } }
-pub fn PlaceholderCubemap.is_null(obj: PlaceholderCubemap) -> bool { obj.raw.is_null() }
-pub fn PlaceholderCubemap.as_gd(obj: PlaceholderCubemap) -> Gd<PlaceholderCubemap> { Gd.from_raw(obj.raw) }
-pub fn PlaceholderCubemap.from_gd(handle: Gd<PlaceholderCubemap>) -> PlaceholderCubemap { PlaceholderCubemap { raw: handle.raw } }
+pub fn PlaceholderCubemap.none() -> PlaceholderCubemap { PlaceholderCubemap { id: 0 } }
+pub fn PlaceholderCubemap.is_null(obj: PlaceholderCubemap) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PlaceholderCubemap.is_alive(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PlaceholderCubemap.as_gd(obj: PlaceholderCubemap) -> Gd<PlaceholderCubemap> { Gd.from_id(obj.id) }
+pub fn PlaceholderCubemap.from_gd(handle: Gd<PlaceholderCubemap>) -> PlaceholderCubemap { PlaceholderCubemap { id: handle.id } }
 pub fn PlaceholderCubemap.new() -> Ref<PlaceholderCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PlaceholderCubemap")
-    adopt_ref(PlaceholderCubemap.from_raw(_raw), _raw)
+    let _id = construct_id("PlaceholderCubemap")
+    adopt_ref(PlaceholderCubemap.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PlaceholderCubemap.retain(obj: PlaceholderCubemap) -> Ref<PlaceholderCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PlaceholderCubemap` if it is one.
 pub fn PlaceholderCubemap.downcast(obj: Object) -> Option<PlaceholderCubemap> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PlaceholderCubemap") { .Some(PlaceholderCubemap { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PlaceholderCubemap") { .Some(PlaceholderCubemap { id: obj.id }) } else { .None }
 }
-pub fn PlaceholderCubemap.as_placeholder_texture_layered(obj: PlaceholderCubemap) -> PlaceholderTextureLayered { PlaceholderTextureLayered { raw: obj.raw } }
-pub fn PlaceholderCubemap.as_texture_layered(obj: PlaceholderCubemap) -> TextureLayered { TextureLayered { raw: obj.raw } }
-pub fn PlaceholderCubemap.as_texture(obj: PlaceholderCubemap) -> Texture { Texture { raw: obj.raw } }
-pub fn PlaceholderCubemap.as_resource(obj: PlaceholderCubemap) -> Resource { Resource { raw: obj.raw } }
-pub fn PlaceholderCubemap.as_ref_counted(obj: PlaceholderCubemap) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PlaceholderCubemap.as_object(obj: PlaceholderCubemap) -> Object { Object { raw: obj.raw } }
+pub fn PlaceholderCubemap.as_placeholder_texture_layered(obj: PlaceholderCubemap) -> PlaceholderTextureLayered { PlaceholderTextureLayered { id: obj.id } }
+pub fn PlaceholderCubemap.as_texture_layered(obj: PlaceholderCubemap) -> TextureLayered { TextureLayered { id: obj.id } }
+pub fn PlaceholderCubemap.as_texture(obj: PlaceholderCubemap) -> Texture { Texture { id: obj.id } }
+pub fn PlaceholderCubemap.as_resource(obj: PlaceholderCubemap) -> Resource { Resource { id: obj.id } }
+pub fn PlaceholderCubemap.as_ref_counted(obj: PlaceholderCubemap) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PlaceholderCubemap.as_object(obj: PlaceholderCubemap) -> Object { Object { id: obj.id } }
 
 impl IsTextureLayered for PlaceholderCubemap { fn to_texture_layered(x: PlaceholderCubemap) -> TextureLayered { PlaceholderCubemap.as_texture_layered(x) } }
 impl IsTexture for PlaceholderCubemap { fn to_texture(x: PlaceholderCubemap) -> Texture { PlaceholderCubemap.as_texture(x) } }
@@ -44,9 +49,9 @@ impl IsObject for PlaceholderCubemap { fn to_object(x: PlaceholderCubemap) -> Ob
 impl GodotType for PlaceholderCubemap {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PlaceholderCubemap" }
-    fn to_variant(x: PlaceholderCubemap) -> Variant { .Object(PlaceholderCubemap.as_object(x)) }
+    fn to_variant(move x: PlaceholderCubemap) -> Variant { .Object(PlaceholderCubemap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PlaceholderCubemap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PlaceholderCubemap.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PlaceholderCubemap.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -54,46 +59,46 @@ pub fn PlaceholderCubemap.on_changed<T: Class + std.Storable + std.Portable>(obj
 pub fn PlaceholderCubemap.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: PlaceholderCubemap, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(PlaceholderCubemap.as_object(obj), "PlaceholderCubemap", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from PlaceholderTextureLayered.
-pub fn PlaceholderCubemap.set_size(obj: PlaceholderCubemap, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.set_size(PlaceholderTextureLayered.from_raw(obj.raw), size) }
-pub fn PlaceholderCubemap.get_size(obj: PlaceholderCubemap) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.get_size(PlaceholderTextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.set_layers(obj: PlaceholderCubemap, layers: i64) needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.set_layers(PlaceholderTextureLayered.from_raw(obj.raw), layers) }
+pub fn PlaceholderCubemap.set_size(obj: PlaceholderCubemap, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.set_size(PlaceholderTextureLayered.from_id(obj.id), size) }
+pub fn PlaceholderCubemap.get_size(obj: PlaceholderCubemap) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.get_size(PlaceholderTextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.set_layers(obj: PlaceholderCubemap, layers: i64) needs { gdblood_sys.GdExtensionDispatch } { PlaceholderTextureLayered.set_layers(PlaceholderTextureLayered.from_id(obj.id), layers) }
 
 // Inherited from TextureLayered.
-pub fn PlaceholderCubemap.get_format(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_format(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_layered_type(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layered_type(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_width(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_width(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_height(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_height(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_layers(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layers(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.has_mipmaps(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.has_mipmaps(TextureLayered.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_layer_data(obj: PlaceholderCubemap, r#layer: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layer_data(TextureLayered.from_raw(obj.raw), r#layer) }
+pub fn PlaceholderCubemap.get_format(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_format(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_layered_type(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layered_type(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_width(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_width(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_height(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_height(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_layers(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layers(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.has_mipmaps(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.has_mipmaps(TextureLayered.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_layer_data(obj: PlaceholderCubemap, r#layer: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { TextureLayered.get_layer_data(TextureLayered.from_id(obj.id), r#layer) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn PlaceholderCubemap.set_path(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn PlaceholderCubemap.take_over_path(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn PlaceholderCubemap.get_path(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.set_path_cache(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn PlaceholderCubemap.set_name(obj: PlaceholderCubemap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn PlaceholderCubemap.get_name(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_rid(obj: PlaceholderCubemap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.set_local_to_scene(obj: PlaceholderCubemap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn PlaceholderCubemap.is_local_to_scene(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_local_scene(obj: PlaceholderCubemap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.setup_local_to_scene(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.reset_state(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.set_id_for_path(obj: PlaceholderCubemap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn PlaceholderCubemap.get_id_for_path(obj: PlaceholderCubemap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn PlaceholderCubemap.is_built_in(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.set_scene_unique_id(obj: PlaceholderCubemap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn PlaceholderCubemap.get_scene_unique_id(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.emit_changed(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.duplicate(obj: PlaceholderCubemap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn PlaceholderCubemap.duplicate_deep(obj: PlaceholderCubemap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn PlaceholderCubemap.copy_from_resource<A0: IsResource>(obj: PlaceholderCubemap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn PlaceholderCubemap.set_path(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn PlaceholderCubemap.take_over_path(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn PlaceholderCubemap.get_path(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.set_path_cache(obj: PlaceholderCubemap, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn PlaceholderCubemap.set_name(obj: PlaceholderCubemap, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn PlaceholderCubemap.get_name(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_rid(obj: PlaceholderCubemap) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.set_local_to_scene(obj: PlaceholderCubemap, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn PlaceholderCubemap.is_local_to_scene(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_local_scene(obj: PlaceholderCubemap) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.setup_local_to_scene(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.reset_state(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.set_id_for_path(obj: PlaceholderCubemap, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn PlaceholderCubemap.get_id_for_path(obj: PlaceholderCubemap, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn PlaceholderCubemap.is_built_in(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.set_scene_unique_id(obj: PlaceholderCubemap, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn PlaceholderCubemap.get_scene_unique_id(obj: PlaceholderCubemap) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.emit_changed(obj: PlaceholderCubemap) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn PlaceholderCubemap.duplicate(obj: PlaceholderCubemap, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn PlaceholderCubemap.duplicate_deep(obj: PlaceholderCubemap, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn PlaceholderCubemap.copy_from_resource<A0: IsResource>(obj: PlaceholderCubemap, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn PlaceholderCubemap.init_ref(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.reference(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.unreference(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PlaceholderCubemap.get_reference_count(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PlaceholderCubemap.init_ref(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PlaceholderCubemap.reference(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PlaceholderCubemap.unreference(obj: PlaceholderCubemap) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PlaceholderCubemap.get_reference_count(obj: PlaceholderCubemap) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

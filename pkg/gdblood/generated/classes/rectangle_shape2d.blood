@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `RectangleShape2D` (inherits `Shape2D`).
 @derive(Copy)
 pub struct RectangleShape2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_RECTANGLE_SHAPE2D: str = "RectangleShape2D"
 
-pub fn RectangleShape2D.from_raw(raw: std.ffi.MutPtr<u8>) -> RectangleShape2D { RectangleShape2D { raw } }
+pub fn RectangleShape2D.from_id(id: u64) -> RectangleShape2D { RectangleShape2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn RectangleShape2D.none() -> RectangleShape2D { RectangleShape2D { raw: std.ffi.MutPtr.null() } }
-pub fn RectangleShape2D.is_null(obj: RectangleShape2D) -> bool { obj.raw.is_null() }
-pub fn RectangleShape2D.as_gd(obj: RectangleShape2D) -> Gd<RectangleShape2D> { Gd.from_raw(obj.raw) }
-pub fn RectangleShape2D.from_gd(handle: Gd<RectangleShape2D>) -> RectangleShape2D { RectangleShape2D { raw: handle.raw } }
+pub fn RectangleShape2D.none() -> RectangleShape2D { RectangleShape2D { id: 0 } }
+pub fn RectangleShape2D.is_null(obj: RectangleShape2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn RectangleShape2D.is_alive(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn RectangleShape2D.as_gd(obj: RectangleShape2D) -> Gd<RectangleShape2D> { Gd.from_id(obj.id) }
+pub fn RectangleShape2D.from_gd(handle: Gd<RectangleShape2D>) -> RectangleShape2D { RectangleShape2D { id: handle.id } }
 pub fn RectangleShape2D.new() -> Ref<RectangleShape2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("RectangleShape2D")
-    adopt_ref(RectangleShape2D.from_raw(_raw), _raw)
+    let _id = construct_id("RectangleShape2D")
+    adopt_ref(RectangleShape2D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn RectangleShape2D.retain(obj: RectangleShape2D) -> Ref<RectangleShape2D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `RectangleShape2D` if it is one.
 pub fn RectangleShape2D.downcast(obj: Object) -> Option<RectangleShape2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("RectangleShape2D") { .Some(RectangleShape2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("RectangleShape2D") { .Some(RectangleShape2D { id: obj.id }) } else { .None }
 }
-pub fn RectangleShape2D.as_shape2d(obj: RectangleShape2D) -> Shape2D { Shape2D { raw: obj.raw } }
-pub fn RectangleShape2D.as_resource(obj: RectangleShape2D) -> Resource { Resource { raw: obj.raw } }
-pub fn RectangleShape2D.as_ref_counted(obj: RectangleShape2D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn RectangleShape2D.as_object(obj: RectangleShape2D) -> Object { Object { raw: obj.raw } }
+pub fn RectangleShape2D.as_shape2d(obj: RectangleShape2D) -> Shape2D { Shape2D { id: obj.id } }
+pub fn RectangleShape2D.as_resource(obj: RectangleShape2D) -> Resource { Resource { id: obj.id } }
+pub fn RectangleShape2D.as_ref_counted(obj: RectangleShape2D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn RectangleShape2D.as_object(obj: RectangleShape2D) -> Object { Object { id: obj.id } }
 
 impl IsShape2D for RectangleShape2D { fn to_shape2d(x: RectangleShape2D) -> Shape2D { RectangleShape2D.as_shape2d(x) } }
 impl IsResource for RectangleShape2D { fn to_resource(x: RectangleShape2D) -> Resource { RectangleShape2D.as_resource(x) } }
@@ -41,19 +46,19 @@ impl IsObject for RectangleShape2D { fn to_object(x: RectangleShape2D) -> Object
 impl GodotType for RectangleShape2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "RectangleShape2D" }
-    fn to_variant(x: RectangleShape2D) -> Variant { .Object(RectangleShape2D.as_object(x)) }
+    fn to_variant(move x: RectangleShape2D) -> Variant { .Object(RectangleShape2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RectangleShape2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RectangleShape2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RectangleShape2D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn RectangleShape2D.set_size(obj: RectangleShape2D, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RectangleShape2D").view_of(), std.bytes.of_str("set_size").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), size.x, size.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, size.x, size.y)
 }
 pub fn RectangleShape2D.get_size(obj: RectangleShape2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RectangleShape2D").view_of(), std.bytes.of_str("get_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
@@ -61,40 +66,40 @@ pub fn RectangleShape2D.on_changed<T: Class + std.Storable + std.Portable>(obj: 
 pub fn RectangleShape2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: RectangleShape2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(RectangleShape2D.as_object(obj), "RectangleShape2D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Shape2D.
-pub fn RectangleShape2D.set_custom_solver_bias(obj: RectangleShape2D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape2D.set_custom_solver_bias(Shape2D.from_raw(obj.raw), bias) }
-pub fn RectangleShape2D.get_custom_solver_bias(obj: RectangleShape2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape2D.get_custom_solver_bias(Shape2D.from_raw(obj.raw)) }
-pub fn RectangleShape2D.collide<A1: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, with_shape: A1, shape_xform: Transform2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide(Shape2D.from_raw(obj.raw), local_xform, with_shape, shape_xform) }
-pub fn RectangleShape2D.collide_with_motion<A2: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, local_motion: Vector2, with_shape: A2, shape_xform: Transform2D, shape_motion: Vector2) -> bool needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_with_motion(Shape2D.from_raw(obj.raw), local_xform, local_motion, with_shape, shape_xform, shape_motion) }
-pub fn RectangleShape2D.collide_and_get_contacts<A1: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, with_shape: A1, shape_xform: Transform2D) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_and_get_contacts(Shape2D.from_raw(obj.raw), local_xform, with_shape, shape_xform) }
-pub fn RectangleShape2D.collide_with_motion_and_get_contacts<A2: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, local_motion: Vector2, with_shape: A2, shape_xform: Transform2D, shape_motion: Vector2) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_with_motion_and_get_contacts(Shape2D.from_raw(obj.raw), local_xform, local_motion, with_shape, shape_xform, shape_motion) }
-pub fn RectangleShape2D.draw(obj: RectangleShape2D, canvas_item: RID, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Shape2D.draw(Shape2D.from_raw(obj.raw), canvas_item, color) }
-pub fn RectangleShape2D.get_rect(obj: RectangleShape2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Shape2D.get_rect(Shape2D.from_raw(obj.raw)) }
+pub fn RectangleShape2D.set_custom_solver_bias(obj: RectangleShape2D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape2D.set_custom_solver_bias(Shape2D.from_id(obj.id), bias) }
+pub fn RectangleShape2D.get_custom_solver_bias(obj: RectangleShape2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape2D.get_custom_solver_bias(Shape2D.from_id(obj.id)) }
+pub fn RectangleShape2D.collide<A1: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, with_shape: A1, shape_xform: Transform2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide(Shape2D.from_id(obj.id), local_xform, with_shape, shape_xform) }
+pub fn RectangleShape2D.collide_with_motion<A2: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, local_motion: Vector2, with_shape: A2, shape_xform: Transform2D, shape_motion: Vector2) -> bool needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_with_motion(Shape2D.from_id(obj.id), local_xform, local_motion, with_shape, shape_xform, shape_motion) }
+pub fn RectangleShape2D.collide_and_get_contacts<A1: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, with_shape: A1, shape_xform: Transform2D) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_and_get_contacts(Shape2D.from_id(obj.id), local_xform, with_shape, shape_xform) }
+pub fn RectangleShape2D.collide_with_motion_and_get_contacts<A2: IsShape2D>(obj: RectangleShape2D, local_xform: Transform2D, local_motion: Vector2, with_shape: A2, shape_xform: Transform2D, shape_motion: Vector2) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } { Shape2D.collide_with_motion_and_get_contacts(Shape2D.from_id(obj.id), local_xform, local_motion, with_shape, shape_xform, shape_motion) }
+pub fn RectangleShape2D.draw(obj: RectangleShape2D, canvas_item: RID, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Shape2D.draw(Shape2D.from_id(obj.id), canvas_item, color) }
+pub fn RectangleShape2D.get_rect(obj: RectangleShape2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Shape2D.get_rect(Shape2D.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn RectangleShape2D.set_path(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn RectangleShape2D.take_over_path(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn RectangleShape2D.get_path(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.set_path_cache(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn RectangleShape2D.set_name(obj: RectangleShape2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn RectangleShape2D.get_name(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.get_rid(obj: RectangleShape2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.set_local_to_scene(obj: RectangleShape2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn RectangleShape2D.is_local_to_scene(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.get_local_scene(obj: RectangleShape2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.setup_local_to_scene(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.reset_state(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.set_id_for_path(obj: RectangleShape2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn RectangleShape2D.get_id_for_path(obj: RectangleShape2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn RectangleShape2D.is_built_in(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.set_scene_unique_id(obj: RectangleShape2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn RectangleShape2D.get_scene_unique_id(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.emit_changed(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn RectangleShape2D.duplicate(obj: RectangleShape2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn RectangleShape2D.duplicate_deep(obj: RectangleShape2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn RectangleShape2D.copy_from_resource<A0: IsResource>(obj: RectangleShape2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn RectangleShape2D.set_path(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn RectangleShape2D.take_over_path(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn RectangleShape2D.get_path(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.set_path_cache(obj: RectangleShape2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn RectangleShape2D.set_name(obj: RectangleShape2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn RectangleShape2D.get_name(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.get_rid(obj: RectangleShape2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.set_local_to_scene(obj: RectangleShape2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn RectangleShape2D.is_local_to_scene(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.get_local_scene(obj: RectangleShape2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.setup_local_to_scene(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.reset_state(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.set_id_for_path(obj: RectangleShape2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn RectangleShape2D.get_id_for_path(obj: RectangleShape2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn RectangleShape2D.is_built_in(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.set_scene_unique_id(obj: RectangleShape2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn RectangleShape2D.get_scene_unique_id(obj: RectangleShape2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.emit_changed(obj: RectangleShape2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn RectangleShape2D.duplicate(obj: RectangleShape2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn RectangleShape2D.duplicate_deep(obj: RectangleShape2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn RectangleShape2D.copy_from_resource<A0: IsResource>(obj: RectangleShape2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn RectangleShape2D.init_ref(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn RectangleShape2D.reference(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn RectangleShape2D.unreference(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn RectangleShape2D.get_reference_count(obj: RectangleShape2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn RectangleShape2D.init_ref(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn RectangleShape2D.reference(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn RectangleShape2D.unreference(obj: RectangleShape2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn RectangleShape2D.get_reference_count(obj: RectangleShape2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

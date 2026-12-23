@@ -6,19 +6,24 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Object`.
 @derive(Copy)
 pub struct Object {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_OBJECT: str = "Object"
 
-pub fn Object.from_raw(raw: std.ffi.MutPtr<u8>) -> Object { Object { raw } }
+pub fn Object.from_id(id: u64) -> Object { Object { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Object.none() -> Object { Object { raw: std.ffi.MutPtr.null() } }
-pub fn Object.is_null(obj: Object) -> bool { obj.raw.is_null() }
-pub fn Object.as_gd(obj: Object) -> Gd<Object> { Gd.from_raw(obj.raw) }
-pub fn Object.from_gd(handle: Gd<Object>) -> Object { Object { raw: handle.raw } }
+pub fn Object.none() -> Object { Object { id: 0 } }
+pub fn Object.is_null(obj: Object) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Object.is_alive(obj: Object) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Object.as_gd(obj: Object) -> Gd<Object> { Gd.from_id(obj.id) }
+pub fn Object.from_gd(handle: Gd<Object>) -> Object { Object { id: handle.id } }
 pub fn Object.new() -> Object needs { gdblood_sys.GdExtensionDispatch } {
-    Object.from_raw(construct_raw("Object"))
+    Object.from_id(construct_id("Object"))
 }
 
 /// `Object`, or a class that extends it.
@@ -37,19 +42,19 @@ pub const SIGNAL_OBJECT_SCRIPT_CHANGED: str = "script_changed"
 pub const SIGNAL_OBJECT_PROPERTY_LIST_CHANGED: str = "property_list_changed"
 pub fn Object.get_class(obj: Object) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_class").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Object.is_class(obj: Object, class: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("is_class").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(class).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.set(obj: Object, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -57,14 +62,14 @@ pub fn Object.set(obj: Object, property: str, value: Variant) needs { gdblood_sy
 }
 pub fn Object.get(obj: Object, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get").view_of(), 2760726917)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Object.set_indexed(obj: Object, property_path: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_indexed").view_of(), 3500910842)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(property_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     push_value_variant(value)
@@ -73,7 +78,7 @@ pub fn Object.set_indexed(obj: Object, property_path: str, value: Variant) needs
 }
 pub fn Object.get_indexed(obj: Object, property_path: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_indexed").view_of(), 4006125091)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(property_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
@@ -81,62 +86,62 @@ pub fn Object.get_indexed(obj: Object, property_path: str) -> Held<Variant> need
 }
 pub fn Object.get_property_list(obj: Object) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_property_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Object.get_method_list(obj: Object) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_method_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Object.property_can_revert(obj: Object, property: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("property_can_revert").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.property_get_revert(obj: Object, property: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("property_get_revert").view_of(), 2760726917)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Object.notification(obj: Object, what: i64, reversed: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("notification").view_of(), 4023243586)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(what)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if reversed { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Object.to_string_(obj: Object) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("to_string").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Object.get_instance_id(obj: Object) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_instance_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Object.set_script(obj: Object, script: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_script").view_of(), 1114965689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_variant(script)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Object.get_script(obj: Object) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_script").view_of(), 1214101251)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Object.set_meta(obj: Object, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_meta").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -144,13 +149,13 @@ pub fn Object.set_meta(obj: Object, name: str, value: Variant) needs { gdblood_s
 }
 pub fn Object.remove_meta(obj: Object, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("remove_meta").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Object.get_meta(obj: Object, name: str, default: Variant = Variant.Nil) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_meta").view_of(), 3990617847)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     push_value_variant(default)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -159,13 +164,13 @@ pub fn Object.get_meta(obj: Object, name: str, default: Variant = Variant.Nil) -
 }
 pub fn Object.has_meta(obj: Object, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("has_meta").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.get_meta_list(obj: Object) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_meta_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_str(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -173,7 +178,7 @@ pub fn Object.get_meta_list(obj: Object) -> Vec<str> needs { gdblood_sys.GdExten
 }
 pub fn Object.add_user_signal(obj: Object, signal: str, arguments: Vec<Variant> = []) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("add_user_signal").view_of(), 85656714)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(signal).view_of())
     push_value_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
@@ -181,13 +186,13 @@ pub fn Object.add_user_signal(obj: Object, signal: str, arguments: Vec<Variant> 
 }
 pub fn Object.has_user_signal(obj: Object, signal: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("has_user_signal").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.remove_user_signal(obj: Object, signal: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("remove_user_signal").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
@@ -197,7 +202,7 @@ pub fn Object.emit_signal(obj: Object, signal: str, varargs: Vec<Variant> = []) 
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     let _value = read_variant_i64(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
@@ -208,7 +213,7 @@ pub fn Object.call(obj: Object, method: str, varargs: Vec<Variant> = []) -> Held
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Object.call_deferred(obj: Object, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
@@ -217,12 +222,12 @@ pub fn Object.call_deferred(obj: Object, method: str, varargs: Vec<Variant> = []
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Object.set_deferred(obj: Object, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_deferred").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -230,7 +235,7 @@ pub fn Object.set_deferred(obj: Object, property: str, value: Variant) needs { g
 }
 pub fn Object.callv(obj: Object, method: str, arg_array: Vec<Variant>) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("callv").view_of(), 1260104456)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     push_value_array(arg_array)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
@@ -239,44 +244,44 @@ pub fn Object.callv(obj: Object, method: str, arg_array: Vec<Variant>) -> Held<V
 }
 pub fn Object.has_method(obj: Object, method: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("has_method").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.get_method_argument_count(obj: Object, method: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_method_argument_count").view_of(), 2458036349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Object.has_signal(obj: Object, signal: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("has_signal").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.get_signal_list(obj: Object) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_signal_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Object.get_signal_connection_list(obj: Object, signal: str) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_signal_connection_list").view_of(), 3147814860)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Object.get_incoming_connections(obj: Object) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_incoming_connections").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn Object.connect_unchecked(obj: Object, signal: str, callable: Callable, flags: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("connect").view_of(), 1518946055)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -285,7 +290,7 @@ pub fn Object.connect_unchecked(obj: Object, signal: str, callable: Callable, fl
 }
 pub fn Object.disconnect(obj: Object, signal: str, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("disconnect").view_of(), 1874754934)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -293,7 +298,7 @@ pub fn Object.disconnect(obj: Object, signal: str, callable: Callable) needs { g
 }
 pub fn Object.is_connected(obj: Object, signal: str, callable: Callable) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("is_connected").view_of(), 768136979)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -301,33 +306,33 @@ pub fn Object.is_connected(obj: Object, signal: str, callable: Callable) -> bool
 }
 pub fn Object.has_connections(obj: Object, signal: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("has_connections").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(signal).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Object.set_block_signals(obj: Object, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_block_signals").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Object.is_blocking_signals(obj: Object) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("is_blocking_signals").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Object.notify_property_list_changed(obj: Object) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("notify_property_list_changed").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Object.set_message_translation(obj: Object, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_message_translation").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Object.can_translate_messages(obj: Object) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("can_translate_messages").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Object.tr(obj: Object, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("tr").view_of(), 1195764410)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(context).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -335,7 +340,7 @@ pub fn Object.tr(obj: Object, message: str, context: str = "") -> str needs { gd
 }
 pub fn Object.tr_n(obj: Object, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("tr_n").view_of(), 162698058)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(plural_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(n)
@@ -345,23 +350,23 @@ pub fn Object.tr_n(obj: Object, message: str, plural_message: str, n: i64, conte
 }
 pub fn Object.get_translation_domain(obj: Object) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("get_translation_domain").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Object.set_translation_domain(obj: Object, domain: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("set_translation_domain").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(domain).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Object.is_queued_for_deletion(obj: Object) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("is_queued_for_deletion").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Object.cancel_free(obj: Object) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Object").view_of(), std.bytes.of_str("cancel_free").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `script_changed()`.
 pub fn Object.on_script_changed<T: Class + std.Storable + std.Portable>(obj: Object, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(obj, "Object", "script_changed", me, handler.name, flags) }

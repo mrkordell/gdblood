@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Sky` (inherits `Resource`).
 @derive(Copy)
 pub struct Sky {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SKY: str = "Sky"
 
-pub fn Sky.from_raw(raw: std.ffi.MutPtr<u8>) -> Sky { Sky { raw } }
+pub fn Sky.from_id(id: u64) -> Sky { Sky { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Sky.none() -> Sky { Sky { raw: std.ffi.MutPtr.null() } }
-pub fn Sky.is_null(obj: Sky) -> bool { obj.raw.is_null() }
-pub fn Sky.as_gd(obj: Sky) -> Gd<Sky> { Gd.from_raw(obj.raw) }
-pub fn Sky.from_gd(handle: Gd<Sky>) -> Sky { Sky { raw: handle.raw } }
+pub fn Sky.none() -> Sky { Sky { id: 0 } }
+pub fn Sky.is_null(obj: Sky) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Sky.is_alive(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Sky.as_gd(obj: Sky) -> Gd<Sky> { Gd.from_id(obj.id) }
+pub fn Sky.from_gd(handle: Gd<Sky>) -> Sky { Sky { id: handle.id } }
 pub fn Sky.new() -> Ref<Sky> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Sky")
-    adopt_ref(Sky.from_raw(_raw), _raw)
+    let _id = construct_id("Sky")
+    adopt_ref(Sky.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Sky.retain(obj: Sky) -> Ref<Sky> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Sky` if it is one.
 pub fn Sky.downcast(obj: Object) -> Option<Sky> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Sky") { .Some(Sky { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Sky") { .Some(Sky { id: obj.id }) } else { .None }
 }
-pub fn Sky.as_resource(obj: Sky) -> Resource { Resource { raw: obj.raw } }
-pub fn Sky.as_ref_counted(obj: Sky) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Sky.as_object(obj: Sky) -> Object { Object { raw: obj.raw } }
+pub fn Sky.as_resource(obj: Sky) -> Resource { Resource { id: obj.id } }
+pub fn Sky.as_ref_counted(obj: Sky) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Sky.as_object(obj: Sky) -> Object { Object { id: obj.id } }
 
 /// `Sky`, or a class that extends it.
 pub trait IsSky { fn to_sky(x: Self) -> Sky }
@@ -42,9 +47,9 @@ impl IsObject for Sky { fn to_object(x: Sky) -> Object { Sky.as_object(x) } }
 impl GodotType for Sky {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Sky" }
-    fn to_variant(x: Sky) -> Variant { .Object(Sky.as_object(x)) }
+    fn to_variant(move x: Sky) -> Variant { .Object(Sky.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Sky> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Sky.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Sky.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -62,60 +67,58 @@ pub const SKY_PROCESS_MODE_INCREMENTAL: i64 = 2
 pub const SKY_PROCESS_MODE_REALTIME: i64 = 3
 pub fn Sky.set_radiance_size(obj: Sky, size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("set_radiance_size").view_of(), 1512957179)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, size)
 }
 pub fn Sky.get_radiance_size(obj: Sky) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("get_radiance_size").view_of(), 2708733976)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Sky.set_process_mode(obj: Sky, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("set_process_mode").view_of(), 875986769)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Sky.get_process_mode(obj: Sky) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("get_process_mode").view_of(), 731245043)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Sky.set_material<A0: IsMaterial>(obj: Sky, material: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("set_material").view_of(), 2757459619)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _material.id)
 }
 pub fn Sky.get_material(obj: Sky) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sky").view_of(), std.bytes.of_str("get_material").view_of(), 5934680)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn Sky.on_changed<T: Class + std.Storable + std.Portable>(obj: Sky, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Sky.as_object(obj), "Sky", "changed", me, handler.name, flags) }
 pub fn Sky.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Sky, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Sky.as_object(obj), "Sky", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Sky.set_path(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Sky.take_over_path(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Sky.get_path(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Sky.set_path_cache(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Sky.set_name(obj: Sky, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Sky.get_name(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Sky.get_rid(obj: Sky) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Sky.set_local_to_scene(obj: Sky, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Sky.is_local_to_scene(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Sky.get_local_scene(obj: Sky) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Sky.setup_local_to_scene(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Sky.reset_state(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Sky.set_id_for_path(obj: Sky, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Sky.get_id_for_path(obj: Sky, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Sky.is_built_in(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Sky.set_scene_unique_id(obj: Sky, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Sky.get_scene_unique_id(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Sky.emit_changed(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Sky.duplicate(obj: Sky, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Sky.duplicate_deep(obj: Sky, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Sky.copy_from_resource<A0: IsResource>(obj: Sky, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Sky.set_path(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Sky.take_over_path(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Sky.get_path(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Sky.set_path_cache(obj: Sky, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Sky.set_name(obj: Sky, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Sky.get_name(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Sky.get_rid(obj: Sky) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Sky.set_local_to_scene(obj: Sky, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Sky.is_local_to_scene(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Sky.get_local_scene(obj: Sky) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Sky.setup_local_to_scene(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Sky.reset_state(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Sky.set_id_for_path(obj: Sky, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Sky.get_id_for_path(obj: Sky, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Sky.is_built_in(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Sky.set_scene_unique_id(obj: Sky, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Sky.get_scene_unique_id(obj: Sky) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Sky.emit_changed(obj: Sky) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Sky.duplicate(obj: Sky, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Sky.duplicate_deep(obj: Sky, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Sky.copy_from_resource<A0: IsResource>(obj: Sky, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Sky.init_ref(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Sky.reference(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Sky.unreference(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Sky.get_reference_count(obj: Sky) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Sky.init_ref(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Sky.reference(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Sky.unreference(obj: Sky) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Sky.get_reference_count(obj: Sky) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

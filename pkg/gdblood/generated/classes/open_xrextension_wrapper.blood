@@ -6,25 +6,30 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `OpenXRExtensionWrapper` (inherits `Object`).
 @derive(Copy)
 pub struct OpenXRExtensionWrapper {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_OPEN_XREXTENSION_WRAPPER: str = "OpenXRExtensionWrapper"
 
-pub fn OpenXRExtensionWrapper.from_raw(raw: std.ffi.MutPtr<u8>) -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { raw } }
+pub fn OpenXRExtensionWrapper.from_id(id: u64) -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn OpenXRExtensionWrapper.none() -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { raw: std.ffi.MutPtr.null() } }
-pub fn OpenXRExtensionWrapper.is_null(obj: OpenXRExtensionWrapper) -> bool { obj.raw.is_null() }
-pub fn OpenXRExtensionWrapper.as_gd(obj: OpenXRExtensionWrapper) -> Gd<OpenXRExtensionWrapper> { Gd.from_raw(obj.raw) }
-pub fn OpenXRExtensionWrapper.from_gd(handle: Gd<OpenXRExtensionWrapper>) -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { raw: handle.raw } }
+pub fn OpenXRExtensionWrapper.none() -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { id: 0 } }
+pub fn OpenXRExtensionWrapper.is_null(obj: OpenXRExtensionWrapper) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn OpenXRExtensionWrapper.is_alive(obj: OpenXRExtensionWrapper) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn OpenXRExtensionWrapper.as_gd(obj: OpenXRExtensionWrapper) -> Gd<OpenXRExtensionWrapper> { Gd.from_id(obj.id) }
+pub fn OpenXRExtensionWrapper.from_gd(handle: Gd<OpenXRExtensionWrapper>) -> OpenXRExtensionWrapper { OpenXRExtensionWrapper { id: handle.id } }
 pub fn OpenXRExtensionWrapper.new() -> OpenXRExtensionWrapper needs { gdblood_sys.GdExtensionDispatch } {
-    OpenXRExtensionWrapper.from_raw(construct_raw("OpenXRExtensionWrapper"))
+    OpenXRExtensionWrapper.from_id(construct_id("OpenXRExtensionWrapper"))
 }
 /// Returns the object as `OpenXRExtensionWrapper` if it is one.
 pub fn OpenXRExtensionWrapper.downcast(obj: Object) -> Option<OpenXRExtensionWrapper> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("OpenXRExtensionWrapper") { .Some(OpenXRExtensionWrapper { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("OpenXRExtensionWrapper") { .Some(OpenXRExtensionWrapper { id: obj.id }) } else { .None }
 }
-pub fn OpenXRExtensionWrapper.as_object(obj: OpenXRExtensionWrapper) -> Object { Object { raw: obj.raw } }
+pub fn OpenXRExtensionWrapper.as_object(obj: OpenXRExtensionWrapper) -> Object { Object { id: obj.id } }
 
 /// `OpenXRExtensionWrapper`, or a class that extends it.
 pub trait IsOpenXRExtensionWrapper { fn to_open_xrextension_wrapper(x: Self) -> OpenXRExtensionWrapper }
@@ -33,9 +38,9 @@ impl IsObject for OpenXRExtensionWrapper { fn to_object(x: OpenXRExtensionWrappe
 impl GodotType for OpenXRExtensionWrapper {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "OpenXRExtensionWrapper" }
-    fn to_variant(x: OpenXRExtensionWrapper) -> Variant { .Object(OpenXRExtensionWrapper.as_object(x)) }
+    fn to_variant(move x: OpenXRExtensionWrapper) -> Variant { .Object(OpenXRExtensionWrapper.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<OpenXRExtensionWrapper> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(OpenXRExtensionWrapper.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(OpenXRExtensionWrapper.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -86,14 +91,12 @@ pub const VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_VIEWPORT_COMPOSITION_LAYER_DE
 pub const VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_SET_ANDROID_SURFACE_SWAPCHAIN_CREATE_INFO_AND_GET_NEXT_POINTER: u32 = 3726637545
 pub fn OpenXRExtensionWrapper.get_openxr_api(obj: OpenXRExtensionWrapper) -> Option<Ref<OpenXRAPIExtension>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OpenXRExtensionWrapper").view_of(), std.bytes.of_str("get_openxr_api").view_of(), 1637791613)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(OpenXRAPIExtension.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(OpenXRAPIExtension.from_id(_id), _id)) }
 }
 pub fn OpenXRExtensionWrapper.register_extension_wrapper(obj: OpenXRExtensionWrapper) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OpenXRExtensionWrapper").view_of(), std.bytes.of_str("register_extension_wrapper").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 
 /// Overrides `OpenXRExtensionWrapper._get_requested_extensions(xr_version)`.
@@ -104,7 +107,7 @@ pub fn Members.open_xrextension_wrapper_get_requested_extensions<T: Class + std.
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }
@@ -141,7 +144,7 @@ pub fn Members.open_xrextension_wrapper_prepare_view_configuration<T: Class + st
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_prepare_view_configuration", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_PREPARE_VIEW_CONFIGURATION)
 }
@@ -156,7 +159,7 @@ pub fn Members.open_xrextension_wrapper_print_view_configuration_info<T: Class +
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_print_view_configuration_info", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_PRINT_VIEW_CONFIGURATION_INFO)
 }
@@ -168,7 +171,7 @@ pub fn Members.open_xrextension_wrapper_get_composition_layer_count<T: Class + s
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_get_composition_layer_count", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_GET_COMPOSITION_LAYER_COUNT)
 }
@@ -181,7 +184,7 @@ pub fn Members.open_xrextension_wrapper_get_composition_layer<T: Class + std.Sto
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_get_composition_layer", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_GET_COMPOSITION_LAYER)
 }
@@ -194,7 +197,7 @@ pub fn Members.open_xrextension_wrapper_get_composition_layer_order<T: Class + s
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_get_composition_layer_order", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_GET_COMPOSITION_LAYER_ORDER)
 }
@@ -206,7 +209,7 @@ pub fn Members.open_xrextension_wrapper_get_suggested_tracker_names<T: Class + s
     body: |Instance<T>| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -220,8 +223,8 @@ pub fn Members.open_xrextension_wrapper_on_register_metadata<T: Class + std.Stor
     body: |Instance<T>, OpenXRInteractionProfileMetadata| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = OpenXRInteractionProfileMetadata.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = OpenXRInteractionProfileMetadata.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_register_metadata", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_REGISTER_METADATA)
 }
@@ -233,7 +236,7 @@ pub fn Members.open_xrextension_wrapper_on_before_instance_created<T: Class + st
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_before_instance_created", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_BEFORE_INSTANCE_CREATED)
 }
@@ -246,7 +249,7 @@ pub fn Members.open_xrextension_wrapper_on_instance_created<T: Class + std.Stora
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_instance_created", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_INSTANCE_CREATED)
 }
@@ -258,7 +261,7 @@ pub fn Members.open_xrextension_wrapper_on_instance_destroyed<T: Class + std.Sto
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_instance_destroyed", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_INSTANCE_DESTROYED)
 }
@@ -271,7 +274,7 @@ pub fn Members.open_xrextension_wrapper_on_session_created<T: Class + std.Storab
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_session_created", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_SESSION_CREATED)
 }
@@ -283,7 +286,7 @@ pub fn Members.open_xrextension_wrapper_on_process<T: Class + std.Storable + std
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_process", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_PROCESS)
 }
@@ -295,7 +298,7 @@ pub fn Members.open_xrextension_wrapper_on_sync_actions<T: Class + std.Storable 
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_sync_actions", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_SYNC_ACTIONS)
 }
@@ -307,7 +310,7 @@ pub fn Members.open_xrextension_wrapper_on_pre_render<T: Class + std.Storable + 
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_pre_render", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_PRE_RENDER)
 }
@@ -319,7 +322,7 @@ pub fn Members.open_xrextension_wrapper_on_main_swapchains_created<T: Class + st
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_main_swapchains_created", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_MAIN_SWAPCHAINS_CREATED)
 }
@@ -332,7 +335,7 @@ pub fn Members.open_xrextension_wrapper_on_pre_draw_viewport<T: Class + std.Stor
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = RID { id: gdblood_sys.GdExtensionDispatch.frame_arg_i64(0) }
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_pre_draw_viewport", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_PRE_DRAW_VIEWPORT)
 }
@@ -345,7 +348,7 @@ pub fn Members.open_xrextension_wrapper_on_post_draw_viewport<T: Class + std.Sto
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = RID { id: gdblood_sys.GdExtensionDispatch.frame_arg_i64(0) }
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_post_draw_viewport", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_POST_DRAW_VIEWPORT)
 }
@@ -357,7 +360,7 @@ pub fn Members.open_xrextension_wrapper_on_session_destroyed<T: Class + std.Stor
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_session_destroyed", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_SESSION_DESTROYED)
 }
@@ -369,7 +372,7 @@ pub fn Members.open_xrextension_wrapper_on_state_idle<T: Class + std.Storable + 
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_idle", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_IDLE)
 }
@@ -381,7 +384,7 @@ pub fn Members.open_xrextension_wrapper_on_state_ready<T: Class + std.Storable +
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_ready", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_READY)
 }
@@ -393,7 +396,7 @@ pub fn Members.open_xrextension_wrapper_on_state_synchronized<T: Class + std.Sto
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_synchronized", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_SYNCHRONIZED)
 }
@@ -405,7 +408,7 @@ pub fn Members.open_xrextension_wrapper_on_state_visible<T: Class + std.Storable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_visible", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_VISIBLE)
 }
@@ -417,7 +420,7 @@ pub fn Members.open_xrextension_wrapper_on_state_focused<T: Class + std.Storable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_focused", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_FOCUSED)
 }
@@ -429,7 +432,7 @@ pub fn Members.open_xrextension_wrapper_on_state_stopping<T: Class + std.Storabl
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_stopping", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_STOPPING)
 }
@@ -441,7 +444,7 @@ pub fn Members.open_xrextension_wrapper_on_state_loss_pending<T: Class + std.Sto
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_loss_pending", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_LOSS_PENDING)
 }
@@ -453,7 +456,7 @@ pub fn Members.open_xrextension_wrapper_on_state_exiting<T: Class + std.Storable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "OpenXRExtensionWrapper", "_on_state_exiting", VIRTUAL_HASH_OPEN_XREXTENSION_WRAPPER_ON_STATE_EXITING)
 }
@@ -469,7 +472,7 @@ pub fn Members.open_xrextension_wrapper_get_viewport_composition_layer_extension
     body: |Instance<T>| -> Vec<Vec<DictionaryEntry>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_elements(_result) { _e => push_value_dictionary(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -483,7 +486,7 @@ pub fn Members.open_xrextension_wrapper_get_viewport_composition_layer_extension
     body: |Instance<T>| -> Vec<DictionaryEntry>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }

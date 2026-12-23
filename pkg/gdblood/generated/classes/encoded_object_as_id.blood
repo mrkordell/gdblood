@@ -6,54 +6,59 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `EncodedObjectAsID` (inherits `RefCounted`).
 @derive(Copy)
 pub struct EncodedObjectAsID {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ENCODED_OBJECT_AS_ID: str = "EncodedObjectAsID"
 
-pub fn EncodedObjectAsID.from_raw(raw: std.ffi.MutPtr<u8>) -> EncodedObjectAsID { EncodedObjectAsID { raw } }
+pub fn EncodedObjectAsID.from_id(id: u64) -> EncodedObjectAsID { EncodedObjectAsID { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn EncodedObjectAsID.none() -> EncodedObjectAsID { EncodedObjectAsID { raw: std.ffi.MutPtr.null() } }
-pub fn EncodedObjectAsID.is_null(obj: EncodedObjectAsID) -> bool { obj.raw.is_null() }
-pub fn EncodedObjectAsID.as_gd(obj: EncodedObjectAsID) -> Gd<EncodedObjectAsID> { Gd.from_raw(obj.raw) }
-pub fn EncodedObjectAsID.from_gd(handle: Gd<EncodedObjectAsID>) -> EncodedObjectAsID { EncodedObjectAsID { raw: handle.raw } }
+pub fn EncodedObjectAsID.none() -> EncodedObjectAsID { EncodedObjectAsID { id: 0 } }
+pub fn EncodedObjectAsID.is_null(obj: EncodedObjectAsID) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn EncodedObjectAsID.is_alive(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn EncodedObjectAsID.as_gd(obj: EncodedObjectAsID) -> Gd<EncodedObjectAsID> { Gd.from_id(obj.id) }
+pub fn EncodedObjectAsID.from_gd(handle: Gd<EncodedObjectAsID>) -> EncodedObjectAsID { EncodedObjectAsID { id: handle.id } }
 pub fn EncodedObjectAsID.new() -> Ref<EncodedObjectAsID> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("EncodedObjectAsID")
-    adopt_ref(EncodedObjectAsID.from_raw(_raw), _raw)
+    let _id = construct_id("EncodedObjectAsID")
+    adopt_ref(EncodedObjectAsID.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn EncodedObjectAsID.retain(obj: EncodedObjectAsID) -> Ref<EncodedObjectAsID> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `EncodedObjectAsID` if it is one.
 pub fn EncodedObjectAsID.downcast(obj: Object) -> Option<EncodedObjectAsID> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("EncodedObjectAsID") { .Some(EncodedObjectAsID { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("EncodedObjectAsID") { .Some(EncodedObjectAsID { id: obj.id }) } else { .None }
 }
-pub fn EncodedObjectAsID.as_ref_counted(obj: EncodedObjectAsID) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn EncodedObjectAsID.as_object(obj: EncodedObjectAsID) -> Object { Object { raw: obj.raw } }
+pub fn EncodedObjectAsID.as_ref_counted(obj: EncodedObjectAsID) -> RefCounted { RefCounted { id: obj.id } }
+pub fn EncodedObjectAsID.as_object(obj: EncodedObjectAsID) -> Object { Object { id: obj.id } }
 
 impl IsObject for EncodedObjectAsID { fn to_object(x: EncodedObjectAsID) -> Object { EncodedObjectAsID.as_object(x) } }
 impl GodotType for EncodedObjectAsID {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "EncodedObjectAsID" }
-    fn to_variant(x: EncodedObjectAsID) -> Variant { .Object(EncodedObjectAsID.as_object(x)) }
+    fn to_variant(move x: EncodedObjectAsID) -> Variant { .Object(EncodedObjectAsID.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<EncodedObjectAsID> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(EncodedObjectAsID.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(EncodedObjectAsID.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn EncodedObjectAsID.set_object_id(obj: EncodedObjectAsID, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("EncodedObjectAsID").view_of(), std.bytes.of_str("set_object_id").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, id)
 }
 pub fn EncodedObjectAsID.get_object_id(obj: EncodedObjectAsID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("EncodedObjectAsID").view_of(), std.bytes.of_str("get_object_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 
 // Inherited from RefCounted.
-pub fn EncodedObjectAsID.init_ref(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn EncodedObjectAsID.reference(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn EncodedObjectAsID.unreference(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn EncodedObjectAsID.get_reference_count(obj: EncodedObjectAsID) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn EncodedObjectAsID.init_ref(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn EncodedObjectAsID.reference(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn EncodedObjectAsID.unreference(obj: EncodedObjectAsID) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn EncodedObjectAsID.get_reference_count(obj: EncodedObjectAsID) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `EngineProfiler` (inherits `RefCounted`).
 @derive(Copy)
 pub struct EngineProfiler {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ENGINE_PROFILER: str = "EngineProfiler"
 
-pub fn EngineProfiler.from_raw(raw: std.ffi.MutPtr<u8>) -> EngineProfiler { EngineProfiler { raw } }
+pub fn EngineProfiler.from_id(id: u64) -> EngineProfiler { EngineProfiler { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn EngineProfiler.none() -> EngineProfiler { EngineProfiler { raw: std.ffi.MutPtr.null() } }
-pub fn EngineProfiler.is_null(obj: EngineProfiler) -> bool { obj.raw.is_null() }
-pub fn EngineProfiler.as_gd(obj: EngineProfiler) -> Gd<EngineProfiler> { Gd.from_raw(obj.raw) }
-pub fn EngineProfiler.from_gd(handle: Gd<EngineProfiler>) -> EngineProfiler { EngineProfiler { raw: handle.raw } }
+pub fn EngineProfiler.none() -> EngineProfiler { EngineProfiler { id: 0 } }
+pub fn EngineProfiler.is_null(obj: EngineProfiler) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn EngineProfiler.is_alive(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn EngineProfiler.as_gd(obj: EngineProfiler) -> Gd<EngineProfiler> { Gd.from_id(obj.id) }
+pub fn EngineProfiler.from_gd(handle: Gd<EngineProfiler>) -> EngineProfiler { EngineProfiler { id: handle.id } }
 pub fn EngineProfiler.new() -> Ref<EngineProfiler> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("EngineProfiler")
-    adopt_ref(EngineProfiler.from_raw(_raw), _raw)
+    let _id = construct_id("EngineProfiler")
+    adopt_ref(EngineProfiler.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn EngineProfiler.retain(obj: EngineProfiler) -> Ref<EngineProfiler> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `EngineProfiler` if it is one.
 pub fn EngineProfiler.downcast(obj: Object) -> Option<EngineProfiler> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("EngineProfiler") { .Some(EngineProfiler { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("EngineProfiler") { .Some(EngineProfiler { id: obj.id }) } else { .None }
 }
-pub fn EngineProfiler.as_ref_counted(obj: EngineProfiler) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn EngineProfiler.as_object(obj: EngineProfiler) -> Object { Object { raw: obj.raw } }
+pub fn EngineProfiler.as_ref_counted(obj: EngineProfiler) -> RefCounted { RefCounted { id: obj.id } }
+pub fn EngineProfiler.as_object(obj: EngineProfiler) -> Object { Object { id: obj.id } }
 
 /// `EngineProfiler`, or a class that extends it.
 pub trait IsEngineProfiler { fn to_engine_profiler(x: Self) -> EngineProfiler }
@@ -40,9 +45,9 @@ impl IsObject for EngineProfiler { fn to_object(x: EngineProfiler) -> Object { E
 impl GodotType for EngineProfiler {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "EngineProfiler" }
-    fn to_variant(x: EngineProfiler) -> Variant { .Object(EngineProfiler.as_object(x)) }
+    fn to_variant(move x: EngineProfiler) -> Variant { .Object(EngineProfiler.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<EngineProfiler> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(EngineProfiler.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(EngineProfiler.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -51,10 +56,10 @@ pub const VIRTUAL_HASH_ENGINE_PROFILER_ADD_FRAME: u32 = 381264803
 pub const VIRTUAL_HASH_ENGINE_PROFILER_TICK: u32 = 3948312143
 
 // Inherited from RefCounted.
-pub fn EngineProfiler.init_ref(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn EngineProfiler.reference(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn EngineProfiler.unreference(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn EngineProfiler.get_reference_count(obj: EngineProfiler) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn EngineProfiler.init_ref(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn EngineProfiler.reference(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn EngineProfiler.unreference(obj: EngineProfiler) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn EngineProfiler.get_reference_count(obj: EngineProfiler) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `EngineProfiler._toggle(enable, options)`.
 @inline(always)
@@ -67,7 +72,7 @@ pub fn Members.engine_profiler_toggle<T: Class + std.Storable + std.Portable>(
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 28)
         let _a1 = read_variant_array(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        body(Instance { handle: m.instance }, _a0, _a1)
+        body(running_instance(m.instance), _a0, _a1)
     }
     match_virtual(mut m, "EngineProfiler", "_toggle", VIRTUAL_HASH_ENGINE_PROFILER_TOGGLE)
 }
@@ -82,7 +87,7 @@ pub fn Members.engine_profiler_add_frame<T: Class + std.Storable + std.Portable>
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 28)
         let _a0 = read_variant_array(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "EngineProfiler", "_add_frame", VIRTUAL_HASH_ENGINE_PROFILER_ADD_FRAME)
 }
@@ -98,7 +103,7 @@ pub fn Members.engine_profiler_tick<T: Class + std.Storable + std.Portable>(
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(1)
         let _a2 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(2)
         let _a3 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(3)
-        body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3)
+        body(running_instance(m.instance), _a0, _a1, _a2, _a3)
     }
     match_virtual(mut m, "EngineProfiler", "_tick", VIRTUAL_HASH_ENGINE_PROFILER_TICK)
 }

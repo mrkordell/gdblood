@@ -6,30 +6,35 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `VehicleBody3D` (inherits `RigidBody3D`).
 @derive(Copy)
 pub struct VehicleBody3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_VEHICLE_BODY3D: str = "VehicleBody3D"
 
-pub fn VehicleBody3D.from_raw(raw: std.ffi.MutPtr<u8>) -> VehicleBody3D { VehicleBody3D { raw } }
+pub fn VehicleBody3D.from_id(id: u64) -> VehicleBody3D { VehicleBody3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn VehicleBody3D.none() -> VehicleBody3D { VehicleBody3D { raw: std.ffi.MutPtr.null() } }
-pub fn VehicleBody3D.is_null(obj: VehicleBody3D) -> bool { obj.raw.is_null() }
-pub fn VehicleBody3D.as_gd(obj: VehicleBody3D) -> Gd<VehicleBody3D> { Gd.from_raw(obj.raw) }
-pub fn VehicleBody3D.from_gd(handle: Gd<VehicleBody3D>) -> VehicleBody3D { VehicleBody3D { raw: handle.raw } }
+pub fn VehicleBody3D.none() -> VehicleBody3D { VehicleBody3D { id: 0 } }
+pub fn VehicleBody3D.is_null(obj: VehicleBody3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn VehicleBody3D.is_alive(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn VehicleBody3D.as_gd(obj: VehicleBody3D) -> Gd<VehicleBody3D> { Gd.from_id(obj.id) }
+pub fn VehicleBody3D.from_gd(handle: Gd<VehicleBody3D>) -> VehicleBody3D { VehicleBody3D { id: handle.id } }
 pub fn VehicleBody3D.new() -> VehicleBody3D needs { gdblood_sys.GdExtensionDispatch } {
-    VehicleBody3D.from_raw(construct_raw("VehicleBody3D"))
+    VehicleBody3D.from_id(construct_id("VehicleBody3D"))
 }
 /// Returns the object as `VehicleBody3D` if it is one.
 pub fn VehicleBody3D.downcast(obj: Object) -> Option<VehicleBody3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("VehicleBody3D") { .Some(VehicleBody3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("VehicleBody3D") { .Some(VehicleBody3D { id: obj.id }) } else { .None }
 }
-pub fn VehicleBody3D.as_rigid_body3d(obj: VehicleBody3D) -> RigidBody3D { RigidBody3D { raw: obj.raw } }
-pub fn VehicleBody3D.as_physics_body3d(obj: VehicleBody3D) -> PhysicsBody3D { PhysicsBody3D { raw: obj.raw } }
-pub fn VehicleBody3D.as_collision_object3d(obj: VehicleBody3D) -> CollisionObject3D { CollisionObject3D { raw: obj.raw } }
-pub fn VehicleBody3D.as_node3d(obj: VehicleBody3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn VehicleBody3D.as_node(obj: VehicleBody3D) -> Node { Node { raw: obj.raw } }
-pub fn VehicleBody3D.as_object(obj: VehicleBody3D) -> Object { Object { raw: obj.raw } }
+pub fn VehicleBody3D.as_rigid_body3d(obj: VehicleBody3D) -> RigidBody3D { RigidBody3D { id: obj.id } }
+pub fn VehicleBody3D.as_physics_body3d(obj: VehicleBody3D) -> PhysicsBody3D { PhysicsBody3D { id: obj.id } }
+pub fn VehicleBody3D.as_collision_object3d(obj: VehicleBody3D) -> CollisionObject3D { CollisionObject3D { id: obj.id } }
+pub fn VehicleBody3D.as_node3d(obj: VehicleBody3D) -> Node3D { Node3D { id: obj.id } }
+pub fn VehicleBody3D.as_node(obj: VehicleBody3D) -> Node { Node { id: obj.id } }
+pub fn VehicleBody3D.as_object(obj: VehicleBody3D) -> Object { Object { id: obj.id } }
 
 impl IsCollisionObject3D for VehicleBody3D { fn to_collision_object3d(x: VehicleBody3D) -> CollisionObject3D { VehicleBody3D.as_collision_object3d(x) } }
 impl IsNode for VehicleBody3D { fn to_node(x: VehicleBody3D) -> Node { VehicleBody3D.as_node(x) } }
@@ -37,35 +42,35 @@ impl IsObject for VehicleBody3D { fn to_object(x: VehicleBody3D) -> Object { Veh
 impl GodotType for VehicleBody3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "VehicleBody3D" }
-    fn to_variant(x: VehicleBody3D) -> Variant { .Object(VehicleBody3D.as_object(x)) }
+    fn to_variant(move x: VehicleBody3D) -> Variant { .Object(VehicleBody3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<VehicleBody3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VehicleBody3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VehicleBody3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn VehicleBody3D.set_engine_force(obj: VehicleBody3D, engine_force: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("set_engine_force").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), engine_force)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, engine_force)
 }
 pub fn VehicleBody3D.get_engine_force(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("get_engine_force").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn VehicleBody3D.set_brake(obj: VehicleBody3D, brake: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("set_brake").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), brake)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, brake)
 }
 pub fn VehicleBody3D.get_brake(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("get_brake").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn VehicleBody3D.set_steering(obj: VehicleBody3D, steering: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("set_steering").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), steering)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, steering)
 }
 pub fn VehicleBody3D.get_steering(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VehicleBody3D").view_of(), std.bytes.of_str("get_steering").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn VehicleBody3D.on_body_shape_entered<T: Class + std.Storable + std.Portable>(obj: VehicleBody3D, me: Instance<T>, handler: Handler<T, (RID, Node, i64, i64)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VehicleBody3D.as_object(obj), "VehicleBody3D", "body_shape_entered", me, handler.name, flags) }
 pub fn VehicleBody3D.on_body_shape_exited<T: Class + std.Storable + std.Portable>(obj: VehicleBody3D, me: Instance<T>, handler: Handler<T, (RID, Node, i64, i64)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VehicleBody3D.as_object(obj), "VehicleBody3D", "body_shape_exited", me, handler.name, flags) }
@@ -89,300 +94,300 @@ pub fn VehicleBody3D.on_editor_description_changed<T: Class + std.Storable + std
 pub fn VehicleBody3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: VehicleBody3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VehicleBody3D.as_object(obj), "VehicleBody3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from RigidBody3D.
-pub fn VehicleBody3D.set_mass(obj: VehicleBody3D, mass: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_mass(RigidBody3D.from_raw(obj.raw), mass) }
-pub fn VehicleBody3D.get_mass(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_mass(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_inertia(obj: VehicleBody3D, inertia: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_inertia(RigidBody3D.from_raw(obj.raw), inertia) }
-pub fn VehicleBody3D.get_inertia(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_inertia(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_center_of_mass_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_center_of_mass_mode(RigidBody3D.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_center_of_mass_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_center_of_mass_mode(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_center_of_mass(obj: VehicleBody3D, center_of_mass: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_center_of_mass(RigidBody3D.from_raw(obj.raw), center_of_mass) }
-pub fn VehicleBody3D.get_center_of_mass(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_center_of_mass(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_physics_material_override<A0: IsPhysicsMaterial>(obj: VehicleBody3D, physics_material_override: A0) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_physics_material_override(RigidBody3D.from_raw(obj.raw), physics_material_override) }
-pub fn VehicleBody3D.get_physics_material_override(obj: VehicleBody3D) -> Option<Ref<PhysicsMaterial>> needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_physics_material_override(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_linear_velocity(obj: VehicleBody3D, linear_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_velocity(RigidBody3D.from_raw(obj.raw), linear_velocity) }
-pub fn VehicleBody3D.get_linear_velocity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_velocity(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_angular_velocity(obj: VehicleBody3D, angular_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_velocity(RigidBody3D.from_raw(obj.raw), angular_velocity) }
-pub fn VehicleBody3D.get_angular_velocity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_velocity(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_inverse_inertia_tensor(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_inverse_inertia_tensor(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_gravity_scale(obj: VehicleBody3D, gravity_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_gravity_scale(RigidBody3D.from_raw(obj.raw), gravity_scale) }
-pub fn VehicleBody3D.get_gravity_scale(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_gravity_scale(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_linear_damp_mode(obj: VehicleBody3D, linear_damp_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_damp_mode(RigidBody3D.from_raw(obj.raw), linear_damp_mode) }
-pub fn VehicleBody3D.get_linear_damp_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_damp_mode(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_angular_damp_mode(obj: VehicleBody3D, angular_damp_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_damp_mode(RigidBody3D.from_raw(obj.raw), angular_damp_mode) }
-pub fn VehicleBody3D.get_angular_damp_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_damp_mode(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_linear_damp(obj: VehicleBody3D, linear_damp: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_damp(RigidBody3D.from_raw(obj.raw), linear_damp) }
-pub fn VehicleBody3D.get_linear_damp(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_damp(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_angular_damp(obj: VehicleBody3D, angular_damp: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_damp(RigidBody3D.from_raw(obj.raw), angular_damp) }
-pub fn VehicleBody3D.get_angular_damp(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_damp(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_max_contacts_reported(obj: VehicleBody3D, amount: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_max_contacts_reported(RigidBody3D.from_raw(obj.raw), amount) }
-pub fn VehicleBody3D.get_max_contacts_reported(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_max_contacts_reported(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_contact_count(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_contact_count(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_use_custom_integrator(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_use_custom_integrator(RigidBody3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_using_custom_integrator(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_using_custom_integrator(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_contact_monitor(obj: VehicleBody3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_contact_monitor(RigidBody3D.from_raw(obj.raw), enabled) }
-pub fn VehicleBody3D.is_contact_monitor_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_contact_monitor_enabled(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_use_continuous_collision_detection(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_use_continuous_collision_detection(RigidBody3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_using_continuous_collision_detection(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_using_continuous_collision_detection(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_axis_velocity(obj: VehicleBody3D, axis_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_axis_velocity(RigidBody3D.from_raw(obj.raw), axis_velocity) }
-pub fn VehicleBody3D.apply_central_impulse(obj: VehicleBody3D, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_central_impulse(RigidBody3D.from_raw(obj.raw), impulse) }
-pub fn VehicleBody3D.apply_impulse(obj: VehicleBody3D, impulse: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_impulse(RigidBody3D.from_raw(obj.raw), impulse, position) }
-pub fn VehicleBody3D.apply_torque_impulse(obj: VehicleBody3D, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_torque_impulse(RigidBody3D.from_raw(obj.raw), impulse) }
-pub fn VehicleBody3D.apply_central_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_central_force(RigidBody3D.from_raw(obj.raw), force) }
-pub fn VehicleBody3D.apply_force(obj: VehicleBody3D, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_force(RigidBody3D.from_raw(obj.raw), force, position) }
-pub fn VehicleBody3D.apply_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_torque(RigidBody3D.from_raw(obj.raw), torque) }
-pub fn VehicleBody3D.add_constant_central_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_central_force(RigidBody3D.from_raw(obj.raw), force) }
-pub fn VehicleBody3D.add_constant_force(obj: VehicleBody3D, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_force(RigidBody3D.from_raw(obj.raw), force, position) }
-pub fn VehicleBody3D.add_constant_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_torque(RigidBody3D.from_raw(obj.raw), torque) }
-pub fn VehicleBody3D.set_constant_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_constant_force(RigidBody3D.from_raw(obj.raw), force) }
-pub fn VehicleBody3D.get_constant_force(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_constant_force(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_constant_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_constant_torque(RigidBody3D.from_raw(obj.raw), torque) }
-pub fn VehicleBody3D.get_constant_torque(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_constant_torque(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_sleeping(obj: VehicleBody3D, sleeping: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_sleeping(RigidBody3D.from_raw(obj.raw), sleeping) }
-pub fn VehicleBody3D.is_sleeping(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_sleeping(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_can_sleep(obj: VehicleBody3D, able_to_sleep: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_can_sleep(RigidBody3D.from_raw(obj.raw), able_to_sleep) }
-pub fn VehicleBody3D.is_able_to_sleep(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_able_to_sleep(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_lock_rotation_enabled(obj: VehicleBody3D, lock_rotation: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_lock_rotation_enabled(RigidBody3D.from_raw(obj.raw), lock_rotation) }
-pub fn VehicleBody3D.is_lock_rotation_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_lock_rotation_enabled(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_freeze_enabled(obj: VehicleBody3D, freeze_mode: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_freeze_enabled(RigidBody3D.from_raw(obj.raw), freeze_mode) }
-pub fn VehicleBody3D.is_freeze_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_freeze_enabled(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_freeze_mode(obj: VehicleBody3D, freeze_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_freeze_mode(RigidBody3D.from_raw(obj.raw), freeze_mode) }
-pub fn VehicleBody3D.get_freeze_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_freeze_mode(RigidBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_colliding_bodies(obj: VehicleBody3D) -> Vec<Node3D> needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_colliding_bodies(RigidBody3D.from_raw(obj.raw)) }
+pub fn VehicleBody3D.set_mass(obj: VehicleBody3D, mass: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_mass(RigidBody3D.from_id(obj.id), mass) }
+pub fn VehicleBody3D.get_mass(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_mass(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_inertia(obj: VehicleBody3D, inertia: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_inertia(RigidBody3D.from_id(obj.id), inertia) }
+pub fn VehicleBody3D.get_inertia(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_inertia(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_center_of_mass_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_center_of_mass_mode(RigidBody3D.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_center_of_mass_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_center_of_mass_mode(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_center_of_mass(obj: VehicleBody3D, center_of_mass: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_center_of_mass(RigidBody3D.from_id(obj.id), center_of_mass) }
+pub fn VehicleBody3D.get_center_of_mass(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_center_of_mass(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_physics_material_override<A0: IsPhysicsMaterial>(obj: VehicleBody3D, physics_material_override: A0) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_physics_material_override(RigidBody3D.from_id(obj.id), physics_material_override) }
+pub fn VehicleBody3D.get_physics_material_override(obj: VehicleBody3D) -> Option<Ref<PhysicsMaterial>> needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_physics_material_override(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_linear_velocity(obj: VehicleBody3D, linear_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_velocity(RigidBody3D.from_id(obj.id), linear_velocity) }
+pub fn VehicleBody3D.get_linear_velocity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_velocity(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_angular_velocity(obj: VehicleBody3D, angular_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_velocity(RigidBody3D.from_id(obj.id), angular_velocity) }
+pub fn VehicleBody3D.get_angular_velocity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_velocity(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_inverse_inertia_tensor(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_inverse_inertia_tensor(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_gravity_scale(obj: VehicleBody3D, gravity_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_gravity_scale(RigidBody3D.from_id(obj.id), gravity_scale) }
+pub fn VehicleBody3D.get_gravity_scale(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_gravity_scale(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_linear_damp_mode(obj: VehicleBody3D, linear_damp_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_damp_mode(RigidBody3D.from_id(obj.id), linear_damp_mode) }
+pub fn VehicleBody3D.get_linear_damp_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_damp_mode(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_angular_damp_mode(obj: VehicleBody3D, angular_damp_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_damp_mode(RigidBody3D.from_id(obj.id), angular_damp_mode) }
+pub fn VehicleBody3D.get_angular_damp_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_damp_mode(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_linear_damp(obj: VehicleBody3D, linear_damp: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_linear_damp(RigidBody3D.from_id(obj.id), linear_damp) }
+pub fn VehicleBody3D.get_linear_damp(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_linear_damp(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_angular_damp(obj: VehicleBody3D, angular_damp: f64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_angular_damp(RigidBody3D.from_id(obj.id), angular_damp) }
+pub fn VehicleBody3D.get_angular_damp(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_angular_damp(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_max_contacts_reported(obj: VehicleBody3D, amount: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_max_contacts_reported(RigidBody3D.from_id(obj.id), amount) }
+pub fn VehicleBody3D.get_max_contacts_reported(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_max_contacts_reported(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_contact_count(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_contact_count(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_use_custom_integrator(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_use_custom_integrator(RigidBody3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_using_custom_integrator(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_using_custom_integrator(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_contact_monitor(obj: VehicleBody3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_contact_monitor(RigidBody3D.from_id(obj.id), enabled) }
+pub fn VehicleBody3D.is_contact_monitor_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_contact_monitor_enabled(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_use_continuous_collision_detection(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_use_continuous_collision_detection(RigidBody3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_using_continuous_collision_detection(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_using_continuous_collision_detection(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_axis_velocity(obj: VehicleBody3D, axis_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_axis_velocity(RigidBody3D.from_id(obj.id), axis_velocity) }
+pub fn VehicleBody3D.apply_central_impulse(obj: VehicleBody3D, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_central_impulse(RigidBody3D.from_id(obj.id), impulse) }
+pub fn VehicleBody3D.apply_impulse(obj: VehicleBody3D, impulse: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_impulse(RigidBody3D.from_id(obj.id), impulse, position) }
+pub fn VehicleBody3D.apply_torque_impulse(obj: VehicleBody3D, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_torque_impulse(RigidBody3D.from_id(obj.id), impulse) }
+pub fn VehicleBody3D.apply_central_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_central_force(RigidBody3D.from_id(obj.id), force) }
+pub fn VehicleBody3D.apply_force(obj: VehicleBody3D, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_force(RigidBody3D.from_id(obj.id), force, position) }
+pub fn VehicleBody3D.apply_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.apply_torque(RigidBody3D.from_id(obj.id), torque) }
+pub fn VehicleBody3D.add_constant_central_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_central_force(RigidBody3D.from_id(obj.id), force) }
+pub fn VehicleBody3D.add_constant_force(obj: VehicleBody3D, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_force(RigidBody3D.from_id(obj.id), force, position) }
+pub fn VehicleBody3D.add_constant_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.add_constant_torque(RigidBody3D.from_id(obj.id), torque) }
+pub fn VehicleBody3D.set_constant_force(obj: VehicleBody3D, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_constant_force(RigidBody3D.from_id(obj.id), force) }
+pub fn VehicleBody3D.get_constant_force(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_constant_force(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_constant_torque(obj: VehicleBody3D, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_constant_torque(RigidBody3D.from_id(obj.id), torque) }
+pub fn VehicleBody3D.get_constant_torque(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_constant_torque(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_sleeping(obj: VehicleBody3D, sleeping: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_sleeping(RigidBody3D.from_id(obj.id), sleeping) }
+pub fn VehicleBody3D.is_sleeping(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_sleeping(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_can_sleep(obj: VehicleBody3D, able_to_sleep: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_can_sleep(RigidBody3D.from_id(obj.id), able_to_sleep) }
+pub fn VehicleBody3D.is_able_to_sleep(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_able_to_sleep(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_lock_rotation_enabled(obj: VehicleBody3D, lock_rotation: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_lock_rotation_enabled(RigidBody3D.from_id(obj.id), lock_rotation) }
+pub fn VehicleBody3D.is_lock_rotation_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_lock_rotation_enabled(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_freeze_enabled(obj: VehicleBody3D, freeze_mode: bool) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_freeze_enabled(RigidBody3D.from_id(obj.id), freeze_mode) }
+pub fn VehicleBody3D.is_freeze_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.is_freeze_enabled(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_freeze_mode(obj: VehicleBody3D, freeze_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.set_freeze_mode(RigidBody3D.from_id(obj.id), freeze_mode) }
+pub fn VehicleBody3D.get_freeze_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_freeze_mode(RigidBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_colliding_bodies(obj: VehicleBody3D) -> Vec<Node3D> needs { gdblood_sys.GdExtensionDispatch } { RigidBody3D.get_colliding_bodies(RigidBody3D.from_id(obj.id)) }
 
 // Inherited from PhysicsBody3D.
-pub fn VehicleBody3D.move_and_collide(obj: VehicleBody3D, motion: Vector3, test_only: bool = false, safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> Option<Ref<KinematicCollision3D>> needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.move_and_collide(PhysicsBody3D.from_raw(obj.raw), motion, test_only, safe_margin, recovery_as_collision, max_collisions) }
-pub fn VehicleBody3D.test_move(obj: VehicleBody3D, from: Transform3D, motion: Vector3, collision: KinematicCollision3D = KinematicCollision3D.none(), safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> bool needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.test_move(PhysicsBody3D.from_raw(obj.raw), from, motion, collision, safe_margin, recovery_as_collision, max_collisions) }
-pub fn VehicleBody3D.get_gravity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_gravity(PhysicsBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_axis_lock(obj: VehicleBody3D, axis: i64, lock: bool) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.set_axis_lock(PhysicsBody3D.from_raw(obj.raw), axis, lock) }
-pub fn VehicleBody3D.get_axis_lock(obj: VehicleBody3D, axis: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_axis_lock(PhysicsBody3D.from_raw(obj.raw), axis) }
-pub fn VehicleBody3D.get_collision_exceptions(obj: VehicleBody3D) -> Vec<PhysicsBody3D> needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_collision_exceptions(PhysicsBody3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.add_collision_exception_with<A0: IsNode>(obj: VehicleBody3D, body: A0) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.add_collision_exception_with(PhysicsBody3D.from_raw(obj.raw), body) }
-pub fn VehicleBody3D.remove_collision_exception_with<A0: IsNode>(obj: VehicleBody3D, body: A0) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.remove_collision_exception_with(PhysicsBody3D.from_raw(obj.raw), body) }
+pub fn VehicleBody3D.move_and_collide(obj: VehicleBody3D, motion: Vector3, test_only: bool = false, safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> Option<Ref<KinematicCollision3D>> needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.move_and_collide(PhysicsBody3D.from_id(obj.id), motion, test_only, safe_margin, recovery_as_collision, max_collisions) }
+pub fn VehicleBody3D.test_move(obj: VehicleBody3D, from: Transform3D, motion: Vector3, collision: KinematicCollision3D = KinematicCollision3D { id: 0 }, safe_margin: f64 = 0.001, recovery_as_collision: bool = false, max_collisions: i64 = 1) -> bool needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.test_move(PhysicsBody3D.from_id(obj.id), from, motion, collision, safe_margin, recovery_as_collision, max_collisions) }
+pub fn VehicleBody3D.get_gravity(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_gravity(PhysicsBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_axis_lock(obj: VehicleBody3D, axis: i64, lock: bool) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.set_axis_lock(PhysicsBody3D.from_id(obj.id), axis, lock) }
+pub fn VehicleBody3D.get_axis_lock(obj: VehicleBody3D, axis: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_axis_lock(PhysicsBody3D.from_id(obj.id), axis) }
+pub fn VehicleBody3D.get_collision_exceptions(obj: VehicleBody3D) -> Vec<PhysicsBody3D> needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.get_collision_exceptions(PhysicsBody3D.from_id(obj.id)) }
+pub fn VehicleBody3D.add_collision_exception_with<A0: IsNode>(obj: VehicleBody3D, body: A0) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.add_collision_exception_with(PhysicsBody3D.from_id(obj.id), body) }
+pub fn VehicleBody3D.remove_collision_exception_with<A0: IsNode>(obj: VehicleBody3D, body: A0) needs { gdblood_sys.GdExtensionDispatch } { PhysicsBody3D.remove_collision_exception_with(PhysicsBody3D.from_id(obj.id), body) }
 
 // Inherited from CollisionObject3D.
-pub fn VehicleBody3D.set_collision_layer(obj: VehicleBody3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_layer(CollisionObject3D.from_raw(obj.raw), r#layer) }
-pub fn VehicleBody3D.get_collision_layer(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_layer(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_collision_mask(obj: VehicleBody3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_mask(CollisionObject3D.from_raw(obj.raw), mask) }
-pub fn VehicleBody3D.get_collision_mask(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_mask(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_collision_layer_value(obj: VehicleBody3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_layer_value(CollisionObject3D.from_raw(obj.raw), layer_number, value) }
-pub fn VehicleBody3D.get_collision_layer_value(obj: VehicleBody3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_layer_value(CollisionObject3D.from_raw(obj.raw), layer_number) }
-pub fn VehicleBody3D.set_collision_mask_value(obj: VehicleBody3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_mask_value(CollisionObject3D.from_raw(obj.raw), layer_number, value) }
-pub fn VehicleBody3D.get_collision_mask_value(obj: VehicleBody3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_mask_value(CollisionObject3D.from_raw(obj.raw), layer_number) }
-pub fn VehicleBody3D.set_collision_priority(obj: VehicleBody3D, priority: f64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_priority(CollisionObject3D.from_raw(obj.raw), priority) }
-pub fn VehicleBody3D.get_collision_priority(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_priority(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_disable_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_disable_mode(CollisionObject3D.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_disable_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_disable_mode(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_ray_pickable(obj: VehicleBody3D, ray_pickable: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_ray_pickable(CollisionObject3D.from_raw(obj.raw), ray_pickable) }
-pub fn VehicleBody3D.is_ray_pickable(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.is_ray_pickable(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_capture_input_on_drag(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_capture_input_on_drag(CollisionObject3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.get_capture_input_on_drag(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_capture_input_on_drag(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_rid(obj: VehicleBody3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_rid(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.create_shape_owner<A0: IsObject>(obj: VehicleBody3D, owner: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.create_shape_owner(CollisionObject3D.from_raw(obj.raw), owner) }
-pub fn VehicleBody3D.remove_shape_owner(obj: VehicleBody3D, owner_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.remove_shape_owner(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.get_shape_owners(obj: VehicleBody3D) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_shape_owners(CollisionObject3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.shape_owner_set_transform(obj: VehicleBody3D, owner_id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_set_transform(CollisionObject3D.from_raw(obj.raw), owner_id, transform) }
-pub fn VehicleBody3D.shape_owner_get_transform(obj: VehicleBody3D, owner_id: i64) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_transform(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.shape_owner_get_owner(obj: VehicleBody3D, owner_id: i64) -> Option<Object> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_owner(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.shape_owner_set_disabled(obj: VehicleBody3D, owner_id: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_set_disabled(CollisionObject3D.from_raw(obj.raw), owner_id, disabled) }
-pub fn VehicleBody3D.is_shape_owner_disabled(obj: VehicleBody3D, owner_id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.is_shape_owner_disabled(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.shape_owner_add_shape<A1: IsShape3D>(obj: VehicleBody3D, owner_id: i64, shape: A1) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_add_shape(CollisionObject3D.from_raw(obj.raw), owner_id, shape) }
-pub fn VehicleBody3D.shape_owner_get_shape_count(obj: VehicleBody3D, owner_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape_count(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.shape_owner_get_shape(obj: VehicleBody3D, owner_id: i64, shape_id: i64) -> Option<Ref<Shape3D>> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape(CollisionObject3D.from_raw(obj.raw), owner_id, shape_id) }
-pub fn VehicleBody3D.shape_owner_get_shape_index(obj: VehicleBody3D, owner_id: i64, shape_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape_index(CollisionObject3D.from_raw(obj.raw), owner_id, shape_id) }
-pub fn VehicleBody3D.shape_owner_remove_shape(obj: VehicleBody3D, owner_id: i64, shape_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_remove_shape(CollisionObject3D.from_raw(obj.raw), owner_id, shape_id) }
-pub fn VehicleBody3D.shape_owner_clear_shapes(obj: VehicleBody3D, owner_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_clear_shapes(CollisionObject3D.from_raw(obj.raw), owner_id) }
-pub fn VehicleBody3D.shape_find_owner(obj: VehicleBody3D, shape_index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_find_owner(CollisionObject3D.from_raw(obj.raw), shape_index) }
+pub fn VehicleBody3D.set_collision_layer(obj: VehicleBody3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_layer(CollisionObject3D.from_id(obj.id), r#layer) }
+pub fn VehicleBody3D.get_collision_layer(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_layer(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_collision_mask(obj: VehicleBody3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_mask(CollisionObject3D.from_id(obj.id), mask) }
+pub fn VehicleBody3D.get_collision_mask(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_mask(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_collision_layer_value(obj: VehicleBody3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_layer_value(CollisionObject3D.from_id(obj.id), layer_number, value) }
+pub fn VehicleBody3D.get_collision_layer_value(obj: VehicleBody3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_layer_value(CollisionObject3D.from_id(obj.id), layer_number) }
+pub fn VehicleBody3D.set_collision_mask_value(obj: VehicleBody3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_mask_value(CollisionObject3D.from_id(obj.id), layer_number, value) }
+pub fn VehicleBody3D.get_collision_mask_value(obj: VehicleBody3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_mask_value(CollisionObject3D.from_id(obj.id), layer_number) }
+pub fn VehicleBody3D.set_collision_priority(obj: VehicleBody3D, priority: f64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_collision_priority(CollisionObject3D.from_id(obj.id), priority) }
+pub fn VehicleBody3D.get_collision_priority(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_collision_priority(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_disable_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_disable_mode(CollisionObject3D.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_disable_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_disable_mode(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_ray_pickable(obj: VehicleBody3D, ray_pickable: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_ray_pickable(CollisionObject3D.from_id(obj.id), ray_pickable) }
+pub fn VehicleBody3D.is_ray_pickable(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.is_ray_pickable(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_capture_input_on_drag(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.set_capture_input_on_drag(CollisionObject3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.get_capture_input_on_drag(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_capture_input_on_drag(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_rid(obj: VehicleBody3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_rid(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.create_shape_owner<A0: IsObject>(obj: VehicleBody3D, owner: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.create_shape_owner(CollisionObject3D.from_id(obj.id), owner) }
+pub fn VehicleBody3D.remove_shape_owner(obj: VehicleBody3D, owner_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.remove_shape_owner(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.get_shape_owners(obj: VehicleBody3D) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.get_shape_owners(CollisionObject3D.from_id(obj.id)) }
+pub fn VehicleBody3D.shape_owner_set_transform(obj: VehicleBody3D, owner_id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_set_transform(CollisionObject3D.from_id(obj.id), owner_id, transform) }
+pub fn VehicleBody3D.shape_owner_get_transform(obj: VehicleBody3D, owner_id: i64) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_transform(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.shape_owner_get_owner(obj: VehicleBody3D, owner_id: i64) -> Option<Object> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_owner(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.shape_owner_set_disabled(obj: VehicleBody3D, owner_id: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_set_disabled(CollisionObject3D.from_id(obj.id), owner_id, disabled) }
+pub fn VehicleBody3D.is_shape_owner_disabled(obj: VehicleBody3D, owner_id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.is_shape_owner_disabled(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.shape_owner_add_shape<A1: IsShape3D>(obj: VehicleBody3D, owner_id: i64, shape: A1) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_add_shape(CollisionObject3D.from_id(obj.id), owner_id, shape) }
+pub fn VehicleBody3D.shape_owner_get_shape_count(obj: VehicleBody3D, owner_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape_count(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.shape_owner_get_shape(obj: VehicleBody3D, owner_id: i64, shape_id: i64) -> Option<Ref<Shape3D>> needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape(CollisionObject3D.from_id(obj.id), owner_id, shape_id) }
+pub fn VehicleBody3D.shape_owner_get_shape_index(obj: VehicleBody3D, owner_id: i64, shape_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_get_shape_index(CollisionObject3D.from_id(obj.id), owner_id, shape_id) }
+pub fn VehicleBody3D.shape_owner_remove_shape(obj: VehicleBody3D, owner_id: i64, shape_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_remove_shape(CollisionObject3D.from_id(obj.id), owner_id, shape_id) }
+pub fn VehicleBody3D.shape_owner_clear_shapes(obj: VehicleBody3D, owner_id: i64) needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_owner_clear_shapes(CollisionObject3D.from_id(obj.id), owner_id) }
+pub fn VehicleBody3D.shape_find_owner(obj: VehicleBody3D, shape_index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CollisionObject3D.shape_find_owner(CollisionObject3D.from_id(obj.id), shape_index) }
 
 // Inherited from Node3D.
-pub fn VehicleBody3D.set_transform(obj: VehicleBody3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn VehicleBody3D.get_transform(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_position(obj: VehicleBody3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn VehicleBody3D.get_position(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_rotation(obj: VehicleBody3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn VehicleBody3D.get_rotation(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_rotation_degrees(obj: VehicleBody3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn VehicleBody3D.get_rotation_degrees(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_rotation_order(obj: VehicleBody3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn VehicleBody3D.get_rotation_order(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_rotation_edit_mode(obj: VehicleBody3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn VehicleBody3D.get_rotation_edit_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_scale(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn VehicleBody3D.get_scale(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_quaternion(obj: VehicleBody3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn VehicleBody3D.get_quaternion(obj: VehicleBody3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_basis(obj: VehicleBody3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn VehicleBody3D.get_basis(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_global_transform(obj: VehicleBody3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn VehicleBody3D.get_global_transform(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_global_transform_interpolated(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_global_position(obj: VehicleBody3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn VehicleBody3D.get_global_position(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_global_basis(obj: VehicleBody3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn VehicleBody3D.get_global_basis(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_global_rotation(obj: VehicleBody3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn VehicleBody3D.get_global_rotation(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_global_rotation_degrees(obj: VehicleBody3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn VehicleBody3D.get_global_rotation_degrees(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_parent_node_3d(obj: VehicleBody3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_ignore_transform_notification(obj: VehicleBody3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn VehicleBody3D.set_as_top_level(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_set_as_top_level(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_disable_scale(obj: VehicleBody3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn VehicleBody3D.is_scale_disabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_world_3d(obj: VehicleBody3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.force_update_transform(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_visibility_parent(obj: VehicleBody3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.get_visibility_parent(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.update_gizmos(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.add_gizmo<A0: IsNode3DGizmo>(obj: VehicleBody3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn VehicleBody3D.get_gizmos(obj: VehicleBody3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.clear_gizmos(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: VehicleBody3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn VehicleBody3D.clear_subgizmo_selection(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_visible(obj: VehicleBody3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn VehicleBody3D.is_visible(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_visible_in_tree(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.show(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.hide(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_notify_local_transform(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_local_transform_notification_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_notify_transform(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_transform_notification_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.rotate(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn VehicleBody3D.global_rotate(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn VehicleBody3D.global_scale(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn VehicleBody3D.global_translate(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn VehicleBody3D.rotate_object_local(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn VehicleBody3D.scale_object_local(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn VehicleBody3D.translate_object_local(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn VehicleBody3D.rotate_x(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn VehicleBody3D.rotate_y(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn VehicleBody3D.rotate_z(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn VehicleBody3D.translate(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn VehicleBody3D.orthonormalize(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_identity(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn VehicleBody3D.look_at(obj: VehicleBody3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn VehicleBody3D.look_at_from_position(obj: VehicleBody3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn VehicleBody3D.to_local(obj: VehicleBody3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn VehicleBody3D.to_global(obj: VehicleBody3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn VehicleBody3D.set_transform(obj: VehicleBody3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn VehicleBody3D.get_transform(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_position(obj: VehicleBody3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn VehicleBody3D.get_position(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_rotation(obj: VehicleBody3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn VehicleBody3D.get_rotation(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_rotation_degrees(obj: VehicleBody3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn VehicleBody3D.get_rotation_degrees(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_rotation_order(obj: VehicleBody3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn VehicleBody3D.get_rotation_order(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_rotation_edit_mode(obj: VehicleBody3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn VehicleBody3D.get_rotation_edit_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_scale(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn VehicleBody3D.get_scale(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_quaternion(obj: VehicleBody3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn VehicleBody3D.get_quaternion(obj: VehicleBody3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_basis(obj: VehicleBody3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn VehicleBody3D.get_basis(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_global_transform(obj: VehicleBody3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn VehicleBody3D.get_global_transform(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_global_transform_interpolated(obj: VehicleBody3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_global_position(obj: VehicleBody3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn VehicleBody3D.get_global_position(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_global_basis(obj: VehicleBody3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn VehicleBody3D.get_global_basis(obj: VehicleBody3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_global_rotation(obj: VehicleBody3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn VehicleBody3D.get_global_rotation(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_global_rotation_degrees(obj: VehicleBody3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn VehicleBody3D.get_global_rotation_degrees(obj: VehicleBody3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_parent_node_3d(obj: VehicleBody3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_ignore_transform_notification(obj: VehicleBody3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn VehicleBody3D.set_as_top_level(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_set_as_top_level(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_disable_scale(obj: VehicleBody3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn VehicleBody3D.is_scale_disabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.get_world_3d(obj: VehicleBody3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.force_update_transform(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_visibility_parent(obj: VehicleBody3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn VehicleBody3D.get_visibility_parent(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.update_gizmos(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.add_gizmo<A0: IsNode3DGizmo>(obj: VehicleBody3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn VehicleBody3D.get_gizmos(obj: VehicleBody3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.clear_gizmos(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: VehicleBody3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn VehicleBody3D.clear_subgizmo_selection(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_visible(obj: VehicleBody3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn VehicleBody3D.is_visible(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.is_visible_in_tree(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.show(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.hide(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_notify_local_transform(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_local_transform_notification_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_notify_transform(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_transform_notification_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.rotate(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn VehicleBody3D.global_rotate(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn VehicleBody3D.global_scale(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn VehicleBody3D.global_translate(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn VehicleBody3D.rotate_object_local(obj: VehicleBody3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn VehicleBody3D.scale_object_local(obj: VehicleBody3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn VehicleBody3D.translate_object_local(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn VehicleBody3D.rotate_x(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn VehicleBody3D.rotate_y(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn VehicleBody3D.rotate_z(obj: VehicleBody3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn VehicleBody3D.translate(obj: VehicleBody3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn VehicleBody3D.orthonormalize(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.set_identity(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn VehicleBody3D.look_at(obj: VehicleBody3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn VehicleBody3D.look_at_from_position(obj: VehicleBody3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn VehicleBody3D.to_local(obj: VehicleBody3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn VehicleBody3D.to_global(obj: VehicleBody3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn VehicleBody3D.add_sibling<A0: IsNode>(obj: VehicleBody3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn VehicleBody3D.set_name(obj: VehicleBody3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn VehicleBody3D.get_name(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.add_child<A0: IsNode>(obj: VehicleBody3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn VehicleBody3D.remove_child<A0: IsNode>(obj: VehicleBody3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn VehicleBody3D.reparent<A0: IsNode>(obj: VehicleBody3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn VehicleBody3D.get_child_count(obj: VehicleBody3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn VehicleBody3D.get_children(obj: VehicleBody3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn VehicleBody3D.get_child(obj: VehicleBody3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn VehicleBody3D.has_node(obj: VehicleBody3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.get_node(obj: VehicleBody3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.get_node_or_null(obj: VehicleBody3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.get_parent(obj: VehicleBody3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.find_child(obj: VehicleBody3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn VehicleBody3D.find_children(obj: VehicleBody3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn VehicleBody3D.find_parent(obj: VehicleBody3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn VehicleBody3D.has_node_and_resource(obj: VehicleBody3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.get_node_and_resource(obj: VehicleBody3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn VehicleBody3D.is_inside_tree(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_part_of_edited_scene(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_ancestor_of<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn VehicleBody3D.is_greater_than<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn VehicleBody3D.get_path(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_path_to<A0: IsNode>(obj: VehicleBody3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn VehicleBody3D.add_to_group(obj: VehicleBody3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn VehicleBody3D.remove_from_group(obj: VehicleBody3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn VehicleBody3D.is_in_group(obj: VehicleBody3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn VehicleBody3D.move_child<A0: IsNode>(obj: VehicleBody3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn VehicleBody3D.get_groups(obj: VehicleBody3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_owner<A0: IsNode>(obj: VehicleBody3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn VehicleBody3D.get_owner(obj: VehicleBody3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_index(obj: VehicleBody3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn VehicleBody3D.print_tree(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.print_tree_pretty(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_tree_string(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_tree_string_pretty(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_scene_file_path(obj: VehicleBody3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn VehicleBody3D.get_scene_file_path(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.propagate_notification(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn VehicleBody3D.propagate_call(obj: VehicleBody3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn VehicleBody3D.set_physics_process(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.get_physics_process_delta_time(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_physics_processing(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_process_delta_time(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.set_process_priority(obj: VehicleBody3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn VehicleBody3D.get_process_priority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_physics_process_priority(obj: VehicleBody3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn VehicleBody3D.get_physics_process_priority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_processing(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_processing_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_shortcut_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_processing_shortcut_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_unhandled_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_processing_unhandled_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_unhandled_key_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_processing_unhandled_key_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_process_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.can_process(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_thread_group(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_process_thread_group(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_thread_messages(obj: VehicleBody3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn VehicleBody3D.get_process_thread_messages(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_thread_group_order(obj: VehicleBody3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn VehicleBody3D.get_process_thread_group_order(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.queue_accessibility_update(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_accessibility_element(obj: VehicleBody3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_display_folded(obj: VehicleBody3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn VehicleBody3D.is_displayed_folded(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_process_internal(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_processing_internal(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_physics_process_internal(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_physics_processing_internal(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_physics_interpolation_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_physics_interpolation_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_physics_interpolated(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_physics_interpolated_and_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.reset_physics_interpolation(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_auto_translate_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn VehicleBody3D.get_auto_translate_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.can_auto_translate(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_translation_domain_inherited(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_window(obj: VehicleBody3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_last_exclusive_window(obj: VehicleBody3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_tree(obj: VehicleBody3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.create_tween(obj: VehicleBody3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.duplicate(obj: VehicleBody3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn VehicleBody3D.replace_by<A0: IsNode>(obj: VehicleBody3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn VehicleBody3D.set_scene_instance_load_placeholder(obj: VehicleBody3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn VehicleBody3D.get_scene_instance_load_placeholder(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_editable_instance<A0: IsNode>(obj: VehicleBody3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn VehicleBody3D.is_editable_instance<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn VehicleBody3D.get_viewport(obj: VehicleBody3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.queue_free(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.request_ready(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_node_ready(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_multiplayer_authority(obj: VehicleBody3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn VehicleBody3D.get_multiplayer_authority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.is_multiplayer_authority(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.get_multiplayer(obj: VehicleBody3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.rpc_config(obj: VehicleBody3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn VehicleBody3D.get_node_rpc_config(obj: VehicleBody3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_editor_description(obj: VehicleBody3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn VehicleBody3D.get_editor_description(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.set_unique_name_in_owner(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn VehicleBody3D.is_unique_name_in_owner(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.atr(obj: VehicleBody3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn VehicleBody3D.atr_n(obj: VehicleBody3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn VehicleBody3D.rpc(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn VehicleBody3D.rpc_id(obj: VehicleBody3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn VehicleBody3D.update_configuration_warnings(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn VehicleBody3D.call_deferred_thread_group(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn VehicleBody3D.set_deferred_thread_group(obj: VehicleBody3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn VehicleBody3D.notify_deferred_thread_group(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn VehicleBody3D.call_thread_safe(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn VehicleBody3D.set_thread_safe(obj: VehicleBody3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn VehicleBody3D.notify_thread_safe(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn VehicleBody3D.add_sibling<A0: IsNode>(obj: VehicleBody3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn VehicleBody3D.set_name(obj: VehicleBody3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn VehicleBody3D.get_name(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.add_child<A0: IsNode>(obj: VehicleBody3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn VehicleBody3D.remove_child<A0: IsNode>(obj: VehicleBody3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn VehicleBody3D.reparent<A0: IsNode>(obj: VehicleBody3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn VehicleBody3D.get_child_count(obj: VehicleBody3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn VehicleBody3D.get_children(obj: VehicleBody3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn VehicleBody3D.get_child(obj: VehicleBody3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn VehicleBody3D.has_node(obj: VehicleBody3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn VehicleBody3D.get_node(obj: VehicleBody3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn VehicleBody3D.get_node_or_null(obj: VehicleBody3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn VehicleBody3D.get_parent(obj: VehicleBody3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.find_child(obj: VehicleBody3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn VehicleBody3D.find_children(obj: VehicleBody3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn VehicleBody3D.find_parent(obj: VehicleBody3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn VehicleBody3D.has_node_and_resource(obj: VehicleBody3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn VehicleBody3D.get_node_and_resource(obj: VehicleBody3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn VehicleBody3D.is_inside_tree(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_part_of_edited_scene(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_ancestor_of<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn VehicleBody3D.is_greater_than<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn VehicleBody3D.get_path(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_path_to<A0: IsNode>(obj: VehicleBody3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn VehicleBody3D.add_to_group(obj: VehicleBody3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn VehicleBody3D.remove_from_group(obj: VehicleBody3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn VehicleBody3D.is_in_group(obj: VehicleBody3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn VehicleBody3D.move_child<A0: IsNode>(obj: VehicleBody3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn VehicleBody3D.get_groups(obj: VehicleBody3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_owner<A0: IsNode>(obj: VehicleBody3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn VehicleBody3D.get_owner(obj: VehicleBody3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_index(obj: VehicleBody3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn VehicleBody3D.print_tree(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.print_tree_pretty(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_tree_string(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_tree_string_pretty(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_scene_file_path(obj: VehicleBody3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn VehicleBody3D.get_scene_file_path(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.propagate_notification(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn VehicleBody3D.propagate_call(obj: VehicleBody3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn VehicleBody3D.set_physics_process(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.get_physics_process_delta_time(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_physics_processing(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_process_delta_time(obj: VehicleBody3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.set_process_priority(obj: VehicleBody3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn VehicleBody3D.get_process_priority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_physics_process_priority(obj: VehicleBody3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn VehicleBody3D.get_physics_process_priority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_processing(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_processing_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_shortcut_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_processing_shortcut_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_unhandled_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_processing_unhandled_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_unhandled_key_input(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_processing_unhandled_key_input(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_process_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.can_process(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_thread_group(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_process_thread_group(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_thread_messages(obj: VehicleBody3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn VehicleBody3D.get_process_thread_messages(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_thread_group_order(obj: VehicleBody3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn VehicleBody3D.get_process_thread_group_order(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.queue_accessibility_update(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_accessibility_element(obj: VehicleBody3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_display_folded(obj: VehicleBody3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn VehicleBody3D.is_displayed_folded(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_process_internal(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_processing_internal(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_physics_process_internal(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_physics_processing_internal(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_physics_interpolation_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_physics_interpolation_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_physics_interpolated(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_physics_interpolated_and_enabled(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.reset_physics_interpolation(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_auto_translate_mode(obj: VehicleBody3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn VehicleBody3D.get_auto_translate_mode(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.can_auto_translate(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_translation_domain_inherited(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_window(obj: VehicleBody3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_last_exclusive_window(obj: VehicleBody3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_tree(obj: VehicleBody3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.create_tween(obj: VehicleBody3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.duplicate(obj: VehicleBody3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn VehicleBody3D.replace_by<A0: IsNode>(obj: VehicleBody3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn VehicleBody3D.set_scene_instance_load_placeholder(obj: VehicleBody3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn VehicleBody3D.get_scene_instance_load_placeholder(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_editable_instance<A0: IsNode>(obj: VehicleBody3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn VehicleBody3D.is_editable_instance<A0: IsNode>(obj: VehicleBody3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn VehicleBody3D.get_viewport(obj: VehicleBody3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.queue_free(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.request_ready(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_node_ready(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_multiplayer_authority(obj: VehicleBody3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn VehicleBody3D.get_multiplayer_authority(obj: VehicleBody3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.is_multiplayer_authority(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.get_multiplayer(obj: VehicleBody3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.rpc_config(obj: VehicleBody3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn VehicleBody3D.get_node_rpc_config(obj: VehicleBody3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_editor_description(obj: VehicleBody3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn VehicleBody3D.get_editor_description(obj: VehicleBody3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.set_unique_name_in_owner(obj: VehicleBody3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn VehicleBody3D.is_unique_name_in_owner(obj: VehicleBody3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.atr(obj: VehicleBody3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn VehicleBody3D.atr_n(obj: VehicleBody3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn VehicleBody3D.rpc(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn VehicleBody3D.rpc_id(obj: VehicleBody3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn VehicleBody3D.update_configuration_warnings(obj: VehicleBody3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn VehicleBody3D.call_deferred_thread_group(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn VehicleBody3D.set_deferred_thread_group(obj: VehicleBody3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn VehicleBody3D.notify_deferred_thread_group(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn VehicleBody3D.call_thread_safe(obj: VehicleBody3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn VehicleBody3D.set_thread_safe(obj: VehicleBody3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn VehicleBody3D.notify_thread_safe(obj: VehicleBody3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

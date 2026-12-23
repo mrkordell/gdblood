@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CanvasItem` (inherits `Node`).
 @derive(Copy)
 pub struct CanvasItem {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CANVAS_ITEM: str = "CanvasItem"
 
-pub fn CanvasItem.from_raw(raw: std.ffi.MutPtr<u8>) -> CanvasItem { CanvasItem { raw } }
+pub fn CanvasItem.from_id(id: u64) -> CanvasItem { CanvasItem { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CanvasItem.none() -> CanvasItem { CanvasItem { raw: std.ffi.MutPtr.null() } }
-pub fn CanvasItem.is_null(obj: CanvasItem) -> bool { obj.raw.is_null() }
-pub fn CanvasItem.as_gd(obj: CanvasItem) -> Gd<CanvasItem> { Gd.from_raw(obj.raw) }
-pub fn CanvasItem.from_gd(handle: Gd<CanvasItem>) -> CanvasItem { CanvasItem { raw: handle.raw } }
+pub fn CanvasItem.none() -> CanvasItem { CanvasItem { id: 0 } }
+pub fn CanvasItem.is_null(obj: CanvasItem) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CanvasItem.is_alive(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CanvasItem.as_gd(obj: CanvasItem) -> Gd<CanvasItem> { Gd.from_id(obj.id) }
+pub fn CanvasItem.from_gd(handle: Gd<CanvasItem>) -> CanvasItem { CanvasItem { id: handle.id } }
 /// Returns the object as `CanvasItem` if it is one.
 pub fn CanvasItem.downcast(obj: Object) -> Option<CanvasItem> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CanvasItem") { .Some(CanvasItem { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CanvasItem") { .Some(CanvasItem { id: obj.id }) } else { .None }
 }
-pub fn CanvasItem.as_node(obj: CanvasItem) -> Node { Node { raw: obj.raw } }
-pub fn CanvasItem.as_object(obj: CanvasItem) -> Object { Object { raw: obj.raw } }
+pub fn CanvasItem.as_node(obj: CanvasItem) -> Node { Node { id: obj.id } }
+pub fn CanvasItem.as_object(obj: CanvasItem) -> Object { Object { id: obj.id } }
 
 impl IsNode for CanvasItem { fn to_node(x: CanvasItem) -> Node { CanvasItem.as_node(x) } }
 impl IsObject for CanvasItem { fn to_object(x: CanvasItem) -> Object { CanvasItem.as_object(x) } }
 impl GodotType for CanvasItem {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CanvasItem" }
-    fn to_variant(x: CanvasItem) -> Variant { .Object(CanvasItem.as_object(x)) }
+    fn to_variant(move x: CanvasItem) -> Variant { .Object(CanvasItem.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CanvasItem> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CanvasItem.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CanvasItem.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -70,108 +75,108 @@ pub const SIGNAL_CANVAS_ITEM_ITEM_RECT_CHANGED: str = "item_rect_changed"
 pub const VIRTUAL_HASH_CANVAS_ITEM_DRAW: u32 = 3218959716
 pub fn CanvasItem.get_canvas_item(obj: CanvasItem) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_canvas_item").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn CanvasItem.set_visible(obj: CanvasItem, visible: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if visible { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if visible { 1 } else { 0 })
 }
 pub fn CanvasItem.is_visible(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_visible").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.is_visible_in_tree(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_visible_in_tree").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.show(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("show").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.hide(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("hide").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.queue_redraw(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("queue_redraw").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.move_to_front(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("move_to_front").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_as_top_level(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_as_top_level").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.is_set_as_top_level(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_set_as_top_level").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.set_light_mask(obj: CanvasItem, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_light_mask").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), light_mask)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, light_mask)
 }
 pub fn CanvasItem.get_light_mask(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_light_mask").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_modulate(obj: CanvasItem, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_modulate").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), modulate.r, modulate.g, modulate.b, modulate.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, modulate.r, modulate.g, modulate.b, modulate.a)
 }
 pub fn CanvasItem.get_modulate(obj: CanvasItem) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_modulate").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CanvasItem.set_self_modulate(obj: CanvasItem, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_self_modulate").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), self_modulate.r, self_modulate.g, self_modulate.b, self_modulate.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, self_modulate.r, self_modulate.g, self_modulate.b, self_modulate.a)
 }
 pub fn CanvasItem.get_self_modulate(obj: CanvasItem) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_self_modulate").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn CanvasItem.set_z_index(obj: CanvasItem, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_z_index").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), z_index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, z_index)
 }
 pub fn CanvasItem.get_z_index(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_z_index").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_z_as_relative(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_z_as_relative").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.is_z_relative(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_z_relative").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.set_y_sort_enabled(obj: CanvasItem, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_y_sort_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn CanvasItem.is_y_sort_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_y_sort_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.set_draw_behind_parent(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_draw_behind_parent").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.is_draw_behind_parent_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_draw_behind_parent_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.draw_line(obj: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_line").view_of(), 1562330099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from.x, from.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(to.x, to.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -181,7 +186,7 @@ pub fn CanvasItem.draw_line(obj: CanvasItem, from: Vector2, to: Vector2, color: 
 }
 pub fn CanvasItem.draw_dashed_line(obj: CanvasItem, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_dashed_line").view_of(), 3653831622)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from.x, from.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(to.x, to.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -193,7 +198,7 @@ pub fn CanvasItem.draw_dashed_line(obj: CanvasItem, from: Vector2, to: Vector2, 
 }
 pub fn CanvasItem.draw_polyline(obj: CanvasItem, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_polyline").view_of(), 3797364428)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -203,7 +208,7 @@ pub fn CanvasItem.draw_polyline(obj: CanvasItem, points: Vec<Vector2>, color: Co
 }
 pub fn CanvasItem.draw_polyline_colors(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_polyline_colors").view_of(), 2311979562)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_color_array(colors)
@@ -214,7 +219,7 @@ pub fn CanvasItem.draw_polyline_colors(obj: CanvasItem, points: Vec<Vector2>, co
 }
 pub fn CanvasItem.draw_ellipse_arc(obj: CanvasItem, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_ellipse_arc").view_of(), 936174114)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(center.x, center.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(major)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(minor)
@@ -228,7 +233,7 @@ pub fn CanvasItem.draw_ellipse_arc(obj: CanvasItem, center: Vector2, major: f64,
 }
 pub fn CanvasItem.draw_arc(obj: CanvasItem, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_arc").view_of(), 4140652635)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(center.x, center.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(radius)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(start_angle)
@@ -241,7 +246,7 @@ pub fn CanvasItem.draw_arc(obj: CanvasItem, center: Vector2, radius: f64, start_
 }
 pub fn CanvasItem.draw_multiline(obj: CanvasItem, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_multiline").view_of(), 3797364428)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -251,7 +256,7 @@ pub fn CanvasItem.draw_multiline(obj: CanvasItem, points: Vec<Vector2>, color: C
 }
 pub fn CanvasItem.draw_multiline_colors(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_multiline_colors").view_of(), 2311979562)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_color_array(colors)
@@ -262,7 +267,7 @@ pub fn CanvasItem.draw_multiline_colors(obj: CanvasItem, points: Vec<Vector2>, c
 }
 pub fn CanvasItem.draw_rect(obj: CanvasItem, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_rect").view_of(), 2773573813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -273,7 +278,7 @@ pub fn CanvasItem.draw_rect(obj: CanvasItem, rect: Rect2, color: Color, filled: 
 }
 pub fn CanvasItem.draw_circle(obj: CanvasItem, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_circle").view_of(), 3153026596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(radius)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -284,7 +289,7 @@ pub fn CanvasItem.draw_circle(obj: CanvasItem, position: Vector2, radius: f64, c
 }
 pub fn CanvasItem.draw_ellipse(obj: CanvasItem, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_ellipse").view_of(), 3790774806)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(major)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(minor)
@@ -297,8 +302,8 @@ pub fn CanvasItem.draw_ellipse(obj: CanvasItem, position: Vector2, major: f64, m
 pub fn CanvasItem.draw_texture<A0: IsTexture2D>(obj: CanvasItem, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_texture").view_of(), 520200117)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -306,8 +311,8 @@ pub fn CanvasItem.draw_texture<A0: IsTexture2D>(obj: CanvasItem, texture: A0, po
 pub fn CanvasItem.draw_texture_rect<A0: IsTexture2D>(obj: CanvasItem, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_texture_rect").view_of(), 3832805018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if tile { 1 } else { 0 })
@@ -318,8 +323,8 @@ pub fn CanvasItem.draw_texture_rect<A0: IsTexture2D>(obj: CanvasItem, texture: A
 pub fn CanvasItem.draw_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_texture_rect_region").view_of(), 3883821411)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_rect2(src_rect)
@@ -332,8 +337,8 @@ pub fn CanvasItem.draw_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem, tex
 pub fn CanvasItem.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_msdf_texture_rect_region").view_of(), 4219163252)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_rect2(src_rect)
@@ -347,8 +352,8 @@ pub fn CanvasItem.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem
 pub fn CanvasItem.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_lcd_texture_rect_region").view_of(), 3212350954)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_rect2(src_rect)
@@ -359,52 +364,52 @@ pub fn CanvasItem.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: CanvasItem,
 pub fn CanvasItem.draw_style_box<A0: IsStyleBox>(obj: CanvasItem, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _style_box = IsStyleBox.to_style_box(style_box)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_style_box").view_of(), 388176283)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_style_box.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_style_box.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn CanvasItem.draw_primitive(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CanvasItem.draw_primitive(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_primitive").view_of(), 3288481815)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_color_array(colors)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(37)
     push_value_packed_vector2_array(uvs)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn CanvasItem.draw_polygon(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CanvasItem.draw_polygon(obj: CanvasItem, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_polygon").view_of(), 974537912)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_color_array(colors)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(37)
     push_value_packed_vector2_array(uvs)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn CanvasItem.draw_colored_polygon(obj: CanvasItem, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CanvasItem.draw_colored_polygon(obj: CanvasItem, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_colored_polygon").view_of(), 15245644)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     push_value_packed_vector2_array(uvs)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CanvasItem.draw_string<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_string").view_of(), 719605945)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
@@ -420,8 +425,8 @@ pub fn CanvasItem.draw_string<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector
 pub fn CanvasItem.draw_multiline_string<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_multiline_string").view_of(), 2341488182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
@@ -439,8 +444,8 @@ pub fn CanvasItem.draw_multiline_string<A0: IsFont>(obj: CanvasItem, font: A0, p
 pub fn CanvasItem.draw_string_outline<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_string_outline").view_of(), 707403449)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
@@ -457,8 +462,8 @@ pub fn CanvasItem.draw_string_outline<A0: IsFont>(obj: CanvasItem, font: A0, pos
 pub fn CanvasItem.draw_multiline_string_outline<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_multiline_string_outline").view_of(), 3050414441)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
@@ -477,8 +482,8 @@ pub fn CanvasItem.draw_multiline_string_outline<A0: IsFont>(obj: CanvasItem, fon
 pub fn CanvasItem.draw_char<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_char").view_of(), 1336210142)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(char).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
@@ -489,8 +494,8 @@ pub fn CanvasItem.draw_char<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2,
 pub fn CanvasItem.draw_char_outline<A0: IsFont>(obj: CanvasItem, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_char_outline").view_of(), 1846384149)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(char).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
@@ -503,9 +508,9 @@ pub fn CanvasItem.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: CanvasItem, mesh: 
     let _mesh = IsMesh.to_mesh(mesh)
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_mesh").view_of(), 153818295)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_mesh.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_mesh.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     stage_transform2d(transform)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
@@ -515,14 +520,14 @@ pub fn CanvasItem.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: CanvasIt
     let _multimesh = IsMultiMesh.to_multi_mesh(multimesh)
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_multimesh").view_of(), 937992368)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_multimesh.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_multimesh.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CanvasItem.draw_set_transform(obj: CanvasItem, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_set_transform").view_of(), 288975085)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(rotation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(scale.x, scale.y)
@@ -530,14 +535,14 @@ pub fn CanvasItem.draw_set_transform(obj: CanvasItem, position: Vector2, rotatio
 }
 pub fn CanvasItem.draw_set_transform_matrix(obj: CanvasItem, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_set_transform_matrix").view_of(), 2761652528)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_transform2d(xform)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CanvasItem.draw_animation_slice(obj: CanvasItem, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_animation_slice").view_of(), 3112831842)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(animation_length)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(slice_begin)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(slice_end)
@@ -546,96 +551,90 @@ pub fn CanvasItem.draw_animation_slice(obj: CanvasItem, animation_length: f64, s
 }
 pub fn CanvasItem.draw_end_animation(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("draw_end_animation").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.get_transform(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_global_transform(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_global_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_global_transform_with_canvas(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_global_transform_with_canvas").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_viewport_transform(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_viewport_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_viewport_rect(obj: CanvasItem) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_viewport_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn CanvasItem.get_canvas_transform(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_canvas_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_screen_transform(obj: CanvasItem) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_screen_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform2d()
 }
 pub fn CanvasItem.get_local_mouse_position(obj: CanvasItem) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_local_mouse_position").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn CanvasItem.get_global_mouse_position(obj: CanvasItem) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_global_mouse_position").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn CanvasItem.get_canvas(obj: CanvasItem) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_canvas").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn CanvasItem.get_canvas_layer_node(obj: CanvasItem) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_canvas_layer_node").view_of(), 2602762519)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(CanvasLayer.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(CanvasLayer.from_id(_id)) }
 }
 pub fn CanvasItem.get_world_2d(obj: CanvasItem) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_world_2d").view_of(), 2339128592)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(World2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(World2D.from_id(_id), _id)) }
 }
 pub fn CanvasItem.set_material<A0: IsMaterial>(obj: CanvasItem, material: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_material").view_of(), 2757459619)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _material.id)
 }
 pub fn CanvasItem.get_material(obj: CanvasItem) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_material").view_of(), 5934680)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn CanvasItem.set_instance_shader_parameter(obj: CanvasItem, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_instance_shader_parameter").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -643,42 +642,42 @@ pub fn CanvasItem.set_instance_shader_parameter(obj: CanvasItem, name: str, valu
 }
 pub fn CanvasItem.get_instance_shader_parameter(obj: CanvasItem, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_instance_shader_parameter").view_of(), 2760726917)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn CanvasItem.set_use_parent_material(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_use_parent_material").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.get_use_parent_material(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_use_parent_material").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.set_notify_local_transform(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_notify_local_transform").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.is_local_transform_notification_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_local_transform_notification_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.set_notify_transform(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_notify_transform").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn CanvasItem.is_transform_notification_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("is_transform_notification_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn CanvasItem.force_update_transform(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("force_update_transform").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn CanvasItem.make_canvas_position_local(obj: CanvasItem, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("make_canvas_position_local").view_of(), 2656412154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(viewport_point.x, viewport_point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
@@ -686,65 +685,63 @@ pub fn CanvasItem.make_canvas_position_local(obj: CanvasItem, viewport_point: Ve
 pub fn CanvasItem.make_input_local<A0: IsInputEvent>(obj: CanvasItem, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } {
     let _event = IsInputEvent.to_input_event(event)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("make_input_local").view_of(), 811130057)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_event.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(InputEvent.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_event.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(InputEvent.from_id(_id), _id)) }
 }
 pub fn CanvasItem.set_visibility_layer(obj: CanvasItem, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_visibility_layer").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), r#layer)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#layer)
 }
 pub fn CanvasItem.get_visibility_layer(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_visibility_layer").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_visibility_layer_bit(obj: CanvasItem, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_visibility_layer_bit").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn CanvasItem.get_visibility_layer_bit(obj: CanvasItem, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_visibility_layer_bit").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn CanvasItem.set_texture_filter(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_texture_filter").view_of(), 1037999706)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn CanvasItem.get_texture_filter(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_texture_filter").view_of(), 121960042)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_texture_repeat(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_texture_repeat").view_of(), 1716472974)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn CanvasItem.get_texture_repeat(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_texture_repeat").view_of(), 2667158319)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_clip_children_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_clip_children_mode").view_of(), 1319393776)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn CanvasItem.get_clip_children_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_clip_children_mode").view_of(), 3581808349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn CanvasItem.set_oversampling_with_scale(obj: CanvasItem, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("set_oversampling_with_scale").view_of(), 872218804)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), enabled)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, enabled)
 }
 pub fn CanvasItem.get_oversampling_with_scale(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CanvasItem").view_of(), std.bytes.of_str("get_oversampling_with_scale").view_of(), 2026097197)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `draw()`.
 pub fn CanvasItem.on_draw<T: Class + std.Storable + std.Portable>(obj: CanvasItem, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CanvasItem.as_object(obj), "CanvasItem", "draw", me, handler.name, flags) }
@@ -767,125 +764,125 @@ pub fn CanvasItem.on_editor_description_changed<T: Class + std.Storable + std.Po
 pub fn CanvasItem.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: CanvasItem, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CanvasItem.as_object(obj), "CanvasItem", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node.
-pub fn CanvasItem.add_sibling<A0: IsNode>(obj: CanvasItem, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn CanvasItem.set_name(obj: CanvasItem, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn CanvasItem.get_name(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.add_child<A0: IsNode>(obj: CanvasItem, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn CanvasItem.remove_child<A0: IsNode>(obj: CanvasItem, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn CanvasItem.reparent<A0: IsNode>(obj: CanvasItem, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn CanvasItem.get_child_count(obj: CanvasItem, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn CanvasItem.get_children(obj: CanvasItem, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn CanvasItem.get_child(obj: CanvasItem, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn CanvasItem.has_node(obj: CanvasItem, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn CanvasItem.get_node(obj: CanvasItem, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn CanvasItem.get_node_or_null(obj: CanvasItem, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn CanvasItem.get_parent(obj: CanvasItem) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.find_child(obj: CanvasItem, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn CanvasItem.find_children(obj: CanvasItem, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn CanvasItem.find_parent(obj: CanvasItem, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn CanvasItem.has_node_and_resource(obj: CanvasItem, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn CanvasItem.get_node_and_resource(obj: CanvasItem, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn CanvasItem.is_inside_tree(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_part_of_edited_scene(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_ancestor_of<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn CanvasItem.is_greater_than<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn CanvasItem.get_path(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_path_to<A0: IsNode>(obj: CanvasItem, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn CanvasItem.add_to_group(obj: CanvasItem, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn CanvasItem.remove_from_group(obj: CanvasItem, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn CanvasItem.is_in_group(obj: CanvasItem, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn CanvasItem.move_child<A0: IsNode>(obj: CanvasItem, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn CanvasItem.get_groups(obj: CanvasItem) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_owner<A0: IsNode>(obj: CanvasItem, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn CanvasItem.get_owner(obj: CanvasItem) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_index(obj: CanvasItem, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn CanvasItem.print_tree(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.print_tree_pretty(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_tree_string(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_tree_string_pretty(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_scene_file_path(obj: CanvasItem, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn CanvasItem.get_scene_file_path(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.propagate_notification(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn CanvasItem.propagate_call(obj: CanvasItem, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn CanvasItem.set_physics_process(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.get_physics_process_delta_time(obj: CanvasItem) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_physics_processing(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_process_delta_time(obj: CanvasItem) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.set_process_priority(obj: CanvasItem, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn CanvasItem.get_process_priority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_physics_process_priority(obj: CanvasItem, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn CanvasItem.get_physics_process_priority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_processing(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_processing_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_shortcut_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_processing_shortcut_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_unhandled_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_processing_unhandled_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_unhandled_key_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_processing_unhandled_key_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn CanvasItem.get_process_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.can_process(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_thread_group(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn CanvasItem.get_process_thread_group(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_thread_messages(obj: CanvasItem, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn CanvasItem.get_process_thread_messages(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_thread_group_order(obj: CanvasItem, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn CanvasItem.get_process_thread_group_order(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.queue_accessibility_update(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_accessibility_element(obj: CanvasItem) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_display_folded(obj: CanvasItem, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn CanvasItem.is_displayed_folded(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_process_internal(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_processing_internal(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_physics_process_internal(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_physics_processing_internal(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_physics_interpolation_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn CanvasItem.get_physics_interpolation_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_physics_interpolated(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_physics_interpolated_and_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.reset_physics_interpolation(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_auto_translate_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn CanvasItem.get_auto_translate_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.can_auto_translate(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_translation_domain_inherited(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_window(obj: CanvasItem) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_last_exclusive_window(obj: CanvasItem) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_tree(obj: CanvasItem) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.create_tween(obj: CanvasItem) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.duplicate(obj: CanvasItem, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn CanvasItem.replace_by<A0: IsNode>(obj: CanvasItem, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn CanvasItem.set_scene_instance_load_placeholder(obj: CanvasItem, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn CanvasItem.get_scene_instance_load_placeholder(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_editable_instance<A0: IsNode>(obj: CanvasItem, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn CanvasItem.is_editable_instance<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn CanvasItem.get_viewport(obj: CanvasItem) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.queue_free(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.request_ready(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_node_ready(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_multiplayer_authority(obj: CanvasItem, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn CanvasItem.get_multiplayer_authority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.is_multiplayer_authority(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.get_multiplayer(obj: CanvasItem) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.rpc_config(obj: CanvasItem, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn CanvasItem.get_node_rpc_config(obj: CanvasItem) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_editor_description(obj: CanvasItem, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn CanvasItem.get_editor_description(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.set_unique_name_in_owner(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn CanvasItem.is_unique_name_in_owner(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.atr(obj: CanvasItem, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn CanvasItem.atr_n(obj: CanvasItem, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn CanvasItem.rpc(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn CanvasItem.rpc_id(obj: CanvasItem, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn CanvasItem.update_configuration_warnings(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn CanvasItem.call_deferred_thread_group(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn CanvasItem.set_deferred_thread_group(obj: CanvasItem, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn CanvasItem.notify_deferred_thread_group(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn CanvasItem.call_thread_safe(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn CanvasItem.set_thread_safe(obj: CanvasItem, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn CanvasItem.notify_thread_safe(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn CanvasItem.add_sibling<A0: IsNode>(obj: CanvasItem, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn CanvasItem.set_name(obj: CanvasItem, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn CanvasItem.get_name(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn CanvasItem.add_child<A0: IsNode>(obj: CanvasItem, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn CanvasItem.remove_child<A0: IsNode>(obj: CanvasItem, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn CanvasItem.reparent<A0: IsNode>(obj: CanvasItem, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn CanvasItem.get_child_count(obj: CanvasItem, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn CanvasItem.get_children(obj: CanvasItem, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn CanvasItem.get_child(obj: CanvasItem, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn CanvasItem.has_node(obj: CanvasItem, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn CanvasItem.get_node(obj: CanvasItem, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn CanvasItem.get_node_or_null(obj: CanvasItem, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn CanvasItem.get_parent(obj: CanvasItem) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn CanvasItem.find_child(obj: CanvasItem, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn CanvasItem.find_children(obj: CanvasItem, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn CanvasItem.find_parent(obj: CanvasItem, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn CanvasItem.has_node_and_resource(obj: CanvasItem, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn CanvasItem.get_node_and_resource(obj: CanvasItem, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn CanvasItem.is_inside_tree(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_part_of_edited_scene(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_ancestor_of<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn CanvasItem.is_greater_than<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn CanvasItem.get_path(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_path_to<A0: IsNode>(obj: CanvasItem, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn CanvasItem.add_to_group(obj: CanvasItem, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn CanvasItem.remove_from_group(obj: CanvasItem, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn CanvasItem.is_in_group(obj: CanvasItem, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn CanvasItem.move_child<A0: IsNode>(obj: CanvasItem, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn CanvasItem.get_groups(obj: CanvasItem) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_owner<A0: IsNode>(obj: CanvasItem, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn CanvasItem.get_owner(obj: CanvasItem) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_index(obj: CanvasItem, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn CanvasItem.print_tree(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn CanvasItem.print_tree_pretty(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_tree_string(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_tree_string_pretty(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_scene_file_path(obj: CanvasItem, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn CanvasItem.get_scene_file_path(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn CanvasItem.propagate_notification(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn CanvasItem.propagate_call(obj: CanvasItem, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn CanvasItem.set_physics_process(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.get_physics_process_delta_time(obj: CanvasItem) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_physics_processing(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_process_delta_time(obj: CanvasItem) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.set_process_priority(obj: CanvasItem, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn CanvasItem.get_process_priority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_physics_process_priority(obj: CanvasItem, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn CanvasItem.get_physics_process_priority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_processing(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_processing_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_shortcut_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_processing_shortcut_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_unhandled_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_processing_unhandled_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_unhandled_key_input(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_processing_unhandled_key_input(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn CanvasItem.get_process_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn CanvasItem.can_process(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_thread_group(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn CanvasItem.get_process_thread_group(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_thread_messages(obj: CanvasItem, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn CanvasItem.get_process_thread_messages(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_thread_group_order(obj: CanvasItem, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn CanvasItem.get_process_thread_group_order(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn CanvasItem.queue_accessibility_update(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_accessibility_element(obj: CanvasItem) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_display_folded(obj: CanvasItem, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn CanvasItem.is_displayed_folded(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_process_internal(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_processing_internal(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_physics_process_internal(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_physics_processing_internal(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_physics_interpolation_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn CanvasItem.get_physics_interpolation_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_physics_interpolated(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_physics_interpolated_and_enabled(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn CanvasItem.reset_physics_interpolation(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_auto_translate_mode(obj: CanvasItem, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn CanvasItem.get_auto_translate_mode(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn CanvasItem.can_auto_translate(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_translation_domain_inherited(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_window(obj: CanvasItem) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_last_exclusive_window(obj: CanvasItem) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_tree(obj: CanvasItem) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn CanvasItem.create_tween(obj: CanvasItem) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn CanvasItem.duplicate(obj: CanvasItem, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn CanvasItem.replace_by<A0: IsNode>(obj: CanvasItem, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn CanvasItem.set_scene_instance_load_placeholder(obj: CanvasItem, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn CanvasItem.get_scene_instance_load_placeholder(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_editable_instance<A0: IsNode>(obj: CanvasItem, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn CanvasItem.is_editable_instance<A0: IsNode>(obj: CanvasItem, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn CanvasItem.get_viewport(obj: CanvasItem) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn CanvasItem.queue_free(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn CanvasItem.request_ready(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_node_ready(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_multiplayer_authority(obj: CanvasItem, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn CanvasItem.get_multiplayer_authority(obj: CanvasItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn CanvasItem.is_multiplayer_authority(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn CanvasItem.get_multiplayer(obj: CanvasItem) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn CanvasItem.rpc_config(obj: CanvasItem, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn CanvasItem.get_node_rpc_config(obj: CanvasItem) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_editor_description(obj: CanvasItem, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn CanvasItem.get_editor_description(obj: CanvasItem) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn CanvasItem.set_unique_name_in_owner(obj: CanvasItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn CanvasItem.is_unique_name_in_owner(obj: CanvasItem) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn CanvasItem.atr(obj: CanvasItem, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn CanvasItem.atr_n(obj: CanvasItem, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn CanvasItem.rpc(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn CanvasItem.rpc_id(obj: CanvasItem, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn CanvasItem.update_configuration_warnings(obj: CanvasItem) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn CanvasItem.call_deferred_thread_group(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn CanvasItem.set_deferred_thread_group(obj: CanvasItem, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn CanvasItem.notify_deferred_thread_group(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn CanvasItem.call_thread_safe(obj: CanvasItem, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn CanvasItem.set_thread_safe(obj: CanvasItem, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn CanvasItem.notify_thread_safe(obj: CanvasItem, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
 
 /// Overrides `CanvasItem._draw()`.
 @inline(always)
@@ -894,7 +891,7 @@ pub fn Members.draw<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "CanvasItem", "_draw", VIRTUAL_HASH_CANVAS_ITEM_DRAW)
 }

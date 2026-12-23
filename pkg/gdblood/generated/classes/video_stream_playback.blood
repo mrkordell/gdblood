@@ -6,42 +6,47 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `VideoStreamPlayback` (inherits `Resource`).
 @derive(Copy)
 pub struct VideoStreamPlayback {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_VIDEO_STREAM_PLAYBACK: str = "VideoStreamPlayback"
 
-pub fn VideoStreamPlayback.from_raw(raw: std.ffi.MutPtr<u8>) -> VideoStreamPlayback { VideoStreamPlayback { raw } }
+pub fn VideoStreamPlayback.from_id(id: u64) -> VideoStreamPlayback { VideoStreamPlayback { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn VideoStreamPlayback.none() -> VideoStreamPlayback { VideoStreamPlayback { raw: std.ffi.MutPtr.null() } }
-pub fn VideoStreamPlayback.is_null(obj: VideoStreamPlayback) -> bool { obj.raw.is_null() }
-pub fn VideoStreamPlayback.as_gd(obj: VideoStreamPlayback) -> Gd<VideoStreamPlayback> { Gd.from_raw(obj.raw) }
-pub fn VideoStreamPlayback.from_gd(handle: Gd<VideoStreamPlayback>) -> VideoStreamPlayback { VideoStreamPlayback { raw: handle.raw } }
+pub fn VideoStreamPlayback.none() -> VideoStreamPlayback { VideoStreamPlayback { id: 0 } }
+pub fn VideoStreamPlayback.is_null(obj: VideoStreamPlayback) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn VideoStreamPlayback.is_alive(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn VideoStreamPlayback.as_gd(obj: VideoStreamPlayback) -> Gd<VideoStreamPlayback> { Gd.from_id(obj.id) }
+pub fn VideoStreamPlayback.from_gd(handle: Gd<VideoStreamPlayback>) -> VideoStreamPlayback { VideoStreamPlayback { id: handle.id } }
 pub fn VideoStreamPlayback.new() -> Ref<VideoStreamPlayback> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("VideoStreamPlayback")
-    adopt_ref(VideoStreamPlayback.from_raw(_raw), _raw)
+    let _id = construct_id("VideoStreamPlayback")
+    adopt_ref(VideoStreamPlayback.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn VideoStreamPlayback.retain(obj: VideoStreamPlayback) -> Ref<VideoStreamPlayback> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `VideoStreamPlayback` if it is one.
 pub fn VideoStreamPlayback.downcast(obj: Object) -> Option<VideoStreamPlayback> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("VideoStreamPlayback") { .Some(VideoStreamPlayback { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("VideoStreamPlayback") { .Some(VideoStreamPlayback { id: obj.id }) } else { .None }
 }
-pub fn VideoStreamPlayback.as_resource(obj: VideoStreamPlayback) -> Resource { Resource { raw: obj.raw } }
-pub fn VideoStreamPlayback.as_ref_counted(obj: VideoStreamPlayback) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn VideoStreamPlayback.as_object(obj: VideoStreamPlayback) -> Object { Object { raw: obj.raw } }
+pub fn VideoStreamPlayback.as_resource(obj: VideoStreamPlayback) -> Resource { Resource { id: obj.id } }
+pub fn VideoStreamPlayback.as_ref_counted(obj: VideoStreamPlayback) -> RefCounted { RefCounted { id: obj.id } }
+pub fn VideoStreamPlayback.as_object(obj: VideoStreamPlayback) -> Object { Object { id: obj.id } }
 
 impl IsResource for VideoStreamPlayback { fn to_resource(x: VideoStreamPlayback) -> Resource { VideoStreamPlayback.as_resource(x) } }
 impl IsObject for VideoStreamPlayback { fn to_object(x: VideoStreamPlayback) -> Object { VideoStreamPlayback.as_object(x) } }
 impl GodotType for VideoStreamPlayback {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "VideoStreamPlayback" }
-    fn to_variant(x: VideoStreamPlayback) -> Variant { .Object(VideoStreamPlayback.as_object(x)) }
+    fn to_variant(move x: VideoStreamPlayback) -> Variant { .Object(VideoStreamPlayback.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<VideoStreamPlayback> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VideoStreamPlayback.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VideoStreamPlayback.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -60,7 +65,7 @@ pub const VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_CHANNELS: u32 = 3905245786
 pub const VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_MIX_RATE: u32 = 3905245786
 pub fn VideoStreamPlayback.mix_audio(obj: VideoStreamPlayback, num_frames: i64, buffer: Vec<f32> = [], offset: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("VideoStreamPlayback").view_of(), std.bytes.of_str("mix_audio").view_of(), 93876830)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(num_frames)
     push_value_packed_float32_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(32)
@@ -71,33 +76,33 @@ pub fn VideoStreamPlayback.on_changed<T: Class + std.Storable + std.Portable>(ob
 pub fn VideoStreamPlayback.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: VideoStreamPlayback, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(VideoStreamPlayback.as_object(obj), "VideoStreamPlayback", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn VideoStreamPlayback.set_path(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStreamPlayback.take_over_path(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStreamPlayback.get_path(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.set_path_cache(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn VideoStreamPlayback.set_name(obj: VideoStreamPlayback, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn VideoStreamPlayback.get_name(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.get_rid(obj: VideoStreamPlayback) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.set_local_to_scene(obj: VideoStreamPlayback, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn VideoStreamPlayback.is_local_to_scene(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.get_local_scene(obj: VideoStreamPlayback) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.setup_local_to_scene(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.reset_state(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.set_id_for_path(obj: VideoStreamPlayback, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn VideoStreamPlayback.get_id_for_path(obj: VideoStreamPlayback, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn VideoStreamPlayback.is_built_in(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.set_scene_unique_id(obj: VideoStreamPlayback, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn VideoStreamPlayback.get_scene_unique_id(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.emit_changed(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.duplicate(obj: VideoStreamPlayback, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn VideoStreamPlayback.duplicate_deep(obj: VideoStreamPlayback, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn VideoStreamPlayback.copy_from_resource<A0: IsResource>(obj: VideoStreamPlayback, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn VideoStreamPlayback.set_path(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn VideoStreamPlayback.take_over_path(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn VideoStreamPlayback.get_path(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.set_path_cache(obj: VideoStreamPlayback, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn VideoStreamPlayback.set_name(obj: VideoStreamPlayback, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn VideoStreamPlayback.get_name(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.get_rid(obj: VideoStreamPlayback) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.set_local_to_scene(obj: VideoStreamPlayback, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn VideoStreamPlayback.is_local_to_scene(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.get_local_scene(obj: VideoStreamPlayback) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.setup_local_to_scene(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.reset_state(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.set_id_for_path(obj: VideoStreamPlayback, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn VideoStreamPlayback.get_id_for_path(obj: VideoStreamPlayback, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn VideoStreamPlayback.is_built_in(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.set_scene_unique_id(obj: VideoStreamPlayback, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn VideoStreamPlayback.get_scene_unique_id(obj: VideoStreamPlayback) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.emit_changed(obj: VideoStreamPlayback) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn VideoStreamPlayback.duplicate(obj: VideoStreamPlayback, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn VideoStreamPlayback.duplicate_deep(obj: VideoStreamPlayback, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn VideoStreamPlayback.copy_from_resource<A0: IsResource>(obj: VideoStreamPlayback, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn VideoStreamPlayback.init_ref(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.reference(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.unreference(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn VideoStreamPlayback.get_reference_count(obj: VideoStreamPlayback) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn VideoStreamPlayback.init_ref(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn VideoStreamPlayback.reference(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn VideoStreamPlayback.unreference(obj: VideoStreamPlayback) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn VideoStreamPlayback.get_reference_count(obj: VideoStreamPlayback) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `VideoStreamPlayback._stop()`.
 @inline(always)
@@ -106,7 +111,7 @@ pub fn Members.video_stream_playback_stop<T: Class + std.Storable + std.Portable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_stop", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_STOP)
 }
@@ -118,7 +123,7 @@ pub fn Members.video_stream_playback_play<T: Class + std.Storable + std.Portable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_play", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_PLAY)
 }
@@ -130,7 +135,7 @@ pub fn Members.video_stream_playback_is_playing<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "VideoStreamPlayback", "_is_playing", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_IS_PLAYING)
 }
@@ -143,7 +148,7 @@ pub fn Members.video_stream_playback_set_paused<T: Class + std.Storable + std.Po
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(0) != 0
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "VideoStreamPlayback", "_set_paused", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_SET_PAUSED)
 }
@@ -155,7 +160,7 @@ pub fn Members.video_stream_playback_is_paused<T: Class + std.Storable + std.Por
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "VideoStreamPlayback", "_is_paused", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_IS_PAUSED)
 }
@@ -167,7 +172,7 @@ pub fn Members.video_stream_playback_get_length<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> f64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_get_length", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_LENGTH)
 }
@@ -179,7 +184,7 @@ pub fn Members.video_stream_playback_get_playback_position<T: Class + std.Storab
     body: |Instance<T>| -> f64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_get_playback_position", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_PLAYBACK_POSITION)
 }
@@ -192,7 +197,7 @@ pub fn Members.video_stream_playback_seek<T: Class + std.Storable + std.Portable
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "VideoStreamPlayback", "_seek", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_SEEK)
 }
@@ -205,7 +210,7 @@ pub fn Members.video_stream_playback_set_audio_track<T: Class + std.Storable + s
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "VideoStreamPlayback", "_set_audio_track", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_SET_AUDIO_TRACK)
 }
@@ -217,8 +222,8 @@ pub fn Members.video_stream_playback_get_texture<T: Class + std.Storable + std.P
     body: |Instance<T>| -> Option<Ref<Texture2D>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if body(Instance { handle: m.instance }) is .Some(_result) {
-            gdblood_sys.GdExtensionDispatch.frame_return_ref(optional_pointer(_result.object.raw))
+        if body(running_instance(m.instance)) is .Some(_result) {
+            gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
     }
@@ -233,7 +238,7 @@ pub fn Members.video_stream_playback_update<T: Class + std.Storable + std.Portab
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "VideoStreamPlayback", "_update", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_UPDATE)
 }
@@ -245,7 +250,7 @@ pub fn Members.video_stream_playback_get_channels<T: Class + std.Storable + std.
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_get_channels", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_CHANNELS)
 }
@@ -257,7 +262,7 @@ pub fn Members.video_stream_playback_get_mix_rate<T: Class + std.Storable + std.
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "VideoStreamPlayback", "_get_mix_rate", VIRTUAL_HASH_VIDEO_STREAM_PLAYBACK_GET_MIX_RATE)
 }

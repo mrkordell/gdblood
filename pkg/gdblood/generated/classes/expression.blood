@@ -6,32 +6,37 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Expression` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Expression {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_EXPRESSION: str = "Expression"
 
-pub fn Expression.from_raw(raw: std.ffi.MutPtr<u8>) -> Expression { Expression { raw } }
+pub fn Expression.from_id(id: u64) -> Expression { Expression { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Expression.none() -> Expression { Expression { raw: std.ffi.MutPtr.null() } }
-pub fn Expression.is_null(obj: Expression) -> bool { obj.raw.is_null() }
-pub fn Expression.as_gd(obj: Expression) -> Gd<Expression> { Gd.from_raw(obj.raw) }
-pub fn Expression.from_gd(handle: Gd<Expression>) -> Expression { Expression { raw: handle.raw } }
+pub fn Expression.none() -> Expression { Expression { id: 0 } }
+pub fn Expression.is_null(obj: Expression) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Expression.is_alive(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Expression.as_gd(obj: Expression) -> Gd<Expression> { Gd.from_id(obj.id) }
+pub fn Expression.from_gd(handle: Gd<Expression>) -> Expression { Expression { id: handle.id } }
 pub fn Expression.new() -> Ref<Expression> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Expression")
-    adopt_ref(Expression.from_raw(_raw), _raw)
+    let _id = construct_id("Expression")
+    adopt_ref(Expression.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Expression.retain(obj: Expression) -> Ref<Expression> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Expression` if it is one.
 pub fn Expression.downcast(obj: Object) -> Option<Expression> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Expression") { .Some(Expression { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Expression") { .Some(Expression { id: obj.id }) } else { .None }
 }
-pub fn Expression.as_ref_counted(obj: Expression) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Expression.as_object(obj: Expression) -> Object { Object { raw: obj.raw } }
+pub fn Expression.as_ref_counted(obj: Expression) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Expression.as_object(obj: Expression) -> Object { Object { id: obj.id } }
 
 /// `Expression`, or a class that extends it.
 pub trait IsExpression { fn to_expression(x: Self) -> Expression }
@@ -40,26 +45,26 @@ impl IsObject for Expression { fn to_object(x: Expression) -> Object { Expressio
 impl GodotType for Expression {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Expression" }
-    fn to_variant(x: Expression) -> Variant { .Object(Expression.as_object(x)) }
+    fn to_variant(move x: Expression) -> Variant { .Object(Expression.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Expression> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Expression.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Expression.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Expression.parse(obj: Expression, expression: str, input_names: Vec<str> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Expression").view_of(), std.bytes.of_str("parse").view_of(), 3069722906)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(expression).view_of())
     push_value_packed_string_array(input_names)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn Expression.execute(obj: Expression, inputs: Vec<Variant> = [], base_instance: Object = Object.none(), show_error: bool = true, const_calls_only: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Expression.execute(obj: Expression, inputs: Vec<Variant> = [], base_instance: Object = Object { id: 0 }, show_error: bool = true, const_calls_only: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Expression").view_of(), std.bytes.of_str("execute").view_of(), 3712471238)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_array(inputs)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(base_instance.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(base_instance.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if show_error { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if const_calls_only { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
@@ -67,17 +72,17 @@ pub fn Expression.execute(obj: Expression, inputs: Vec<Variant> = [], base_insta
 }
 pub fn Expression.has_execute_failed(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Expression").view_of(), std.bytes.of_str("has_execute_failed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Expression.get_error_text(obj: Expression) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Expression").view_of(), std.bytes.of_str("get_error_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 
 // Inherited from RefCounted.
-pub fn Expression.init_ref(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Expression.reference(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Expression.unreference(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Expression.get_reference_count(obj: Expression) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Expression.init_ref(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Expression.reference(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Expression.unreference(obj: Expression) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Expression.get_reference_count(obj: Expression) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

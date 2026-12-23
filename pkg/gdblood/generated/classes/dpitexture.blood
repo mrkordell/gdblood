@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DPITexture` (inherits `Texture2D`).
 @derive(Copy)
 pub struct DPITexture {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DPITEXTURE: str = "DPITexture"
 
-pub fn DPITexture.from_raw(raw: std.ffi.MutPtr<u8>) -> DPITexture { DPITexture { raw } }
+pub fn DPITexture.from_id(id: u64) -> DPITexture { DPITexture { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DPITexture.none() -> DPITexture { DPITexture { raw: std.ffi.MutPtr.null() } }
-pub fn DPITexture.is_null(obj: DPITexture) -> bool { obj.raw.is_null() }
-pub fn DPITexture.as_gd(obj: DPITexture) -> Gd<DPITexture> { Gd.from_raw(obj.raw) }
-pub fn DPITexture.from_gd(handle: Gd<DPITexture>) -> DPITexture { DPITexture { raw: handle.raw } }
+pub fn DPITexture.none() -> DPITexture { DPITexture { id: 0 } }
+pub fn DPITexture.is_null(obj: DPITexture) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DPITexture.is_alive(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DPITexture.as_gd(obj: DPITexture) -> Gd<DPITexture> { Gd.from_id(obj.id) }
+pub fn DPITexture.from_gd(handle: Gd<DPITexture>) -> DPITexture { DPITexture { id: handle.id } }
 pub fn DPITexture.new() -> Ref<DPITexture> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("DPITexture")
-    adopt_ref(DPITexture.from_raw(_raw), _raw)
+    let _id = construct_id("DPITexture")
+    adopt_ref(DPITexture.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn DPITexture.retain(obj: DPITexture) -> Ref<DPITexture> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `DPITexture` if it is one.
 pub fn DPITexture.downcast(obj: Object) -> Option<DPITexture> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DPITexture") { .Some(DPITexture { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DPITexture") { .Some(DPITexture { id: obj.id }) } else { .None }
 }
-pub fn DPITexture.as_texture2d(obj: DPITexture) -> Texture2D { Texture2D { raw: obj.raw } }
-pub fn DPITexture.as_texture(obj: DPITexture) -> Texture { Texture { raw: obj.raw } }
-pub fn DPITexture.as_resource(obj: DPITexture) -> Resource { Resource { raw: obj.raw } }
-pub fn DPITexture.as_ref_counted(obj: DPITexture) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn DPITexture.as_object(obj: DPITexture) -> Object { Object { raw: obj.raw } }
+pub fn DPITexture.as_texture2d(obj: DPITexture) -> Texture2D { Texture2D { id: obj.id } }
+pub fn DPITexture.as_texture(obj: DPITexture) -> Texture { Texture { id: obj.id } }
+pub fn DPITexture.as_resource(obj: DPITexture) -> Resource { Resource { id: obj.id } }
+pub fn DPITexture.as_ref_counted(obj: DPITexture) -> RefCounted { RefCounted { id: obj.id } }
+pub fn DPITexture.as_object(obj: DPITexture) -> Object { Object { id: obj.id } }
 
 impl IsTexture2D for DPITexture { fn to_texture2d(x: DPITexture) -> Texture2D { DPITexture.as_texture2d(x) } }
 impl IsTexture for DPITexture { fn to_texture(x: DPITexture) -> Texture { DPITexture.as_texture(x) } }
@@ -43,9 +48,9 @@ impl IsObject for DPITexture { fn to_object(x: DPITexture) -> Object { DPITextur
 impl GodotType for DPITexture {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DPITexture" }
-    fn to_variant(x: DPITexture) -> Variant { .Object(DPITexture.as_object(x)) }
+    fn to_variant(move x: DPITexture) -> Variant { .Object(DPITexture.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DPITexture> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DPITexture.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DPITexture.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -57,124 +62,122 @@ pub fn DPITexture.create_from_string(source: str, scale: f64 = 1.0, saturation: 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(saturation)
     push_value_dictionary(color_map)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(DPITexture.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(DPITexture.from_id(_id), _id)) }
 }
 pub fn DPITexture.set_source(obj: DPITexture, source: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_source").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(source).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DPITexture.get_source(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_source").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn DPITexture.set_fix_alpha_border(obj: DPITexture, fix_alpha_border: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_fix_alpha_border").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if fix_alpha_border { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if fix_alpha_border { 1 } else { 0 })
 }
 pub fn DPITexture.get_fix_alpha_border(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_fix_alpha_border").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DPITexture.set_premult_alpha(obj: DPITexture, premult_alpha: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_premult_alpha").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if premult_alpha { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if premult_alpha { 1 } else { 0 })
 }
 pub fn DPITexture.get_premult_alpha(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_premult_alpha").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DPITexture.set_base_scale(obj: DPITexture, base_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_base_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), base_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, base_scale)
 }
 pub fn DPITexture.get_base_scale(obj: DPITexture) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_base_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn DPITexture.set_saturation(obj: DPITexture, saturation: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_saturation").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), saturation)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, saturation)
 }
 pub fn DPITexture.get_saturation(obj: DPITexture) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_saturation").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn DPITexture.set_color_map(obj: DPITexture, color_map: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_color_map").view_of(), 4155329257)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(color_map)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DPITexture.get_color_map(obj: DPITexture) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_color_map").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn DPITexture.set_size_override(obj: DPITexture, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("set_size_override").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DPITexture.get_scaled_rid(obj: DPITexture) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DPITexture").view_of(), std.bytes.of_str("get_scaled_rid").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn DPITexture.on_changed<T: Class + std.Storable + std.Portable>(obj: DPITexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DPITexture.as_object(obj), "DPITexture", "changed", me, handler.name, flags) }
 pub fn DPITexture.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: DPITexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DPITexture.as_object(obj), "DPITexture", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Texture2D.
-pub fn DPITexture.get_format(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.get_mipmap_count(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.get_width(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.get_height(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.get_size(obj: DPITexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.has_alpha(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.has_mipmaps(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.draw(obj: DPITexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_raw(obj.raw), canvas_item, position, modulate, transpose) }
-pub fn DPITexture.draw_rect(obj: DPITexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_raw(obj.raw), canvas_item, rect, tile, modulate, transpose) }
-pub fn DPITexture.draw_rect_region(obj: DPITexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_raw(obj.raw), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn DPITexture.get_image(obj: DPITexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_raw(obj.raw)) }
-pub fn DPITexture.create_placeholder(obj: DPITexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_raw(obj.raw)) }
+pub fn DPITexture.get_format(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.get_mipmap_count(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.get_width(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.get_height(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.get_size(obj: DPITexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.has_alpha(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.has_mipmaps(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.draw(obj: DPITexture, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_id(obj.id), canvas_item, position, modulate, transpose) }
+pub fn DPITexture.draw_rect(obj: DPITexture, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_id(obj.id), canvas_item, rect, tile, modulate, transpose) }
+pub fn DPITexture.draw_rect_region(obj: DPITexture, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_id(obj.id), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn DPITexture.get_image(obj: DPITexture) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_id(obj.id)) }
+pub fn DPITexture.create_placeholder(obj: DPITexture) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_id(obj.id)) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn DPITexture.set_path(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn DPITexture.take_over_path(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn DPITexture.get_path(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.set_path_cache(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn DPITexture.set_name(obj: DPITexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn DPITexture.get_name(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.get_rid(obj: DPITexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.set_local_to_scene(obj: DPITexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn DPITexture.is_local_to_scene(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.get_local_scene(obj: DPITexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.setup_local_to_scene(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.reset_state(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.set_id_for_path(obj: DPITexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn DPITexture.get_id_for_path(obj: DPITexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn DPITexture.is_built_in(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.set_scene_unique_id(obj: DPITexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn DPITexture.get_scene_unique_id(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.emit_changed(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn DPITexture.duplicate(obj: DPITexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn DPITexture.duplicate_deep(obj: DPITexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn DPITexture.copy_from_resource<A0: IsResource>(obj: DPITexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn DPITexture.set_path(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn DPITexture.take_over_path(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn DPITexture.get_path(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn DPITexture.set_path_cache(obj: DPITexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn DPITexture.set_name(obj: DPITexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn DPITexture.get_name(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn DPITexture.get_rid(obj: DPITexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn DPITexture.set_local_to_scene(obj: DPITexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn DPITexture.is_local_to_scene(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn DPITexture.get_local_scene(obj: DPITexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn DPITexture.setup_local_to_scene(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn DPITexture.reset_state(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn DPITexture.set_id_for_path(obj: DPITexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn DPITexture.get_id_for_path(obj: DPITexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn DPITexture.is_built_in(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn DPITexture.set_scene_unique_id(obj: DPITexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn DPITexture.get_scene_unique_id(obj: DPITexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn DPITexture.emit_changed(obj: DPITexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn DPITexture.duplicate(obj: DPITexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn DPITexture.duplicate_deep(obj: DPITexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn DPITexture.copy_from_resource<A0: IsResource>(obj: DPITexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn DPITexture.init_ref(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn DPITexture.reference(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn DPITexture.unreference(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn DPITexture.get_reference_count(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn DPITexture.init_ref(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn DPITexture.reference(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn DPITexture.unreference(obj: DPITexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn DPITexture.get_reference_count(obj: DPITexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

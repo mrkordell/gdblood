@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PacketPeerUDP` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct PacketPeerUDP {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PACKET_PEER_UDP: str = "PacketPeerUDP"
 
-pub fn PacketPeerUDP.from_raw(raw: std.ffi.MutPtr<u8>) -> PacketPeerUDP { PacketPeerUDP { raw } }
+pub fn PacketPeerUDP.from_id(id: u64) -> PacketPeerUDP { PacketPeerUDP { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PacketPeerUDP.none() -> PacketPeerUDP { PacketPeerUDP { raw: std.ffi.MutPtr.null() } }
-pub fn PacketPeerUDP.is_null(obj: PacketPeerUDP) -> bool { obj.raw.is_null() }
-pub fn PacketPeerUDP.as_gd(obj: PacketPeerUDP) -> Gd<PacketPeerUDP> { Gd.from_raw(obj.raw) }
-pub fn PacketPeerUDP.from_gd(handle: Gd<PacketPeerUDP>) -> PacketPeerUDP { PacketPeerUDP { raw: handle.raw } }
+pub fn PacketPeerUDP.none() -> PacketPeerUDP { PacketPeerUDP { id: 0 } }
+pub fn PacketPeerUDP.is_null(obj: PacketPeerUDP) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PacketPeerUDP.is_alive(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PacketPeerUDP.as_gd(obj: PacketPeerUDP) -> Gd<PacketPeerUDP> { Gd.from_id(obj.id) }
+pub fn PacketPeerUDP.from_gd(handle: Gd<PacketPeerUDP>) -> PacketPeerUDP { PacketPeerUDP { id: handle.id } }
 pub fn PacketPeerUDP.new() -> Ref<PacketPeerUDP> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PacketPeerUDP")
-    adopt_ref(PacketPeerUDP.from_raw(_raw), _raw)
+    let _id = construct_id("PacketPeerUDP")
+    adopt_ref(PacketPeerUDP.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PacketPeerUDP.retain(obj: PacketPeerUDP) -> Ref<PacketPeerUDP> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PacketPeerUDP` if it is one.
 pub fn PacketPeerUDP.downcast(obj: Object) -> Option<PacketPeerUDP> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PacketPeerUDP") { .Some(PacketPeerUDP { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PacketPeerUDP") { .Some(PacketPeerUDP { id: obj.id }) } else { .None }
 }
-pub fn PacketPeerUDP.as_packet_peer(obj: PacketPeerUDP) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn PacketPeerUDP.as_ref_counted(obj: PacketPeerUDP) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PacketPeerUDP.as_object(obj: PacketPeerUDP) -> Object { Object { raw: obj.raw } }
+pub fn PacketPeerUDP.as_packet_peer(obj: PacketPeerUDP) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn PacketPeerUDP.as_ref_counted(obj: PacketPeerUDP) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PacketPeerUDP.as_object(obj: PacketPeerUDP) -> Object { Object { id: obj.id } }
 
 /// `PacketPeerUDP`, or a class that extends it.
 pub trait IsPacketPeerUDP { fn to_packet_peer_udp(x: Self) -> PacketPeerUDP }
@@ -41,15 +46,15 @@ impl IsObject for PacketPeerUDP { fn to_object(x: PacketPeerUDP) -> Object { Pac
 impl GodotType for PacketPeerUDP {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PacketPeerUDP" }
-    fn to_variant(x: PacketPeerUDP) -> Variant { .Object(PacketPeerUDP.as_object(x)) }
+    fn to_variant(move x: PacketPeerUDP) -> Variant { .Object(PacketPeerUDP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PacketPeerUDP> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerUDP.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerUDP.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn PacketPeerUDP.bind(obj: PacketPeerUDP, port: i64, bind_address: str = "*", recv_buf_size: i64 = 65536) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("bind").view_of(), 4051239242)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(bind_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(recv_buf_size)
@@ -57,79 +62,79 @@ pub fn PacketPeerUDP.bind(obj: PacketPeerUDP, port: i64, bind_address: str = "*"
 }
 pub fn PacketPeerUDP.close(obj: PacketPeerUDP) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("close").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn PacketPeerUDP.wait(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("wait").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PacketPeerUDP.is_bound(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("is_bound").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn PacketPeerUDP.connect_to_host(obj: PacketPeerUDP, host: str, port: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("connect_to_host").view_of(), 993915709)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn PacketPeerUDP.is_socket_connected(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("is_socket_connected").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn PacketPeerUDP.get_packet_ip(obj: PacketPeerUDP) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("get_packet_ip").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn PacketPeerUDP.get_packet_port(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("get_packet_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PacketPeerUDP.get_local_port(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("get_local_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PacketPeerUDP.set_dest_address(obj: PacketPeerUDP, host: str, port: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("set_dest_address").view_of(), 993915709)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn PacketPeerUDP.set_broadcast_enabled(obj: PacketPeerUDP, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("set_broadcast_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn PacketPeerUDP.join_multicast_group(obj: PacketPeerUDP, multicast_address: str, interface_name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("join_multicast_group").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(multicast_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(interface_name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn PacketPeerUDP.leave_multicast_group(obj: PacketPeerUDP, multicast_address: str, interface_name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerUDP").view_of(), std.bytes.of_str("leave_multicast_group").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(multicast_address).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(interface_name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 
 // Inherited from PacketPeer.
-pub fn PacketPeerUDP.get_var(obj: PacketPeerUDP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn PacketPeerUDP.put_var(obj: PacketPeerUDP, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn PacketPeerUDP.get_packet(obj: PacketPeerUDP) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.put_packet(obj: PacketPeerUDP, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn PacketPeerUDP.get_packet_error(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.get_available_packet_count(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.get_encode_buffer_max_size(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.set_encode_buffer_max_size(obj: PacketPeerUDP, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn PacketPeerUDP.get_var(obj: PacketPeerUDP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn PacketPeerUDP.put_var(obj: PacketPeerUDP, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn PacketPeerUDP.get_packet(obj: PacketPeerUDP) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerUDP.put_packet(obj: PacketPeerUDP, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn PacketPeerUDP.get_packet_error(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerUDP.get_available_packet_count(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerUDP.get_encode_buffer_max_size(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerUDP.set_encode_buffer_max_size(obj: PacketPeerUDP, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn PacketPeerUDP.init_ref(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.reference(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.unreference(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerUDP.get_reference_count(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PacketPeerUDP.init_ref(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerUDP.reference(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerUDP.unreference(obj: PacketPeerUDP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerUDP.get_reference_count(obj: PacketPeerUDP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

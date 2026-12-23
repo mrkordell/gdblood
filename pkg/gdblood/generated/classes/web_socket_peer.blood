@@ -6,41 +6,46 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `WebSocketPeer` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct WebSocketPeer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WEB_SOCKET_PEER: str = "WebSocketPeer"
 
-pub fn WebSocketPeer.from_raw(raw: std.ffi.MutPtr<u8>) -> WebSocketPeer { WebSocketPeer { raw } }
+pub fn WebSocketPeer.from_id(id: u64) -> WebSocketPeer { WebSocketPeer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn WebSocketPeer.none() -> WebSocketPeer { WebSocketPeer { raw: std.ffi.MutPtr.null() } }
-pub fn WebSocketPeer.is_null(obj: WebSocketPeer) -> bool { obj.raw.is_null() }
-pub fn WebSocketPeer.as_gd(obj: WebSocketPeer) -> Gd<WebSocketPeer> { Gd.from_raw(obj.raw) }
-pub fn WebSocketPeer.from_gd(handle: Gd<WebSocketPeer>) -> WebSocketPeer { WebSocketPeer { raw: handle.raw } }
+pub fn WebSocketPeer.none() -> WebSocketPeer { WebSocketPeer { id: 0 } }
+pub fn WebSocketPeer.is_null(obj: WebSocketPeer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn WebSocketPeer.is_alive(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn WebSocketPeer.as_gd(obj: WebSocketPeer) -> Gd<WebSocketPeer> { Gd.from_id(obj.id) }
+pub fn WebSocketPeer.from_gd(handle: Gd<WebSocketPeer>) -> WebSocketPeer { WebSocketPeer { id: handle.id } }
 pub fn WebSocketPeer.new() -> Ref<WebSocketPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("WebSocketPeer")
-    adopt_ref(WebSocketPeer.from_raw(_raw), _raw)
+    let _id = construct_id("WebSocketPeer")
+    adopt_ref(WebSocketPeer.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn WebSocketPeer.retain(obj: WebSocketPeer) -> Ref<WebSocketPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `WebSocketPeer` if it is one.
 pub fn WebSocketPeer.downcast(obj: Object) -> Option<WebSocketPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("WebSocketPeer") { .Some(WebSocketPeer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("WebSocketPeer") { .Some(WebSocketPeer { id: obj.id }) } else { .None }
 }
-pub fn WebSocketPeer.as_packet_peer(obj: WebSocketPeer) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn WebSocketPeer.as_ref_counted(obj: WebSocketPeer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn WebSocketPeer.as_object(obj: WebSocketPeer) -> Object { Object { raw: obj.raw } }
+pub fn WebSocketPeer.as_packet_peer(obj: WebSocketPeer) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn WebSocketPeer.as_ref_counted(obj: WebSocketPeer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn WebSocketPeer.as_object(obj: WebSocketPeer) -> Object { Object { id: obj.id } }
 
 impl IsObject for WebSocketPeer { fn to_object(x: WebSocketPeer) -> Object { WebSocketPeer.as_object(x) } }
 impl GodotType for WebSocketPeer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "WebSocketPeer" }
-    fn to_variant(x: WebSocketPeer) -> Variant { .Object(WebSocketPeer.as_object(x)) }
+    fn to_variant(move x: WebSocketPeer) -> Variant { .Object(WebSocketPeer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WebSocketPeer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WebSocketPeer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WebSocketPeer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -50,23 +55,23 @@ pub const WEB_SOCKET_PEER_STATE_CONNECTING: i64 = 0
 pub const WEB_SOCKET_PEER_STATE_OPEN: i64 = 1
 pub const WEB_SOCKET_PEER_STATE_CLOSING: i64 = 2
 pub const WEB_SOCKET_PEER_STATE_CLOSED: i64 = 3
-pub fn WebSocketPeer.connect_to_url(obj: WebSocketPeer, url: str, tls_client_options: TLSOptions = TLSOptions.none()) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn WebSocketPeer.connect_to_url(obj: WebSocketPeer, url: str, tls_client_options: TLSOptions = TLSOptions { id: 0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("connect_to_url").view_of(), 1966198364)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(url).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(tls_client_options.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(tls_client_options.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WebSocketPeer.accept_stream<A0: IsStreamPeer>(obj: WebSocketPeer, stream: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsStreamPeer.to_stream_peer(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("accept_stream").view_of(), 255125695)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stream.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WebSocketPeer.send(obj: WebSocketPeer, message: Vec<u8>, write_mode: i64 = 1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("send").view_of(), 2780360567)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(message)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(write_mode)
@@ -74,72 +79,72 @@ pub fn WebSocketPeer.send(obj: WebSocketPeer, message: Vec<u8>, write_mode: i64 
 }
 pub fn WebSocketPeer.send_text(obj: WebSocketPeer, message: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("send_text").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WebSocketPeer.was_string_packet(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("was_string_packet").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn WebSocketPeer.poll(obj: WebSocketPeer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("poll").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.close(obj: WebSocketPeer, code: i64 = 1000, reason: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("close").view_of(), 1047156615)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(reason).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn WebSocketPeer.get_connected_host(obj: WebSocketPeer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_connected_host").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn WebSocketPeer.get_connected_port(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_connected_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.get_selected_protocol(obj: WebSocketPeer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_selected_protocol").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn WebSocketPeer.get_requested_url(obj: WebSocketPeer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_requested_url").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn WebSocketPeer.set_no_delay(obj: WebSocketPeer, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_no_delay").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn WebSocketPeer.get_current_outbound_buffered_amount(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_current_outbound_buffered_amount").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.get_ready_state(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_ready_state").view_of(), 346482985)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.get_close_code(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_close_code").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.get_close_reason(obj: WebSocketPeer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_close_reason").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn WebSocketPeer.get_supported_protocols(obj: WebSocketPeer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_supported_protocols").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -147,14 +152,14 @@ pub fn WebSocketPeer.get_supported_protocols(obj: WebSocketPeer) -> Vec<str> nee
 }
 pub fn WebSocketPeer.set_supported_protocols(obj: WebSocketPeer, protocols: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_supported_protocols").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(protocols)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn WebSocketPeer.get_handshake_headers(obj: WebSocketPeer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_handshake_headers").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -162,56 +167,56 @@ pub fn WebSocketPeer.get_handshake_headers(obj: WebSocketPeer) -> Vec<str> needs
 }
 pub fn WebSocketPeer.set_handshake_headers(obj: WebSocketPeer, protocols: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_handshake_headers").view_of(), 4015028928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_string_array(protocols)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn WebSocketPeer.get_inbound_buffer_size(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_inbound_buffer_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.set_inbound_buffer_size(obj: WebSocketPeer, buffer_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_inbound_buffer_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer_size)
 }
 pub fn WebSocketPeer.get_outbound_buffer_size(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_outbound_buffer_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.set_outbound_buffer_size(obj: WebSocketPeer, buffer_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_outbound_buffer_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer_size)
 }
 pub fn WebSocketPeer.set_max_queued_packets(obj: WebSocketPeer, buffer_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_max_queued_packets").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer_size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer_size)
 }
 pub fn WebSocketPeer.get_max_queued_packets(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_max_queued_packets").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WebSocketPeer.set_heartbeat_interval(obj: WebSocketPeer, interval: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("set_heartbeat_interval").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), interval)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, interval)
 }
 pub fn WebSocketPeer.get_heartbeat_interval(obj: WebSocketPeer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WebSocketPeer").view_of(), std.bytes.of_str("get_heartbeat_interval").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 
 // Inherited from PacketPeer.
-pub fn WebSocketPeer.get_var(obj: WebSocketPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn WebSocketPeer.put_var(obj: WebSocketPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn WebSocketPeer.get_packet(obj: WebSocketPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketPeer.put_packet(obj: WebSocketPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn WebSocketPeer.get_packet_error(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketPeer.get_available_packet_count(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketPeer.get_encode_buffer_max_size(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn WebSocketPeer.set_encode_buffer_max_size(obj: WebSocketPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn WebSocketPeer.get_var(obj: WebSocketPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn WebSocketPeer.put_var(obj: WebSocketPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn WebSocketPeer.get_packet(obj: WebSocketPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketPeer.put_packet(obj: WebSocketPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn WebSocketPeer.get_packet_error(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketPeer.get_available_packet_count(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketPeer.get_encode_buffer_max_size(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn WebSocketPeer.set_encode_buffer_max_size(obj: WebSocketPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn WebSocketPeer.init_ref(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketPeer.reference(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketPeer.unreference(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn WebSocketPeer.get_reference_count(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn WebSocketPeer.init_ref(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn WebSocketPeer.reference(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn WebSocketPeer.unreference(obj: WebSocketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn WebSocketPeer.get_reference_count(obj: WebSocketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AnimationNodeAnimation` (inherits `AnimationRootNode`).
 @derive(Copy)
 pub struct AnimationNodeAnimation {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ANIMATION_NODE_ANIMATION: str = "AnimationNodeAnimation"
 
-pub fn AnimationNodeAnimation.from_raw(raw: std.ffi.MutPtr<u8>) -> AnimationNodeAnimation { AnimationNodeAnimation { raw } }
+pub fn AnimationNodeAnimation.from_id(id: u64) -> AnimationNodeAnimation { AnimationNodeAnimation { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AnimationNodeAnimation.none() -> AnimationNodeAnimation { AnimationNodeAnimation { raw: std.ffi.MutPtr.null() } }
-pub fn AnimationNodeAnimation.is_null(obj: AnimationNodeAnimation) -> bool { obj.raw.is_null() }
-pub fn AnimationNodeAnimation.as_gd(obj: AnimationNodeAnimation) -> Gd<AnimationNodeAnimation> { Gd.from_raw(obj.raw) }
-pub fn AnimationNodeAnimation.from_gd(handle: Gd<AnimationNodeAnimation>) -> AnimationNodeAnimation { AnimationNodeAnimation { raw: handle.raw } }
+pub fn AnimationNodeAnimation.none() -> AnimationNodeAnimation { AnimationNodeAnimation { id: 0 } }
+pub fn AnimationNodeAnimation.is_null(obj: AnimationNodeAnimation) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AnimationNodeAnimation.is_alive(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AnimationNodeAnimation.as_gd(obj: AnimationNodeAnimation) -> Gd<AnimationNodeAnimation> { Gd.from_id(obj.id) }
+pub fn AnimationNodeAnimation.from_gd(handle: Gd<AnimationNodeAnimation>) -> AnimationNodeAnimation { AnimationNodeAnimation { id: handle.id } }
 pub fn AnimationNodeAnimation.new() -> Ref<AnimationNodeAnimation> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("AnimationNodeAnimation")
-    adopt_ref(AnimationNodeAnimation.from_raw(_raw), _raw)
+    let _id = construct_id("AnimationNodeAnimation")
+    adopt_ref(AnimationNodeAnimation.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn AnimationNodeAnimation.retain(obj: AnimationNodeAnimation) -> Ref<AnimationNodeAnimation> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `AnimationNodeAnimation` if it is one.
 pub fn AnimationNodeAnimation.downcast(obj: Object) -> Option<AnimationNodeAnimation> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AnimationNodeAnimation") { .Some(AnimationNodeAnimation { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AnimationNodeAnimation") { .Some(AnimationNodeAnimation { id: obj.id }) } else { .None }
 }
-pub fn AnimationNodeAnimation.as_animation_root_node(obj: AnimationNodeAnimation) -> AnimationRootNode { AnimationRootNode { raw: obj.raw } }
-pub fn AnimationNodeAnimation.as_animation_node(obj: AnimationNodeAnimation) -> AnimationNode { AnimationNode { raw: obj.raw } }
-pub fn AnimationNodeAnimation.as_resource(obj: AnimationNodeAnimation) -> Resource { Resource { raw: obj.raw } }
-pub fn AnimationNodeAnimation.as_ref_counted(obj: AnimationNodeAnimation) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn AnimationNodeAnimation.as_object(obj: AnimationNodeAnimation) -> Object { Object { raw: obj.raw } }
+pub fn AnimationNodeAnimation.as_animation_root_node(obj: AnimationNodeAnimation) -> AnimationRootNode { AnimationRootNode { id: obj.id } }
+pub fn AnimationNodeAnimation.as_animation_node(obj: AnimationNodeAnimation) -> AnimationNode { AnimationNode { id: obj.id } }
+pub fn AnimationNodeAnimation.as_resource(obj: AnimationNodeAnimation) -> Resource { Resource { id: obj.id } }
+pub fn AnimationNodeAnimation.as_ref_counted(obj: AnimationNodeAnimation) -> RefCounted { RefCounted { id: obj.id } }
+pub fn AnimationNodeAnimation.as_object(obj: AnimationNodeAnimation) -> Object { Object { id: obj.id } }
 
 impl IsAnimationRootNode for AnimationNodeAnimation { fn to_animation_root_node(x: AnimationNodeAnimation) -> AnimationRootNode { AnimationNodeAnimation.as_animation_root_node(x) } }
 impl IsAnimationNode for AnimationNodeAnimation { fn to_animation_node(x: AnimationNodeAnimation) -> AnimationNode { AnimationNodeAnimation.as_animation_node(x) } }
@@ -43,9 +48,9 @@ impl IsObject for AnimationNodeAnimation { fn to_object(x: AnimationNodeAnimatio
 impl GodotType for AnimationNodeAnimation {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AnimationNodeAnimation" }
-    fn to_variant(x: AnimationNodeAnimation) -> Variant { .Object(AnimationNodeAnimation.as_object(x)) }
+    fn to_variant(move x: AnimationNodeAnimation) -> Variant { .Object(AnimationNodeAnimation.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AnimationNodeAnimation> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNodeAnimation.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNodeAnimation.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -53,71 +58,71 @@ pub const ANIMATION_NODE_ANIMATION_PLAY_MODE_FORWARD: i64 = 0
 pub const ANIMATION_NODE_ANIMATION_PLAY_MODE_BACKWARD: i64 = 1
 pub fn AnimationNodeAnimation.set_animation(obj: AnimationNodeAnimation, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_animation").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AnimationNodeAnimation.get_animation(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("get_animation").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AnimationNodeAnimation.set_play_mode(obj: AnimationNodeAnimation, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_play_mode").view_of(), 3347718873)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn AnimationNodeAnimation.get_play_mode(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("get_play_mode").view_of(), 2061244637)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AnimationNodeAnimation.set_advance_on_start(obj: AnimationNodeAnimation, advance_on_start: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_advance_on_start").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if advance_on_start { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if advance_on_start { 1 } else { 0 })
 }
 pub fn AnimationNodeAnimation.is_advance_on_start(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("is_advance_on_start").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AnimationNodeAnimation.set_use_custom_timeline(obj: AnimationNodeAnimation, use_custom_timeline: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_use_custom_timeline").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if use_custom_timeline { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if use_custom_timeline { 1 } else { 0 })
 }
 pub fn AnimationNodeAnimation.is_using_custom_timeline(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("is_using_custom_timeline").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AnimationNodeAnimation.set_timeline_length(obj: AnimationNodeAnimation, timeline_length: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_timeline_length").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), timeline_length)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, timeline_length)
 }
 pub fn AnimationNodeAnimation.get_timeline_length(obj: AnimationNodeAnimation) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("get_timeline_length").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AnimationNodeAnimation.set_stretch_time_scale(obj: AnimationNodeAnimation, stretch_time_scale: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_stretch_time_scale").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if stretch_time_scale { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if stretch_time_scale { 1 } else { 0 })
 }
 pub fn AnimationNodeAnimation.is_stretching_time_scale(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("is_stretching_time_scale").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AnimationNodeAnimation.set_start_offset(obj: AnimationNodeAnimation, start_offset: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_start_offset").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), start_offset)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, start_offset)
 }
 pub fn AnimationNodeAnimation.get_start_offset(obj: AnimationNodeAnimation) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("get_start_offset").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AnimationNodeAnimation.set_loop_mode(obj: AnimationNodeAnimation, loop_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("set_loop_mode").view_of(), 3155355575)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), loop_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, loop_mode)
 }
 pub fn AnimationNodeAnimation.get_loop_mode(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNodeAnimation").view_of(), std.bytes.of_str("get_loop_mode").view_of(), 1988889481)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AnimationNodeAnimation.on_tree_changed<T: Class + std.Storable + std.Portable>(obj: AnimationNodeAnimation, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AnimationNodeAnimation.as_object(obj), "AnimationNodeAnimation", "tree_changed", me, handler.name, flags) }
 pub fn AnimationNodeAnimation.on_node_updated<T: Class + std.Storable + std.Portable>(obj: AnimationNodeAnimation, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AnimationNodeAnimation.as_object(obj), "AnimationNodeAnimation", "node_updated", me, handler.name, flags) }
@@ -129,49 +134,49 @@ pub fn AnimationNodeAnimation.on_setup_local_to_scene_requested<T: Class + std.S
 // Inherited from AnimationRootNode.
 
 // Inherited from AnimationNode.
-pub fn AnimationNodeAnimation.add_input(obj: AnimationNodeAnimation, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.add_input(AnimationNode.from_raw(obj.raw), name) }
-pub fn AnimationNodeAnimation.remove_input(obj: AnimationNodeAnimation, index: i64) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.remove_input(AnimationNode.from_raw(obj.raw), index) }
-pub fn AnimationNodeAnimation.set_input_name(obj: AnimationNodeAnimation, input: i64, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_input_name(AnimationNode.from_raw(obj.raw), input, name) }
-pub fn AnimationNodeAnimation.get_input_name(obj: AnimationNodeAnimation, input: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_name(AnimationNode.from_raw(obj.raw), input) }
-pub fn AnimationNodeAnimation.get_input_count(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_count(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.find_input(obj: AnimationNodeAnimation, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.find_input(AnimationNode.from_raw(obj.raw), name) }
-pub fn AnimationNodeAnimation.set_filter_path(obj: AnimationNodeAnimation, path: str, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_path(AnimationNode.from_raw(obj.raw), path, enable) }
-pub fn AnimationNodeAnimation.is_path_filtered(obj: AnimationNodeAnimation, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_path_filtered(AnimationNode.from_raw(obj.raw), path) }
-pub fn AnimationNodeAnimation.set_filter_enabled(obj: AnimationNodeAnimation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_enabled(AnimationNode.from_raw(obj.raw), enable) }
-pub fn AnimationNodeAnimation.is_filter_enabled(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_filter_enabled(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.get_processing_animation_tree_instance_id(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_processing_animation_tree_instance_id(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.is_process_testing(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_process_testing(AnimationNode.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.blend_animation(obj: AnimationNodeAnimation, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_animation(AnimationNode.from_raw(obj.raw), animation, time, delta, seeked, is_external_seeking, blend, looped_flag) }
-pub fn AnimationNodeAnimation.blend_node<A1: IsAnimationNode>(obj: AnimationNodeAnimation, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_node(AnimationNode.from_raw(obj.raw), name, node, time, seek, is_external_seeking, blend, filter, sync, test_only) }
-pub fn AnimationNodeAnimation.blend_input(obj: AnimationNodeAnimation, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_input(AnimationNode.from_raw(obj.raw), input_index, time, seek, is_external_seeking, blend, filter, sync, test_only) }
-pub fn AnimationNodeAnimation.set_parameter(obj: AnimationNodeAnimation, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_parameter(AnimationNode.from_raw(obj.raw), name, value) }
-pub fn AnimationNodeAnimation.get_parameter(obj: AnimationNodeAnimation, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_parameter(AnimationNode.from_raw(obj.raw), name) }
+pub fn AnimationNodeAnimation.add_input(obj: AnimationNodeAnimation, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.add_input(AnimationNode.from_id(obj.id), name) }
+pub fn AnimationNodeAnimation.remove_input(obj: AnimationNodeAnimation, index: i64) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.remove_input(AnimationNode.from_id(obj.id), index) }
+pub fn AnimationNodeAnimation.set_input_name(obj: AnimationNodeAnimation, input: i64, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_input_name(AnimationNode.from_id(obj.id), input, name) }
+pub fn AnimationNodeAnimation.get_input_name(obj: AnimationNodeAnimation, input: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_name(AnimationNode.from_id(obj.id), input) }
+pub fn AnimationNodeAnimation.get_input_count(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_input_count(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.find_input(obj: AnimationNodeAnimation, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.find_input(AnimationNode.from_id(obj.id), name) }
+pub fn AnimationNodeAnimation.set_filter_path(obj: AnimationNodeAnimation, path: str, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_path(AnimationNode.from_id(obj.id), path, enable) }
+pub fn AnimationNodeAnimation.is_path_filtered(obj: AnimationNodeAnimation, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_path_filtered(AnimationNode.from_id(obj.id), path) }
+pub fn AnimationNodeAnimation.set_filter_enabled(obj: AnimationNodeAnimation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_filter_enabled(AnimationNode.from_id(obj.id), enable) }
+pub fn AnimationNodeAnimation.is_filter_enabled(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_filter_enabled(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.get_processing_animation_tree_instance_id(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_processing_animation_tree_instance_id(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.is_process_testing(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.is_process_testing(AnimationNode.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.blend_animation(obj: AnimationNodeAnimation, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_animation(AnimationNode.from_id(obj.id), animation, time, delta, seeked, is_external_seeking, blend, looped_flag) }
+pub fn AnimationNodeAnimation.blend_node<A1: IsAnimationNode>(obj: AnimationNodeAnimation, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_node(AnimationNode.from_id(obj.id), name, node, time, seek, is_external_seeking, blend, filter, sync, test_only) }
+pub fn AnimationNodeAnimation.blend_input(obj: AnimationNodeAnimation, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.blend_input(AnimationNode.from_id(obj.id), input_index, time, seek, is_external_seeking, blend, filter, sync, test_only) }
+pub fn AnimationNodeAnimation.set_parameter(obj: AnimationNodeAnimation, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.set_parameter(AnimationNode.from_id(obj.id), name, value) }
+pub fn AnimationNodeAnimation.get_parameter(obj: AnimationNodeAnimation, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { AnimationNode.get_parameter(AnimationNode.from_id(obj.id), name) }
 
 // Inherited from Resource.
-pub fn AnimationNodeAnimation.set_path(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeAnimation.take_over_path(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeAnimation.get_path(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.set_path_cache(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeAnimation.set_name(obj: AnimationNodeAnimation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn AnimationNodeAnimation.get_name(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.get_rid(obj: AnimationNodeAnimation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.set_local_to_scene(obj: AnimationNodeAnimation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn AnimationNodeAnimation.is_local_to_scene(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.get_local_scene(obj: AnimationNodeAnimation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.setup_local_to_scene(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.reset_state(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.set_id_for_path(obj: AnimationNodeAnimation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn AnimationNodeAnimation.get_id_for_path(obj: AnimationNodeAnimation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn AnimationNodeAnimation.is_built_in(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.set_scene_unique_id(obj: AnimationNodeAnimation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn AnimationNodeAnimation.get_scene_unique_id(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.emit_changed(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.duplicate(obj: AnimationNodeAnimation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn AnimationNodeAnimation.duplicate_deep(obj: AnimationNodeAnimation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn AnimationNodeAnimation.copy_from_resource<A0: IsResource>(obj: AnimationNodeAnimation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn AnimationNodeAnimation.set_path(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeAnimation.take_over_path(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeAnimation.get_path(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.set_path_cache(obj: AnimationNodeAnimation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeAnimation.set_name(obj: AnimationNodeAnimation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn AnimationNodeAnimation.get_name(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.get_rid(obj: AnimationNodeAnimation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.set_local_to_scene(obj: AnimationNodeAnimation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn AnimationNodeAnimation.is_local_to_scene(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.get_local_scene(obj: AnimationNodeAnimation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.setup_local_to_scene(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.reset_state(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.set_id_for_path(obj: AnimationNodeAnimation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn AnimationNodeAnimation.get_id_for_path(obj: AnimationNodeAnimation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNodeAnimation.is_built_in(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.set_scene_unique_id(obj: AnimationNodeAnimation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn AnimationNodeAnimation.get_scene_unique_id(obj: AnimationNodeAnimation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.emit_changed(obj: AnimationNodeAnimation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.duplicate(obj: AnimationNodeAnimation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn AnimationNodeAnimation.duplicate_deep(obj: AnimationNodeAnimation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AnimationNodeAnimation.copy_from_resource<A0: IsResource>(obj: AnimationNodeAnimation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn AnimationNodeAnimation.init_ref(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.reference(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.unreference(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn AnimationNodeAnimation.get_reference_count(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn AnimationNodeAnimation.init_ref(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.reference(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.unreference(obj: AnimationNodeAnimation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNodeAnimation.get_reference_count(obj: AnimationNodeAnimation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

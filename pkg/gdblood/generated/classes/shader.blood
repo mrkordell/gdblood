@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Shader` (inherits `Resource`).
 @derive(Copy)
 pub struct Shader {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SHADER: str = "Shader"
 
-pub fn Shader.from_raw(raw: std.ffi.MutPtr<u8>) -> Shader { Shader { raw } }
+pub fn Shader.from_id(id: u64) -> Shader { Shader { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Shader.none() -> Shader { Shader { raw: std.ffi.MutPtr.null() } }
-pub fn Shader.is_null(obj: Shader) -> bool { obj.raw.is_null() }
-pub fn Shader.as_gd(obj: Shader) -> Gd<Shader> { Gd.from_raw(obj.raw) }
-pub fn Shader.from_gd(handle: Gd<Shader>) -> Shader { Shader { raw: handle.raw } }
+pub fn Shader.none() -> Shader { Shader { id: 0 } }
+pub fn Shader.is_null(obj: Shader) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Shader.is_alive(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Shader.as_gd(obj: Shader) -> Gd<Shader> { Gd.from_id(obj.id) }
+pub fn Shader.from_gd(handle: Gd<Shader>) -> Shader { Shader { id: handle.id } }
 pub fn Shader.new() -> Ref<Shader> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Shader")
-    adopt_ref(Shader.from_raw(_raw), _raw)
+    let _id = construct_id("Shader")
+    adopt_ref(Shader.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Shader.retain(obj: Shader) -> Ref<Shader> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Shader` if it is one.
 pub fn Shader.downcast(obj: Object) -> Option<Shader> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Shader") { .Some(Shader { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Shader") { .Some(Shader { id: obj.id }) } else { .None }
 }
-pub fn Shader.as_resource(obj: Shader) -> Resource { Resource { raw: obj.raw } }
-pub fn Shader.as_ref_counted(obj: Shader) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Shader.as_object(obj: Shader) -> Object { Object { raw: obj.raw } }
+pub fn Shader.as_resource(obj: Shader) -> Resource { Resource { id: obj.id } }
+pub fn Shader.as_ref_counted(obj: Shader) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Shader.as_object(obj: Shader) -> Object { Object { id: obj.id } }
 
 /// `Shader`, or a class that extends it.
 pub trait IsShader { fn to_shader(x: Self) -> Shader }
@@ -42,9 +47,9 @@ impl IsObject for Shader { fn to_object(x: Shader) -> Object { Shader.as_object(
 impl GodotType for Shader {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Shader" }
-    fn to_variant(x: Shader) -> Variant { .Object(Shader.as_object(x)) }
+    fn to_variant(move x: Shader) -> Variant { .Object(Shader.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Shader> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Shader.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Shader.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -56,78 +61,76 @@ pub const SHADER_MODE_FOG: i64 = 4
 pub const SHADER_MODE_TEXTURE_BLIT: i64 = 5
 pub fn Shader.get_mode(obj: Shader) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("get_mode").view_of(), 3392948163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Shader.set_code(obj: Shader, code: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("set_code").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(code).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Shader.get_code(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("get_code").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Shader.set_default_texture_parameter<A1: IsTexture>(obj: Shader, name: str, texture: A1, index: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture.to_texture(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("set_default_texture_parameter").view_of(), 3850209648)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Shader.get_default_texture_parameter(obj: Shader, name: str, index: i64 = 0) -> Option<Ref<Texture>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("get_default_texture_parameter").view_of(), 4213877425)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture.from_id(_id), _id)) }
 }
 pub fn Shader.get_shader_uniform_list(obj: Shader, get_groups: bool = false) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("get_shader_uniform_list").view_of(), 1230511656)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if get_groups { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Shader.inspect_native_shader_code(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Shader").view_of(), std.bytes.of_str("inspect_native_shader_code").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Shader.on_changed<T: Class + std.Storable + std.Portable>(obj: Shader, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Shader.as_object(obj), "Shader", "changed", me, handler.name, flags) }
 pub fn Shader.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Shader, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Shader.as_object(obj), "Shader", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Shader.set_path(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Shader.take_over_path(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Shader.get_path(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Shader.set_path_cache(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Shader.set_name(obj: Shader, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Shader.get_name(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Shader.get_rid(obj: Shader) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Shader.set_local_to_scene(obj: Shader, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Shader.is_local_to_scene(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Shader.get_local_scene(obj: Shader) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Shader.setup_local_to_scene(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Shader.reset_state(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Shader.set_id_for_path(obj: Shader, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Shader.get_id_for_path(obj: Shader, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Shader.is_built_in(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Shader.set_scene_unique_id(obj: Shader, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Shader.get_scene_unique_id(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Shader.emit_changed(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Shader.duplicate(obj: Shader, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Shader.duplicate_deep(obj: Shader, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Shader.copy_from_resource<A0: IsResource>(obj: Shader, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Shader.set_path(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Shader.take_over_path(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Shader.get_path(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Shader.set_path_cache(obj: Shader, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Shader.set_name(obj: Shader, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Shader.get_name(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Shader.get_rid(obj: Shader) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Shader.set_local_to_scene(obj: Shader, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Shader.is_local_to_scene(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Shader.get_local_scene(obj: Shader) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Shader.setup_local_to_scene(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Shader.reset_state(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Shader.set_id_for_path(obj: Shader, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Shader.get_id_for_path(obj: Shader, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Shader.is_built_in(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Shader.set_scene_unique_id(obj: Shader, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Shader.get_scene_unique_id(obj: Shader) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Shader.emit_changed(obj: Shader) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Shader.duplicate(obj: Shader, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Shader.duplicate_deep(obj: Shader, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Shader.copy_from_resource<A0: IsResource>(obj: Shader, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Shader.init_ref(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Shader.reference(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Shader.unreference(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Shader.get_reference_count(obj: Shader) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Shader.init_ref(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Shader.reference(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Shader.unreference(obj: Shader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Shader.get_reference_count(obj: Shader) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

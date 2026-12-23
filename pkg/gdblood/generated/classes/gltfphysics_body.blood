@@ -6,42 +6,47 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GLTFPhysicsBody` (inherits `Resource`).
 @derive(Copy)
 pub struct GLTFPhysicsBody {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GLTFPHYSICS_BODY: str = "GLTFPhysicsBody"
 
-pub fn GLTFPhysicsBody.from_raw(raw: std.ffi.MutPtr<u8>) -> GLTFPhysicsBody { GLTFPhysicsBody { raw } }
+pub fn GLTFPhysicsBody.from_id(id: u64) -> GLTFPhysicsBody { GLTFPhysicsBody { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GLTFPhysicsBody.none() -> GLTFPhysicsBody { GLTFPhysicsBody { raw: std.ffi.MutPtr.null() } }
-pub fn GLTFPhysicsBody.is_null(obj: GLTFPhysicsBody) -> bool { obj.raw.is_null() }
-pub fn GLTFPhysicsBody.as_gd(obj: GLTFPhysicsBody) -> Gd<GLTFPhysicsBody> { Gd.from_raw(obj.raw) }
-pub fn GLTFPhysicsBody.from_gd(handle: Gd<GLTFPhysicsBody>) -> GLTFPhysicsBody { GLTFPhysicsBody { raw: handle.raw } }
+pub fn GLTFPhysicsBody.none() -> GLTFPhysicsBody { GLTFPhysicsBody { id: 0 } }
+pub fn GLTFPhysicsBody.is_null(obj: GLTFPhysicsBody) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GLTFPhysicsBody.is_alive(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GLTFPhysicsBody.as_gd(obj: GLTFPhysicsBody) -> Gd<GLTFPhysicsBody> { Gd.from_id(obj.id) }
+pub fn GLTFPhysicsBody.from_gd(handle: Gd<GLTFPhysicsBody>) -> GLTFPhysicsBody { GLTFPhysicsBody { id: handle.id } }
 pub fn GLTFPhysicsBody.new() -> Ref<GLTFPhysicsBody> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("GLTFPhysicsBody")
-    adopt_ref(GLTFPhysicsBody.from_raw(_raw), _raw)
+    let _id = construct_id("GLTFPhysicsBody")
+    adopt_ref(GLTFPhysicsBody.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn GLTFPhysicsBody.retain(obj: GLTFPhysicsBody) -> Ref<GLTFPhysicsBody> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `GLTFPhysicsBody` if it is one.
 pub fn GLTFPhysicsBody.downcast(obj: Object) -> Option<GLTFPhysicsBody> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GLTFPhysicsBody") { .Some(GLTFPhysicsBody { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GLTFPhysicsBody") { .Some(GLTFPhysicsBody { id: obj.id }) } else { .None }
 }
-pub fn GLTFPhysicsBody.as_resource(obj: GLTFPhysicsBody) -> Resource { Resource { raw: obj.raw } }
-pub fn GLTFPhysicsBody.as_ref_counted(obj: GLTFPhysicsBody) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn GLTFPhysicsBody.as_object(obj: GLTFPhysicsBody) -> Object { Object { raw: obj.raw } }
+pub fn GLTFPhysicsBody.as_resource(obj: GLTFPhysicsBody) -> Resource { Resource { id: obj.id } }
+pub fn GLTFPhysicsBody.as_ref_counted(obj: GLTFPhysicsBody) -> RefCounted { RefCounted { id: obj.id } }
+pub fn GLTFPhysicsBody.as_object(obj: GLTFPhysicsBody) -> Object { Object { id: obj.id } }
 
 impl IsResource for GLTFPhysicsBody { fn to_resource(x: GLTFPhysicsBody) -> Resource { GLTFPhysicsBody.as_resource(x) } }
 impl IsObject for GLTFPhysicsBody { fn to_object(x: GLTFPhysicsBody) -> Object { GLTFPhysicsBody.as_object(x) } }
 impl GodotType for GLTFPhysicsBody {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GLTFPhysicsBody" }
-    fn to_variant(x: GLTFPhysicsBody) -> Variant { .Object(GLTFPhysicsBody.as_object(x)) }
+    fn to_variant(move x: GLTFPhysicsBody) -> Variant { .Object(GLTFPhysicsBody.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GLTFPhysicsBody> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFPhysicsBody.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFPhysicsBody.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -49,117 +54,111 @@ pub fn GLTFPhysicsBody.from_node<A0: IsCollisionObject3D>(body_node: A0) -> Opti
     let _body_node = IsCollisionObject3D.to_collision_object3d(body_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("from_node").view_of(), 420544174)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_body_node.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(GLTFPhysicsBody.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_body_node.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(GLTFPhysicsBody.from_id(_id), _id)) }
 }
 pub fn GLTFPhysicsBody.to_node(obj: GLTFPhysicsBody) -> Option<CollisionObject3D> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("to_node").view_of(), 3224013656)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(CollisionObject3D.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(CollisionObject3D.from_id(_id)) }
 }
 pub fn GLTFPhysicsBody.from_dictionary(dictionary: Vec<DictionaryEntry>) -> Option<Ref<GLTFPhysicsBody>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("from_dictionary").view_of(), 1177544336)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     push_value_dictionary(dictionary)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(GLTFPhysicsBody.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(GLTFPhysicsBody.from_id(_id), _id)) }
 }
 pub fn GLTFPhysicsBody.to_dictionary(obj: GLTFPhysicsBody) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("to_dictionary").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GLTFPhysicsBody.get_body_type(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_body_type").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn GLTFPhysicsBody.set_body_type(obj: GLTFPhysicsBody, body_type: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_body_type").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(body_type).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFPhysicsBody.get_mass(obj: GLTFPhysicsBody) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_mass").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GLTFPhysicsBody.set_mass(obj: GLTFPhysicsBody, mass: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_mass").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), mass)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, mass)
 }
 pub fn GLTFPhysicsBody.get_linear_velocity(obj: GLTFPhysicsBody) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_linear_velocity").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFPhysicsBody.set_linear_velocity(obj: GLTFPhysicsBody, linear_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_linear_velocity").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), linear_velocity.x, linear_velocity.y, linear_velocity.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, linear_velocity.x, linear_velocity.y, linear_velocity.z)
 }
 pub fn GLTFPhysicsBody.get_angular_velocity(obj: GLTFPhysicsBody) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_angular_velocity").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFPhysicsBody.set_angular_velocity(obj: GLTFPhysicsBody, angular_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_angular_velocity").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), angular_velocity.x, angular_velocity.y, angular_velocity.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, angular_velocity.x, angular_velocity.y, angular_velocity.z)
 }
 pub fn GLTFPhysicsBody.get_center_of_mass(obj: GLTFPhysicsBody) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_center_of_mass").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFPhysicsBody.set_center_of_mass(obj: GLTFPhysicsBody, center_of_mass: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_center_of_mass").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), center_of_mass.x, center_of_mass.y, center_of_mass.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, center_of_mass.x, center_of_mass.y, center_of_mass.z)
 }
 pub fn GLTFPhysicsBody.get_inertia_diagonal(obj: GLTFPhysicsBody) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_inertia_diagonal").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn GLTFPhysicsBody.set_inertia_diagonal(obj: GLTFPhysicsBody, inertia_diagonal: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_inertia_diagonal").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), inertia_diagonal.x, inertia_diagonal.y, inertia_diagonal.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, inertia_diagonal.x, inertia_diagonal.y, inertia_diagonal.z)
 }
 pub fn GLTFPhysicsBody.get_inertia_orientation(obj: GLTFPhysicsBody) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_inertia_orientation").view_of(), 1222331677)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_quaternion()
 }
 pub fn GLTFPhysicsBody.set_inertia_orientation(obj: GLTFPhysicsBody, inertia_orientation: Quaternion) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_inertia_orientation").view_of(), 1727505552)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_quaternion(inertia_orientation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GLTFPhysicsBody.get_inertia_tensor(obj: GLTFPhysicsBody) -> Basis needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("get_inertia_tensor").view_of(), 2716978435)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_basis()
 }
 pub fn GLTFPhysicsBody.set_inertia_tensor(obj: GLTFPhysicsBody, inertia_tensor: Basis) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFPhysicsBody").view_of(), std.bytes.of_str("set_inertia_tensor").view_of(), 1055510324)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_basis(inertia_tensor)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -168,30 +167,30 @@ pub fn GLTFPhysicsBody.on_changed<T: Class + std.Storable + std.Portable>(obj: G
 pub fn GLTFPhysicsBody.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: GLTFPhysicsBody, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GLTFPhysicsBody.as_object(obj), "GLTFPhysicsBody", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn GLTFPhysicsBody.set_path(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFPhysicsBody.take_over_path(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFPhysicsBody.get_path(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.set_path_cache(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn GLTFPhysicsBody.set_name(obj: GLTFPhysicsBody, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn GLTFPhysicsBody.get_name(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.get_rid(obj: GLTFPhysicsBody) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.set_local_to_scene(obj: GLTFPhysicsBody, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn GLTFPhysicsBody.is_local_to_scene(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.get_local_scene(obj: GLTFPhysicsBody) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.setup_local_to_scene(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.reset_state(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.set_id_for_path(obj: GLTFPhysicsBody, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn GLTFPhysicsBody.get_id_for_path(obj: GLTFPhysicsBody, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFPhysicsBody.is_built_in(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.set_scene_unique_id(obj: GLTFPhysicsBody, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn GLTFPhysicsBody.get_scene_unique_id(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.emit_changed(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.duplicate(obj: GLTFPhysicsBody, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn GLTFPhysicsBody.duplicate_deep(obj: GLTFPhysicsBody, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn GLTFPhysicsBody.copy_from_resource<A0: IsResource>(obj: GLTFPhysicsBody, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn GLTFPhysicsBody.set_path(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn GLTFPhysicsBody.take_over_path(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn GLTFPhysicsBody.get_path(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.set_path_cache(obj: GLTFPhysicsBody, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn GLTFPhysicsBody.set_name(obj: GLTFPhysicsBody, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn GLTFPhysicsBody.get_name(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.get_rid(obj: GLTFPhysicsBody) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.set_local_to_scene(obj: GLTFPhysicsBody, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn GLTFPhysicsBody.is_local_to_scene(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.get_local_scene(obj: GLTFPhysicsBody) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.setup_local_to_scene(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.reset_state(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.set_id_for_path(obj: GLTFPhysicsBody, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn GLTFPhysicsBody.get_id_for_path(obj: GLTFPhysicsBody, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn GLTFPhysicsBody.is_built_in(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.set_scene_unique_id(obj: GLTFPhysicsBody, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn GLTFPhysicsBody.get_scene_unique_id(obj: GLTFPhysicsBody) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.emit_changed(obj: GLTFPhysicsBody) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.duplicate(obj: GLTFPhysicsBody, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn GLTFPhysicsBody.duplicate_deep(obj: GLTFPhysicsBody, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn GLTFPhysicsBody.copy_from_resource<A0: IsResource>(obj: GLTFPhysicsBody, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn GLTFPhysicsBody.init_ref(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.reference(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.unreference(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFPhysicsBody.get_reference_count(obj: GLTFPhysicsBody) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn GLTFPhysicsBody.init_ref(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.reference(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.unreference(obj: GLTFPhysicsBody) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn GLTFPhysicsBody.get_reference_count(obj: GLTFPhysicsBody) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

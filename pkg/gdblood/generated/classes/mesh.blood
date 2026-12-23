@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Mesh` (inherits `Resource`).
 @derive(Copy)
 pub struct Mesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MESH: str = "Mesh"
 
-pub fn Mesh.from_raw(raw: std.ffi.MutPtr<u8>) -> Mesh { Mesh { raw } }
+pub fn Mesh.from_id(id: u64) -> Mesh { Mesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Mesh.none() -> Mesh { Mesh { raw: std.ffi.MutPtr.null() } }
-pub fn Mesh.is_null(obj: Mesh) -> bool { obj.raw.is_null() }
-pub fn Mesh.as_gd(obj: Mesh) -> Gd<Mesh> { Gd.from_raw(obj.raw) }
-pub fn Mesh.from_gd(handle: Gd<Mesh>) -> Mesh { Mesh { raw: handle.raw } }
+pub fn Mesh.none() -> Mesh { Mesh { id: 0 } }
+pub fn Mesh.is_null(obj: Mesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Mesh.is_alive(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Mesh.as_gd(obj: Mesh) -> Gd<Mesh> { Gd.from_id(obj.id) }
+pub fn Mesh.from_gd(handle: Gd<Mesh>) -> Mesh { Mesh { id: handle.id } }
 pub fn Mesh.new() -> Ref<Mesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Mesh")
-    adopt_ref(Mesh.from_raw(_raw), _raw)
+    let _id = construct_id("Mesh")
+    adopt_ref(Mesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Mesh.retain(obj: Mesh) -> Ref<Mesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Mesh` if it is one.
 pub fn Mesh.downcast(obj: Object) -> Option<Mesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Mesh") { .Some(Mesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Mesh") { .Some(Mesh { id: obj.id }) } else { .None }
 }
-pub fn Mesh.as_resource(obj: Mesh) -> Resource { Resource { raw: obj.raw } }
-pub fn Mesh.as_ref_counted(obj: Mesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Mesh.as_object(obj: Mesh) -> Object { Object { raw: obj.raw } }
+pub fn Mesh.as_resource(obj: Mesh) -> Resource { Resource { id: obj.id } }
+pub fn Mesh.as_ref_counted(obj: Mesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Mesh.as_object(obj: Mesh) -> Object { Object { id: obj.id } }
 
 /// `Mesh`, or a class that extends it.
 pub trait IsMesh { fn to_mesh(x: Self) -> Mesh }
@@ -42,9 +47,9 @@ impl IsObject for Mesh { fn to_object(x: Mesh) -> Object { Mesh.as_object(x) } }
 impl GodotType for Mesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Mesh" }
-    fn to_variant(x: Mesh) -> Variant { .Object(Mesh.as_object(x)) }
+    fn to_variant(move x: Mesh) -> Variant { .Object(Mesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Mesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Mesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Mesh.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -121,26 +126,26 @@ pub const VIRTUAL_HASH_MESH_SET_BLEND_SHAPE_NAME: u32 = 3780747571
 pub const VIRTUAL_HASH_MESH_GET_AABB: u32 = 1068685055
 pub fn Mesh.set_lightmap_size_hint(obj: Mesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("set_lightmap_size_hint").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Mesh.get_lightmap_size_hint(obj: Mesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("get_lightmap_size_hint").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Mesh.get_aabb(obj: Mesh) -> AABB needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("get_aabb").view_of(), 1068685055)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_aabb()
 }
 pub fn Mesh.get_faces(obj: Mesh) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("get_faces").view_of(), 497664490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(36)
     let _value = read_variant_packed_vector3_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -148,18 +153,18 @@ pub fn Mesh.get_faces(obj: Mesh) -> Vec<Vector3> needs { gdblood_sys.GdExtension
 }
 pub fn Mesh.get_surface_count(obj: Mesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("get_surface_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Mesh.surface_get_arrays(obj: Mesh, surf_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("surface_get_arrays").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surf_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Mesh.surface_get_blend_shape_arrays(obj: Mesh, surf_idx: i64) -> Held<Vec<Vec<Variant>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("surface_get_blend_shape_arrays").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surf_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_array(_e) }, _box)
@@ -167,91 +172,79 @@ pub fn Mesh.surface_get_blend_shape_arrays(obj: Mesh, surf_idx: i64) -> Held<Vec
 pub fn Mesh.surface_set_material<A1: IsMaterial>(obj: Mesh, surf_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("surface_set_material").view_of(), 3671737478)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surf_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_material.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Mesh.surface_get_material(obj: Mesh, surf_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("surface_get_material").view_of(), 2897466400)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surf_idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn Mesh.create_placeholder(obj: Mesh) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("create_placeholder").view_of(), 121922552)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Mesh.create_trimesh_shape(obj: Mesh) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("create_trimesh_shape").view_of(), 4160111210)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(ConcavePolygonShape3D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(ConcavePolygonShape3D.from_id(_id), _id)) }
 }
 pub fn Mesh.create_convex_shape(obj: Mesh, clean: bool = true, simplify: bool = false) -> Option<Ref<ConvexPolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("create_convex_shape").view_of(), 2529984628)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if clean { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if simplify { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ConvexPolygonShape3D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ConvexPolygonShape3D.from_id(_id), _id)) }
 }
 pub fn Mesh.create_outline(obj: Mesh, margin: f64) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("create_outline").view_of(), 1208642001)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(margin)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Mesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Mesh.from_id(_id), _id)) }
 }
 pub fn Mesh.generate_triangle_mesh(obj: Mesh) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Mesh").view_of(), std.bytes.of_str("generate_triangle_mesh").view_of(), 3476533166)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(TriangleMesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(TriangleMesh.from_id(_id), _id)) }
 }
 pub fn Mesh.on_changed<T: Class + std.Storable + std.Portable>(obj: Mesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Mesh.as_object(obj), "Mesh", "changed", me, handler.name, flags) }
 pub fn Mesh.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Mesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Mesh.as_object(obj), "Mesh", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Mesh.set_path(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Mesh.take_over_path(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Mesh.get_path(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Mesh.set_path_cache(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Mesh.set_name(obj: Mesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Mesh.get_name(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Mesh.get_rid(obj: Mesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Mesh.set_local_to_scene(obj: Mesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Mesh.is_local_to_scene(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Mesh.get_local_scene(obj: Mesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Mesh.setup_local_to_scene(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Mesh.reset_state(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Mesh.set_id_for_path(obj: Mesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Mesh.get_id_for_path(obj: Mesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Mesh.is_built_in(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Mesh.set_scene_unique_id(obj: Mesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Mesh.get_scene_unique_id(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Mesh.emit_changed(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Mesh.duplicate(obj: Mesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Mesh.duplicate_deep(obj: Mesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Mesh.copy_from_resource<A0: IsResource>(obj: Mesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Mesh.set_path(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Mesh.take_over_path(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Mesh.get_path(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Mesh.set_path_cache(obj: Mesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Mesh.set_name(obj: Mesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Mesh.get_name(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Mesh.get_rid(obj: Mesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Mesh.set_local_to_scene(obj: Mesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Mesh.is_local_to_scene(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Mesh.get_local_scene(obj: Mesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Mesh.setup_local_to_scene(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Mesh.reset_state(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Mesh.set_id_for_path(obj: Mesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Mesh.get_id_for_path(obj: Mesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Mesh.is_built_in(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Mesh.set_scene_unique_id(obj: Mesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Mesh.get_scene_unique_id(obj: Mesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Mesh.emit_changed(obj: Mesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Mesh.duplicate(obj: Mesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Mesh.duplicate_deep(obj: Mesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Mesh.copy_from_resource<A0: IsResource>(obj: Mesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Mesh.init_ref(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Mesh.reference(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Mesh.unreference(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Mesh.get_reference_count(obj: Mesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Mesh.init_ref(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Mesh.reference(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Mesh.unreference(obj: Mesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Mesh.get_reference_count(obj: Mesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `Mesh._get_surface_count()`.
 @inline(always)
@@ -260,7 +253,7 @@ pub fn Members.mesh_get_surface_count<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Mesh", "_get_surface_count", VIRTUAL_HASH_MESH_GET_SURFACE_COUNT)
 }
@@ -273,7 +266,7 @@ pub fn Members.mesh_surface_get_array_len<T: Class + std.Storable + std.Portable
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "Mesh", "_surface_get_array_len", VIRTUAL_HASH_MESH_SURFACE_GET_ARRAY_LEN)
 }
@@ -286,7 +279,7 @@ pub fn Members.mesh_surface_get_array_index_len<T: Class + std.Storable + std.Po
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "Mesh", "_surface_get_array_index_len", VIRTUAL_HASH_MESH_SURFACE_GET_ARRAY_INDEX_LEN)
 }
@@ -299,7 +292,7 @@ pub fn Members.mesh_surface_get_arrays<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -314,7 +307,7 @@ pub fn Members.mesh_surface_get_blend_shape_arrays<T: Class + std.Storable + std
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_elements(_result) { _e => push_value_array(_e) }
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -329,7 +322,7 @@ pub fn Members.mesh_surface_get_lods<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }
@@ -344,7 +337,7 @@ pub fn Members.mesh_surface_get_format<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "Mesh", "_surface_get_format", VIRTUAL_HASH_MESH_SURFACE_GET_FORMAT)
 }
@@ -357,7 +350,7 @@ pub fn Members.mesh_surface_get_primitive_type<T: Class + std.Storable + std.Por
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }, _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
     }
     match_virtual(mut m, "Mesh", "_surface_get_primitive_type", VIRTUAL_HASH_MESH_SURFACE_GET_PRIMITIVE_TYPE)
 }
@@ -370,8 +363,8 @@ pub fn Members.mesh_surface_set_material<T: Class + std.Storable + std.Portable>
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _a1 = Material.from_raw(frame_object_raw(1))
-        body(Instance { handle: m.instance }, _a0, _a1)
+        let _a1 = Material.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(1))
+        body(running_instance(m.instance), _a0, _a1)
     }
     match_virtual(mut m, "Mesh", "_surface_set_material", VIRTUAL_HASH_MESH_SURFACE_SET_MATERIAL)
 }
@@ -384,8 +377,8 @@ pub fn Members.mesh_surface_get_material<T: Class + std.Storable + std.Portable>
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        if body(Instance { handle: m.instance }, _a0) is .Some(_result) {
-            gdblood_sys.GdExtensionDispatch.frame_return_ref(optional_pointer(_result.object.raw))
+        if body(running_instance(m.instance), _a0) is .Some(_result) {
+            gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
     }
@@ -399,7 +392,7 @@ pub fn Members.mesh_get_blend_shape_count<T: Class + std.Storable + std.Portable
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Mesh", "_get_blend_shape_count", VIRTUAL_HASH_MESH_GET_BLEND_SHAPE_COUNT)
 }
@@ -412,7 +405,7 @@ pub fn Members.mesh_get_blend_shape_name<T: Class + std.Storable + std.Portable>
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
-        let _result = body(Instance { handle: m.instance }, _a0)
+        let _result = body(running_instance(m.instance), _a0)
         push_value_string_name(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(21)
     }
@@ -430,7 +423,7 @@ pub fn Members.mesh_set_blend_shape_name<T: Class + std.Storable + std.Portable>
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 21)
         let _a1 = read_variant_str(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        body(Instance { handle: m.instance }, _a0, _a1)
+        body(running_instance(m.instance), _a0, _a1)
     }
     match_virtual(mut m, "Mesh", "_set_blend_shape_name", VIRTUAL_HASH_MESH_SET_BLEND_SHAPE_NAME)
 }
@@ -442,7 +435,7 @@ pub fn Members.mesh_get_aabb<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> AABB,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_aabb(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(16)
     }

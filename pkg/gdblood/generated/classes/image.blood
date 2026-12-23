@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Image` (inherits `Resource`).
 @derive(Copy)
 pub struct Image {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_IMAGE: str = "Image"
 
-pub fn Image.from_raw(raw: std.ffi.MutPtr<u8>) -> Image { Image { raw } }
+pub fn Image.from_id(id: u64) -> Image { Image { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Image.none() -> Image { Image { raw: std.ffi.MutPtr.null() } }
-pub fn Image.is_null(obj: Image) -> bool { obj.raw.is_null() }
-pub fn Image.as_gd(obj: Image) -> Gd<Image> { Gd.from_raw(obj.raw) }
-pub fn Image.from_gd(handle: Gd<Image>) -> Image { Image { raw: handle.raw } }
+pub fn Image.none() -> Image { Image { id: 0 } }
+pub fn Image.is_null(obj: Image) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Image.is_alive(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Image.as_gd(obj: Image) -> Gd<Image> { Gd.from_id(obj.id) }
+pub fn Image.from_gd(handle: Gd<Image>) -> Image { Image { id: handle.id } }
 pub fn Image.new() -> Ref<Image> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Image")
-    adopt_ref(Image.from_raw(_raw), _raw)
+    let _id = construct_id("Image")
+    adopt_ref(Image.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Image.retain(obj: Image) -> Ref<Image> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Image` if it is one.
 pub fn Image.downcast(obj: Object) -> Option<Image> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Image") { .Some(Image { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Image") { .Some(Image { id: obj.id }) } else { .None }
 }
-pub fn Image.as_resource(obj: Image) -> Resource { Resource { raw: obj.raw } }
-pub fn Image.as_ref_counted(obj: Image) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Image.as_object(obj: Image) -> Object { Object { raw: obj.raw } }
+pub fn Image.as_resource(obj: Image) -> Resource { Resource { id: obj.id } }
+pub fn Image.as_ref_counted(obj: Image) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Image.as_object(obj: Image) -> Object { Object { id: obj.id } }
 
 /// `Image`, or a class that extends it.
 pub trait IsImage { fn to_image(x: Self) -> Image }
@@ -42,9 +47,9 @@ impl IsObject for Image { fn to_object(x: Image) -> Object { Image.as_object(x) 
 impl GodotType for Image {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Image" }
-    fn to_variant(x: Image) -> Variant { .Object(Image.as_object(x)) }
+    fn to_variant(move x: Image) -> Variant { .Object(Image.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Image> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Image.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Image.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -125,29 +130,29 @@ pub const IMAGE_ASTC_FORMAT_4x4: i64 = 0
 pub const IMAGE_ASTC_FORMAT_8x8: i64 = 1
 pub fn Image.get_width(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_width").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.get_height(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_height").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.get_size(obj: Image) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_size").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Image.has_mipmaps(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("has_mipmaps").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Image.get_format(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_format").view_of(), 3847873762)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.get_data(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_data").view_of(), 2362200018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -155,32 +160,32 @@ pub fn Image.get_data(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExtensionDisp
 }
 pub fn Image.get_data_size(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_data_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.convert(obj: Image, format: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("convert").view_of(), 2120693146)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, format)
 }
 pub fn Image.get_mipmap_count(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_mipmap_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.get_mipmap_offset(obj: Image, mipmap: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_mipmap_offset").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mipmap)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.resize_to_po2(obj: Image, square: bool = false, interpolation: i64 = 1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("resize_to_po2").view_of(), 4189212329)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if square { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(interpolation)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Image.resize(obj: Image, width: i64, height: i64, interpolation: i64 = 1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("resize").view_of(), 994498151)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(interpolation)
@@ -188,32 +193,32 @@ pub fn Image.resize(obj: Image, width: i64, height: i64, interpolation: i64 = 1)
 }
 pub fn Image.shrink_x2(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("shrink_x2").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.crop(obj: Image, width: i64, height: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("crop").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Image.flip_x(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("flip_x").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.flip_y(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("flip_y").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.generate_mipmaps(obj: Image, renormalize: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("generate_mipmaps").view_of(), 1633102583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if renormalize { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.clear_mipmaps(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("clear_mipmaps").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.create(width: i64, height: i64, use_mipmaps: bool, format: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("create").view_of(), 986942177)
@@ -222,10 +227,8 @@ pub fn Image.create(width: i64, height: i64, use_mipmaps: bool, format: i64) -> 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.create_empty(width: i64, height: i64, use_mipmaps: bool, format: i64) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("create_empty").view_of(), 986942177)
@@ -234,10 +237,8 @@ pub fn Image.create_empty(width: i64, height: i64, use_mipmaps: bool, format: i6
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.create_from_data(width: i64, height: i64, use_mipmaps: bool, format: i64, data: Vec<u8>) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("create_from_data").view_of(), 299398494)
@@ -248,14 +249,12 @@ pub fn Image.create_from_data(width: i64, height: i64, use_mipmaps: bool, format
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.set_data(obj: Image, width: i64, height: i64, use_mipmaps: bool, format: i64, data: Vec<u8>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("set_data").view_of(), 2740482212)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
@@ -266,11 +265,11 @@ pub fn Image.set_data(obj: Image, width: i64, height: i64, use_mipmaps: bool, fo
 }
 pub fn Image.is_empty(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("is_empty").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Image.load(obj: Image, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
@@ -278,20 +277,18 @@ pub fn Image.load_from_file(path: str) -> Option<Ref<Image>> needs { gdblood_sys
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_from_file").view_of(), 736337515)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.save_png(obj: Image, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_png").view_of(), 2113323047)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.save_png_to_buffer(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_png_to_buffer").view_of(), 2362200018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -299,14 +296,14 @@ pub fn Image.save_png_to_buffer(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExt
 }
 pub fn Image.save_jpg(obj: Image, path: str, quality: f64 = 0.75) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_jpg").view_of(), 2800019068)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(quality)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.save_jpg_to_buffer(obj: Image, quality: f64 = 0.75) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_jpg_to_buffer").view_of(), 592235273)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(quality)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
@@ -315,7 +312,7 @@ pub fn Image.save_jpg_to_buffer(obj: Image, quality: f64 = 0.75) -> Vec<u8> need
 }
 pub fn Image.save_exr(obj: Image, path: str, grayscale: bool = false, color_image: bool = false, max_linear_value: f64 = -1.0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_exr").view_of(), 2018602448)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if grayscale { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if color_image { 1 } else { 0 })
@@ -324,7 +321,7 @@ pub fn Image.save_exr(obj: Image, path: str, grayscale: bool = false, color_imag
 }
 pub fn Image.save_exr_to_buffer(obj: Image, grayscale: bool = false, color_image: bool = false, max_linear_value: f64 = -1.0) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_exr_to_buffer").view_of(), 1477518536)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if grayscale { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if color_image { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max_linear_value)
@@ -335,13 +332,13 @@ pub fn Image.save_exr_to_buffer(obj: Image, grayscale: bool = false, color_image
 }
 pub fn Image.save_dds(obj: Image, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_dds").view_of(), 2113323047)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.save_dds_to_buffer(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_dds_to_buffer").view_of(), 2362200018)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -349,7 +346,7 @@ pub fn Image.save_dds_to_buffer(obj: Image) -> Vec<u8> needs { gdblood_sys.GdExt
 }
 pub fn Image.save_webp(obj: Image, path: str, lossy: bool = false, quality: f64 = 0.75) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_webp").view_of(), 2781156876)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if lossy { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(quality)
@@ -357,7 +354,7 @@ pub fn Image.save_webp(obj: Image, path: str, lossy: bool = false, quality: f64 
 }
 pub fn Image.save_webp_to_buffer(obj: Image, lossy: bool = false, quality: f64 = 0.75) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("save_webp_to_buffer").view_of(), 1214628238)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if lossy { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(quality)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
@@ -367,21 +364,21 @@ pub fn Image.save_webp_to_buffer(obj: Image, lossy: bool = false, quality: f64 =
 }
 pub fn Image.detect_alpha(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("detect_alpha").view_of(), 2030116505)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.is_invisible(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("is_invisible").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Image.detect_used_channels(obj: Image, source: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("detect_used_channels").view_of(), 2703139984)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(source)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.compress(obj: Image, mode: i64, source: i64 = 0, astc_format: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("compress").view_of(), 2975424957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(source)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(astc_format)
@@ -389,7 +386,7 @@ pub fn Image.compress(obj: Image, mode: i64, source: i64 = 0, astc_format: i64 =
 }
 pub fn Image.compress_from_channels(obj: Image, mode: i64, channels: i64, astc_format: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("compress_from_channels").view_of(), 4212890953)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channels)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(astc_format)
@@ -397,56 +394,54 @@ pub fn Image.compress_from_channels(obj: Image, mode: i64, channels: i64, astc_f
 }
 pub fn Image.decompress(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("decompress").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Image.is_compressed(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("is_compressed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Image.rotate_90(obj: Image, direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("rotate_90").view_of(), 1901204267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), direction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, direction)
 }
 pub fn Image.rotate_180(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("rotate_180").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.fix_alpha_edges(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("fix_alpha_edges").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.premultiply_alpha(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("premultiply_alpha").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.srgb_to_linear(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("srgb_to_linear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.linear_to_srgb(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("linear_to_srgb").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.normal_map_to_xy(obj: Image) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("normal_map_to_xy").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Image.rgbe_to_srgb(obj: Image) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("rgbe_to_srgb").view_of(), 564927088)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.bump_map_to_normal_map(obj: Image, bump_scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("bump_map_to_normal_map").view_of(), 3423495036)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), bump_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bump_scale)
 }
 pub fn Image.compute_image_metrics<A0: IsImage>(obj: Image, compared_image: A0, use_luma: bool) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _compared_image = IsImage.to_image(compared_image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("compute_image_metrics").view_of(), 3080961247)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_compared_image.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_compared_image.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_luma { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
@@ -454,8 +449,8 @@ pub fn Image.compute_image_metrics<A0: IsImage>(obj: Image, compared_image: A0, 
 pub fn Image.blit_rect<A0: IsImage>(obj: Image, src: A0, src_rect: Rect2i, dst: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _src = IsImage.to_image(src)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("blit_rect").view_of(), 2903928755)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_src.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_src.id)
     stage_rect2i(src_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_vector2i(dst)
@@ -466,9 +461,9 @@ pub fn Image.blit_rect_mask<A0: IsImage, A1: IsImage>(obj: Image, src: A0, mask:
     let _src = IsImage.to_image(src)
     let _mask = IsImage.to_image(mask)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("blit_rect_mask").view_of(), 3383581145)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_src.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_mask.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_src.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_mask.id)
     stage_rect2i(src_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_vector2i(dst)
@@ -478,8 +473,8 @@ pub fn Image.blit_rect_mask<A0: IsImage, A1: IsImage>(obj: Image, src: A0, mask:
 pub fn Image.blend_rect<A0: IsImage>(obj: Image, src: A0, src_rect: Rect2i, dst: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _src = IsImage.to_image(src)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("blend_rect").view_of(), 2903928755)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_src.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_src.id)
     stage_rect2i(src_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_vector2i(dst)
@@ -490,9 +485,9 @@ pub fn Image.blend_rect_mask<A0: IsImage, A1: IsImage>(obj: Image, src: A0, mask
     let _src = IsImage.to_image(src)
     let _mask = IsImage.to_image(mask)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("blend_rect_mask").view_of(), 3383581145)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_src.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_mask.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_src.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_mask.id)
     stage_rect2i(src_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_vector2i(dst)
@@ -501,11 +496,11 @@ pub fn Image.blend_rect_mask<A0: IsImage, A1: IsImage>(obj: Image, src: A0, mask
 }
 pub fn Image.fill(obj: Image, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("fill").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn Image.fill_rect(obj: Image, rect: Rect2i, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("fill_rect").view_of(), 514693913)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -513,28 +508,26 @@ pub fn Image.fill_rect(obj: Image, rect: Rect2i, color: Color) needs { gdblood_s
 }
 pub fn Image.get_used_rect(obj: Image) -> Rect2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_used_rect").view_of(), 410525958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2i()
 }
 pub fn Image.get_region(obj: Image, r#region: Rect2i) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_region").view_of(), 2601441065)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(r#region)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Image.copy_from<A0: IsImage>(obj: Image, src: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _src = IsImage.to_image(src)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("copy_from").view_of(), 532598488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_src.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _src.id)
 }
 pub fn Image.get_pixelv(obj: Image, point: Vector2i) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_pixelv").view_of(), 1532707496)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(point)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -542,7 +535,7 @@ pub fn Image.get_pixelv(obj: Image, point: Vector2i) -> Color needs { gdblood_sy
 }
 pub fn Image.get_pixel(obj: Image, x: i64, y: i64) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("get_pixel").view_of(), 2165839948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(x)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(y)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -550,7 +543,7 @@ pub fn Image.get_pixel(obj: Image, x: i64, y: i64) -> Color needs { gdblood_sys.
 }
 pub fn Image.set_pixelv(obj: Image, point: Vector2i, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("set_pixelv").view_of(), 287851464)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(point)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -558,7 +551,7 @@ pub fn Image.set_pixelv(obj: Image, point: Vector2i, color: Color) needs { gdblo
 }
 pub fn Image.set_pixel(obj: Image, x: i64, y: i64, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("set_pixel").view_of(), 3733378741)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(x)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -566,7 +559,7 @@ pub fn Image.set_pixel(obj: Image, x: i64, y: i64, color: Color) needs { gdblood
 }
 pub fn Image.adjust_bcs(obj: Image, brightness: f64, contrast: f64, saturation: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("adjust_bcs").view_of(), 2385087082)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(brightness)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(contrast)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(saturation)
@@ -574,63 +567,63 @@ pub fn Image.adjust_bcs(obj: Image, brightness: f64, contrast: f64, saturation: 
 }
 pub fn Image.load_png_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_png_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_jpg_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_jpg_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_webp_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_webp_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_tga_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_tga_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_bmp_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_bmp_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_ktx_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_ktx_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_dds_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_dds_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_exr_from_buffer(obj: Image, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_exr_from_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Image.load_svg_from_buffer(obj: Image, buffer: Vec<u8>, scale: f64 = 1.0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_svg_from_buffer").view_of(), 311853421)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(scale)
@@ -638,7 +631,7 @@ pub fn Image.load_svg_from_buffer(obj: Image, buffer: Vec<u8>, scale: f64 = 1.0)
 }
 pub fn Image.load_svg_from_string(obj: Image, svg_str: str, scale: f64 = 1.0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Image").view_of(), std.bytes.of_str("load_svg_from_string").view_of(), 3254053600)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(svg_str).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(scale)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
@@ -647,30 +640,30 @@ pub fn Image.on_changed<T: Class + std.Storable + std.Portable>(obj: Image, me: 
 pub fn Image.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Image, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Image.as_object(obj), "Image", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Image.set_path(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Image.take_over_path(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Image.get_path(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Image.set_path_cache(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Image.set_name(obj: Image, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Image.get_name(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Image.get_rid(obj: Image) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Image.set_local_to_scene(obj: Image, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Image.is_local_to_scene(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Image.get_local_scene(obj: Image) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Image.setup_local_to_scene(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Image.reset_state(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Image.set_id_for_path(obj: Image, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Image.get_id_for_path(obj: Image, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Image.is_built_in(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Image.set_scene_unique_id(obj: Image, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Image.get_scene_unique_id(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Image.emit_changed(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Image.duplicate(obj: Image, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Image.duplicate_deep(obj: Image, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Image.copy_from_resource<A0: IsResource>(obj: Image, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Image.set_path(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Image.take_over_path(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Image.get_path(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Image.set_path_cache(obj: Image, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Image.set_name(obj: Image, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Image.get_name(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Image.get_rid(obj: Image) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Image.set_local_to_scene(obj: Image, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Image.is_local_to_scene(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Image.get_local_scene(obj: Image) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Image.setup_local_to_scene(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Image.reset_state(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Image.set_id_for_path(obj: Image, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Image.get_id_for_path(obj: Image, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Image.is_built_in(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Image.set_scene_unique_id(obj: Image, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Image.get_scene_unique_id(obj: Image) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Image.emit_changed(obj: Image) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Image.duplicate(obj: Image, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Image.duplicate_deep(obj: Image, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Image.copy_from_resource<A0: IsResource>(obj: Image, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Image.init_ref(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Image.reference(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Image.unreference(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Image.get_reference_count(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Image.init_ref(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Image.reference(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Image.unreference(obj: Image) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Image.get_reference_count(obj: Image) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

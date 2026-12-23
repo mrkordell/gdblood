@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `FoldableGroup` (inherits `Resource`).
 @derive(Copy)
 pub struct FoldableGroup {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FOLDABLE_GROUP: str = "FoldableGroup"
 
-pub fn FoldableGroup.from_raw(raw: std.ffi.MutPtr<u8>) -> FoldableGroup { FoldableGroup { raw } }
+pub fn FoldableGroup.from_id(id: u64) -> FoldableGroup { FoldableGroup { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn FoldableGroup.none() -> FoldableGroup { FoldableGroup { raw: std.ffi.MutPtr.null() } }
-pub fn FoldableGroup.is_null(obj: FoldableGroup) -> bool { obj.raw.is_null() }
-pub fn FoldableGroup.as_gd(obj: FoldableGroup) -> Gd<FoldableGroup> { Gd.from_raw(obj.raw) }
-pub fn FoldableGroup.from_gd(handle: Gd<FoldableGroup>) -> FoldableGroup { FoldableGroup { raw: handle.raw } }
+pub fn FoldableGroup.none() -> FoldableGroup { FoldableGroup { id: 0 } }
+pub fn FoldableGroup.is_null(obj: FoldableGroup) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn FoldableGroup.is_alive(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn FoldableGroup.as_gd(obj: FoldableGroup) -> Gd<FoldableGroup> { Gd.from_id(obj.id) }
+pub fn FoldableGroup.from_gd(handle: Gd<FoldableGroup>) -> FoldableGroup { FoldableGroup { id: handle.id } }
 pub fn FoldableGroup.new() -> Ref<FoldableGroup> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("FoldableGroup")
-    adopt_ref(FoldableGroup.from_raw(_raw), _raw)
+    let _id = construct_id("FoldableGroup")
+    adopt_ref(FoldableGroup.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn FoldableGroup.retain(obj: FoldableGroup) -> Ref<FoldableGroup> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `FoldableGroup` if it is one.
 pub fn FoldableGroup.downcast(obj: Object) -> Option<FoldableGroup> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("FoldableGroup") { .Some(FoldableGroup { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("FoldableGroup") { .Some(FoldableGroup { id: obj.id }) } else { .None }
 }
-pub fn FoldableGroup.as_resource(obj: FoldableGroup) -> Resource { Resource { raw: obj.raw } }
-pub fn FoldableGroup.as_ref_counted(obj: FoldableGroup) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn FoldableGroup.as_object(obj: FoldableGroup) -> Object { Object { raw: obj.raw } }
+pub fn FoldableGroup.as_resource(obj: FoldableGroup) -> Resource { Resource { id: obj.id } }
+pub fn FoldableGroup.as_ref_counted(obj: FoldableGroup) -> RefCounted { RefCounted { id: obj.id } }
+pub fn FoldableGroup.as_object(obj: FoldableGroup) -> Object { Object { id: obj.id } }
 
 /// `FoldableGroup`, or a class that extends it.
 pub trait IsFoldableGroup { fn to_foldable_group(x: Self) -> FoldableGroup }
@@ -42,35 +47,33 @@ impl IsObject for FoldableGroup { fn to_object(x: FoldableGroup) -> Object { Fol
 impl GodotType for FoldableGroup {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "FoldableGroup" }
-    fn to_variant(x: FoldableGroup) -> Variant { .Object(FoldableGroup.as_object(x)) }
+    fn to_variant(move x: FoldableGroup) -> Variant { .Object(FoldableGroup.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FoldableGroup> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FoldableGroup.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FoldableGroup.from_id(_x.id)) } else { .None }
     }
 }
 
 pub const SIGNAL_FOLDABLE_GROUP_EXPANDED: str = "expanded"
 pub fn FoldableGroup.get_expanded_container(obj: FoldableGroup) -> Option<FoldableContainer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableGroup").view_of(), std.bytes.of_str("get_expanded_container").view_of(), 1427441056)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(FoldableContainer.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(FoldableContainer.from_id(_id)) }
 }
 pub fn FoldableGroup.get_containers(obj: FoldableGroup) -> Vec<FoldableContainer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableGroup").view_of(), std.bytes.of_str("get_containers").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => FoldableContainer.from_raw(read_variant_object_raw(_e)) }
+    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => FoldableContainer.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
 pub fn FoldableGroup.set_allow_folding_all(obj: FoldableGroup, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableGroup").view_of(), std.bytes.of_str("set_allow_folding_all").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn FoldableGroup.is_allow_folding_all(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FoldableGroup").view_of(), std.bytes.of_str("is_allow_folding_all").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `expanded(container)`.
 pub fn FoldableGroup.on_expanded<T: Class + std.Storable + std.Portable>(obj: FoldableGroup, me: Instance<T>, handler: Handler<T, FoldableContainer>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FoldableGroup.as_object(obj), "FoldableGroup", "expanded", me, handler.name, flags) }
@@ -78,30 +81,30 @@ pub fn FoldableGroup.on_changed<T: Class + std.Storable + std.Portable>(obj: Fol
 pub fn FoldableGroup.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: FoldableGroup, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(FoldableGroup.as_object(obj), "FoldableGroup", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn FoldableGroup.set_path(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn FoldableGroup.take_over_path(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn FoldableGroup.get_path(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.set_path_cache(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn FoldableGroup.set_name(obj: FoldableGroup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn FoldableGroup.get_name(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.get_rid(obj: FoldableGroup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.set_local_to_scene(obj: FoldableGroup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn FoldableGroup.is_local_to_scene(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.get_local_scene(obj: FoldableGroup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.setup_local_to_scene(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.reset_state(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.set_id_for_path(obj: FoldableGroup, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn FoldableGroup.get_id_for_path(obj: FoldableGroup, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn FoldableGroup.is_built_in(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.set_scene_unique_id(obj: FoldableGroup, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn FoldableGroup.get_scene_unique_id(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.emit_changed(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn FoldableGroup.duplicate(obj: FoldableGroup, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn FoldableGroup.duplicate_deep(obj: FoldableGroup, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn FoldableGroup.copy_from_resource<A0: IsResource>(obj: FoldableGroup, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn FoldableGroup.set_path(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn FoldableGroup.take_over_path(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn FoldableGroup.get_path(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.set_path_cache(obj: FoldableGroup, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn FoldableGroup.set_name(obj: FoldableGroup, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn FoldableGroup.get_name(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.get_rid(obj: FoldableGroup) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.set_local_to_scene(obj: FoldableGroup, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn FoldableGroup.is_local_to_scene(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.get_local_scene(obj: FoldableGroup) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.setup_local_to_scene(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.reset_state(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.set_id_for_path(obj: FoldableGroup, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn FoldableGroup.get_id_for_path(obj: FoldableGroup, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn FoldableGroup.is_built_in(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.set_scene_unique_id(obj: FoldableGroup, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn FoldableGroup.get_scene_unique_id(obj: FoldableGroup) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.emit_changed(obj: FoldableGroup) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn FoldableGroup.duplicate(obj: FoldableGroup, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn FoldableGroup.duplicate_deep(obj: FoldableGroup, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn FoldableGroup.copy_from_resource<A0: IsResource>(obj: FoldableGroup, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn FoldableGroup.init_ref(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn FoldableGroup.reference(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn FoldableGroup.unreference(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn FoldableGroup.get_reference_count(obj: FoldableGroup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn FoldableGroup.init_ref(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn FoldableGroup.reference(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn FoldableGroup.unreference(obj: FoldableGroup) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn FoldableGroup.get_reference_count(obj: FoldableGroup) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

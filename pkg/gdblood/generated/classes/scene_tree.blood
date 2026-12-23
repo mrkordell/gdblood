@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SceneTree` (inherits `MainLoop`).
 @derive(Copy)
 pub struct SceneTree {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SCENE_TREE: str = "SceneTree"
 
-pub fn SceneTree.from_raw(raw: std.ffi.MutPtr<u8>) -> SceneTree { SceneTree { raw } }
+pub fn SceneTree.from_id(id: u64) -> SceneTree { SceneTree { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SceneTree.none() -> SceneTree { SceneTree { raw: std.ffi.MutPtr.null() } }
-pub fn SceneTree.is_null(obj: SceneTree) -> bool { obj.raw.is_null() }
-pub fn SceneTree.as_gd(obj: SceneTree) -> Gd<SceneTree> { Gd.from_raw(obj.raw) }
-pub fn SceneTree.from_gd(handle: Gd<SceneTree>) -> SceneTree { SceneTree { raw: handle.raw } }
+pub fn SceneTree.none() -> SceneTree { SceneTree { id: 0 } }
+pub fn SceneTree.is_null(obj: SceneTree) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SceneTree.is_alive(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SceneTree.as_gd(obj: SceneTree) -> Gd<SceneTree> { Gd.from_id(obj.id) }
+pub fn SceneTree.from_gd(handle: Gd<SceneTree>) -> SceneTree { SceneTree { id: handle.id } }
 pub fn SceneTree.new() -> SceneTree needs { gdblood_sys.GdExtensionDispatch } {
-    SceneTree.from_raw(construct_raw("SceneTree"))
+    SceneTree.from_id(construct_id("SceneTree"))
 }
 /// Returns the object as `SceneTree` if it is one.
 pub fn SceneTree.downcast(obj: Object) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SceneTree") { .Some(SceneTree { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SceneTree") { .Some(SceneTree { id: obj.id }) } else { .None }
 }
-pub fn SceneTree.as_main_loop(obj: SceneTree) -> MainLoop { MainLoop { raw: obj.raw } }
-pub fn SceneTree.as_object(obj: SceneTree) -> Object { Object { raw: obj.raw } }
+pub fn SceneTree.as_main_loop(obj: SceneTree) -> MainLoop { MainLoop { id: obj.id } }
+pub fn SceneTree.as_object(obj: SceneTree) -> Object { Object { id: obj.id } }
 
 impl IsObject for SceneTree { fn to_object(x: SceneTree) -> Object { SceneTree.as_object(x) } }
 impl GodotType for SceneTree {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SceneTree" }
-    fn to_variant(x: SceneTree) -> Variant { .Object(SceneTree.as_object(x)) }
+    fn to_variant(move x: SceneTree) -> Variant { .Object(SceneTree.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SceneTree> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SceneTree.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SceneTree.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,134 +57,126 @@ pub const SIGNAL_SCENE_TREE_PROCESS_FRAME: str = "process_frame"
 pub const SIGNAL_SCENE_TREE_PHYSICS_FRAME: str = "physics_frame"
 pub fn SceneTree.get_root(obj: SceneTree) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_root").view_of(), 1757182445)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Window.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Window.from_id(_id)) }
 }
 pub fn SceneTree.has_group(obj: SceneTree, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("has_group").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn SceneTree.is_accessibility_enabled(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_accessibility_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.is_accessibility_supported(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_accessibility_supported").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.is_auto_accept_quit(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_auto_accept_quit").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.set_auto_accept_quit(obj: SceneTree, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_auto_accept_quit").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn SceneTree.is_quit_on_go_back(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_quit_on_go_back").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.set_quit_on_go_back(obj: SceneTree, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_quit_on_go_back").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn SceneTree.set_debug_collisions_hint(obj: SceneTree, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_debug_collisions_hint").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn SceneTree.is_debugging_collisions_hint(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_debugging_collisions_hint").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.set_debug_paths_hint(obj: SceneTree, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_debug_paths_hint").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn SceneTree.is_debugging_paths_hint(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_debugging_paths_hint").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.set_debug_navigation_hint(obj: SceneTree, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_debug_navigation_hint").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn SceneTree.is_debugging_navigation_hint(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_debugging_navigation_hint").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.set_edited_scene_root<A0: IsNode>(obj: SceneTree, scene: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _scene = IsNode.to_node(scene)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_edited_scene_root").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_scene.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _scene.id)
 }
 pub fn SceneTree.get_edited_scene_root(obj: SceneTree) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_edited_scene_root").view_of(), 3160264692)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn SceneTree.set_pause(obj: SceneTree, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_pause").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn SceneTree.is_paused(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_paused").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.create_timer(obj: SceneTree, time_sec: f64, process_always: bool = true, process_in_physics: bool = false, ignore_time_scale: bool = false) -> Option<Ref<SceneTreeTimer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("create_timer").view_of(), 2709170273)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if process_always { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if process_in_physics { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if ignore_time_scale { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(SceneTreeTimer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(SceneTreeTimer.from_id(_id), _id)) }
 }
 pub fn SceneTree.create_tween(obj: SceneTree) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("create_tween").view_of(), 3426978995)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn SceneTree.get_processed_tweens(obj: SceneTree) -> Held<Vec<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_processed_tweens").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Tween.from_raw(read_variant_object_raw(_e)) }, _box)
+    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Tween.from_id(read_variant_object_id(_e)) }, _box)
 }
 pub fn SceneTree.get_node_count(obj: SceneTree) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_node_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SceneTree.get_frame(obj: SceneTree) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_frame").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SceneTree.quit(obj: SceneTree, exit_code: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("quit").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), exit_code)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, exit_code)
 }
 pub fn SceneTree.set_physics_interpolation_enabled(obj: SceneTree, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_physics_interpolation_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn SceneTree.is_physics_interpolation_enabled(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_physics_interpolation_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SceneTree.queue_delete<A0: IsObject>(obj: SceneTree, arg_obj: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _obj = IsObject.to_object(arg_obj)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("queue_delete").view_of(), 3975164845)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _obj.id)
 }
 pub fn SceneTree.call_group_flags(obj: SceneTree, flags: i64, group: str, method: str, varargs: Vec<Variant> = []) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("call_group_flags").view_of(), 1527739229)
@@ -189,12 +186,12 @@ pub fn SceneTree.call_group_flags(obj: SceneTree, flags: i64, group: str, method
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 3 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 3 + varargs.len().to_i64())
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
 }
 pub fn SceneTree.notify_group_flags(obj: SceneTree, call_flags: i64, group: str, notification: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("notify_group_flags").view_of(), 1245489420)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(call_flags)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(notification)
@@ -202,7 +199,7 @@ pub fn SceneTree.notify_group_flags(obj: SceneTree, call_flags: i64, group: str,
 }
 pub fn SceneTree.set_group_flags(obj: SceneTree, call_flags: i64, group: str, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_group_flags").view_of(), 3497599527)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(call_flags)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(property).view_of())
@@ -217,19 +214,19 @@ pub fn SceneTree.call_group(obj: SceneTree, group: str, method: str, varargs: Ve
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 2 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 2 + varargs.len().to_i64())
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
 }
 pub fn SceneTree.notify_group(obj: SceneTree, group: str, notification: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("notify_group").view_of(), 2415702435)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(notification)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SceneTree.set_group(obj: SceneTree, group: str, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_group").view_of(), 1279312029)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
@@ -238,94 +235,88 @@ pub fn SceneTree.set_group(obj: SceneTree, group: str, property: str, value: Var
 }
 pub fn SceneTree.get_nodes_in_group(obj: SceneTree, group: str) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_nodes_in_group").view_of(), 689397652)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_raw(read_variant_object_raw(_e)) }
+    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
 pub fn SceneTree.get_first_node_in_group(obj: SceneTree, group: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_first_node_in_group").view_of(), 4071044623)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn SceneTree.get_node_count_in_group(obj: SceneTree, group: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_node_count_in_group").view_of(), 2458036349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SceneTree.set_current_scene<A0: IsNode>(obj: SceneTree, child_node: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _child_node = IsNode.to_node(child_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_current_scene").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_child_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _child_node.id)
 }
 pub fn SceneTree.get_current_scene(obj: SceneTree) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_current_scene").view_of(), 3160264692)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn SceneTree.change_scene_to_file(obj: SceneTree, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("change_scene_to_file").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SceneTree.change_scene_to_packed<A0: IsPackedScene>(obj: SceneTree, packed_scene: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _packed_scene = IsPackedScene.to_packed_scene(packed_scene)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("change_scene_to_packed").view_of(), 107349098)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_packed_scene.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_packed_scene.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SceneTree.change_scene_to_node<A0: IsNode>(obj: SceneTree, node: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("change_scene_to_node").view_of(), 2584678054)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SceneTree.reload_current_scene(obj: SceneTree) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("reload_current_scene").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SceneTree.unload_current_scene(obj: SceneTree) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("unload_current_scene").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn SceneTree.set_multiplayer<A0: IsMultiplayerAPI>(obj: SceneTree, multiplayer: A0, root_path: str = "") needs { gdblood_sys.GdExtensionDispatch } {
     let _multiplayer = IsMultiplayerAPI.to_multiplayer_api(multiplayer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_multiplayer").view_of(), 2385607013)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_multiplayer.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_multiplayer.id)
     push_value_node_path(root_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SceneTree.get_multiplayer(obj: SceneTree, for_path: str = "") -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("get_multiplayer").view_of(), 3453401404)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(for_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(MultiplayerAPI.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(MultiplayerAPI.from_id(_id), _id)) }
 }
 pub fn SceneTree.set_multiplayer_poll_enabled(obj: SceneTree, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("set_multiplayer_poll_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn SceneTree.is_multiplayer_poll_enabled(obj: SceneTree) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTree").view_of(), std.bytes.of_str("is_multiplayer_poll_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `tree_changed()`.
 pub fn SceneTree.on_tree_changed<T: Class + std.Storable + std.Portable>(obj: SceneTree, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SceneTree.as_object(obj), "SceneTree", "tree_changed", me, handler.name, flags) }

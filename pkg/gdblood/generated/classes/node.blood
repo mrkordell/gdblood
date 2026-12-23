@@ -6,25 +6,30 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Node` (inherits `Object`).
 @derive(Copy)
 pub struct Node {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_NODE: str = "Node"
 
-pub fn Node.from_raw(raw: std.ffi.MutPtr<u8>) -> Node { Node { raw } }
+pub fn Node.from_id(id: u64) -> Node { Node { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Node.none() -> Node { Node { raw: std.ffi.MutPtr.null() } }
-pub fn Node.is_null(obj: Node) -> bool { obj.raw.is_null() }
-pub fn Node.as_gd(obj: Node) -> Gd<Node> { Gd.from_raw(obj.raw) }
-pub fn Node.from_gd(handle: Gd<Node>) -> Node { Node { raw: handle.raw } }
+pub fn Node.none() -> Node { Node { id: 0 } }
+pub fn Node.is_null(obj: Node) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Node.is_alive(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Node.as_gd(obj: Node) -> Gd<Node> { Gd.from_id(obj.id) }
+pub fn Node.from_gd(handle: Gd<Node>) -> Node { Node { id: handle.id } }
 pub fn Node.new() -> Node needs { gdblood_sys.GdExtensionDispatch } {
-    Node.from_raw(construct_raw("Node"))
+    Node.from_id(construct_id("Node"))
 }
 /// Returns the object as `Node` if it is one.
 pub fn Node.downcast(obj: Object) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Node") { .Some(Node { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Node") { .Some(Node { id: obj.id }) } else { .None }
 }
-pub fn Node.as_object(obj: Node) -> Object { Object { raw: obj.raw } }
+pub fn Node.as_object(obj: Node) -> Object { Object { id: obj.id } }
 
 /// `Node`, or a class that extends it.
 pub trait IsNode { fn to_node(x: Self) -> Node }
@@ -33,9 +38,9 @@ impl IsObject for Node { fn to_object(x: Node) -> Object { Node.as_object(x) } }
 impl GodotType for Node {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Node" }
-    fn to_variant(x: Node) -> Variant { .Object(Node.as_object(x)) }
+    fn to_variant(move x: Node) -> Variant { .Object(Node.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Node> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Node.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Node.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -153,28 +158,28 @@ pub fn Node.get_orphan_node_ids() -> Vec<i64> needs { gdblood_sys.GdExtensionDis
 pub fn Node.add_sibling<A0: IsNode>(obj: Node, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _sibling = IsNode.to_node(sibling)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("add_sibling").view_of(), 2570952461)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_sibling.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_sibling.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if force_readable_name { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.set_name(obj: Node, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_name").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_name(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_name").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Node.add_child<A0: IsNode>(obj: Node, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("add_child").view_of(), 3863233950)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if force_readable_name { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(internal)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -182,117 +187,105 @@ pub fn Node.add_child<A0: IsNode>(obj: Node, node: A0, force_readable_name: bool
 pub fn Node.remove_child<A0: IsNode>(obj: Node, node: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("remove_child").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _node.id)
 }
 pub fn Node.reparent<A0: IsNode>(obj: Node, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _new_parent = IsNode.to_node(new_parent)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("reparent").view_of(), 3685795103)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_new_parent.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_new_parent.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if keep_global_transform { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_child_count(obj: Node, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_child_count").view_of(), 894402480)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_internal { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Node.get_children(obj: Node, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_children").view_of(), 873284517)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_internal { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_raw(read_variant_object_raw(_e)) }
+    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
 pub fn Node.get_child(obj: Node, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_child").view_of(), 541253412)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_internal { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.has_node(obj: Node, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("has_node").view_of(), 861721659)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.get_node(obj: Node, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_node").view_of(), 2734337346)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.get_node_or_null(obj: Node, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_node_or_null").view_of(), 2734337346)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.get_parent(obj: Node) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_parent").view_of(), 3160264692)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.find_child(obj: Node, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("find_child").view_of(), 2008217037)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(pattern).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if recursive { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if owned { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.find_children(obj: Node, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("find_children").view_of(), 2560337219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(pattern).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(r#type).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if recursive { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if owned { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_raw(read_variant_object_raw(_e)) }
+    let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Node.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
 pub fn Node.find_parent(obj: Node, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("find_parent").view_of(), 1140089439)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(pattern).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.has_node_and_resource(obj: Node, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("has_node_and_resource").view_of(), 861721659)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.get_node_and_resource(obj: Node, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_node_and_resource").view_of(), 502563882)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -300,29 +293,29 @@ pub fn Node.get_node_and_resource(obj: Node, path: str) -> Held<Vec<Variant>> ne
 }
 pub fn Node.is_inside_tree(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_inside_tree").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.is_part_of_edited_scene(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_part_of_edited_scene").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.is_ancestor_of<A0: IsNode>(obj: Node, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_ancestor_of").view_of(), 3093956946)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.is_greater_than<A0: IsNode>(obj: Node, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_greater_than").view_of(), 3093956946)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.get_path(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_path").view_of(), 4075236667)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -331,8 +324,8 @@ pub fn Node.get_path(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch }
 pub fn Node.get_path_to<A0: IsNode>(obj: Node, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_path_to").view_of(), 498846349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_unique_path { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
@@ -341,34 +334,34 @@ pub fn Node.get_path_to<A0: IsNode>(obj: Node, node: A0, use_unique_path: bool =
 }
 pub fn Node.add_to_group(obj: Node, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("add_to_group").view_of(), 3683006648)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if persistent { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.remove_from_group(obj: Node, group: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("remove_from_group").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.is_in_group(obj: Node, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_in_group").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(group).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.move_child<A0: IsNode>(obj: Node, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _child_node = IsNode.to_node(child_node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("move_child").view_of(), 3315886247)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_child_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_child_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_groups(obj: Node) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_groups").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_str(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -377,60 +370,58 @@ pub fn Node.get_groups(obj: Node) -> Vec<str> needs { gdblood_sys.GdExtensionDis
 pub fn Node.set_owner<A0: IsNode>(obj: Node, owner: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _owner = IsNode.to_node(owner)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_owner").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_owner.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _owner.id)
 }
 pub fn Node.get_owner(obj: Node) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_owner").view_of(), 3160264692)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.get_index(obj: Node, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_index").view_of(), 894402480)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if include_internal { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Node.print_tree(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("print_tree").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.print_tree_pretty(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("print_tree_pretty").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.get_tree_string(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_tree_string").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Node.get_tree_string_pretty(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_tree_string_pretty").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Node.set_scene_file_path(obj: Node, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_scene_file_path").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(scene_file_path).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_scene_file_path(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_scene_file_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Node.propagate_notification(obj: Node, what: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("propagate_notification").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), what)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, what)
 }
 pub fn Node.propagate_call(obj: Node, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("propagate_call").view_of(), 1871007965)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     push_value_array(args)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
@@ -439,293 +430,279 @@ pub fn Node.propagate_call(obj: Node, method: str, args: Vec<Variant> = [], pare
 }
 pub fn Node.set_physics_process(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_physics_process").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.get_physics_process_delta_time(obj: Node) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_physics_process_delta_time").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Node.is_physics_processing(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_physics_processing").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.get_process_delta_time(obj: Node) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_delta_time").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Node.set_process(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.set_process_priority(obj: Node, priority: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_priority").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), priority)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, priority)
 }
 pub fn Node.get_process_priority(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_priority").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.set_physics_process_priority(obj: Node, priority: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_physics_process_priority").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), priority)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, priority)
 }
 pub fn Node.get_physics_process_priority(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_physics_process_priority").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.is_processing(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_input(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_processing_input(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing_input").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_shortcut_input(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_shortcut_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_processing_shortcut_input(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing_shortcut_input").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_unhandled_input(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_unhandled_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_processing_unhandled_input(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing_unhandled_input").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_unhandled_key_input(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_unhandled_key_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_processing_unhandled_key_input(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing_unhandled_key_input").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_mode(obj: Node, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_mode").view_of(), 1841290486)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Node.get_process_mode(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_mode").view_of(), 739966102)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.can_process(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("can_process").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_thread_group(obj: Node, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_thread_group").view_of(), 2275442745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Node.get_process_thread_group(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_thread_group").view_of(), 1866404740)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.set_process_thread_messages(obj: Node, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_thread_messages").view_of(), 1357280998)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, flags)
 }
 pub fn Node.get_process_thread_messages(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_thread_messages").view_of(), 4228993612)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.set_process_thread_group_order(obj: Node, order: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_thread_group_order").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), order)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, order)
 }
 pub fn Node.get_process_thread_group_order(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_process_thread_group_order").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.queue_accessibility_update(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("queue_accessibility_update").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.get_accessibility_element(obj: Node) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_accessibility_element").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn Node.set_display_folded(obj: Node, fold: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_display_folded").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if fold { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if fold { 1 } else { 0 })
 }
 pub fn Node.is_displayed_folded(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_displayed_folded").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_process_internal(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_process_internal").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_processing_internal(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_processing_internal").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_physics_process_internal(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_physics_process_internal").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_physics_processing_internal(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_physics_processing_internal").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_physics_interpolation_mode(obj: Node, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_physics_interpolation_mode").view_of(), 3202404928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Node.get_physics_interpolation_mode(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_physics_interpolation_mode").view_of(), 2920385216)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.is_physics_interpolated(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_physics_interpolated").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.is_physics_interpolated_and_enabled(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_physics_interpolated_and_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.reset_physics_interpolation(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("reset_physics_interpolation").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.set_auto_translate_mode(obj: Node, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_auto_translate_mode").view_of(), 776149714)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Node.get_auto_translate_mode(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_auto_translate_mode").view_of(), 2498906432)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.can_auto_translate(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("can_auto_translate").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_translation_domain_inherited(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_translation_domain_inherited").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.get_window(obj: Node) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_window").view_of(), 1757182445)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Window.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Window.from_id(_id)) }
 }
 pub fn Node.get_last_exclusive_window(obj: Node) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_last_exclusive_window").view_of(), 1757182445)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Window.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Window.from_id(_id)) }
 }
 pub fn Node.get_tree(obj: Node) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_tree").view_of(), 2958820483)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(SceneTree.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(SceneTree.from_id(_id)) }
 }
 pub fn Node.create_tween(obj: Node) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("create_tween").view_of(), 3426978995)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Tween.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Tween.from_id(_id), _id)) }
 }
 pub fn Node.duplicate(obj: Node, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("duplicate").view_of(), 3511555459)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(Node.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(Node.from_id(_id)) }
 }
 pub fn Node.replace_by<A0: IsNode>(obj: Node, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("replace_by").view_of(), 2570952461)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if keep_groups { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.set_scene_instance_load_placeholder(obj: Node, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_scene_instance_load_placeholder").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if load_placeholder { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if load_placeholder { 1 } else { 0 })
 }
 pub fn Node.get_scene_instance_load_placeholder(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_scene_instance_load_placeholder").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_editable_instance<A0: IsNode>(obj: Node, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_editable_instance").view_of(), 2731852923)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_editable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.is_editable_instance<A0: IsNode>(obj: Node, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _node = IsNode.to_node(node)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_editable_instance").view_of(), 3093956946)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_node.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Node.get_viewport(obj: Node) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_viewport").view_of(), 3596683776)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Viewport.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Viewport.from_id(_id)) }
 }
 pub fn Node.queue_free(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("queue_free").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.request_ready(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("request_ready").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.is_node_ready(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_node_ready").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.set_multiplayer_authority(obj: Node, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_multiplayer_authority").view_of(), 972357352)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if recursive { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_multiplayer_authority(obj: Node) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_multiplayer_authority").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Node.is_multiplayer_authority(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_multiplayer_authority").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.get_multiplayer(obj: Node) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_multiplayer").view_of(), 406750475)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(MultiplayerAPI.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(MultiplayerAPI.from_id(_id), _id)) }
 }
 pub fn Node.rpc_config(obj: Node, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("rpc_config").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     push_value_variant(config)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -733,33 +710,33 @@ pub fn Node.rpc_config(obj: Node, method: str, config: Variant) needs { gdblood_
 }
 pub fn Node.get_node_rpc_config(obj: Node) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_node_rpc_config").view_of(), 1214101251)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Node.set_editor_description(obj: Node, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_editor_description").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(editor_description).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Node.get_editor_description(obj: Node) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("get_editor_description").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Node.set_unique_name_in_owner(obj: Node, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_unique_name_in_owner").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Node.is_unique_name_in_owner(obj: Node) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("is_unique_name_in_owner").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Node.atr(obj: Node, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("atr").view_of(), 3344478075)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(context).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
@@ -767,7 +744,7 @@ pub fn Node.atr(obj: Node, message: str, context: str = "") -> str needs { gdblo
 }
 pub fn Node.atr_n(obj: Node, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("atr_n").view_of(), 259354841)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(plural_message).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(n)
@@ -781,7 +758,7 @@ pub fn Node.rpc(obj: Node, method: str, varargs: Vec<Variant> = []) -> i64 needs
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     let _value = read_variant_i64(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
@@ -793,14 +770,14 @@ pub fn Node.rpc_id(obj: Node, peer_id: i64, method: str, varargs: Vec<Variant> =
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 2 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 2 + varargs.len().to_i64())
     let _value = read_variant_i64(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
 pub fn Node.update_configuration_warnings(obj: Node) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("update_configuration_warnings").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Node.call_deferred_thread_group(obj: Node, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("call_deferred_thread_group").view_of(), 3400424181)
@@ -808,12 +785,12 @@ pub fn Node.call_deferred_thread_group(obj: Node, method: str, varargs: Vec<Vari
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Node.set_deferred_thread_group(obj: Node, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_deferred_thread_group").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -821,7 +798,7 @@ pub fn Node.set_deferred_thread_group(obj: Node, property: str, value: Variant) 
 }
 pub fn Node.notify_deferred_thread_group(obj: Node, what: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("notify_deferred_thread_group").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), what)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, what)
 }
 pub fn Node.call_thread_safe(obj: Node, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("call_thread_safe").view_of(), 3400424181)
@@ -829,12 +806,12 @@ pub fn Node.call_thread_safe(obj: Node, method: str, varargs: Vec<Variant> = [])
     for _arg in varargs {
         push_value_variant(_arg)
     }
-    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, optional_pointer(obj.raw), 1 + varargs.len().to_i64())
+    let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Node.set_thread_safe(obj: Node, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("set_thread_safe").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(property).view_of())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -842,7 +819,7 @@ pub fn Node.set_thread_safe(obj: Node, property: str, value: Variant) needs { gd
 }
 pub fn Node.notify_thread_safe(obj: Node, what: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Node").view_of(), std.bytes.of_str("notify_thread_safe").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), what)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, what)
 }
 /// Runs `handler` of `me` on every `ready()`.
 pub fn Node.on_ready<T: Class + std.Storable + std.Portable>(obj: Node, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Node.as_object(obj), "Node", "ready", me, handler.name, flags) }
@@ -875,7 +852,7 @@ pub fn Members.process<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_process", VIRTUAL_HASH_NODE_PROCESS)
 }
@@ -888,7 +865,7 @@ pub fn Members.physics_process<T: Class + std.Storable + std.Portable>(
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_physics_process", VIRTUAL_HASH_NODE_PHYSICS_PROCESS)
 }
@@ -900,7 +877,7 @@ pub fn Members.enter_tree<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "Node", "_enter_tree", VIRTUAL_HASH_NODE_ENTER_TREE)
 }
@@ -912,7 +889,7 @@ pub fn Members.exit_tree<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "Node", "_exit_tree", VIRTUAL_HASH_NODE_EXIT_TREE)
 }
@@ -924,7 +901,7 @@ pub fn Members.ready<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "Node", "_ready", VIRTUAL_HASH_NODE_READY)
 }
@@ -936,7 +913,7 @@ pub fn Members.get_configuration_warnings<T: Class + std.Storable + std.Portable
     body: |Instance<T>| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -950,7 +927,7 @@ pub fn Members.get_accessibility_configuration_warnings<T: Class + std.Storable 
     body: |Instance<T>| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -964,8 +941,8 @@ pub fn Members.input<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>, InputEvent| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = InputEvent.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = InputEvent.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_input", VIRTUAL_HASH_NODE_INPUT)
 }
@@ -977,8 +954,8 @@ pub fn Members.shortcut_input<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>, InputEvent| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = InputEvent.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = InputEvent.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_shortcut_input", VIRTUAL_HASH_NODE_SHORTCUT_INPUT)
 }
@@ -990,8 +967,8 @@ pub fn Members.unhandled_input<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>, InputEvent| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = InputEvent.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = InputEvent.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_unhandled_input", VIRTUAL_HASH_NODE_UNHANDLED_INPUT)
 }
@@ -1003,8 +980,8 @@ pub fn Members.unhandled_key_input<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>, InputEvent| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = InputEvent.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = InputEvent.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "Node", "_unhandled_key_input", VIRTUAL_HASH_NODE_UNHANDLED_KEY_INPUT)
 }
@@ -1016,7 +993,7 @@ pub fn Members.get_focused_accessibility_element<T: Class + std.Storable + std.P
     body: |Instance<T>| -> RID,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_rid(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(23)
     }

@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ENetPacketPeer` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct ENetPacketPeer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ENET_PACKET_PEER: str = "ENetPacketPeer"
 
-pub fn ENetPacketPeer.from_raw(raw: std.ffi.MutPtr<u8>) -> ENetPacketPeer { ENetPacketPeer { raw } }
+pub fn ENetPacketPeer.from_id(id: u64) -> ENetPacketPeer { ENetPacketPeer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ENetPacketPeer.none() -> ENetPacketPeer { ENetPacketPeer { raw: std.ffi.MutPtr.null() } }
-pub fn ENetPacketPeer.is_null(obj: ENetPacketPeer) -> bool { obj.raw.is_null() }
-pub fn ENetPacketPeer.as_gd(obj: ENetPacketPeer) -> Gd<ENetPacketPeer> { Gd.from_raw(obj.raw) }
-pub fn ENetPacketPeer.from_gd(handle: Gd<ENetPacketPeer>) -> ENetPacketPeer { ENetPacketPeer { raw: handle.raw } }
+pub fn ENetPacketPeer.none() -> ENetPacketPeer { ENetPacketPeer { id: 0 } }
+pub fn ENetPacketPeer.is_null(obj: ENetPacketPeer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ENetPacketPeer.is_alive(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ENetPacketPeer.as_gd(obj: ENetPacketPeer) -> Gd<ENetPacketPeer> { Gd.from_id(obj.id) }
+pub fn ENetPacketPeer.from_gd(handle: Gd<ENetPacketPeer>) -> ENetPacketPeer { ENetPacketPeer { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ENetPacketPeer.retain(obj: ENetPacketPeer) -> Ref<ENetPacketPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ENetPacketPeer` if it is one.
 pub fn ENetPacketPeer.downcast(obj: Object) -> Option<ENetPacketPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ENetPacketPeer") { .Some(ENetPacketPeer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ENetPacketPeer") { .Some(ENetPacketPeer { id: obj.id }) } else { .None }
 }
-pub fn ENetPacketPeer.as_packet_peer(obj: ENetPacketPeer) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn ENetPacketPeer.as_ref_counted(obj: ENetPacketPeer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ENetPacketPeer.as_object(obj: ENetPacketPeer) -> Object { Object { raw: obj.raw } }
+pub fn ENetPacketPeer.as_packet_peer(obj: ENetPacketPeer) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn ENetPacketPeer.as_ref_counted(obj: ENetPacketPeer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ENetPacketPeer.as_object(obj: ENetPacketPeer) -> Object { Object { id: obj.id } }
 
 impl IsObject for ENetPacketPeer { fn to_object(x: ENetPacketPeer) -> Object { ENetPacketPeer.as_object(x) } }
 impl GodotType for ENetPacketPeer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ENetPacketPeer" }
-    fn to_variant(x: ENetPacketPeer) -> Variant { .Object(ENetPacketPeer.as_object(x)) }
+    fn to_variant(move x: ENetPacketPeer) -> Variant { .Object(ENetPacketPeer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ENetPacketPeer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ENetPacketPeer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ENetPacketPeer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -71,31 +76,31 @@ pub const ENET_PACKET_PEER_PEER_PACKET_THROTTLE_DECELERATION: i64 = 12
 pub const ENET_PACKET_PEER_PEER_PACKET_THROTTLE_INTERVAL: i64 = 13
 pub fn ENetPacketPeer.peer_disconnect(obj: ENetPacketPeer, data: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("peer_disconnect").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), data)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, data)
 }
 pub fn ENetPacketPeer.peer_disconnect_later(obj: ENetPacketPeer, data: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("peer_disconnect_later").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), data)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, data)
 }
 pub fn ENetPacketPeer.peer_disconnect_now(obj: ENetPacketPeer, data: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("peer_disconnect_now").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), data)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, data)
 }
 pub fn ENetPacketPeer.ping(obj: ENetPacketPeer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("ping").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.ping_interval(obj: ENetPacketPeer, ping_interval: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("ping_interval").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), ping_interval)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, ping_interval)
 }
 pub fn ENetPacketPeer.reset(obj: ENetPacketPeer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("reset").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.send(obj: ENetPacketPeer, channel: i64, packet: Vec<u8>, flags: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("send").view_of(), 120522849)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channel)
     push_value_packed_byte_array(packet)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -104,7 +109,7 @@ pub fn ENetPacketPeer.send(obj: ENetPacketPeer, channel: i64, packet: Vec<u8>, f
 }
 pub fn ENetPacketPeer.throttle_configure(obj: ENetPacketPeer, interval: i64, acceleration: i64, deceleration: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("throttle_configure").view_of(), 1649997291)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(interval)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(acceleration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(deceleration)
@@ -112,7 +117,7 @@ pub fn ENetPacketPeer.throttle_configure(obj: ENetPacketPeer, interval: i64, acc
 }
 pub fn ENetPacketPeer.set_timeout(obj: ENetPacketPeer, timeout: i64, timeout_min: i64, timeout_max: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("set_timeout").view_of(), 1649997291)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(timeout)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(timeout_min)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(timeout_max)
@@ -120,49 +125,49 @@ pub fn ENetPacketPeer.set_timeout(obj: ENetPacketPeer, timeout: i64, timeout_min
 }
 pub fn ENetPacketPeer.get_packet_flags(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_packet_flags").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.get_remote_address(obj: ENetPacketPeer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_remote_address").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn ENetPacketPeer.get_remote_port(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_remote_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.get_statistic(obj: ENetPacketPeer, statistic: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_statistic").view_of(), 1642578323)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(statistic)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn ENetPacketPeer.get_state(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_state").view_of(), 711068532)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.get_channels(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("get_channels").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ENetPacketPeer.is_active(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ENetPacketPeer").view_of(), std.bytes.of_str("is_active").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 
 // Inherited from PacketPeer.
-pub fn ENetPacketPeer.get_var(obj: ENetPacketPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn ENetPacketPeer.put_var(obj: ENetPacketPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn ENetPacketPeer.get_packet(obj: ENetPacketPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.put_packet(obj: ENetPacketPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn ENetPacketPeer.get_packet_error(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.get_available_packet_count(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.get_encode_buffer_max_size(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.set_encode_buffer_max_size(obj: ENetPacketPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn ENetPacketPeer.get_var(obj: ENetPacketPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn ENetPacketPeer.put_var(obj: ENetPacketPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn ENetPacketPeer.get_packet(obj: ENetPacketPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn ENetPacketPeer.put_packet(obj: ENetPacketPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn ENetPacketPeer.get_packet_error(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn ENetPacketPeer.get_available_packet_count(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn ENetPacketPeer.get_encode_buffer_max_size(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn ENetPacketPeer.set_encode_buffer_max_size(obj: ENetPacketPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn ENetPacketPeer.init_ref(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.reference(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.unreference(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ENetPacketPeer.get_reference_count(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ENetPacketPeer.init_ref(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ENetPacketPeer.reference(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ENetPacketPeer.unreference(obj: ENetPacketPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ENetPacketPeer.get_reference_count(obj: ENetPacketPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

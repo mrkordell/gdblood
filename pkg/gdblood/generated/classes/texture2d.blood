@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Texture2D` (inherits `Texture`).
 @derive(Copy)
 pub struct Texture2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TEXTURE2D: str = "Texture2D"
 
-pub fn Texture2D.from_raw(raw: std.ffi.MutPtr<u8>) -> Texture2D { Texture2D { raw } }
+pub fn Texture2D.from_id(id: u64) -> Texture2D { Texture2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Texture2D.none() -> Texture2D { Texture2D { raw: std.ffi.MutPtr.null() } }
-pub fn Texture2D.is_null(obj: Texture2D) -> bool { obj.raw.is_null() }
-pub fn Texture2D.as_gd(obj: Texture2D) -> Gd<Texture2D> { Gd.from_raw(obj.raw) }
-pub fn Texture2D.from_gd(handle: Gd<Texture2D>) -> Texture2D { Texture2D { raw: handle.raw } }
+pub fn Texture2D.none() -> Texture2D { Texture2D { id: 0 } }
+pub fn Texture2D.is_null(obj: Texture2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Texture2D.is_alive(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Texture2D.as_gd(obj: Texture2D) -> Gd<Texture2D> { Gd.from_id(obj.id) }
+pub fn Texture2D.from_gd(handle: Gd<Texture2D>) -> Texture2D { Texture2D { id: handle.id } }
 pub fn Texture2D.new() -> Ref<Texture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Texture2D")
-    adopt_ref(Texture2D.from_raw(_raw), _raw)
+    let _id = construct_id("Texture2D")
+    adopt_ref(Texture2D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Texture2D.retain(obj: Texture2D) -> Ref<Texture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Texture2D` if it is one.
 pub fn Texture2D.downcast(obj: Object) -> Option<Texture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Texture2D") { .Some(Texture2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Texture2D") { .Some(Texture2D { id: obj.id }) } else { .None }
 }
-pub fn Texture2D.as_texture(obj: Texture2D) -> Texture { Texture { raw: obj.raw } }
-pub fn Texture2D.as_resource(obj: Texture2D) -> Resource { Resource { raw: obj.raw } }
-pub fn Texture2D.as_ref_counted(obj: Texture2D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Texture2D.as_object(obj: Texture2D) -> Object { Object { raw: obj.raw } }
+pub fn Texture2D.as_texture(obj: Texture2D) -> Texture { Texture { id: obj.id } }
+pub fn Texture2D.as_resource(obj: Texture2D) -> Resource { Resource { id: obj.id } }
+pub fn Texture2D.as_ref_counted(obj: Texture2D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Texture2D.as_object(obj: Texture2D) -> Object { Object { id: obj.id } }
 
 /// `Texture2D`, or a class that extends it.
 pub trait IsTexture2D { fn to_texture2d(x: Self) -> Texture2D }
@@ -44,9 +49,9 @@ impl IsObject for Texture2D { fn to_object(x: Texture2D) -> Object { Texture2D.a
 impl GodotType for Texture2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Texture2D" }
-    fn to_variant(x: Texture2D) -> Variant { .Object(Texture2D.as_object(x)) }
+    fn to_variant(move x: Texture2D) -> Variant { .Object(Texture2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Texture2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Texture2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Texture2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -63,37 +68,37 @@ pub const VIRTUAL_HASH_TEXTURE2D_DRAW_RECT: u32 = 3819628907
 pub const VIRTUAL_HASH_TEXTURE2D_DRAW_RECT_REGION: u32 = 4094143664
 pub fn Texture2D.get_format(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_format").view_of(), 3847873762)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Texture2D.get_mipmap_count(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_mipmap_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Texture2D.get_width(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_width").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Texture2D.get_height(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_height").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Texture2D.get_size(obj: Texture2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Texture2D.has_alpha(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("has_alpha").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Texture2D.has_mipmaps(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("has_mipmaps").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Texture2D.draw(obj: Texture2D, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("draw").view_of(), 2729649137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(position.x, position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
@@ -102,7 +107,7 @@ pub fn Texture2D.draw(obj: Texture2D, canvas_item: RID, position: Vector2, modul
 }
 pub fn Texture2D.draw_rect(obj: Texture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("draw_rect").view_of(), 3499451691)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -113,7 +118,7 @@ pub fn Texture2D.draw_rect(obj: Texture2D, canvas_item: RID, rect: Rect2, tile: 
 }
 pub fn Texture2D.draw_rect_region(obj: Texture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("draw_rect_region").view_of(), 2963678660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -126,17 +131,13 @@ pub fn Texture2D.draw_rect_region(obj: Texture2D, canvas_item: RID, rect: Rect2,
 }
 pub fn Texture2D.get_image(obj: Texture2D) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("get_image").view_of(), 4190603485)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Image.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
 }
 pub fn Texture2D.create_placeholder(obj: Texture2D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Texture2D").view_of(), std.bytes.of_str("create_placeholder").view_of(), 121922552)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Texture2D.on_changed<T: Class + std.Storable + std.Portable>(obj: Texture2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Texture2D.as_object(obj), "Texture2D", "changed", me, handler.name, flags) }
 pub fn Texture2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Texture2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Texture2D.as_object(obj), "Texture2D", "setup_local_to_scene_requested", me, handler.name, flags) }
@@ -144,33 +145,33 @@ pub fn Texture2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn Texture2D.set_path(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Texture2D.take_over_path(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Texture2D.get_path(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.set_path_cache(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Texture2D.set_name(obj: Texture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Texture2D.get_name(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.get_rid(obj: Texture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.set_local_to_scene(obj: Texture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Texture2D.is_local_to_scene(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.get_local_scene(obj: Texture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.setup_local_to_scene(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.reset_state(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.set_id_for_path(obj: Texture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Texture2D.get_id_for_path(obj: Texture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Texture2D.is_built_in(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.set_scene_unique_id(obj: Texture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Texture2D.get_scene_unique_id(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.emit_changed(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Texture2D.duplicate(obj: Texture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Texture2D.duplicate_deep(obj: Texture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Texture2D.copy_from_resource<A0: IsResource>(obj: Texture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Texture2D.set_path(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Texture2D.take_over_path(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Texture2D.get_path(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Texture2D.set_path_cache(obj: Texture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Texture2D.set_name(obj: Texture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Texture2D.get_name(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Texture2D.get_rid(obj: Texture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Texture2D.set_local_to_scene(obj: Texture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Texture2D.is_local_to_scene(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Texture2D.get_local_scene(obj: Texture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Texture2D.setup_local_to_scene(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Texture2D.reset_state(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Texture2D.set_id_for_path(obj: Texture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Texture2D.get_id_for_path(obj: Texture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Texture2D.is_built_in(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Texture2D.set_scene_unique_id(obj: Texture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Texture2D.get_scene_unique_id(obj: Texture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Texture2D.emit_changed(obj: Texture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Texture2D.duplicate(obj: Texture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Texture2D.duplicate_deep(obj: Texture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Texture2D.copy_from_resource<A0: IsResource>(obj: Texture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Texture2D.init_ref(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Texture2D.reference(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Texture2D.unreference(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Texture2D.get_reference_count(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Texture2D.init_ref(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Texture2D.reference(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Texture2D.unreference(obj: Texture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Texture2D.get_reference_count(obj: Texture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `Texture2D._get_image()`.
 @inline(always)
@@ -179,8 +180,8 @@ pub fn Members.texture2d_get_image<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> Option<Ref<Image>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if body(Instance { handle: m.instance }) is .Some(_result) {
-            gdblood_sys.GdExtensionDispatch.frame_return_ref(optional_pointer(_result.object.raw))
+        if body(running_instance(m.instance)) is .Some(_result) {
+            gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
     }
@@ -194,7 +195,7 @@ pub fn Members.texture2d_get_format<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Texture2D", "_get_format", VIRTUAL_HASH_TEXTURE2D_GET_FORMAT)
 }
@@ -206,7 +207,7 @@ pub fn Members.texture2d_get_mipmap_count<T: Class + std.Storable + std.Portable
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Texture2D", "_get_mipmap_count", VIRTUAL_HASH_TEXTURE2D_GET_MIPMAP_COUNT)
 }
@@ -218,7 +219,7 @@ pub fn Members.texture2d_get_width<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Texture2D", "_get_width", VIRTUAL_HASH_TEXTURE2D_GET_WIDTH)
 }
@@ -230,7 +231,7 @@ pub fn Members.texture2d_get_height<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Texture2D", "_get_height", VIRTUAL_HASH_TEXTURE2D_GET_HEIGHT)
 }
@@ -244,7 +245,7 @@ pub fn Members.texture2d_is_pixel_opaque<T: Class + std.Storable + std.Portable>
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(1)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }, _a0, _a1) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0, _a1) { 1 } else { 0 })
     }
     match_virtual(mut m, "Texture2D", "_is_pixel_opaque", VIRTUAL_HASH_TEXTURE2D_IS_PIXEL_OPAQUE)
 }
@@ -256,7 +257,7 @@ pub fn Members.texture2d_has_alpha<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "Texture2D", "_has_alpha", VIRTUAL_HASH_TEXTURE2D_HAS_ALPHA)
 }
@@ -268,7 +269,7 @@ pub fn Members.texture2d_has_mipmaps<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "Texture2D", "_has_mipmaps", VIRTUAL_HASH_TEXTURE2D_HAS_MIPMAPS)
 }
@@ -286,7 +287,7 @@ pub fn Members.texture2d_draw<T: Class + std.Storable + std.Portable>(
         gdblood_sys.GdExtensionDispatch.frame_arg_pod(2, 16)
         let _a2 = last_color()
         let _a3 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(3) != 0
-        body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3)
+        body(running_instance(m.instance), _a0, _a1, _a2, _a3)
     }
     match_virtual(mut m, "Texture2D", "_draw", VIRTUAL_HASH_TEXTURE2D_DRAW)
 }
@@ -305,7 +306,7 @@ pub fn Members.texture2d_draw_rect<T: Class + std.Storable + std.Portable>(
         gdblood_sys.GdExtensionDispatch.frame_arg_pod(3, 16)
         let _a3 = last_color()
         let _a4 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(4) != 0
-        body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3, _a4)
+        body(running_instance(m.instance), _a0, _a1, _a2, _a3, _a4)
     }
     match_virtual(mut m, "Texture2D", "_draw_rect", VIRTUAL_HASH_TEXTURE2D_DRAW_RECT)
 }
@@ -326,7 +327,7 @@ pub fn Members.texture2d_draw_rect_region<T: Class + std.Storable + std.Portable
         let _a3 = last_color()
         let _a4 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(4) != 0
         let _a5 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(5) != 0
-        body(Instance { handle: m.instance }, _a0, _a1, _a2, _a3, _a4, _a5)
+        body(running_instance(m.instance), _a0, _a1, _a2, _a3, _a4, _a5)
     }
     match_virtual(mut m, "Texture2D", "_draw_rect_region", VIRTUAL_HASH_TEXTURE2D_DRAW_RECT_REGION)
 }

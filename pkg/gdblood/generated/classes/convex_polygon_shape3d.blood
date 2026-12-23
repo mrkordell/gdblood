@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ConvexPolygonShape3D` (inherits `Shape3D`).
 @derive(Copy)
 pub struct ConvexPolygonShape3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CONVEX_POLYGON_SHAPE3D: str = "ConvexPolygonShape3D"
 
-pub fn ConvexPolygonShape3D.from_raw(raw: std.ffi.MutPtr<u8>) -> ConvexPolygonShape3D { ConvexPolygonShape3D { raw } }
+pub fn ConvexPolygonShape3D.from_id(id: u64) -> ConvexPolygonShape3D { ConvexPolygonShape3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ConvexPolygonShape3D.none() -> ConvexPolygonShape3D { ConvexPolygonShape3D { raw: std.ffi.MutPtr.null() } }
-pub fn ConvexPolygonShape3D.is_null(obj: ConvexPolygonShape3D) -> bool { obj.raw.is_null() }
-pub fn ConvexPolygonShape3D.as_gd(obj: ConvexPolygonShape3D) -> Gd<ConvexPolygonShape3D> { Gd.from_raw(obj.raw) }
-pub fn ConvexPolygonShape3D.from_gd(handle: Gd<ConvexPolygonShape3D>) -> ConvexPolygonShape3D { ConvexPolygonShape3D { raw: handle.raw } }
+pub fn ConvexPolygonShape3D.none() -> ConvexPolygonShape3D { ConvexPolygonShape3D { id: 0 } }
+pub fn ConvexPolygonShape3D.is_null(obj: ConvexPolygonShape3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ConvexPolygonShape3D.is_alive(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ConvexPolygonShape3D.as_gd(obj: ConvexPolygonShape3D) -> Gd<ConvexPolygonShape3D> { Gd.from_id(obj.id) }
+pub fn ConvexPolygonShape3D.from_gd(handle: Gd<ConvexPolygonShape3D>) -> ConvexPolygonShape3D { ConvexPolygonShape3D { id: handle.id } }
 pub fn ConvexPolygonShape3D.new() -> Ref<ConvexPolygonShape3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ConvexPolygonShape3D")
-    adopt_ref(ConvexPolygonShape3D.from_raw(_raw), _raw)
+    let _id = construct_id("ConvexPolygonShape3D")
+    adopt_ref(ConvexPolygonShape3D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ConvexPolygonShape3D.retain(obj: ConvexPolygonShape3D) -> Ref<ConvexPolygonShape3D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ConvexPolygonShape3D` if it is one.
 pub fn ConvexPolygonShape3D.downcast(obj: Object) -> Option<ConvexPolygonShape3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ConvexPolygonShape3D") { .Some(ConvexPolygonShape3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ConvexPolygonShape3D") { .Some(ConvexPolygonShape3D { id: obj.id }) } else { .None }
 }
-pub fn ConvexPolygonShape3D.as_shape3d(obj: ConvexPolygonShape3D) -> Shape3D { Shape3D { raw: obj.raw } }
-pub fn ConvexPolygonShape3D.as_resource(obj: ConvexPolygonShape3D) -> Resource { Resource { raw: obj.raw } }
-pub fn ConvexPolygonShape3D.as_ref_counted(obj: ConvexPolygonShape3D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ConvexPolygonShape3D.as_object(obj: ConvexPolygonShape3D) -> Object { Object { raw: obj.raw } }
+pub fn ConvexPolygonShape3D.as_shape3d(obj: ConvexPolygonShape3D) -> Shape3D { Shape3D { id: obj.id } }
+pub fn ConvexPolygonShape3D.as_resource(obj: ConvexPolygonShape3D) -> Resource { Resource { id: obj.id } }
+pub fn ConvexPolygonShape3D.as_ref_counted(obj: ConvexPolygonShape3D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ConvexPolygonShape3D.as_object(obj: ConvexPolygonShape3D) -> Object { Object { id: obj.id } }
 
 impl IsShape3D for ConvexPolygonShape3D { fn to_shape3d(x: ConvexPolygonShape3D) -> Shape3D { ConvexPolygonShape3D.as_shape3d(x) } }
 impl IsResource for ConvexPolygonShape3D { fn to_resource(x: ConvexPolygonShape3D) -> Resource { ConvexPolygonShape3D.as_resource(x) } }
@@ -41,22 +46,22 @@ impl IsObject for ConvexPolygonShape3D { fn to_object(x: ConvexPolygonShape3D) -
 impl GodotType for ConvexPolygonShape3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ConvexPolygonShape3D" }
-    fn to_variant(x: ConvexPolygonShape3D) -> Variant { .Object(ConvexPolygonShape3D.as_object(x)) }
+    fn to_variant(move x: ConvexPolygonShape3D) -> Variant { .Object(ConvexPolygonShape3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ConvexPolygonShape3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ConvexPolygonShape3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ConvexPolygonShape3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn ConvexPolygonShape3D.set_points(obj: ConvexPolygonShape3D, points: Vec<Vector3>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConvexPolygonShape3D").view_of(), std.bytes.of_str("set_points").view_of(), 334873810)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector3_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(36)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ConvexPolygonShape3D.get_points(obj: ConvexPolygonShape3D) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConvexPolygonShape3D").view_of(), std.bytes.of_str("get_points").view_of(), 497664490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(36)
     let _value = read_variant_packed_vector3_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -66,37 +71,37 @@ pub fn ConvexPolygonShape3D.on_changed<T: Class + std.Storable + std.Portable>(o
 pub fn ConvexPolygonShape3D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: ConvexPolygonShape3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ConvexPolygonShape3D.as_object(obj), "ConvexPolygonShape3D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Shape3D.
-pub fn ConvexPolygonShape3D.set_custom_solver_bias(obj: ConvexPolygonShape3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape3D.set_custom_solver_bias(Shape3D.from_raw(obj.raw), bias) }
-pub fn ConvexPolygonShape3D.get_custom_solver_bias(obj: ConvexPolygonShape3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_custom_solver_bias(Shape3D.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.set_margin(obj: ConvexPolygonShape3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape3D.set_margin(Shape3D.from_raw(obj.raw), margin) }
-pub fn ConvexPolygonShape3D.get_margin(obj: ConvexPolygonShape3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_margin(Shape3D.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.get_debug_mesh(obj: ConvexPolygonShape3D) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_debug_mesh(Shape3D.from_raw(obj.raw)) }
+pub fn ConvexPolygonShape3D.set_custom_solver_bias(obj: ConvexPolygonShape3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape3D.set_custom_solver_bias(Shape3D.from_id(obj.id), bias) }
+pub fn ConvexPolygonShape3D.get_custom_solver_bias(obj: ConvexPolygonShape3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_custom_solver_bias(Shape3D.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.set_margin(obj: ConvexPolygonShape3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { Shape3D.set_margin(Shape3D.from_id(obj.id), margin) }
+pub fn ConvexPolygonShape3D.get_margin(obj: ConvexPolygonShape3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_margin(Shape3D.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.get_debug_mesh(obj: ConvexPolygonShape3D) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } { Shape3D.get_debug_mesh(Shape3D.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn ConvexPolygonShape3D.set_path(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn ConvexPolygonShape3D.take_over_path(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn ConvexPolygonShape3D.get_path(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.set_path_cache(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn ConvexPolygonShape3D.set_name(obj: ConvexPolygonShape3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn ConvexPolygonShape3D.get_name(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.get_rid(obj: ConvexPolygonShape3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.set_local_to_scene(obj: ConvexPolygonShape3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn ConvexPolygonShape3D.is_local_to_scene(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.get_local_scene(obj: ConvexPolygonShape3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.setup_local_to_scene(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.reset_state(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.set_id_for_path(obj: ConvexPolygonShape3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn ConvexPolygonShape3D.get_id_for_path(obj: ConvexPolygonShape3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn ConvexPolygonShape3D.is_built_in(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.set_scene_unique_id(obj: ConvexPolygonShape3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn ConvexPolygonShape3D.get_scene_unique_id(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.emit_changed(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.duplicate(obj: ConvexPolygonShape3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn ConvexPolygonShape3D.duplicate_deep(obj: ConvexPolygonShape3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn ConvexPolygonShape3D.copy_from_resource<A0: IsResource>(obj: ConvexPolygonShape3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn ConvexPolygonShape3D.set_path(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn ConvexPolygonShape3D.take_over_path(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn ConvexPolygonShape3D.get_path(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.set_path_cache(obj: ConvexPolygonShape3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn ConvexPolygonShape3D.set_name(obj: ConvexPolygonShape3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn ConvexPolygonShape3D.get_name(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.get_rid(obj: ConvexPolygonShape3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.set_local_to_scene(obj: ConvexPolygonShape3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn ConvexPolygonShape3D.is_local_to_scene(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.get_local_scene(obj: ConvexPolygonShape3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.setup_local_to_scene(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.reset_state(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.set_id_for_path(obj: ConvexPolygonShape3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn ConvexPolygonShape3D.get_id_for_path(obj: ConvexPolygonShape3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn ConvexPolygonShape3D.is_built_in(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.set_scene_unique_id(obj: ConvexPolygonShape3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn ConvexPolygonShape3D.get_scene_unique_id(obj: ConvexPolygonShape3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.emit_changed(obj: ConvexPolygonShape3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.duplicate(obj: ConvexPolygonShape3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn ConvexPolygonShape3D.duplicate_deep(obj: ConvexPolygonShape3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn ConvexPolygonShape3D.copy_from_resource<A0: IsResource>(obj: ConvexPolygonShape3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn ConvexPolygonShape3D.init_ref(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.reference(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.unreference(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ConvexPolygonShape3D.get_reference_count(obj: ConvexPolygonShape3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ConvexPolygonShape3D.init_ref(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.reference(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.unreference(obj: ConvexPolygonShape3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ConvexPolygonShape3D.get_reference_count(obj: ConvexPolygonShape3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

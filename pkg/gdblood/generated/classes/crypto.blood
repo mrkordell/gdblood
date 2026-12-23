@@ -6,46 +6,51 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Crypto` (inherits `RefCounted`).
 @derive(Copy)
 pub struct Crypto {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CRYPTO: str = "Crypto"
 
-pub fn Crypto.from_raw(raw: std.ffi.MutPtr<u8>) -> Crypto { Crypto { raw } }
+pub fn Crypto.from_id(id: u64) -> Crypto { Crypto { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Crypto.none() -> Crypto { Crypto { raw: std.ffi.MutPtr.null() } }
-pub fn Crypto.is_null(obj: Crypto) -> bool { obj.raw.is_null() }
-pub fn Crypto.as_gd(obj: Crypto) -> Gd<Crypto> { Gd.from_raw(obj.raw) }
-pub fn Crypto.from_gd(handle: Gd<Crypto>) -> Crypto { Crypto { raw: handle.raw } }
+pub fn Crypto.none() -> Crypto { Crypto { id: 0 } }
+pub fn Crypto.is_null(obj: Crypto) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Crypto.is_alive(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Crypto.as_gd(obj: Crypto) -> Gd<Crypto> { Gd.from_id(obj.id) }
+pub fn Crypto.from_gd(handle: Gd<Crypto>) -> Crypto { Crypto { id: handle.id } }
 pub fn Crypto.new() -> Ref<Crypto> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Crypto")
-    adopt_ref(Crypto.from_raw(_raw), _raw)
+    let _id = construct_id("Crypto")
+    adopt_ref(Crypto.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Crypto.retain(obj: Crypto) -> Ref<Crypto> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Crypto` if it is one.
 pub fn Crypto.downcast(obj: Object) -> Option<Crypto> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Crypto") { .Some(Crypto { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Crypto") { .Some(Crypto { id: obj.id }) } else { .None }
 }
-pub fn Crypto.as_ref_counted(obj: Crypto) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Crypto.as_object(obj: Crypto) -> Object { Object { raw: obj.raw } }
+pub fn Crypto.as_ref_counted(obj: Crypto) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Crypto.as_object(obj: Crypto) -> Object { Object { id: obj.id } }
 
 impl IsObject for Crypto { fn to_object(x: Crypto) -> Object { Crypto.as_object(x) } }
 impl GodotType for Crypto {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Crypto" }
-    fn to_variant(x: Crypto) -> Variant { .Object(Crypto.as_object(x)) }
+    fn to_variant(move x: Crypto) -> Variant { .Object(Crypto.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Crypto> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Crypto.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Crypto.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Crypto.generate_random_bytes(obj: Crypto, size: i64) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("generate_random_bytes").view_of(), 47165747)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
@@ -54,34 +59,30 @@ pub fn Crypto.generate_random_bytes(obj: Crypto, size: i64) -> Vec<u8> needs { g
 }
 pub fn Crypto.generate_rsa(obj: Crypto, size: i64) -> Option<Ref<CryptoKey>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("generate_rsa").view_of(), 1237515462)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(CryptoKey.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(CryptoKey.from_id(_id), _id)) }
 }
 pub fn Crypto.generate_self_signed_certificate<A0: IsCryptoKey>(obj: Crypto, key: A0, issuer_name: str = "CN=myserver,O=myorganisation,C=IT", not_before: str = "20140101000000", not_after: str = "20340101000000") -> Option<Ref<X509Certificate>> needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("generate_self_signed_certificate").view_of(), 492266173)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(issuer_name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(not_before).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(not_after).view_of())
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(X509Certificate.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(X509Certificate.from_id(_id), _id)) }
 }
 pub fn Crypto.sign<A2: IsCryptoKey>(obj: Crypto, hash_type: i64, hash: Vec<u8>, key: A2) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("sign").view_of(), 1673662703)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hash_type)
     push_value_packed_byte_array(hash)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -90,20 +91,20 @@ pub fn Crypto.sign<A2: IsCryptoKey>(obj: Crypto, hash_type: i64, hash: Vec<u8>, 
 pub fn Crypto.verify<A3: IsCryptoKey>(obj: Crypto, hash_type: i64, hash: Vec<u8>, signature: Vec<u8>, key: A3) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("verify").view_of(), 2805902225)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hash_type)
     push_value_packed_byte_array(hash)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     push_value_packed_byte_array(signature)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Crypto.encrypt<A0: IsCryptoKey>(obj: Crypto, key: A0, plaintext: Vec<u8>) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("encrypt").view_of(), 2361793670)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
     push_value_packed_byte_array(plaintext)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
@@ -114,8 +115,8 @@ pub fn Crypto.encrypt<A0: IsCryptoKey>(obj: Crypto, key: A0, plaintext: Vec<u8>)
 pub fn Crypto.decrypt<A0: IsCryptoKey>(obj: Crypto, key: A0, ciphertext: Vec<u8>) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _key = IsCryptoKey.to_crypto_key(key)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("decrypt").view_of(), 2361793670)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_key.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_key.id)
     push_value_packed_byte_array(ciphertext)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
@@ -125,7 +126,7 @@ pub fn Crypto.decrypt<A0: IsCryptoKey>(obj: Crypto, key: A0, ciphertext: Vec<u8>
 }
 pub fn Crypto.hmac_digest(obj: Crypto, hash_type: i64, key: Vec<u8>, msg: Vec<u8>) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("hmac_digest").view_of(), 2368951203)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(hash_type)
     push_value_packed_byte_array(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -138,7 +139,7 @@ pub fn Crypto.hmac_digest(obj: Crypto, hash_type: i64, key: Vec<u8>, msg: Vec<u8
 }
 pub fn Crypto.constant_time_compare(obj: Crypto, trusted: Vec<u8>, received: Vec<u8>) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Crypto").view_of(), std.bytes.of_str("constant_time_compare").view_of(), 1024142237)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(trusted)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     push_value_packed_byte_array(received)
@@ -147,7 +148,7 @@ pub fn Crypto.constant_time_compare(obj: Crypto, trusted: Vec<u8>, received: Vec
 }
 
 // Inherited from RefCounted.
-pub fn Crypto.init_ref(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Crypto.reference(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Crypto.unreference(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Crypto.get_reference_count(obj: Crypto) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Crypto.init_ref(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Crypto.reference(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Crypto.unreference(obj: Crypto) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Crypto.get_reference_count(obj: Crypto) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,46 +6,51 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ConfigFile` (inherits `RefCounted`).
 @derive(Copy)
 pub struct ConfigFile {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CONFIG_FILE: str = "ConfigFile"
 
-pub fn ConfigFile.from_raw(raw: std.ffi.MutPtr<u8>) -> ConfigFile { ConfigFile { raw } }
+pub fn ConfigFile.from_id(id: u64) -> ConfigFile { ConfigFile { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ConfigFile.none() -> ConfigFile { ConfigFile { raw: std.ffi.MutPtr.null() } }
-pub fn ConfigFile.is_null(obj: ConfigFile) -> bool { obj.raw.is_null() }
-pub fn ConfigFile.as_gd(obj: ConfigFile) -> Gd<ConfigFile> { Gd.from_raw(obj.raw) }
-pub fn ConfigFile.from_gd(handle: Gd<ConfigFile>) -> ConfigFile { ConfigFile { raw: handle.raw } }
+pub fn ConfigFile.none() -> ConfigFile { ConfigFile { id: 0 } }
+pub fn ConfigFile.is_null(obj: ConfigFile) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ConfigFile.is_alive(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ConfigFile.as_gd(obj: ConfigFile) -> Gd<ConfigFile> { Gd.from_id(obj.id) }
+pub fn ConfigFile.from_gd(handle: Gd<ConfigFile>) -> ConfigFile { ConfigFile { id: handle.id } }
 pub fn ConfigFile.new() -> Ref<ConfigFile> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ConfigFile")
-    adopt_ref(ConfigFile.from_raw(_raw), _raw)
+    let _id = construct_id("ConfigFile")
+    adopt_ref(ConfigFile.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ConfigFile.retain(obj: ConfigFile) -> Ref<ConfigFile> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ConfigFile` if it is one.
 pub fn ConfigFile.downcast(obj: Object) -> Option<ConfigFile> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ConfigFile") { .Some(ConfigFile { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ConfigFile") { .Some(ConfigFile { id: obj.id }) } else { .None }
 }
-pub fn ConfigFile.as_ref_counted(obj: ConfigFile) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ConfigFile.as_object(obj: ConfigFile) -> Object { Object { raw: obj.raw } }
+pub fn ConfigFile.as_ref_counted(obj: ConfigFile) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ConfigFile.as_object(obj: ConfigFile) -> Object { Object { id: obj.id } }
 
 impl IsObject for ConfigFile { fn to_object(x: ConfigFile) -> Object { ConfigFile.as_object(x) } }
 impl GodotType for ConfigFile {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ConfigFile" }
-    fn to_variant(x: ConfigFile) -> Variant { .Object(ConfigFile.as_object(x)) }
+    fn to_variant(move x: ConfigFile) -> Variant { .Object(ConfigFile.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ConfigFile> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ConfigFile.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ConfigFile.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn ConfigFile.set_value(obj: ConfigFile, section: str, key: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("set_value").view_of(), 2504492430)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(key).view_of())
     push_value_variant(value)
@@ -54,7 +59,7 @@ pub fn ConfigFile.set_value(obj: ConfigFile, section: str, key: str, value: Vari
 }
 pub fn ConfigFile.get_value(obj: ConfigFile, section: str, key: str, default: Variant = Variant.Nil) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("get_value").view_of(), 89809366)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(key).view_of())
     push_value_variant(default)
@@ -64,20 +69,20 @@ pub fn ConfigFile.get_value(obj: ConfigFile, section: str, key: str, default: Va
 }
 pub fn ConfigFile.has_section(obj: ConfigFile, section: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("has_section").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ConfigFile.has_section_key(obj: ConfigFile, section: str, key: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("has_section_key").view_of(), 820780508)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(key).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn ConfigFile.get_sections(obj: ConfigFile) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("get_sections").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -85,7 +90,7 @@ pub fn ConfigFile.get_sections(obj: ConfigFile) -> Vec<str> needs { gdblood_sys.
 }
 pub fn ConfigFile.get_section_keys(obj: ConfigFile, section: str) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("get_section_keys").view_of(), 4291131558)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
@@ -94,44 +99,44 @@ pub fn ConfigFile.get_section_keys(obj: ConfigFile, section: str) -> Vec<str> ne
 }
 pub fn ConfigFile.erase_section(obj: ConfigFile, section: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("erase_section").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ConfigFile.erase_section_key(obj: ConfigFile, section: str, key: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("erase_section_key").view_of(), 3186203200)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(section).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(key).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ConfigFile.load(obj: ConfigFile, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("load").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ConfigFile.parse(obj: ConfigFile, data: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("parse").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(data).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ConfigFile.save(obj: ConfigFile, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("save").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ConfigFile.encode_to_text(obj: ConfigFile) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("encode_to_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn ConfigFile.load_encrypted(obj: ConfigFile, path: str, key: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("load_encrypted").view_of(), 887037711)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     push_value_packed_byte_array(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -139,14 +144,14 @@ pub fn ConfigFile.load_encrypted(obj: ConfigFile, path: str, key: Vec<u8>) -> i6
 }
 pub fn ConfigFile.load_encrypted_pass(obj: ConfigFile, path: str, password: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("load_encrypted_pass").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(password).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ConfigFile.save_encrypted(obj: ConfigFile, path: str, key: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("save_encrypted").view_of(), 887037711)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     push_value_packed_byte_array(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -154,18 +159,18 @@ pub fn ConfigFile.save_encrypted(obj: ConfigFile, path: str, key: Vec<u8>) -> i6
 }
 pub fn ConfigFile.save_encrypted_pass(obj: ConfigFile, path: str, password: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("save_encrypted_pass").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(password).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ConfigFile.clear(obj: ConfigFile) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ConfigFile").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 
 // Inherited from RefCounted.
-pub fn ConfigFile.init_ref(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ConfigFile.reference(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ConfigFile.unreference(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ConfigFile.get_reference_count(obj: ConfigFile) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ConfigFile.init_ref(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ConfigFile.reference(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ConfigFile.unreference(obj: ConfigFile) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ConfigFile.get_reference_count(obj: ConfigFile) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

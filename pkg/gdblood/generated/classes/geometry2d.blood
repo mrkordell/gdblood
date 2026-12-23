@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Geometry2D` (inherits `Object`).
 @derive(Copy)
 pub struct Geometry2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GEOMETRY2D: str = "Geometry2D"
 
-pub fn Geometry2D.from_raw(raw: std.ffi.MutPtr<u8>) -> Geometry2D { Geometry2D { raw } }
+pub fn Geometry2D.from_id(id: u64) -> Geometry2D { Geometry2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Geometry2D.none() -> Geometry2D { Geometry2D { raw: std.ffi.MutPtr.null() } }
-pub fn Geometry2D.is_null(obj: Geometry2D) -> bool { obj.raw.is_null() }
-pub fn Geometry2D.as_gd(obj: Geometry2D) -> Gd<Geometry2D> { Gd.from_raw(obj.raw) }
-pub fn Geometry2D.from_gd(handle: Gd<Geometry2D>) -> Geometry2D { Geometry2D { raw: handle.raw } }
+pub fn Geometry2D.none() -> Geometry2D { Geometry2D { id: 0 } }
+pub fn Geometry2D.is_null(obj: Geometry2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Geometry2D.is_alive(obj: Geometry2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Geometry2D.as_gd(obj: Geometry2D) -> Gd<Geometry2D> { Gd.from_id(obj.id) }
+pub fn Geometry2D.from_gd(handle: Gd<Geometry2D>) -> Geometry2D { Geometry2D { id: handle.id } }
 pub fn Geometry2D.singleton() -> Geometry2D needs { gdblood_sys.GdExtensionDispatch } {
-    Geometry2D.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Geometry2D").view_of()) ?? std.ffi.MutPtr.null())
+    Geometry2D.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Geometry2D").view_of()))
 }
 /// Returns the object as `Geometry2D` if it is one.
 pub fn Geometry2D.downcast(obj: Object) -> Option<Geometry2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Geometry2D") { .Some(Geometry2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Geometry2D") { .Some(Geometry2D { id: obj.id }) } else { .None }
 }
-pub fn Geometry2D.as_object(obj: Geometry2D) -> Object { Object { raw: obj.raw } }
+pub fn Geometry2D.as_object(obj: Geometry2D) -> Object { Object { id: obj.id } }
 
 impl IsObject for Geometry2D { fn to_object(x: Geometry2D) -> Object { Geometry2D.as_object(x) } }
 impl GodotType for Geometry2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Geometry2D" }
-    fn to_variant(x: Geometry2D) -> Variant { .Object(Geometry2D.as_object(x)) }
+    fn to_variant(move x: Geometry2D) -> Variant { .Object(Geometry2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Geometry2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Geometry2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Geometry2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -50,7 +55,7 @@ pub const GEOMETRY2D_END_SQUARE: i64 = 3
 pub const GEOMETRY2D_END_ROUND: i64 = 4
 pub fn Geometry2D.is_point_in_circle(obj: Geometry2D, point: Vector2, circle_position: Vector2, circle_radius: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("is_point_in_circle").view_of(), 2929491703)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(circle_position.x, circle_position.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(circle_radius)
@@ -58,7 +63,7 @@ pub fn Geometry2D.is_point_in_circle(obj: Geometry2D, point: Vector2, circle_pos
 }
 pub fn Geometry2D.segment_intersects_circle(obj: Geometry2D, segment_from: Vector2, segment_to: Vector2, circle_position: Vector2, circle_radius: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("segment_intersects_circle").view_of(), 1356928167)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(segment_from.x, segment_from.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(segment_to.x, segment_to.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(circle_position.x, circle_position.y)
@@ -67,7 +72,7 @@ pub fn Geometry2D.segment_intersects_circle(obj: Geometry2D, segment_from: Vecto
 }
 pub fn Geometry2D.segment_intersects_segment(obj: Geometry2D, from_a: Vector2, to_a: Vector2, from_b: Vector2, to_b: Vector2) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("segment_intersects_segment").view_of(), 2058025344)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from_a.x, from_a.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(to_a.x, to_a.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from_b.x, from_b.y)
@@ -77,7 +82,7 @@ pub fn Geometry2D.segment_intersects_segment(obj: Geometry2D, from_a: Vector2, t
 }
 pub fn Geometry2D.line_intersects_line(obj: Geometry2D, from_a: Vector2, dir_a: Vector2, from_b: Vector2, dir_b: Vector2) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("line_intersects_line").view_of(), 2058025344)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from_a.x, from_a.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(dir_a.x, dir_a.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(from_b.x, from_b.y)
@@ -87,7 +92,7 @@ pub fn Geometry2D.line_intersects_line(obj: Geometry2D, from_a: Vector2, dir_a: 
 }
 pub fn Geometry2D.get_closest_points_between_segments(obj: Geometry2D, p1: Vector2, q1: Vector2, p2: Vector2, q2: Vector2) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("get_closest_points_between_segments").view_of(), 3344690961)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(p1.x, p1.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(q1.x, q1.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(p2.x, p2.y)
@@ -99,7 +104,7 @@ pub fn Geometry2D.get_closest_points_between_segments(obj: Geometry2D, p1: Vecto
 }
 pub fn Geometry2D.get_closest_point_to_segment(obj: Geometry2D, point: Vector2, s1: Vector2, s2: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("get_closest_point_to_segment").view_of(), 4172901909)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(s1.x, s1.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(s2.x, s2.y)
@@ -108,7 +113,7 @@ pub fn Geometry2D.get_closest_point_to_segment(obj: Geometry2D, point: Vector2, 
 }
 pub fn Geometry2D.get_closest_point_to_segment_uncapped(obj: Geometry2D, point: Vector2, s1: Vector2, s2: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("get_closest_point_to_segment_uncapped").view_of(), 4172901909)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(s1.x, s1.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(s2.x, s2.y)
@@ -117,7 +122,7 @@ pub fn Geometry2D.get_closest_point_to_segment_uncapped(obj: Geometry2D, point: 
 }
 pub fn Geometry2D.point_is_inside_triangle(obj: Geometry2D, point: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("point_is_inside_triangle").view_of(), 1025948137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(a.x, a.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(b.x, b.y)
@@ -126,14 +131,14 @@ pub fn Geometry2D.point_is_inside_triangle(obj: Geometry2D, point: Vector2, a: V
 }
 pub fn Geometry2D.is_polygon_clockwise(obj: Geometry2D, polygon: Vec<Vector2>) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("is_polygon_clockwise").view_of(), 1361156557)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Geometry2D.is_point_in_polygon(obj: Geometry2D, point: Vector2, polygon: Vec<Vector2>) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("is_point_in_polygon").view_of(), 738277916)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(point.x, point.y)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
@@ -141,7 +146,7 @@ pub fn Geometry2D.is_point_in_polygon(obj: Geometry2D, point: Vector2, polygon: 
 }
 pub fn Geometry2D.triangulate_polygon(obj: Geometry2D, polygon: Vec<Vector2>) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("triangulate_polygon").view_of(), 1389921771)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
@@ -151,7 +156,7 @@ pub fn Geometry2D.triangulate_polygon(obj: Geometry2D, polygon: Vec<Vector2>) ->
 }
 pub fn Geometry2D.triangulate_delaunay(obj: Geometry2D, points: Vec<Vector2>) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("triangulate_delaunay").view_of(), 1389921771)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
@@ -161,7 +166,7 @@ pub fn Geometry2D.triangulate_delaunay(obj: Geometry2D, points: Vec<Vector2>) ->
 }
 pub fn Geometry2D.convex_hull(obj: Geometry2D, points: Vec<Vector2>) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("convex_hull").view_of(), 2004331998)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(points)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(35)
@@ -171,7 +176,7 @@ pub fn Geometry2D.convex_hull(obj: Geometry2D, points: Vec<Vector2>) -> Vec<Vect
 }
 pub fn Geometry2D.decompose_polygon_in_convex(obj: Geometry2D, polygon: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("decompose_polygon_in_convex").view_of(), 3982393695)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -181,7 +186,7 @@ pub fn Geometry2D.decompose_polygon_in_convex(obj: Geometry2D, polygon: Vec<Vect
 }
 pub fn Geometry2D.merge_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polygon_b: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("merge_polygons").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon_a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon_b)
@@ -193,7 +198,7 @@ pub fn Geometry2D.merge_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polyg
 }
 pub fn Geometry2D.clip_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polygon_b: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("clip_polygons").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon_a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon_b)
@@ -205,7 +210,7 @@ pub fn Geometry2D.clip_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polygo
 }
 pub fn Geometry2D.intersect_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polygon_b: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("intersect_polygons").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon_a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon_b)
@@ -217,7 +222,7 @@ pub fn Geometry2D.intersect_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, p
 }
 pub fn Geometry2D.exclude_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, polygon_b: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("exclude_polygons").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon_a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon_b)
@@ -229,7 +234,7 @@ pub fn Geometry2D.exclude_polygons(obj: Geometry2D, polygon_a: Vec<Vector2>, pol
 }
 pub fn Geometry2D.clip_polyline_with_polygon(obj: Geometry2D, polyline: Vec<Vector2>, polygon: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("clip_polyline_with_polygon").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polyline)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon)
@@ -241,7 +246,7 @@ pub fn Geometry2D.clip_polyline_with_polygon(obj: Geometry2D, polyline: Vec<Vect
 }
 pub fn Geometry2D.intersect_polyline_with_polygon(obj: Geometry2D, polyline: Vec<Vector2>, polygon: Vec<Vector2>) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("intersect_polyline_with_polygon").view_of(), 3637387053)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polyline)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     push_value_packed_vector2_array(polygon)
@@ -253,7 +258,7 @@ pub fn Geometry2D.intersect_polyline_with_polygon(obj: Geometry2D, polyline: Vec
 }
 pub fn Geometry2D.offset_polygon(obj: Geometry2D, polygon: Vec<Vector2>, delta: f64, join_type: i64 = 0) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("offset_polygon").view_of(), 1275354010)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polygon)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delta)
@@ -265,7 +270,7 @@ pub fn Geometry2D.offset_polygon(obj: Geometry2D, polygon: Vec<Vector2>, delta: 
 }
 pub fn Geometry2D.offset_polyline(obj: Geometry2D, polyline: Vec<Vector2>, delta: f64, join_type: i64 = 0, end_type: i64 = 3) -> Vec<Vec<Vector2>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("offset_polyline").view_of(), 2328231778)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(polyline)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delta)
@@ -278,7 +283,7 @@ pub fn Geometry2D.offset_polyline(obj: Geometry2D, polyline: Vec<Vector2>, delta
 }
 pub fn Geometry2D.make_atlas(obj: Geometry2D, sizes: Vec<Vector2>) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("make_atlas").view_of(), 1337682371)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_vector2_array(sizes)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(35)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
@@ -286,7 +291,7 @@ pub fn Geometry2D.make_atlas(obj: Geometry2D, sizes: Vec<Vector2>) -> Held<Vec<D
 }
 pub fn Geometry2D.bresenham_line(obj: Geometry2D, from: Vector2i, to: Vector2i) -> Vec<Vector2i> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Geometry2D").view_of(), std.bytes.of_str("bresenham_line").view_of(), 1989391000)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(from)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     stage_vector2i(to)

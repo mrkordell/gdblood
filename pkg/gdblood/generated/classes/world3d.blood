@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `World3D` (inherits `Resource`).
 @derive(Copy)
 pub struct World3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WORLD3D: str = "World3D"
 
-pub fn World3D.from_raw(raw: std.ffi.MutPtr<u8>) -> World3D { World3D { raw } }
+pub fn World3D.from_id(id: u64) -> World3D { World3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn World3D.none() -> World3D { World3D { raw: std.ffi.MutPtr.null() } }
-pub fn World3D.is_null(obj: World3D) -> bool { obj.raw.is_null() }
-pub fn World3D.as_gd(obj: World3D) -> Gd<World3D> { Gd.from_raw(obj.raw) }
-pub fn World3D.from_gd(handle: Gd<World3D>) -> World3D { World3D { raw: handle.raw } }
+pub fn World3D.none() -> World3D { World3D { id: 0 } }
+pub fn World3D.is_null(obj: World3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn World3D.is_alive(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn World3D.as_gd(obj: World3D) -> Gd<World3D> { Gd.from_id(obj.id) }
+pub fn World3D.from_gd(handle: Gd<World3D>) -> World3D { World3D { id: handle.id } }
 pub fn World3D.new() -> Ref<World3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("World3D")
-    adopt_ref(World3D.from_raw(_raw), _raw)
+    let _id = construct_id("World3D")
+    adopt_ref(World3D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn World3D.retain(obj: World3D) -> Ref<World3D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `World3D` if it is one.
 pub fn World3D.downcast(obj: Object) -> Option<World3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("World3D") { .Some(World3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("World3D") { .Some(World3D { id: obj.id }) } else { .None }
 }
-pub fn World3D.as_resource(obj: World3D) -> Resource { Resource { raw: obj.raw } }
-pub fn World3D.as_ref_counted(obj: World3D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn World3D.as_object(obj: World3D) -> Object { Object { raw: obj.raw } }
+pub fn World3D.as_resource(obj: World3D) -> Resource { Resource { id: obj.id } }
+pub fn World3D.as_ref_counted(obj: World3D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn World3D.as_object(obj: World3D) -> Object { Object { id: obj.id } }
 
 /// `World3D`, or a class that extends it.
 pub trait IsWorld3D { fn to_world3d(x: Self) -> World3D }
@@ -42,98 +47,90 @@ impl IsObject for World3D { fn to_object(x: World3D) -> Object { World3D.as_obje
 impl GodotType for World3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "World3D" }
-    fn to_variant(x: World3D) -> Variant { .Object(World3D.as_object(x)) }
+    fn to_variant(move x: World3D) -> Variant { .Object(World3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<World3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(World3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(World3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn World3D.get_space(obj: World3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_space").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn World3D.get_navigation_map(obj: World3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_navigation_map").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn World3D.get_scenario(obj: World3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_scenario").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn World3D.set_environment<A0: IsEnvironment>(obj: World3D, env: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _env = IsEnvironment.to_environment(env)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("set_environment").view_of(), 4143518816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_env.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _env.id)
 }
 pub fn World3D.get_environment(obj: World3D) -> Option<Ref<Environment>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_environment").view_of(), 3082064660)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Environment.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Environment.from_id(_id), _id)) }
 }
 pub fn World3D.set_fallback_environment<A0: IsEnvironment>(obj: World3D, env: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _env = IsEnvironment.to_environment(env)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("set_fallback_environment").view_of(), 4143518816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_env.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _env.id)
 }
 pub fn World3D.get_fallback_environment(obj: World3D) -> Option<Ref<Environment>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_fallback_environment").view_of(), 3082064660)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Environment.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Environment.from_id(_id), _id)) }
 }
 pub fn World3D.set_camera_attributes<A0: IsCameraAttributes>(obj: World3D, attributes: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _attributes = IsCameraAttributes.to_camera_attributes(attributes)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("set_camera_attributes").view_of(), 2817810567)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_attributes.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _attributes.id)
 }
 pub fn World3D.get_camera_attributes(obj: World3D) -> Option<Ref<CameraAttributes>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_camera_attributes").view_of(), 3921283215)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(CameraAttributes.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(CameraAttributes.from_id(_id), _id)) }
 }
 pub fn World3D.get_direct_space_state(obj: World3D) -> Option<PhysicsDirectSpaceState3D> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("World3D").view_of(), std.bytes.of_str("get_direct_space_state").view_of(), 2069328350)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(PhysicsDirectSpaceState3D.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(PhysicsDirectSpaceState3D.from_id(_id)) }
 }
 pub fn World3D.on_changed<T: Class + std.Storable + std.Portable>(obj: World3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(World3D.as_object(obj), "World3D", "changed", me, handler.name, flags) }
 pub fn World3D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: World3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(World3D.as_object(obj), "World3D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn World3D.set_path(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn World3D.take_over_path(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn World3D.get_path(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn World3D.set_path_cache(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn World3D.set_name(obj: World3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn World3D.get_name(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn World3D.get_rid(obj: World3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn World3D.set_local_to_scene(obj: World3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn World3D.is_local_to_scene(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn World3D.get_local_scene(obj: World3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn World3D.setup_local_to_scene(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn World3D.reset_state(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn World3D.set_id_for_path(obj: World3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn World3D.get_id_for_path(obj: World3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn World3D.is_built_in(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn World3D.set_scene_unique_id(obj: World3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn World3D.get_scene_unique_id(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn World3D.emit_changed(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn World3D.duplicate(obj: World3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn World3D.duplicate_deep(obj: World3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn World3D.copy_from_resource<A0: IsResource>(obj: World3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn World3D.set_path(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn World3D.take_over_path(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn World3D.get_path(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn World3D.set_path_cache(obj: World3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn World3D.set_name(obj: World3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn World3D.get_name(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn World3D.get_rid(obj: World3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn World3D.set_local_to_scene(obj: World3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn World3D.is_local_to_scene(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn World3D.get_local_scene(obj: World3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn World3D.setup_local_to_scene(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn World3D.reset_state(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn World3D.set_id_for_path(obj: World3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn World3D.get_id_for_path(obj: World3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn World3D.is_built_in(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn World3D.set_scene_unique_id(obj: World3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn World3D.get_scene_unique_id(obj: World3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn World3D.emit_changed(obj: World3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn World3D.duplicate(obj: World3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn World3D.duplicate_deep(obj: World3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn World3D.copy_from_resource<A0: IsResource>(obj: World3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn World3D.init_ref(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn World3D.reference(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn World3D.unreference(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn World3D.get_reference_count(obj: World3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn World3D.init_ref(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn World3D.reference(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn World3D.unreference(obj: World3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn World3D.get_reference_count(obj: World3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

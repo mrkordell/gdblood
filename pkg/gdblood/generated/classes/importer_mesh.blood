@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ImporterMesh` (inherits `Resource`).
 @derive(Copy)
 pub struct ImporterMesh {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_IMPORTER_MESH: str = "ImporterMesh"
 
-pub fn ImporterMesh.from_raw(raw: std.ffi.MutPtr<u8>) -> ImporterMesh { ImporterMesh { raw } }
+pub fn ImporterMesh.from_id(id: u64) -> ImporterMesh { ImporterMesh { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ImporterMesh.none() -> ImporterMesh { ImporterMesh { raw: std.ffi.MutPtr.null() } }
-pub fn ImporterMesh.is_null(obj: ImporterMesh) -> bool { obj.raw.is_null() }
-pub fn ImporterMesh.as_gd(obj: ImporterMesh) -> Gd<ImporterMesh> { Gd.from_raw(obj.raw) }
-pub fn ImporterMesh.from_gd(handle: Gd<ImporterMesh>) -> ImporterMesh { ImporterMesh { raw: handle.raw } }
+pub fn ImporterMesh.none() -> ImporterMesh { ImporterMesh { id: 0 } }
+pub fn ImporterMesh.is_null(obj: ImporterMesh) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ImporterMesh.is_alive(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ImporterMesh.as_gd(obj: ImporterMesh) -> Gd<ImporterMesh> { Gd.from_id(obj.id) }
+pub fn ImporterMesh.from_gd(handle: Gd<ImporterMesh>) -> ImporterMesh { ImporterMesh { id: handle.id } }
 pub fn ImporterMesh.new() -> Ref<ImporterMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("ImporterMesh")
-    adopt_ref(ImporterMesh.from_raw(_raw), _raw)
+    let _id = construct_id("ImporterMesh")
+    adopt_ref(ImporterMesh.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn ImporterMesh.retain(obj: ImporterMesh) -> Ref<ImporterMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ImporterMesh` if it is one.
 pub fn ImporterMesh.downcast(obj: Object) -> Option<ImporterMesh> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ImporterMesh") { .Some(ImporterMesh { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ImporterMesh") { .Some(ImporterMesh { id: obj.id }) } else { .None }
 }
-pub fn ImporterMesh.as_resource(obj: ImporterMesh) -> Resource { Resource { raw: obj.raw } }
-pub fn ImporterMesh.as_ref_counted(obj: ImporterMesh) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn ImporterMesh.as_object(obj: ImporterMesh) -> Object { Object { raw: obj.raw } }
+pub fn ImporterMesh.as_resource(obj: ImporterMesh) -> Resource { Resource { id: obj.id } }
+pub fn ImporterMesh.as_ref_counted(obj: ImporterMesh) -> RefCounted { RefCounted { id: obj.id } }
+pub fn ImporterMesh.as_object(obj: ImporterMesh) -> Object { Object { id: obj.id } }
 
 /// `ImporterMesh`, or a class that extends it.
 pub trait IsImporterMesh { fn to_importer_mesh(x: Self) -> ImporterMesh }
@@ -42,53 +47,51 @@ impl IsObject for ImporterMesh { fn to_object(x: ImporterMesh) -> Object { Impor
 impl GodotType for ImporterMesh {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ImporterMesh" }
-    fn to_variant(x: ImporterMesh) -> Variant { .Object(ImporterMesh.as_object(x)) }
+    fn to_variant(move x: ImporterMesh) -> Variant { .Object(ImporterMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ImporterMesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImporterMesh.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImporterMesh.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn ImporterMesh.merge_importer_meshes(importer_meshes: Vec<ImporterMesh>, relative_transforms: Vec<Transform3D>, deduplicate_surfaces: bool = true) -> Option<Ref<ImporterMesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("merge_importer_meshes").view_of(), 1030647649)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    push_value_elements(importer_meshes) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(importer_meshes) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     push_value_elements(relative_transforms) { _e => push_value_transform3d(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if deduplicate_surfaces { 1 } else { 0 })
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ImporterMesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ImporterMesh.from_id(_id), _id)) }
 }
 pub fn ImporterMesh.add_blend_shape(obj: ImporterMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("add_blend_shape").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ImporterMesh.get_blend_shape_count(obj: ImporterMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_blend_shape_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ImporterMesh.get_blend_shape_name(obj: ImporterMesh, blend_shape_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_blend_shape_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(blend_shape_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn ImporterMesh.set_blend_shape_mode(obj: ImporterMesh, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("set_blend_shape_mode").view_of(), 227983991)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn ImporterMesh.get_blend_shape_mode(obj: ImporterMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_blend_shape_mode").view_of(), 836485024)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
-pub fn ImporterMesh.add_surface(obj: ImporterMesh, primitive: i64, arrays: Vec<Variant>, blend_shapes: Vec<Vec<Variant>> = [], lods: Vec<DictionaryEntry> = [], material: Material = Material.none(), name: str = "", flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ImporterMesh.add_surface(obj: ImporterMesh, primitive: i64, arrays: Vec<Variant>, blend_shapes: Vec<Vec<Variant>> = [], lods: Vec<DictionaryEntry> = [], material: Material = Material { id: 0 }, name: str = "", flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("add_surface").view_of(), 1740448849)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(primitive)
     push_value_array(arrays)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
@@ -96,38 +99,38 @@ pub fn ImporterMesh.add_surface(obj: ImporterMesh, primitive: i64, arrays: Vec<V
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     push_value_dictionary(lods)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(material.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ImporterMesh.get_surface_count(obj: ImporterMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ImporterMesh.get_surface_primitive_type(obj: ImporterMesh, surface_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_primitive_type").view_of(), 3552571330)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ImporterMesh.get_surface_name(obj: ImporterMesh, surface_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn ImporterMesh.get_surface_arrays(obj: ImporterMesh, surface_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_arrays").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn ImporterMesh.get_surface_blend_shape_arrays(obj: ImporterMesh, surface_idx: i64, blend_shape_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_blend_shape_arrays").view_of(), 2345056839)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(blend_shape_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -135,20 +138,20 @@ pub fn ImporterMesh.get_surface_blend_shape_arrays(obj: ImporterMesh, surface_id
 }
 pub fn ImporterMesh.get_surface_lod_count(obj: ImporterMesh, surface_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_lod_count").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ImporterMesh.get_surface_lod_size(obj: ImporterMesh, surface_idx: i64, lod_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_lod_size").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(lod_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn ImporterMesh.get_surface_lod_indices(obj: ImporterMesh, surface_idx: i64, lod_idx: i64) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_lod_indices").view_of(), 1265128013)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(lod_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
@@ -158,22 +161,20 @@ pub fn ImporterMesh.get_surface_lod_indices(obj: ImporterMesh, surface_idx: i64,
 }
 pub fn ImporterMesh.get_surface_material(obj: ImporterMesh, surface_idx: i64) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_material").view_of(), 2897466400)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn ImporterMesh.get_surface_format(obj: ImporterMesh, surface_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_surface_format").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn ImporterMesh.set_surface_name(obj: ImporterMesh, surface_idx: i64, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("set_surface_name").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -181,53 +182,49 @@ pub fn ImporterMesh.set_surface_name(obj: ImporterMesh, surface_idx: i64, name: 
 pub fn ImporterMesh.set_surface_material<A1: IsMaterial>(obj: ImporterMesh, surface_idx: i64, material: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("set_surface_material").view_of(), 3671737478)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(surface_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_material.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ImporterMesh.generate_lods(obj: ImporterMesh, normal_merge_angle: f64, normal_split_angle: f64, bone_transform_array: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("generate_lods").view_of(), 2491878677)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(normal_merge_angle)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(normal_split_angle)
     push_value_array(bone_transform_array)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn ImporterMesh.get_mesh(obj: ImporterMesh, base_mesh: ArrayMesh = ArrayMesh.none()) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ImporterMesh.get_mesh(obj: ImporterMesh, base_mesh: ArrayMesh = ArrayMesh { id: 0 }) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_mesh").view_of(), 1457573577)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(base_mesh.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ArrayMesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(base_mesh.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ArrayMesh.from_id(_id), _id)) }
 }
 pub fn ImporterMesh.from_mesh<A0: IsMesh>(mesh: A0) -> Option<Ref<ImporterMesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mesh = IsMesh.to_mesh(mesh)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("from_mesh").view_of(), 283226343)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_mesh.raw))
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(ImporterMesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_mesh.id)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(ImporterMesh.from_id(_id), _id)) }
 }
 pub fn ImporterMesh.clear(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn ImporterMesh.set_lightmap_size_hint(obj: ImporterMesh, size: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("set_lightmap_size_hint").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ImporterMesh.get_lightmap_size_hint(obj: ImporterMesh) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMesh").view_of(), std.bytes.of_str("get_lightmap_size_hint").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
@@ -235,30 +232,30 @@ pub fn ImporterMesh.on_changed<T: Class + std.Storable + std.Portable>(obj: Impo
 pub fn ImporterMesh.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: ImporterMesh, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ImporterMesh.as_object(obj), "ImporterMesh", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn ImporterMesh.set_path(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn ImporterMesh.take_over_path(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn ImporterMesh.get_path(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.set_path_cache(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn ImporterMesh.set_name(obj: ImporterMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn ImporterMesh.get_name(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.get_rid(obj: ImporterMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.set_local_to_scene(obj: ImporterMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn ImporterMesh.is_local_to_scene(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.get_local_scene(obj: ImporterMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.setup_local_to_scene(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.reset_state(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.set_id_for_path(obj: ImporterMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn ImporterMesh.get_id_for_path(obj: ImporterMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn ImporterMesh.is_built_in(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.set_scene_unique_id(obj: ImporterMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn ImporterMesh.get_scene_unique_id(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.emit_changed(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn ImporterMesh.duplicate(obj: ImporterMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn ImporterMesh.duplicate_deep(obj: ImporterMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn ImporterMesh.copy_from_resource<A0: IsResource>(obj: ImporterMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn ImporterMesh.set_path(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn ImporterMesh.take_over_path(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn ImporterMesh.get_path(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.set_path_cache(obj: ImporterMesh, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn ImporterMesh.set_name(obj: ImporterMesh, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn ImporterMesh.get_name(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.get_rid(obj: ImporterMesh) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.set_local_to_scene(obj: ImporterMesh, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn ImporterMesh.is_local_to_scene(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.get_local_scene(obj: ImporterMesh) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.setup_local_to_scene(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.reset_state(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.set_id_for_path(obj: ImporterMesh, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn ImporterMesh.get_id_for_path(obj: ImporterMesh, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn ImporterMesh.is_built_in(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.set_scene_unique_id(obj: ImporterMesh, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn ImporterMesh.get_scene_unique_id(obj: ImporterMesh) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.emit_changed(obj: ImporterMesh) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn ImporterMesh.duplicate(obj: ImporterMesh, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn ImporterMesh.duplicate_deep(obj: ImporterMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn ImporterMesh.copy_from_resource<A0: IsResource>(obj: ImporterMesh, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn ImporterMesh.init_ref(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn ImporterMesh.reference(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn ImporterMesh.unreference(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn ImporterMesh.get_reference_count(obj: ImporterMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn ImporterMesh.init_ref(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ImporterMesh.reference(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ImporterMesh.unreference(obj: ImporterMesh) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ImporterMesh.get_reference_count(obj: ImporterMesh) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

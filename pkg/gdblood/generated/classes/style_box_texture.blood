@@ -6,34 +6,39 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `StyleBoxTexture` (inherits `StyleBox`).
 @derive(Copy)
 pub struct StyleBoxTexture {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_STYLE_BOX_TEXTURE: str = "StyleBoxTexture"
 
-pub fn StyleBoxTexture.from_raw(raw: std.ffi.MutPtr<u8>) -> StyleBoxTexture { StyleBoxTexture { raw } }
+pub fn StyleBoxTexture.from_id(id: u64) -> StyleBoxTexture { StyleBoxTexture { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn StyleBoxTexture.none() -> StyleBoxTexture { StyleBoxTexture { raw: std.ffi.MutPtr.null() } }
-pub fn StyleBoxTexture.is_null(obj: StyleBoxTexture) -> bool { obj.raw.is_null() }
-pub fn StyleBoxTexture.as_gd(obj: StyleBoxTexture) -> Gd<StyleBoxTexture> { Gd.from_raw(obj.raw) }
-pub fn StyleBoxTexture.from_gd(handle: Gd<StyleBoxTexture>) -> StyleBoxTexture { StyleBoxTexture { raw: handle.raw } }
+pub fn StyleBoxTexture.none() -> StyleBoxTexture { StyleBoxTexture { id: 0 } }
+pub fn StyleBoxTexture.is_null(obj: StyleBoxTexture) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn StyleBoxTexture.is_alive(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn StyleBoxTexture.as_gd(obj: StyleBoxTexture) -> Gd<StyleBoxTexture> { Gd.from_id(obj.id) }
+pub fn StyleBoxTexture.from_gd(handle: Gd<StyleBoxTexture>) -> StyleBoxTexture { StyleBoxTexture { id: handle.id } }
 pub fn StyleBoxTexture.new() -> Ref<StyleBoxTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("StyleBoxTexture")
-    adopt_ref(StyleBoxTexture.from_raw(_raw), _raw)
+    let _id = construct_id("StyleBoxTexture")
+    adopt_ref(StyleBoxTexture.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn StyleBoxTexture.retain(obj: StyleBoxTexture) -> Ref<StyleBoxTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `StyleBoxTexture` if it is one.
 pub fn StyleBoxTexture.downcast(obj: Object) -> Option<StyleBoxTexture> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("StyleBoxTexture") { .Some(StyleBoxTexture { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("StyleBoxTexture") { .Some(StyleBoxTexture { id: obj.id }) } else { .None }
 }
-pub fn StyleBoxTexture.as_style_box(obj: StyleBoxTexture) -> StyleBox { StyleBox { raw: obj.raw } }
-pub fn StyleBoxTexture.as_resource(obj: StyleBoxTexture) -> Resource { Resource { raw: obj.raw } }
-pub fn StyleBoxTexture.as_ref_counted(obj: StyleBoxTexture) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn StyleBoxTexture.as_object(obj: StyleBoxTexture) -> Object { Object { raw: obj.raw } }
+pub fn StyleBoxTexture.as_style_box(obj: StyleBoxTexture) -> StyleBox { StyleBox { id: obj.id } }
+pub fn StyleBoxTexture.as_resource(obj: StyleBoxTexture) -> Resource { Resource { id: obj.id } }
+pub fn StyleBoxTexture.as_ref_counted(obj: StyleBoxTexture) -> RefCounted { RefCounted { id: obj.id } }
+pub fn StyleBoxTexture.as_object(obj: StyleBoxTexture) -> Object { Object { id: obj.id } }
 
 impl IsStyleBox for StyleBoxTexture { fn to_style_box(x: StyleBoxTexture) -> StyleBox { StyleBoxTexture.as_style_box(x) } }
 impl IsResource for StyleBoxTexture { fn to_resource(x: StyleBoxTexture) -> Resource { StyleBoxTexture.as_resource(x) } }
@@ -41,9 +46,9 @@ impl IsObject for StyleBoxTexture { fn to_object(x: StyleBoxTexture) -> Object {
 impl GodotType for StyleBoxTexture {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "StyleBoxTexture" }
-    fn to_variant(x: StyleBoxTexture) -> Variant { .Object(StyleBoxTexture.as_object(x)) }
+    fn to_variant(move x: StyleBoxTexture) -> Variant { .Object(StyleBoxTexture.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<StyleBoxTexture> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StyleBoxTexture.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StyleBoxTexture.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -53,135 +58,133 @@ pub const STYLE_BOX_TEXTURE_AXIS_STRETCH_MODE_TILE_FIT: i64 = 2
 pub fn StyleBoxTexture.set_texture<A0: IsTexture2D>(obj: StyleBoxTexture, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn StyleBoxTexture.get_texture(obj: StyleBoxTexture) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_texture").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn StyleBoxTexture.set_texture_margin(obj: StyleBoxTexture, margin: i64, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_texture_margin").view_of(), 4290182280)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(margin)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(size)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn StyleBoxTexture.set_texture_margin_all(obj: StyleBoxTexture, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_texture_margin_all").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size)
 }
 pub fn StyleBoxTexture.get_texture_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_texture_margin").view_of(), 2869120046)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(margin)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn StyleBoxTexture.set_expand_margin(obj: StyleBoxTexture, margin: i64, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_expand_margin").view_of(), 4290182280)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(margin)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(size)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn StyleBoxTexture.set_expand_margin_all(obj: StyleBoxTexture, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_expand_margin_all").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size)
 }
 pub fn StyleBoxTexture.get_expand_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_expand_margin").view_of(), 2869120046)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(margin)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn StyleBoxTexture.set_region_rect(obj: StyleBoxTexture, r#region: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_region_rect").view_of(), 2046264180)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(r#region)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn StyleBoxTexture.get_region_rect(obj: StyleBoxTexture) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_region_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn StyleBoxTexture.set_draw_center(obj: StyleBoxTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_draw_center").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn StyleBoxTexture.is_draw_center_enabled(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("is_draw_center_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn StyleBoxTexture.set_modulate(obj: StyleBoxTexture, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_modulate").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn StyleBoxTexture.get_modulate(obj: StyleBoxTexture) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_modulate").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn StyleBoxTexture.set_h_axis_stretch_mode(obj: StyleBoxTexture, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_h_axis_stretch_mode").view_of(), 2965538783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn StyleBoxTexture.get_h_axis_stretch_mode(obj: StyleBoxTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_h_axis_stretch_mode").view_of(), 3807744063)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StyleBoxTexture.set_v_axis_stretch_mode(obj: StyleBoxTexture, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("set_v_axis_stretch_mode").view_of(), 2965538783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn StyleBoxTexture.get_v_axis_stretch_mode(obj: StyleBoxTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StyleBoxTexture").view_of(), std.bytes.of_str("get_v_axis_stretch_mode").view_of(), 3807744063)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StyleBoxTexture.on_changed<T: Class + std.Storable + std.Portable>(obj: StyleBoxTexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(StyleBoxTexture.as_object(obj), "StyleBoxTexture", "changed", me, handler.name, flags) }
 pub fn StyleBoxTexture.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: StyleBoxTexture, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(StyleBoxTexture.as_object(obj), "StyleBoxTexture", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from StyleBox.
-pub fn StyleBoxTexture.get_minimum_size(obj: StyleBoxTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_minimum_size(StyleBox.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.set_content_margin(obj: StyleBoxTexture, margin: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.set_content_margin(StyleBox.from_raw(obj.raw), margin, offset) }
-pub fn StyleBoxTexture.set_content_margin_all(obj: StyleBoxTexture, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.set_content_margin_all(StyleBox.from_raw(obj.raw), offset) }
-pub fn StyleBoxTexture.get_content_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_content_margin(StyleBox.from_raw(obj.raw), margin) }
-pub fn StyleBoxTexture.get_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_margin(StyleBox.from_raw(obj.raw), margin) }
-pub fn StyleBoxTexture.get_offset(obj: StyleBoxTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_offset(StyleBox.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.draw(obj: StyleBoxTexture, canvas_item: RID, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.draw(StyleBox.from_raw(obj.raw), canvas_item, rect) }
-pub fn StyleBoxTexture.get_current_item_drawn(obj: StyleBoxTexture) -> Option<CanvasItem> needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_current_item_drawn(StyleBox.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.test_mask(obj: StyleBoxTexture, point: Vector2, rect: Rect2) -> bool needs { gdblood_sys.GdExtensionDispatch } { StyleBox.test_mask(StyleBox.from_raw(obj.raw), point, rect) }
+pub fn StyleBoxTexture.get_minimum_size(obj: StyleBoxTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_minimum_size(StyleBox.from_id(obj.id)) }
+pub fn StyleBoxTexture.set_content_margin(obj: StyleBoxTexture, margin: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.set_content_margin(StyleBox.from_id(obj.id), margin, offset) }
+pub fn StyleBoxTexture.set_content_margin_all(obj: StyleBoxTexture, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.set_content_margin_all(StyleBox.from_id(obj.id), offset) }
+pub fn StyleBoxTexture.get_content_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_content_margin(StyleBox.from_id(obj.id), margin) }
+pub fn StyleBoxTexture.get_margin(obj: StyleBoxTexture, margin: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_margin(StyleBox.from_id(obj.id), margin) }
+pub fn StyleBoxTexture.get_offset(obj: StyleBoxTexture) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_offset(StyleBox.from_id(obj.id)) }
+pub fn StyleBoxTexture.draw(obj: StyleBoxTexture, canvas_item: RID, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { StyleBox.draw(StyleBox.from_id(obj.id), canvas_item, rect) }
+pub fn StyleBoxTexture.get_current_item_drawn(obj: StyleBoxTexture) -> Option<CanvasItem> needs { gdblood_sys.GdExtensionDispatch } { StyleBox.get_current_item_drawn(StyleBox.from_id(obj.id)) }
+pub fn StyleBoxTexture.test_mask(obj: StyleBoxTexture, point: Vector2, rect: Rect2) -> bool needs { gdblood_sys.GdExtensionDispatch } { StyleBox.test_mask(StyleBox.from_id(obj.id), point, rect) }
 
 // Inherited from Resource.
-pub fn StyleBoxTexture.set_path(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn StyleBoxTexture.take_over_path(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn StyleBoxTexture.get_path(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.set_path_cache(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn StyleBoxTexture.set_name(obj: StyleBoxTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn StyleBoxTexture.get_name(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.get_rid(obj: StyleBoxTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.set_local_to_scene(obj: StyleBoxTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn StyleBoxTexture.is_local_to_scene(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.get_local_scene(obj: StyleBoxTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.setup_local_to_scene(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.reset_state(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.set_id_for_path(obj: StyleBoxTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn StyleBoxTexture.get_id_for_path(obj: StyleBoxTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn StyleBoxTexture.is_built_in(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.set_scene_unique_id(obj: StyleBoxTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn StyleBoxTexture.get_scene_unique_id(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.emit_changed(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.duplicate(obj: StyleBoxTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn StyleBoxTexture.duplicate_deep(obj: StyleBoxTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn StyleBoxTexture.copy_from_resource<A0: IsResource>(obj: StyleBoxTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn StyleBoxTexture.set_path(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn StyleBoxTexture.take_over_path(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn StyleBoxTexture.get_path(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.set_path_cache(obj: StyleBoxTexture, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn StyleBoxTexture.set_name(obj: StyleBoxTexture, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn StyleBoxTexture.get_name(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.get_rid(obj: StyleBoxTexture) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.set_local_to_scene(obj: StyleBoxTexture, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn StyleBoxTexture.is_local_to_scene(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.get_local_scene(obj: StyleBoxTexture) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.setup_local_to_scene(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.reset_state(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.set_id_for_path(obj: StyleBoxTexture, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn StyleBoxTexture.get_id_for_path(obj: StyleBoxTexture, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn StyleBoxTexture.is_built_in(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.set_scene_unique_id(obj: StyleBoxTexture, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn StyleBoxTexture.get_scene_unique_id(obj: StyleBoxTexture) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.emit_changed(obj: StyleBoxTexture) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn StyleBoxTexture.duplicate(obj: StyleBoxTexture, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn StyleBoxTexture.duplicate_deep(obj: StyleBoxTexture, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn StyleBoxTexture.copy_from_resource<A0: IsResource>(obj: StyleBoxTexture, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn StyleBoxTexture.init_ref(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.reference(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.unreference(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn StyleBoxTexture.get_reference_count(obj: StyleBoxTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn StyleBoxTexture.init_ref(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn StyleBoxTexture.reference(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn StyleBoxTexture.unreference(obj: StyleBoxTexture) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn StyleBoxTexture.get_reference_count(obj: StyleBoxTexture) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

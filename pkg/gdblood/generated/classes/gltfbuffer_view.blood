@@ -6,50 +6,55 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GLTFBufferView` (inherits `Resource`).
 @derive(Copy)
 pub struct GLTFBufferView {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GLTFBUFFER_VIEW: str = "GLTFBufferView"
 
-pub fn GLTFBufferView.from_raw(raw: std.ffi.MutPtr<u8>) -> GLTFBufferView { GLTFBufferView { raw } }
+pub fn GLTFBufferView.from_id(id: u64) -> GLTFBufferView { GLTFBufferView { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GLTFBufferView.none() -> GLTFBufferView { GLTFBufferView { raw: std.ffi.MutPtr.null() } }
-pub fn GLTFBufferView.is_null(obj: GLTFBufferView) -> bool { obj.raw.is_null() }
-pub fn GLTFBufferView.as_gd(obj: GLTFBufferView) -> Gd<GLTFBufferView> { Gd.from_raw(obj.raw) }
-pub fn GLTFBufferView.from_gd(handle: Gd<GLTFBufferView>) -> GLTFBufferView { GLTFBufferView { raw: handle.raw } }
+pub fn GLTFBufferView.none() -> GLTFBufferView { GLTFBufferView { id: 0 } }
+pub fn GLTFBufferView.is_null(obj: GLTFBufferView) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GLTFBufferView.is_alive(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GLTFBufferView.as_gd(obj: GLTFBufferView) -> Gd<GLTFBufferView> { Gd.from_id(obj.id) }
+pub fn GLTFBufferView.from_gd(handle: Gd<GLTFBufferView>) -> GLTFBufferView { GLTFBufferView { id: handle.id } }
 pub fn GLTFBufferView.new() -> Ref<GLTFBufferView> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("GLTFBufferView")
-    adopt_ref(GLTFBufferView.from_raw(_raw), _raw)
+    let _id = construct_id("GLTFBufferView")
+    adopt_ref(GLTFBufferView.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn GLTFBufferView.retain(obj: GLTFBufferView) -> Ref<GLTFBufferView> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `GLTFBufferView` if it is one.
 pub fn GLTFBufferView.downcast(obj: Object) -> Option<GLTFBufferView> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GLTFBufferView") { .Some(GLTFBufferView { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GLTFBufferView") { .Some(GLTFBufferView { id: obj.id }) } else { .None }
 }
-pub fn GLTFBufferView.as_resource(obj: GLTFBufferView) -> Resource { Resource { raw: obj.raw } }
-pub fn GLTFBufferView.as_ref_counted(obj: GLTFBufferView) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn GLTFBufferView.as_object(obj: GLTFBufferView) -> Object { Object { raw: obj.raw } }
+pub fn GLTFBufferView.as_resource(obj: GLTFBufferView) -> Resource { Resource { id: obj.id } }
+pub fn GLTFBufferView.as_ref_counted(obj: GLTFBufferView) -> RefCounted { RefCounted { id: obj.id } }
+pub fn GLTFBufferView.as_object(obj: GLTFBufferView) -> Object { Object { id: obj.id } }
 
 impl IsResource for GLTFBufferView { fn to_resource(x: GLTFBufferView) -> Resource { GLTFBufferView.as_resource(x) } }
 impl IsObject for GLTFBufferView { fn to_object(x: GLTFBufferView) -> Object { GLTFBufferView.as_object(x) } }
 impl GodotType for GLTFBufferView {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GLTFBufferView" }
-    fn to_variant(x: GLTFBufferView) -> Variant { .Object(GLTFBufferView.as_object(x)) }
+    fn to_variant(move x: GLTFBufferView) -> Variant { .Object(GLTFBufferView.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GLTFBufferView> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFBufferView.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GLTFBufferView.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn GLTFBufferView.load_buffer_view_data<A0: IsGLTFState>(obj: GLTFBufferView, state: A0) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
     let _state = IsGLTFState.to_gltfstate(state)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("load_buffer_view_data").view_of(), 3945446907)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_state.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_state.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -60,93 +65,91 @@ pub fn GLTFBufferView.from_dictionary(dictionary: Vec<DictionaryEntry>) -> Optio
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
     push_value_dictionary(dictionary)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(GLTFBufferView.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(GLTFBufferView.from_id(_id), _id)) }
 }
 pub fn GLTFBufferView.to_dictionary(obj: GLTFBufferView) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("to_dictionary").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn GLTFBufferView.get_buffer(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_buffer").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFBufferView.set_buffer(obj: GLTFBufferView, buffer: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_buffer").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), buffer)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, buffer)
 }
 pub fn GLTFBufferView.get_byte_offset(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_byte_offset").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFBufferView.set_byte_offset(obj: GLTFBufferView, byte_offset: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_byte_offset").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), byte_offset)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, byte_offset)
 }
 pub fn GLTFBufferView.get_byte_length(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_byte_length").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFBufferView.set_byte_length(obj: GLTFBufferView, byte_length: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_byte_length").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), byte_length)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, byte_length)
 }
 pub fn GLTFBufferView.get_byte_stride(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_byte_stride").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GLTFBufferView.set_byte_stride(obj: GLTFBufferView, byte_stride: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_byte_stride").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), byte_stride)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, byte_stride)
 }
 pub fn GLTFBufferView.get_indices(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_indices").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GLTFBufferView.set_indices(obj: GLTFBufferView, indices: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_indices").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if indices { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if indices { 1 } else { 0 })
 }
 pub fn GLTFBufferView.get_vertex_attributes(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("get_vertex_attributes").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GLTFBufferView.set_vertex_attributes(obj: GLTFBufferView, is_attributes: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GLTFBufferView").view_of(), std.bytes.of_str("set_vertex_attributes").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if is_attributes { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if is_attributes { 1 } else { 0 })
 }
 pub fn GLTFBufferView.on_changed<T: Class + std.Storable + std.Portable>(obj: GLTFBufferView, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GLTFBufferView.as_object(obj), "GLTFBufferView", "changed", me, handler.name, flags) }
 pub fn GLTFBufferView.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: GLTFBufferView, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GLTFBufferView.as_object(obj), "GLTFBufferView", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn GLTFBufferView.set_path(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFBufferView.take_over_path(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFBufferView.get_path(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.set_path_cache(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn GLTFBufferView.set_name(obj: GLTFBufferView, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn GLTFBufferView.get_name(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.get_rid(obj: GLTFBufferView) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.set_local_to_scene(obj: GLTFBufferView, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn GLTFBufferView.is_local_to_scene(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.get_local_scene(obj: GLTFBufferView) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.setup_local_to_scene(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.reset_state(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.set_id_for_path(obj: GLTFBufferView, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn GLTFBufferView.get_id_for_path(obj: GLTFBufferView, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn GLTFBufferView.is_built_in(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.set_scene_unique_id(obj: GLTFBufferView, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn GLTFBufferView.get_scene_unique_id(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.emit_changed(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn GLTFBufferView.duplicate(obj: GLTFBufferView, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn GLTFBufferView.duplicate_deep(obj: GLTFBufferView, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn GLTFBufferView.copy_from_resource<A0: IsResource>(obj: GLTFBufferView, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn GLTFBufferView.set_path(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn GLTFBufferView.take_over_path(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn GLTFBufferView.get_path(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.set_path_cache(obj: GLTFBufferView, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn GLTFBufferView.set_name(obj: GLTFBufferView, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn GLTFBufferView.get_name(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.get_rid(obj: GLTFBufferView) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.set_local_to_scene(obj: GLTFBufferView, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn GLTFBufferView.is_local_to_scene(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.get_local_scene(obj: GLTFBufferView) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.setup_local_to_scene(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.reset_state(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.set_id_for_path(obj: GLTFBufferView, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn GLTFBufferView.get_id_for_path(obj: GLTFBufferView, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn GLTFBufferView.is_built_in(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.set_scene_unique_id(obj: GLTFBufferView, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn GLTFBufferView.get_scene_unique_id(obj: GLTFBufferView) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.emit_changed(obj: GLTFBufferView) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn GLTFBufferView.duplicate(obj: GLTFBufferView, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn GLTFBufferView.duplicate_deep(obj: GLTFBufferView, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn GLTFBufferView.copy_from_resource<A0: IsResource>(obj: GLTFBufferView, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn GLTFBufferView.init_ref(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFBufferView.reference(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFBufferView.unreference(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn GLTFBufferView.get_reference_count(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn GLTFBufferView.init_ref(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn GLTFBufferView.reference(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn GLTFBufferView.unreference(obj: GLTFBufferView) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn GLTFBufferView.get_reference_count(obj: GLTFBufferView) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

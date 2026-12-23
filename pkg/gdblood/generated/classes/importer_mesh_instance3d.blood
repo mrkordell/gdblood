@@ -6,73 +6,74 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ImporterMeshInstance3D` (inherits `Node3D`).
 @derive(Copy)
 pub struct ImporterMeshInstance3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_IMPORTER_MESH_INSTANCE3D: str = "ImporterMeshInstance3D"
 
-pub fn ImporterMeshInstance3D.from_raw(raw: std.ffi.MutPtr<u8>) -> ImporterMeshInstance3D { ImporterMeshInstance3D { raw } }
+pub fn ImporterMeshInstance3D.from_id(id: u64) -> ImporterMeshInstance3D { ImporterMeshInstance3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ImporterMeshInstance3D.none() -> ImporterMeshInstance3D { ImporterMeshInstance3D { raw: std.ffi.MutPtr.null() } }
-pub fn ImporterMeshInstance3D.is_null(obj: ImporterMeshInstance3D) -> bool { obj.raw.is_null() }
-pub fn ImporterMeshInstance3D.as_gd(obj: ImporterMeshInstance3D) -> Gd<ImporterMeshInstance3D> { Gd.from_raw(obj.raw) }
-pub fn ImporterMeshInstance3D.from_gd(handle: Gd<ImporterMeshInstance3D>) -> ImporterMeshInstance3D { ImporterMeshInstance3D { raw: handle.raw } }
+pub fn ImporterMeshInstance3D.none() -> ImporterMeshInstance3D { ImporterMeshInstance3D { id: 0 } }
+pub fn ImporterMeshInstance3D.is_null(obj: ImporterMeshInstance3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ImporterMeshInstance3D.is_alive(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ImporterMeshInstance3D.as_gd(obj: ImporterMeshInstance3D) -> Gd<ImporterMeshInstance3D> { Gd.from_id(obj.id) }
+pub fn ImporterMeshInstance3D.from_gd(handle: Gd<ImporterMeshInstance3D>) -> ImporterMeshInstance3D { ImporterMeshInstance3D { id: handle.id } }
 pub fn ImporterMeshInstance3D.new() -> ImporterMeshInstance3D needs { gdblood_sys.GdExtensionDispatch } {
-    ImporterMeshInstance3D.from_raw(construct_raw("ImporterMeshInstance3D"))
+    ImporterMeshInstance3D.from_id(construct_id("ImporterMeshInstance3D"))
 }
 /// Returns the object as `ImporterMeshInstance3D` if it is one.
 pub fn ImporterMeshInstance3D.downcast(obj: Object) -> Option<ImporterMeshInstance3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ImporterMeshInstance3D") { .Some(ImporterMeshInstance3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ImporterMeshInstance3D") { .Some(ImporterMeshInstance3D { id: obj.id }) } else { .None }
 }
-pub fn ImporterMeshInstance3D.as_node3d(obj: ImporterMeshInstance3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn ImporterMeshInstance3D.as_node(obj: ImporterMeshInstance3D) -> Node { Node { raw: obj.raw } }
-pub fn ImporterMeshInstance3D.as_object(obj: ImporterMeshInstance3D) -> Object { Object { raw: obj.raw } }
+pub fn ImporterMeshInstance3D.as_node3d(obj: ImporterMeshInstance3D) -> Node3D { Node3D { id: obj.id } }
+pub fn ImporterMeshInstance3D.as_node(obj: ImporterMeshInstance3D) -> Node { Node { id: obj.id } }
+pub fn ImporterMeshInstance3D.as_object(obj: ImporterMeshInstance3D) -> Object { Object { id: obj.id } }
 
 impl IsNode for ImporterMeshInstance3D { fn to_node(x: ImporterMeshInstance3D) -> Node { ImporterMeshInstance3D.as_node(x) } }
 impl IsObject for ImporterMeshInstance3D { fn to_object(x: ImporterMeshInstance3D) -> Object { ImporterMeshInstance3D.as_object(x) } }
 impl GodotType for ImporterMeshInstance3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ImporterMeshInstance3D" }
-    fn to_variant(x: ImporterMeshInstance3D) -> Variant { .Object(ImporterMeshInstance3D.as_object(x)) }
+    fn to_variant(move x: ImporterMeshInstance3D) -> Variant { .Object(ImporterMeshInstance3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ImporterMeshInstance3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImporterMeshInstance3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ImporterMeshInstance3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn ImporterMeshInstance3D.set_mesh<A0: IsImporterMesh>(obj: ImporterMeshInstance3D, mesh: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mesh = IsImporterMesh.to_importer_mesh(mesh)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_mesh").view_of(), 2255166972)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_mesh.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _mesh.id)
 }
 pub fn ImporterMeshInstance3D.get_mesh(obj: ImporterMeshInstance3D) -> Option<Ref<ImporterMesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_mesh").view_of(), 3161779525)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(ImporterMesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(ImporterMesh.from_id(_id), _id)) }
 }
 pub fn ImporterMeshInstance3D.set_skin<A0: IsSkin>(obj: ImporterMeshInstance3D, skin: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _skin = IsSkin.to_skin(skin)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_skin").view_of(), 3971435618)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_skin.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _skin.id)
 }
 pub fn ImporterMeshInstance3D.get_skin(obj: ImporterMeshInstance3D) -> Option<Ref<Skin>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_skin").view_of(), 2074563878)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Skin.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Skin.from_id(_id), _id)) }
 }
 pub fn ImporterMeshInstance3D.set_skeleton_path(obj: ImporterMeshInstance3D, skeleton_path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_skeleton_path").view_of(), 1348162250)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(skeleton_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ImporterMeshInstance3D.get_skeleton_path(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_skeleton_path").view_of(), 4075236667)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -80,59 +81,59 @@ pub fn ImporterMeshInstance3D.get_skeleton_path(obj: ImporterMeshInstance3D) -> 
 }
 pub fn ImporterMeshInstance3D.set_layer_mask(obj: ImporterMeshInstance3D, layer_mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_layer_mask").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), layer_mask)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, layer_mask)
 }
 pub fn ImporterMeshInstance3D.get_layer_mask(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_layer_mask").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_cast_shadows_setting(obj: ImporterMeshInstance3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_cast_shadows_setting").view_of(), 856677339)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), shadow_casting_setting)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, shadow_casting_setting)
 }
 pub fn ImporterMeshInstance3D.get_cast_shadows_setting(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_cast_shadows_setting").view_of(), 3383019359)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_visibility_range_end_margin(obj: ImporterMeshInstance3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_visibility_range_end_margin").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn ImporterMeshInstance3D.get_visibility_range_end_margin(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_visibility_range_end_margin").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_visibility_range_end(obj: ImporterMeshInstance3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_visibility_range_end").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn ImporterMeshInstance3D.get_visibility_range_end(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_visibility_range_end").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_visibility_range_begin_margin(obj: ImporterMeshInstance3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_visibility_range_begin_margin").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn ImporterMeshInstance3D.get_visibility_range_begin_margin(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_visibility_range_begin_margin").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_visibility_range_begin(obj: ImporterMeshInstance3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_visibility_range_begin").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), distance)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
 }
 pub fn ImporterMeshInstance3D.get_visibility_range_begin(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_visibility_range_begin").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.set_visibility_range_fade_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("set_visibility_range_fade_mode").view_of(), 1440117808)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn ImporterMeshInstance3D.get_visibility_range_fade_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ImporterMeshInstance3D").view_of(), std.bytes.of_str("get_visibility_range_fade_mode").view_of(), 2067221882)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ImporterMeshInstance3D.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: ImporterMeshInstance3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ImporterMeshInstance3D.as_object(obj), "ImporterMeshInstance3D", "visibility_changed", me, handler.name, flags) }
 pub fn ImporterMeshInstance3D.on_ready<T: Class + std.Storable + std.Portable>(obj: ImporterMeshInstance3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ImporterMeshInstance3D.as_object(obj), "ImporterMeshInstance3D", "ready", me, handler.name, flags) }
@@ -148,195 +149,195 @@ pub fn ImporterMeshInstance3D.on_editor_description_changed<T: Class + std.Stora
 pub fn ImporterMeshInstance3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: ImporterMeshInstance3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ImporterMeshInstance3D.as_object(obj), "ImporterMeshInstance3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node3D.
-pub fn ImporterMeshInstance3D.set_transform(obj: ImporterMeshInstance3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn ImporterMeshInstance3D.get_transform(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_position(obj: ImporterMeshInstance3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn ImporterMeshInstance3D.get_position(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_rotation(obj: ImporterMeshInstance3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn ImporterMeshInstance3D.get_rotation(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_rotation_degrees(obj: ImporterMeshInstance3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn ImporterMeshInstance3D.get_rotation_degrees(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_rotation_order(obj: ImporterMeshInstance3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn ImporterMeshInstance3D.get_rotation_order(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_rotation_edit_mode(obj: ImporterMeshInstance3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn ImporterMeshInstance3D.get_rotation_edit_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_scale(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn ImporterMeshInstance3D.get_scale(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_quaternion(obj: ImporterMeshInstance3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn ImporterMeshInstance3D.get_quaternion(obj: ImporterMeshInstance3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_basis(obj: ImporterMeshInstance3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn ImporterMeshInstance3D.get_basis(obj: ImporterMeshInstance3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_global_transform(obj: ImporterMeshInstance3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn ImporterMeshInstance3D.get_global_transform(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_global_transform_interpolated(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_global_position(obj: ImporterMeshInstance3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn ImporterMeshInstance3D.get_global_position(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_global_basis(obj: ImporterMeshInstance3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn ImporterMeshInstance3D.get_global_basis(obj: ImporterMeshInstance3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_global_rotation(obj: ImporterMeshInstance3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn ImporterMeshInstance3D.get_global_rotation(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_global_rotation_degrees(obj: ImporterMeshInstance3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn ImporterMeshInstance3D.get_global_rotation_degrees(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_parent_node_3d(obj: ImporterMeshInstance3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_ignore_transform_notification(obj: ImporterMeshInstance3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn ImporterMeshInstance3D.set_as_top_level(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_set_as_top_level(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_disable_scale(obj: ImporterMeshInstance3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn ImporterMeshInstance3D.is_scale_disabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_world_3d(obj: ImporterMeshInstance3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.force_update_transform(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_visibility_parent(obj: ImporterMeshInstance3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.get_visibility_parent(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.update_gizmos(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.add_gizmo<A0: IsNode3DGizmo>(obj: ImporterMeshInstance3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn ImporterMeshInstance3D.get_gizmos(obj: ImporterMeshInstance3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.clear_gizmos(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: ImporterMeshInstance3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn ImporterMeshInstance3D.clear_subgizmo_selection(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_visible(obj: ImporterMeshInstance3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn ImporterMeshInstance3D.is_visible(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_visible_in_tree(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.show(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.hide(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_notify_local_transform(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_local_transform_notification_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_notify_transform(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_transform_notification_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.rotate(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn ImporterMeshInstance3D.global_rotate(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn ImporterMeshInstance3D.global_scale(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn ImporterMeshInstance3D.global_translate(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn ImporterMeshInstance3D.rotate_object_local(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn ImporterMeshInstance3D.scale_object_local(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn ImporterMeshInstance3D.translate_object_local(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn ImporterMeshInstance3D.rotate_x(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn ImporterMeshInstance3D.rotate_y(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn ImporterMeshInstance3D.rotate_z(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn ImporterMeshInstance3D.translate(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn ImporterMeshInstance3D.orthonormalize(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_identity(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.look_at(obj: ImporterMeshInstance3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn ImporterMeshInstance3D.look_at_from_position(obj: ImporterMeshInstance3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn ImporterMeshInstance3D.to_local(obj: ImporterMeshInstance3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn ImporterMeshInstance3D.to_global(obj: ImporterMeshInstance3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn ImporterMeshInstance3D.set_transform(obj: ImporterMeshInstance3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn ImporterMeshInstance3D.get_transform(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_position(obj: ImporterMeshInstance3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn ImporterMeshInstance3D.get_position(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_rotation(obj: ImporterMeshInstance3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn ImporterMeshInstance3D.get_rotation(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_rotation_degrees(obj: ImporterMeshInstance3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn ImporterMeshInstance3D.get_rotation_degrees(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_rotation_order(obj: ImporterMeshInstance3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn ImporterMeshInstance3D.get_rotation_order(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_rotation_edit_mode(obj: ImporterMeshInstance3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn ImporterMeshInstance3D.get_rotation_edit_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_scale(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn ImporterMeshInstance3D.get_scale(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_quaternion(obj: ImporterMeshInstance3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn ImporterMeshInstance3D.get_quaternion(obj: ImporterMeshInstance3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_basis(obj: ImporterMeshInstance3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn ImporterMeshInstance3D.get_basis(obj: ImporterMeshInstance3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_global_transform(obj: ImporterMeshInstance3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn ImporterMeshInstance3D.get_global_transform(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_global_transform_interpolated(obj: ImporterMeshInstance3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_global_position(obj: ImporterMeshInstance3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn ImporterMeshInstance3D.get_global_position(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_global_basis(obj: ImporterMeshInstance3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn ImporterMeshInstance3D.get_global_basis(obj: ImporterMeshInstance3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_global_rotation(obj: ImporterMeshInstance3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn ImporterMeshInstance3D.get_global_rotation(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_global_rotation_degrees(obj: ImporterMeshInstance3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn ImporterMeshInstance3D.get_global_rotation_degrees(obj: ImporterMeshInstance3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_parent_node_3d(obj: ImporterMeshInstance3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_ignore_transform_notification(obj: ImporterMeshInstance3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn ImporterMeshInstance3D.set_as_top_level(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_set_as_top_level(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_disable_scale(obj: ImporterMeshInstance3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn ImporterMeshInstance3D.is_scale_disabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_world_3d(obj: ImporterMeshInstance3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.force_update_transform(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_visibility_parent(obj: ImporterMeshInstance3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.get_visibility_parent(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.update_gizmos(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.add_gizmo<A0: IsNode3DGizmo>(obj: ImporterMeshInstance3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn ImporterMeshInstance3D.get_gizmos(obj: ImporterMeshInstance3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.clear_gizmos(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: ImporterMeshInstance3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn ImporterMeshInstance3D.clear_subgizmo_selection(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_visible(obj: ImporterMeshInstance3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn ImporterMeshInstance3D.is_visible(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_visible_in_tree(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.show(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.hide(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_notify_local_transform(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_local_transform_notification_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_notify_transform(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_transform_notification_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.rotate(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn ImporterMeshInstance3D.global_rotate(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn ImporterMeshInstance3D.global_scale(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn ImporterMeshInstance3D.global_translate(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn ImporterMeshInstance3D.rotate_object_local(obj: ImporterMeshInstance3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn ImporterMeshInstance3D.scale_object_local(obj: ImporterMeshInstance3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn ImporterMeshInstance3D.translate_object_local(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn ImporterMeshInstance3D.rotate_x(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn ImporterMeshInstance3D.rotate_y(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn ImporterMeshInstance3D.rotate_z(obj: ImporterMeshInstance3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn ImporterMeshInstance3D.translate(obj: ImporterMeshInstance3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn ImporterMeshInstance3D.orthonormalize(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_identity(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.look_at(obj: ImporterMeshInstance3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn ImporterMeshInstance3D.look_at_from_position(obj: ImporterMeshInstance3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn ImporterMeshInstance3D.to_local(obj: ImporterMeshInstance3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn ImporterMeshInstance3D.to_global(obj: ImporterMeshInstance3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn ImporterMeshInstance3D.add_sibling<A0: IsNode>(obj: ImporterMeshInstance3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn ImporterMeshInstance3D.set_name(obj: ImporterMeshInstance3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn ImporterMeshInstance3D.get_name(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.add_child<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn ImporterMeshInstance3D.remove_child<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn ImporterMeshInstance3D.reparent<A0: IsNode>(obj: ImporterMeshInstance3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn ImporterMeshInstance3D.get_child_count(obj: ImporterMeshInstance3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn ImporterMeshInstance3D.get_children(obj: ImporterMeshInstance3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn ImporterMeshInstance3D.get_child(obj: ImporterMeshInstance3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn ImporterMeshInstance3D.has_node(obj: ImporterMeshInstance3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.get_node(obj: ImporterMeshInstance3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.get_node_or_null(obj: ImporterMeshInstance3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.get_parent(obj: ImporterMeshInstance3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.find_child(obj: ImporterMeshInstance3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn ImporterMeshInstance3D.find_children(obj: ImporterMeshInstance3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn ImporterMeshInstance3D.find_parent(obj: ImporterMeshInstance3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn ImporterMeshInstance3D.has_node_and_resource(obj: ImporterMeshInstance3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.get_node_and_resource(obj: ImporterMeshInstance3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn ImporterMeshInstance3D.is_inside_tree(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_part_of_edited_scene(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_ancestor_of<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn ImporterMeshInstance3D.is_greater_than<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn ImporterMeshInstance3D.get_path(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_path_to<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn ImporterMeshInstance3D.add_to_group(obj: ImporterMeshInstance3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn ImporterMeshInstance3D.remove_from_group(obj: ImporterMeshInstance3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn ImporterMeshInstance3D.is_in_group(obj: ImporterMeshInstance3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn ImporterMeshInstance3D.move_child<A0: IsNode>(obj: ImporterMeshInstance3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn ImporterMeshInstance3D.get_groups(obj: ImporterMeshInstance3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_owner<A0: IsNode>(obj: ImporterMeshInstance3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn ImporterMeshInstance3D.get_owner(obj: ImporterMeshInstance3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_index(obj: ImporterMeshInstance3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn ImporterMeshInstance3D.print_tree(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.print_tree_pretty(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_tree_string(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_tree_string_pretty(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_scene_file_path(obj: ImporterMeshInstance3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn ImporterMeshInstance3D.get_scene_file_path(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.propagate_notification(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn ImporterMeshInstance3D.propagate_call(obj: ImporterMeshInstance3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn ImporterMeshInstance3D.set_physics_process(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.get_physics_process_delta_time(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_physics_processing(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_process_delta_time(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.set_process_priority(obj: ImporterMeshInstance3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn ImporterMeshInstance3D.get_process_priority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_physics_process_priority(obj: ImporterMeshInstance3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn ImporterMeshInstance3D.get_physics_process_priority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_processing(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_processing_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_shortcut_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_processing_shortcut_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_unhandled_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_processing_unhandled_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_unhandled_key_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_processing_unhandled_key_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn ImporterMeshInstance3D.get_process_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.can_process(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_thread_group(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn ImporterMeshInstance3D.get_process_thread_group(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_thread_messages(obj: ImporterMeshInstance3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn ImporterMeshInstance3D.get_process_thread_messages(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_thread_group_order(obj: ImporterMeshInstance3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn ImporterMeshInstance3D.get_process_thread_group_order(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.queue_accessibility_update(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_accessibility_element(obj: ImporterMeshInstance3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_display_folded(obj: ImporterMeshInstance3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn ImporterMeshInstance3D.is_displayed_folded(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_process_internal(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_processing_internal(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_physics_process_internal(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_physics_processing_internal(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_physics_interpolation_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn ImporterMeshInstance3D.get_physics_interpolation_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_physics_interpolated(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_physics_interpolated_and_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.reset_physics_interpolation(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_auto_translate_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn ImporterMeshInstance3D.get_auto_translate_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.can_auto_translate(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_translation_domain_inherited(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_window(obj: ImporterMeshInstance3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_last_exclusive_window(obj: ImporterMeshInstance3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_tree(obj: ImporterMeshInstance3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.create_tween(obj: ImporterMeshInstance3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.duplicate(obj: ImporterMeshInstance3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn ImporterMeshInstance3D.replace_by<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn ImporterMeshInstance3D.set_scene_instance_load_placeholder(obj: ImporterMeshInstance3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn ImporterMeshInstance3D.get_scene_instance_load_placeholder(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_editable_instance<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn ImporterMeshInstance3D.is_editable_instance<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn ImporterMeshInstance3D.get_viewport(obj: ImporterMeshInstance3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.queue_free(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.request_ready(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_node_ready(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_multiplayer_authority(obj: ImporterMeshInstance3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn ImporterMeshInstance3D.get_multiplayer_authority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.is_multiplayer_authority(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.get_multiplayer(obj: ImporterMeshInstance3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.rpc_config(obj: ImporterMeshInstance3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn ImporterMeshInstance3D.get_node_rpc_config(obj: ImporterMeshInstance3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_editor_description(obj: ImporterMeshInstance3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn ImporterMeshInstance3D.get_editor_description(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.set_unique_name_in_owner(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn ImporterMeshInstance3D.is_unique_name_in_owner(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.atr(obj: ImporterMeshInstance3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn ImporterMeshInstance3D.atr_n(obj: ImporterMeshInstance3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn ImporterMeshInstance3D.rpc(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn ImporterMeshInstance3D.rpc_id(obj: ImporterMeshInstance3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn ImporterMeshInstance3D.update_configuration_warnings(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn ImporterMeshInstance3D.call_deferred_thread_group(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn ImporterMeshInstance3D.set_deferred_thread_group(obj: ImporterMeshInstance3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn ImporterMeshInstance3D.notify_deferred_thread_group(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn ImporterMeshInstance3D.call_thread_safe(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn ImporterMeshInstance3D.set_thread_safe(obj: ImporterMeshInstance3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn ImporterMeshInstance3D.notify_thread_safe(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn ImporterMeshInstance3D.add_sibling<A0: IsNode>(obj: ImporterMeshInstance3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn ImporterMeshInstance3D.set_name(obj: ImporterMeshInstance3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn ImporterMeshInstance3D.get_name(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.add_child<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn ImporterMeshInstance3D.remove_child<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn ImporterMeshInstance3D.reparent<A0: IsNode>(obj: ImporterMeshInstance3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn ImporterMeshInstance3D.get_child_count(obj: ImporterMeshInstance3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn ImporterMeshInstance3D.get_children(obj: ImporterMeshInstance3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn ImporterMeshInstance3D.get_child(obj: ImporterMeshInstance3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn ImporterMeshInstance3D.has_node(obj: ImporterMeshInstance3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.get_node(obj: ImporterMeshInstance3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.get_node_or_null(obj: ImporterMeshInstance3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.get_parent(obj: ImporterMeshInstance3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.find_child(obj: ImporterMeshInstance3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn ImporterMeshInstance3D.find_children(obj: ImporterMeshInstance3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn ImporterMeshInstance3D.find_parent(obj: ImporterMeshInstance3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn ImporterMeshInstance3D.has_node_and_resource(obj: ImporterMeshInstance3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.get_node_and_resource(obj: ImporterMeshInstance3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn ImporterMeshInstance3D.is_inside_tree(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_part_of_edited_scene(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_ancestor_of<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn ImporterMeshInstance3D.is_greater_than<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn ImporterMeshInstance3D.get_path(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_path_to<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn ImporterMeshInstance3D.add_to_group(obj: ImporterMeshInstance3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn ImporterMeshInstance3D.remove_from_group(obj: ImporterMeshInstance3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn ImporterMeshInstance3D.is_in_group(obj: ImporterMeshInstance3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn ImporterMeshInstance3D.move_child<A0: IsNode>(obj: ImporterMeshInstance3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn ImporterMeshInstance3D.get_groups(obj: ImporterMeshInstance3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_owner<A0: IsNode>(obj: ImporterMeshInstance3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn ImporterMeshInstance3D.get_owner(obj: ImporterMeshInstance3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_index(obj: ImporterMeshInstance3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn ImporterMeshInstance3D.print_tree(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.print_tree_pretty(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_tree_string(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_tree_string_pretty(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_scene_file_path(obj: ImporterMeshInstance3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn ImporterMeshInstance3D.get_scene_file_path(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.propagate_notification(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn ImporterMeshInstance3D.propagate_call(obj: ImporterMeshInstance3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn ImporterMeshInstance3D.set_physics_process(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.get_physics_process_delta_time(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_physics_processing(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_process_delta_time(obj: ImporterMeshInstance3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.set_process_priority(obj: ImporterMeshInstance3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn ImporterMeshInstance3D.get_process_priority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_physics_process_priority(obj: ImporterMeshInstance3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn ImporterMeshInstance3D.get_physics_process_priority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_processing(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_processing_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_shortcut_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_processing_shortcut_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_unhandled_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_processing_unhandled_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_unhandled_key_input(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_processing_unhandled_key_input(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn ImporterMeshInstance3D.get_process_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.can_process(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_thread_group(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn ImporterMeshInstance3D.get_process_thread_group(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_thread_messages(obj: ImporterMeshInstance3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn ImporterMeshInstance3D.get_process_thread_messages(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_thread_group_order(obj: ImporterMeshInstance3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn ImporterMeshInstance3D.get_process_thread_group_order(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.queue_accessibility_update(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_accessibility_element(obj: ImporterMeshInstance3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_display_folded(obj: ImporterMeshInstance3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn ImporterMeshInstance3D.is_displayed_folded(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_process_internal(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_processing_internal(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_physics_process_internal(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_physics_processing_internal(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_physics_interpolation_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn ImporterMeshInstance3D.get_physics_interpolation_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_physics_interpolated(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_physics_interpolated_and_enabled(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.reset_physics_interpolation(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_auto_translate_mode(obj: ImporterMeshInstance3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn ImporterMeshInstance3D.get_auto_translate_mode(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.can_auto_translate(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_translation_domain_inherited(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_window(obj: ImporterMeshInstance3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_last_exclusive_window(obj: ImporterMeshInstance3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_tree(obj: ImporterMeshInstance3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.create_tween(obj: ImporterMeshInstance3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.duplicate(obj: ImporterMeshInstance3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn ImporterMeshInstance3D.replace_by<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn ImporterMeshInstance3D.set_scene_instance_load_placeholder(obj: ImporterMeshInstance3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn ImporterMeshInstance3D.get_scene_instance_load_placeholder(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_editable_instance<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn ImporterMeshInstance3D.is_editable_instance<A0: IsNode>(obj: ImporterMeshInstance3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn ImporterMeshInstance3D.get_viewport(obj: ImporterMeshInstance3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.queue_free(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.request_ready(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_node_ready(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_multiplayer_authority(obj: ImporterMeshInstance3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn ImporterMeshInstance3D.get_multiplayer_authority(obj: ImporterMeshInstance3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.is_multiplayer_authority(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.get_multiplayer(obj: ImporterMeshInstance3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.rpc_config(obj: ImporterMeshInstance3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn ImporterMeshInstance3D.get_node_rpc_config(obj: ImporterMeshInstance3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_editor_description(obj: ImporterMeshInstance3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn ImporterMeshInstance3D.get_editor_description(obj: ImporterMeshInstance3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.set_unique_name_in_owner(obj: ImporterMeshInstance3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn ImporterMeshInstance3D.is_unique_name_in_owner(obj: ImporterMeshInstance3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.atr(obj: ImporterMeshInstance3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn ImporterMeshInstance3D.atr_n(obj: ImporterMeshInstance3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn ImporterMeshInstance3D.rpc(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn ImporterMeshInstance3D.rpc_id(obj: ImporterMeshInstance3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn ImporterMeshInstance3D.update_configuration_warnings(obj: ImporterMeshInstance3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn ImporterMeshInstance3D.call_deferred_thread_group(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn ImporterMeshInstance3D.set_deferred_thread_group(obj: ImporterMeshInstance3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn ImporterMeshInstance3D.notify_deferred_thread_group(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn ImporterMeshInstance3D.call_thread_safe(obj: ImporterMeshInstance3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn ImporterMeshInstance3D.set_thread_safe(obj: ImporterMeshInstance3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn ImporterMeshInstance3D.notify_thread_safe(obj: ImporterMeshInstance3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

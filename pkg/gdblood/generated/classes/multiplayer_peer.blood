@@ -6,29 +6,34 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MultiplayerPeer` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct MultiplayerPeer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MULTIPLAYER_PEER: str = "MultiplayerPeer"
 
-pub fn MultiplayerPeer.from_raw(raw: std.ffi.MutPtr<u8>) -> MultiplayerPeer { MultiplayerPeer { raw } }
+pub fn MultiplayerPeer.from_id(id: u64) -> MultiplayerPeer { MultiplayerPeer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MultiplayerPeer.none() -> MultiplayerPeer { MultiplayerPeer { raw: std.ffi.MutPtr.null() } }
-pub fn MultiplayerPeer.is_null(obj: MultiplayerPeer) -> bool { obj.raw.is_null() }
-pub fn MultiplayerPeer.as_gd(obj: MultiplayerPeer) -> Gd<MultiplayerPeer> { Gd.from_raw(obj.raw) }
-pub fn MultiplayerPeer.from_gd(handle: Gd<MultiplayerPeer>) -> MultiplayerPeer { MultiplayerPeer { raw: handle.raw } }
+pub fn MultiplayerPeer.none() -> MultiplayerPeer { MultiplayerPeer { id: 0 } }
+pub fn MultiplayerPeer.is_null(obj: MultiplayerPeer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MultiplayerPeer.is_alive(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MultiplayerPeer.as_gd(obj: MultiplayerPeer) -> Gd<MultiplayerPeer> { Gd.from_id(obj.id) }
+pub fn MultiplayerPeer.from_gd(handle: Gd<MultiplayerPeer>) -> MultiplayerPeer { MultiplayerPeer { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn MultiplayerPeer.retain(obj: MultiplayerPeer) -> Ref<MultiplayerPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `MultiplayerPeer` if it is one.
 pub fn MultiplayerPeer.downcast(obj: Object) -> Option<MultiplayerPeer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MultiplayerPeer") { .Some(MultiplayerPeer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MultiplayerPeer") { .Some(MultiplayerPeer { id: obj.id }) } else { .None }
 }
-pub fn MultiplayerPeer.as_packet_peer(obj: MultiplayerPeer) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn MultiplayerPeer.as_ref_counted(obj: MultiplayerPeer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn MultiplayerPeer.as_object(obj: MultiplayerPeer) -> Object { Object { raw: obj.raw } }
+pub fn MultiplayerPeer.as_packet_peer(obj: MultiplayerPeer) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn MultiplayerPeer.as_ref_counted(obj: MultiplayerPeer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn MultiplayerPeer.as_object(obj: MultiplayerPeer) -> Object { Object { id: obj.id } }
 
 /// `MultiplayerPeer`, or a class that extends it.
 pub trait IsMultiplayerPeer { fn to_multiplayer_peer(x: Self) -> MultiplayerPeer }
@@ -37,9 +42,9 @@ impl IsObject for MultiplayerPeer { fn to_object(x: MultiplayerPeer) -> Object {
 impl GodotType for MultiplayerPeer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MultiplayerPeer" }
-    fn to_variant(x: MultiplayerPeer) -> Variant { .Object(MultiplayerPeer.as_object(x)) }
+    fn to_variant(move x: MultiplayerPeer) -> Variant { .Object(MultiplayerPeer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MultiplayerPeer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MultiplayerPeer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MultiplayerPeer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -55,74 +60,74 @@ pub const SIGNAL_MULTIPLAYER_PEER_PEER_CONNECTED: str = "peer_connected"
 pub const SIGNAL_MULTIPLAYER_PEER_PEER_DISCONNECTED: str = "peer_disconnected"
 pub fn MultiplayerPeer.set_transfer_channel(obj: MultiplayerPeer, channel: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("set_transfer_channel").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), channel)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, channel)
 }
 pub fn MultiplayerPeer.get_transfer_channel(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_transfer_channel").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.set_transfer_mode(obj: MultiplayerPeer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("set_transfer_mode").view_of(), 950411049)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn MultiplayerPeer.get_transfer_mode(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_transfer_mode").view_of(), 3369852622)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.set_target_peer(obj: MultiplayerPeer, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("set_target_peer").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, id)
 }
 pub fn MultiplayerPeer.get_packet_peer(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_packet_peer").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.get_packet_channel(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_packet_channel").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.get_packet_mode(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_packet_mode").view_of(), 3369852622)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.poll(obj: MultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("poll").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.close(obj: MultiplayerPeer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("close").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.disconnect_peer(obj: MultiplayerPeer, peer: i64, force: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("disconnect_peer").view_of(), 4023243586)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(peer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if force { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn MultiplayerPeer.get_connection_status(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_connection_status").view_of(), 2147374275)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.get_unique_id(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("get_unique_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.generate_unique_id(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("generate_unique_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerPeer.set_refuse_new_connections(obj: MultiplayerPeer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("set_refuse_new_connections").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn MultiplayerPeer.is_refusing_new_connections(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("is_refusing_new_connections").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn MultiplayerPeer.is_server_relay_supported(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerPeer").view_of(), std.bytes.of_str("is_server_relay_supported").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `peer_connected(id)`.
 pub fn MultiplayerPeer.on_peer_connected<T: Class + std.Storable + std.Portable>(obj: MultiplayerPeer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MultiplayerPeer.as_object(obj), "MultiplayerPeer", "peer_connected", me, handler.name, flags) }
@@ -130,17 +135,17 @@ pub fn MultiplayerPeer.on_peer_connected<T: Class + std.Storable + std.Portable>
 pub fn MultiplayerPeer.on_peer_disconnected<T: Class + std.Storable + std.Portable>(obj: MultiplayerPeer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MultiplayerPeer.as_object(obj), "MultiplayerPeer", "peer_disconnected", me, handler.name, flags) }
 
 // Inherited from PacketPeer.
-pub fn MultiplayerPeer.get_var(obj: MultiplayerPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn MultiplayerPeer.put_var(obj: MultiplayerPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn MultiplayerPeer.get_packet(obj: MultiplayerPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.put_packet(obj: MultiplayerPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn MultiplayerPeer.get_packet_error(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.get_available_packet_count(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.get_encode_buffer_max_size(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.set_encode_buffer_max_size(obj: MultiplayerPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn MultiplayerPeer.get_var(obj: MultiplayerPeer, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn MultiplayerPeer.put_var(obj: MultiplayerPeer, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn MultiplayerPeer.get_packet(obj: MultiplayerPeer) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn MultiplayerPeer.put_packet(obj: MultiplayerPeer, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn MultiplayerPeer.get_packet_error(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn MultiplayerPeer.get_available_packet_count(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn MultiplayerPeer.get_encode_buffer_max_size(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn MultiplayerPeer.set_encode_buffer_max_size(obj: MultiplayerPeer, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn MultiplayerPeer.init_ref(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.reference(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.unreference(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerPeer.get_reference_count(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn MultiplayerPeer.init_ref(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerPeer.reference(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerPeer.unreference(obj: MultiplayerPeer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerPeer.get_reference_count(obj: MultiplayerPeer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

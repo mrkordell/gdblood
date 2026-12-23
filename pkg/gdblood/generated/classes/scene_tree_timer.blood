@@ -6,53 +6,58 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SceneTreeTimer` (inherits `RefCounted`).
 @derive(Copy)
 pub struct SceneTreeTimer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SCENE_TREE_TIMER: str = "SceneTreeTimer"
 
-pub fn SceneTreeTimer.from_raw(raw: std.ffi.MutPtr<u8>) -> SceneTreeTimer { SceneTreeTimer { raw } }
+pub fn SceneTreeTimer.from_id(id: u64) -> SceneTreeTimer { SceneTreeTimer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SceneTreeTimer.none() -> SceneTreeTimer { SceneTreeTimer { raw: std.ffi.MutPtr.null() } }
-pub fn SceneTreeTimer.is_null(obj: SceneTreeTimer) -> bool { obj.raw.is_null() }
-pub fn SceneTreeTimer.as_gd(obj: SceneTreeTimer) -> Gd<SceneTreeTimer> { Gd.from_raw(obj.raw) }
-pub fn SceneTreeTimer.from_gd(handle: Gd<SceneTreeTimer>) -> SceneTreeTimer { SceneTreeTimer { raw: handle.raw } }
+pub fn SceneTreeTimer.none() -> SceneTreeTimer { SceneTreeTimer { id: 0 } }
+pub fn SceneTreeTimer.is_null(obj: SceneTreeTimer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SceneTreeTimer.is_alive(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SceneTreeTimer.as_gd(obj: SceneTreeTimer) -> Gd<SceneTreeTimer> { Gd.from_id(obj.id) }
+pub fn SceneTreeTimer.from_gd(handle: Gd<SceneTreeTimer>) -> SceneTreeTimer { SceneTreeTimer { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SceneTreeTimer.retain(obj: SceneTreeTimer) -> Ref<SceneTreeTimer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SceneTreeTimer` if it is one.
 pub fn SceneTreeTimer.downcast(obj: Object) -> Option<SceneTreeTimer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SceneTreeTimer") { .Some(SceneTreeTimer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SceneTreeTimer") { .Some(SceneTreeTimer { id: obj.id }) } else { .None }
 }
-pub fn SceneTreeTimer.as_ref_counted(obj: SceneTreeTimer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SceneTreeTimer.as_object(obj: SceneTreeTimer) -> Object { Object { raw: obj.raw } }
+pub fn SceneTreeTimer.as_ref_counted(obj: SceneTreeTimer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SceneTreeTimer.as_object(obj: SceneTreeTimer) -> Object { Object { id: obj.id } }
 
 impl IsObject for SceneTreeTimer { fn to_object(x: SceneTreeTimer) -> Object { SceneTreeTimer.as_object(x) } }
 impl GodotType for SceneTreeTimer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SceneTreeTimer" }
-    fn to_variant(x: SceneTreeTimer) -> Variant { .Object(SceneTreeTimer.as_object(x)) }
+    fn to_variant(move x: SceneTreeTimer) -> Variant { .Object(SceneTreeTimer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SceneTreeTimer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SceneTreeTimer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SceneTreeTimer.from_id(_x.id)) } else { .None }
     }
 }
 
 pub const SIGNAL_SCENE_TREE_TIMER_TIMEOUT: str = "timeout"
 pub fn SceneTreeTimer.set_time_left(obj: SceneTreeTimer, time: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTreeTimer").view_of(), std.bytes.of_str("set_time_left").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), time)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, time)
 }
 pub fn SceneTreeTimer.get_time_left(obj: SceneTreeTimer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SceneTreeTimer").view_of(), std.bytes.of_str("get_time_left").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `timeout()`.
 pub fn SceneTreeTimer.on_timeout<T: Class + std.Storable + std.Portable>(obj: SceneTreeTimer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SceneTreeTimer.as_object(obj), "SceneTreeTimer", "timeout", me, handler.name, flags) }
 
 // Inherited from RefCounted.
-pub fn SceneTreeTimer.init_ref(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SceneTreeTimer.reference(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SceneTreeTimer.unreference(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SceneTreeTimer.get_reference_count(obj: SceneTreeTimer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SceneTreeTimer.init_ref(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SceneTreeTimer.reference(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SceneTreeTimer.unreference(obj: SceneTreeTimer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SceneTreeTimer.get_reference_count(obj: SceneTreeTimer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

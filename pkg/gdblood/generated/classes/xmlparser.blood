@@ -6,40 +6,45 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `XMLParser` (inherits `RefCounted`).
 @derive(Copy)
 pub struct XMLParser {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_XMLPARSER: str = "XMLParser"
 
-pub fn XMLParser.from_raw(raw: std.ffi.MutPtr<u8>) -> XMLParser { XMLParser { raw } }
+pub fn XMLParser.from_id(id: u64) -> XMLParser { XMLParser { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn XMLParser.none() -> XMLParser { XMLParser { raw: std.ffi.MutPtr.null() } }
-pub fn XMLParser.is_null(obj: XMLParser) -> bool { obj.raw.is_null() }
-pub fn XMLParser.as_gd(obj: XMLParser) -> Gd<XMLParser> { Gd.from_raw(obj.raw) }
-pub fn XMLParser.from_gd(handle: Gd<XMLParser>) -> XMLParser { XMLParser { raw: handle.raw } }
+pub fn XMLParser.none() -> XMLParser { XMLParser { id: 0 } }
+pub fn XMLParser.is_null(obj: XMLParser) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn XMLParser.is_alive(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn XMLParser.as_gd(obj: XMLParser) -> Gd<XMLParser> { Gd.from_id(obj.id) }
+pub fn XMLParser.from_gd(handle: Gd<XMLParser>) -> XMLParser { XMLParser { id: handle.id } }
 pub fn XMLParser.new() -> Ref<XMLParser> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("XMLParser")
-    adopt_ref(XMLParser.from_raw(_raw), _raw)
+    let _id = construct_id("XMLParser")
+    adopt_ref(XMLParser.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn XMLParser.retain(obj: XMLParser) -> Ref<XMLParser> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `XMLParser` if it is one.
 pub fn XMLParser.downcast(obj: Object) -> Option<XMLParser> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("XMLParser") { .Some(XMLParser { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("XMLParser") { .Some(XMLParser { id: obj.id }) } else { .None }
 }
-pub fn XMLParser.as_ref_counted(obj: XMLParser) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn XMLParser.as_object(obj: XMLParser) -> Object { Object { raw: obj.raw } }
+pub fn XMLParser.as_ref_counted(obj: XMLParser) -> RefCounted { RefCounted { id: obj.id } }
+pub fn XMLParser.as_object(obj: XMLParser) -> Object { Object { id: obj.id } }
 
 impl IsObject for XMLParser { fn to_object(x: XMLParser) -> Object { XMLParser.as_object(x) } }
 impl GodotType for XMLParser {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "XMLParser" }
-    fn to_variant(x: XMLParser) -> Variant { .Object(XMLParser.as_object(x)) }
+    fn to_variant(move x: XMLParser) -> Variant { .Object(XMLParser.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<XMLParser> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(XMLParser.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(XMLParser.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,100 +57,100 @@ pub const XMLPARSER_NODE_CDATA: i64 = 5
 pub const XMLPARSER_NODE_UNKNOWN: i64 = 6
 pub fn XMLParser.read(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("read").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn XMLParser.get_node_type(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_node_type").view_of(), 2984359541)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn XMLParser.get_node_name(obj: XMLParser) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_node_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.get_node_data(obj: XMLParser) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_node_data").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.get_node_offset(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_node_offset").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn XMLParser.get_attribute_count(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_attribute_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn XMLParser.get_attribute_name(obj: XMLParser, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_attribute_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.get_attribute_value(obj: XMLParser, idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_attribute_value").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.has_attribute(obj: XMLParser, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("has_attribute").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn XMLParser.get_named_attribute_value(obj: XMLParser, name: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_named_attribute_value").view_of(), 3135753539)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.get_named_attribute_value_safe(obj: XMLParser, name: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_named_attribute_value_safe").view_of(), 3135753539)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn XMLParser.is_empty(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("is_empty").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn XMLParser.get_current_line(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("get_current_line").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn XMLParser.skip_section(obj: XMLParser) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("skip_section").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn XMLParser.seek(obj: XMLParser, position: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("seek").view_of(), 844576869)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(position)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn XMLParser.open(obj: XMLParser, file: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("open").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn XMLParser.open_buffer(obj: XMLParser, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XMLParser").view_of(), std.bytes.of_str("open_buffer").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 
 // Inherited from RefCounted.
-pub fn XMLParser.init_ref(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn XMLParser.reference(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn XMLParser.unreference(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn XMLParser.get_reference_count(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn XMLParser.init_ref(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn XMLParser.reference(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn XMLParser.unreference(obj: XMLParser) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn XMLParser.get_reference_count(obj: XMLParser) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

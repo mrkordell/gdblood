@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Animation` (inherits `Resource`).
 @derive(Copy)
 pub struct Animation {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_ANIMATION: str = "Animation"
 
-pub fn Animation.from_raw(raw: std.ffi.MutPtr<u8>) -> Animation { Animation { raw } }
+pub fn Animation.from_id(id: u64) -> Animation { Animation { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Animation.none() -> Animation { Animation { raw: std.ffi.MutPtr.null() } }
-pub fn Animation.is_null(obj: Animation) -> bool { obj.raw.is_null() }
-pub fn Animation.as_gd(obj: Animation) -> Gd<Animation> { Gd.from_raw(obj.raw) }
-pub fn Animation.from_gd(handle: Gd<Animation>) -> Animation { Animation { raw: handle.raw } }
+pub fn Animation.none() -> Animation { Animation { id: 0 } }
+pub fn Animation.is_null(obj: Animation) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Animation.is_alive(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Animation.as_gd(obj: Animation) -> Gd<Animation> { Gd.from_id(obj.id) }
+pub fn Animation.from_gd(handle: Gd<Animation>) -> Animation { Animation { id: handle.id } }
 pub fn Animation.new() -> Ref<Animation> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Animation")
-    adopt_ref(Animation.from_raw(_raw), _raw)
+    let _id = construct_id("Animation")
+    adopt_ref(Animation.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Animation.retain(obj: Animation) -> Ref<Animation> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Animation` if it is one.
 pub fn Animation.downcast(obj: Object) -> Option<Animation> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Animation") { .Some(Animation { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Animation") { .Some(Animation { id: obj.id }) } else { .None }
 }
-pub fn Animation.as_resource(obj: Animation) -> Resource { Resource { raw: obj.raw } }
-pub fn Animation.as_ref_counted(obj: Animation) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Animation.as_object(obj: Animation) -> Object { Object { raw: obj.raw } }
+pub fn Animation.as_resource(obj: Animation) -> Resource { Resource { id: obj.id } }
+pub fn Animation.as_ref_counted(obj: Animation) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Animation.as_object(obj: Animation) -> Object { Object { id: obj.id } }
 
 /// `Animation`, or a class that extends it.
 pub trait IsAnimation { fn to_animation(x: Self) -> Animation }
@@ -42,9 +47,9 @@ impl IsObject for Animation { fn to_object(x: Animation) -> Object { Animation.a
 impl GodotType for Animation {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Animation" }
-    fn to_variant(x: Animation) -> Variant { .Object(Animation.as_object(x)) }
+    fn to_variant(move x: Animation) -> Variant { .Object(Animation.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Animation> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Animation.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Animation.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -76,28 +81,28 @@ pub const ANIMATION_FIND_MODE_APPROX: i64 = 1
 pub const ANIMATION_FIND_MODE_EXACT: i64 = 2
 pub fn Animation.add_track(obj: Animation, r#type: i64, at_position: i64 = -1) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("add_track").view_of(), 3843682357)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(at_position)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.remove_track(obj: Animation, track_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("remove_track").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), track_idx)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, track_idx)
 }
 pub fn Animation.get_track_count(obj: Animation) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_track_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Animation.track_get_type(obj: Animation, track_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_type").view_of(), 3445944217)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.track_get_path(obj: Animation, track_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_path").view_of(), 408788394)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
@@ -106,7 +111,7 @@ pub fn Animation.track_get_path(obj: Animation, track_idx: i64) -> str needs { g
 }
 pub fn Animation.track_set_path(obj: Animation, track_idx: i64, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_path").view_of(), 2761262315)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
@@ -114,7 +119,7 @@ pub fn Animation.track_set_path(obj: Animation, track_idx: i64, path: str) needs
 }
 pub fn Animation.find_track(obj: Animation, path: str, r#type: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("find_track").view_of(), 245376003)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
@@ -122,55 +127,55 @@ pub fn Animation.find_track(obj: Animation, path: str, r#type: i64) -> i64 needs
 }
 pub fn Animation.track_move_up(obj: Animation, track_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_move_up").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), track_idx)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, track_idx)
 }
 pub fn Animation.track_move_down(obj: Animation, track_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_move_down").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), track_idx)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, track_idx)
 }
 pub fn Animation.track_move_to(obj: Animation, track_idx: i64, to_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_move_to").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_swap(obj: Animation, track_idx: i64, with_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_swap").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(with_idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_set_imported(obj: Animation, track_idx: i64, imported: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_imported").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if imported { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_is_imported(obj: Animation, track_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_is_imported").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.track_set_enabled(obj: Animation, track_idx: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_enabled").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_is_enabled(obj: Animation, track_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_is_enabled").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.position_track_insert_key(obj: Animation, track_idx: i64, time: f64, position: Vector3) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("position_track_insert_key").view_of(), 2540608232)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(position.x, position.y, position.z)
@@ -178,7 +183,7 @@ pub fn Animation.position_track_insert_key(obj: Animation, track_idx: i64, time:
 }
 pub fn Animation.rotation_track_insert_key(obj: Animation, track_idx: i64, time: f64, rotation: Quaternion) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("rotation_track_insert_key").view_of(), 4165004800)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     stage_quaternion(rotation)
@@ -187,7 +192,7 @@ pub fn Animation.rotation_track_insert_key(obj: Animation, track_idx: i64, time:
 }
 pub fn Animation.scale_track_insert_key(obj: Animation, track_idx: i64, time: f64, scale: Vector3) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("scale_track_insert_key").view_of(), 2540608232)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(scale.x, scale.y, scale.z)
@@ -195,7 +200,7 @@ pub fn Animation.scale_track_insert_key(obj: Animation, track_idx: i64, time: f6
 }
 pub fn Animation.blend_shape_track_insert_key(obj: Animation, track_idx: i64, time: f64, amount: f64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("blend_shape_track_insert_key").view_of(), 1534913637)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(amount)
@@ -203,7 +208,7 @@ pub fn Animation.blend_shape_track_insert_key(obj: Animation, track_idx: i64, ti
 }
 pub fn Animation.position_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("position_track_interpolate").view_of(), 3530011197)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward { 1 } else { 0 })
@@ -212,7 +217,7 @@ pub fn Animation.position_track_interpolate(obj: Animation, track_idx: i64, time
 }
 pub fn Animation.rotation_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("rotation_track_interpolate").view_of(), 2915876792)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward { 1 } else { 0 })
@@ -221,7 +226,7 @@ pub fn Animation.rotation_track_interpolate(obj: Animation, track_idx: i64, time
 }
 pub fn Animation.scale_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("scale_track_interpolate").view_of(), 3530011197)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward { 1 } else { 0 })
@@ -230,7 +235,7 @@ pub fn Animation.scale_track_interpolate(obj: Animation, track_idx: i64, time_se
 }
 pub fn Animation.blend_shape_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("blend_shape_track_interpolate").view_of(), 2482365182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward { 1 } else { 0 })
@@ -238,7 +243,7 @@ pub fn Animation.blend_shape_track_interpolate(obj: Animation, track_idx: i64, t
 }
 pub fn Animation.track_insert_key(obj: Animation, track_idx: i64, time: f64, key: Variant, transition: f64 = 1.0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_insert_key").view_of(), 808952278)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     push_value_variant(key)
@@ -248,21 +253,21 @@ pub fn Animation.track_insert_key(obj: Animation, track_idx: i64, time: f64, key
 }
 pub fn Animation.track_remove_key(obj: Animation, track_idx: i64, key_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_remove_key").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_remove_key_at_time(obj: Animation, track_idx: i64, time: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_remove_key_at_time").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_set_key_value(obj: Animation, track_idx: i64, key: i64, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_key_value").view_of(), 2060538656)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key)
     push_value_variant(value)
@@ -271,7 +276,7 @@ pub fn Animation.track_set_key_value(obj: Animation, track_idx: i64, key: i64, v
 }
 pub fn Animation.track_set_key_transition(obj: Animation, track_idx: i64, key_idx: i64, transition: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_key_transition").view_of(), 3506521499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(transition)
@@ -279,7 +284,7 @@ pub fn Animation.track_set_key_transition(obj: Animation, track_idx: i64, key_id
 }
 pub fn Animation.track_set_key_time(obj: Animation, track_idx: i64, key_idx: i64, time: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_key_time").view_of(), 3506521499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
@@ -287,20 +292,20 @@ pub fn Animation.track_set_key_time(obj: Animation, track_idx: i64, key_idx: i64
 }
 pub fn Animation.track_get_key_transition(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_key_transition").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.track_get_key_count(obj: Animation, track_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_key_count").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.track_get_key_value(obj: Animation, track_idx: i64, key_idx: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_key_value").view_of(), 678354945)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
@@ -308,14 +313,14 @@ pub fn Animation.track_get_key_value(obj: Animation, track_idx: i64, key_idx: i6
 }
 pub fn Animation.track_get_key_time(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_key_time").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.track_find_key(obj: Animation, track_idx: i64, time: f64, find_mode: i64 = 0, limit: bool = false, backward: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_find_key").view_of(), 4230953007)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(find_mode)
@@ -325,52 +330,52 @@ pub fn Animation.track_find_key(obj: Animation, track_idx: i64, time: f64, find_
 }
 pub fn Animation.track_set_interpolation_type(obj: Animation, track_idx: i64, interpolation: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_interpolation_type").view_of(), 4112932513)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(interpolation)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_get_interpolation_type(obj: Animation, track_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_interpolation_type").view_of(), 1530756894)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.track_set_interpolation_loop_wrap(obj: Animation, track_idx: i64, interpolation: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_set_interpolation_loop_wrap").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if interpolation { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.track_get_interpolation_loop_wrap(obj: Animation, track_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_get_interpolation_loop_wrap").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.track_is_compressed(obj: Animation, track_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("track_is_compressed").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.value_track_set_update_mode(obj: Animation, track_idx: i64, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("value_track_set_update_mode").view_of(), 2854058312)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.value_track_get_update_mode(obj: Animation, track_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("value_track_get_update_mode").view_of(), 1440326473)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.value_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("value_track_interpolate").view_of(), 747269075)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if backward { 1 } else { 0 })
@@ -379,7 +384,7 @@ pub fn Animation.value_track_interpolate(obj: Animation, track_idx: i64, time_se
 }
 pub fn Animation.method_track_get_name(obj: Animation, track_idx: i64, key_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("method_track_get_name").view_of(), 351665558)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
@@ -387,7 +392,7 @@ pub fn Animation.method_track_get_name(obj: Animation, track_idx: i64, key_idx: 
 }
 pub fn Animation.method_track_get_params(obj: Animation, track_idx: i64, key_idx: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("method_track_get_params").view_of(), 2345056839)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
@@ -395,7 +400,7 @@ pub fn Animation.method_track_get_params(obj: Animation, track_idx: i64, key_idx
 }
 pub fn Animation.bezier_track_insert_key(obj: Animation, track_idx: i64, time: f64, value: f64, in_handle: Vector2 = Vector2 { x: 0.0, y: 0.0 }, out_handle: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_insert_key").view_of(), 3656773645)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
@@ -405,7 +410,7 @@ pub fn Animation.bezier_track_insert_key(obj: Animation, track_idx: i64, time: f
 }
 pub fn Animation.bezier_track_set_key_value(obj: Animation, track_idx: i64, key_idx: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_set_key_value").view_of(), 3506521499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
@@ -413,7 +418,7 @@ pub fn Animation.bezier_track_set_key_value(obj: Animation, track_idx: i64, key_
 }
 pub fn Animation.bezier_track_set_key_in_handle(obj: Animation, track_idx: i64, key_idx: i64, in_handle: Vector2, balanced_value_time_ratio: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_set_key_in_handle").view_of(), 1719223284)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(in_handle.x, in_handle.y)
@@ -422,7 +427,7 @@ pub fn Animation.bezier_track_set_key_in_handle(obj: Animation, track_idx: i64, 
 }
 pub fn Animation.bezier_track_set_key_out_handle(obj: Animation, track_idx: i64, key_idx: i64, out_handle: Vector2, balanced_value_time_ratio: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_set_key_out_handle").view_of(), 1719223284)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(out_handle.x, out_handle.y)
@@ -431,14 +436,14 @@ pub fn Animation.bezier_track_set_key_out_handle(obj: Animation, track_idx: i64,
 }
 pub fn Animation.bezier_track_get_key_value(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_get_key_value").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.bezier_track_get_key_in_handle(obj: Animation, track_idx: i64, key_idx: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_get_key_in_handle").view_of(), 3016396712)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -446,7 +451,7 @@ pub fn Animation.bezier_track_get_key_in_handle(obj: Animation, track_idx: i64, 
 }
 pub fn Animation.bezier_track_get_key_out_handle(obj: Animation, track_idx: i64, key_idx: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_get_key_out_handle").view_of(), 3016396712)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -454,7 +459,7 @@ pub fn Animation.bezier_track_get_key_out_handle(obj: Animation, track_idx: i64,
 }
 pub fn Animation.bezier_track_interpolate(obj: Animation, track_idx: i64, time: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("bezier_track_interpolate").view_of(), 1900462983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
@@ -462,10 +467,10 @@ pub fn Animation.bezier_track_interpolate(obj: Animation, track_idx: i64, time: 
 pub fn Animation.audio_track_insert_key<A2: IsResource>(obj: Animation, track_idx: i64, time: f64, stream: A2, start_offset: f64 = 0.0, end_offset: f64 = 0.0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsResource.to_resource(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_insert_key").view_of(), 4021027286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stream.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(start_offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(end_offset)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
@@ -473,15 +478,15 @@ pub fn Animation.audio_track_insert_key<A2: IsResource>(obj: Animation, track_id
 pub fn Animation.audio_track_set_key_stream<A2: IsResource>(obj: Animation, track_idx: i64, key_idx: i64, stream: A2) needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsResource.to_resource(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_set_key_stream").view_of(), 3886397084)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stream.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.audio_track_set_key_start_offset(obj: Animation, track_idx: i64, key_idx: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_set_key_start_offset").view_of(), 3506521499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(offset)
@@ -489,7 +494,7 @@ pub fn Animation.audio_track_set_key_start_offset(obj: Animation, track_idx: i64
 }
 pub fn Animation.audio_track_set_key_end_offset(obj: Animation, track_idx: i64, key_idx: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_set_key_end_offset").view_of(), 3506521499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(offset)
@@ -497,44 +502,42 @@ pub fn Animation.audio_track_set_key_end_offset(obj: Animation, track_idx: i64, 
 }
 pub fn Animation.audio_track_get_key_stream(obj: Animation, track_idx: i64, key_idx: i64) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_get_key_stream").view_of(), 635277205)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Animation.audio_track_get_key_start_offset(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_get_key_start_offset").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.audio_track_get_key_end_offset(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_get_key_end_offset").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.audio_track_set_use_blend(obj: Animation, track_idx: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_set_use_blend").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.audio_track_is_use_blend(obj: Animation, track_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("audio_track_is_use_blend").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.animation_track_insert_key(obj: Animation, track_idx: i64, time: f64, animation: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("animation_track_insert_key").view_of(), 158676774)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(animation).view_of())
@@ -542,7 +545,7 @@ pub fn Animation.animation_track_insert_key(obj: Animation, track_idx: i64, time
 }
 pub fn Animation.animation_track_set_key_animation(obj: Animation, track_idx: i64, key_idx: i64, animation: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("animation_track_set_key_animation").view_of(), 117615382)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(animation).view_of())
@@ -550,7 +553,7 @@ pub fn Animation.animation_track_set_key_animation(obj: Animation, track_idx: i6
 }
 pub fn Animation.animation_track_get_key_animation(obj: Animation, track_idx: i64, key_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("animation_track_get_key_animation").view_of(), 351665558)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(key_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
@@ -558,53 +561,53 @@ pub fn Animation.animation_track_get_key_animation(obj: Animation, track_idx: i6
 }
 pub fn Animation.add_marker(obj: Animation, name: str, time: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("add_marker").view_of(), 4135858297)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.remove_marker(obj: Animation, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("remove_marker").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.has_marker(obj: Animation, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("has_marker").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Animation.get_marker_at_time(obj: Animation, time: f64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_marker_at_time").view_of(), 4079494655)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Animation.get_next_marker(obj: Animation, time: f64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_next_marker").view_of(), 4079494655)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Animation.get_prev_marker(obj: Animation, time: f64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_prev_marker").view_of(), 4079494655)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn Animation.get_marker_time(obj: Animation, name: str) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_marker_time").view_of(), 2349060816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Animation.get_marker_names(obj: Animation) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_marker_names").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -612,57 +615,57 @@ pub fn Animation.get_marker_names(obj: Animation) -> Vec<str> needs { gdblood_sy
 }
 pub fn Animation.get_marker_color(obj: Animation, name: str) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_marker_color").view_of(), 3742943038)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
 pub fn Animation.set_marker_color(obj: Animation, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("set_marker_color").view_of(), 4260178595)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.set_length(obj: Animation, time_sec: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("set_length").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), time_sec)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, time_sec)
 }
 pub fn Animation.get_length(obj: Animation) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_length").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Animation.set_loop_mode(obj: Animation, loop_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("set_loop_mode").view_of(), 3155355575)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), loop_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, loop_mode)
 }
 pub fn Animation.get_loop_mode(obj: Animation) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_loop_mode").view_of(), 1988889481)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Animation.set_step(obj: Animation, size_sec: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("set_step").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), size_sec)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size_sec)
 }
 pub fn Animation.get_step(obj: Animation) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("get_step").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn Animation.clear(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Animation.copy_track<A1: IsAnimation>(obj: Animation, track_idx: i64, to_animation: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _to_animation = IsAnimation.to_animation(to_animation)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("copy_track").view_of(), 148001024)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(track_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_to_animation.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_to_animation.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Animation.optimize(obj: Animation, allowed_velocity_err: f64 = 0.01, allowed_angular_err: f64 = 0.01, precision: i64 = 3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("optimize").view_of(), 3303583852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(allowed_velocity_err)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(allowed_angular_err)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(precision)
@@ -670,7 +673,7 @@ pub fn Animation.optimize(obj: Animation, allowed_velocity_err: f64 = 0.01, allo
 }
 pub fn Animation.compress(obj: Animation, page_size: i64 = 8192, fps: i64 = 120, split_tolerance: f64 = 4.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("compress").view_of(), 3608408117)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(page_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(fps)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(split_tolerance)
@@ -678,36 +681,36 @@ pub fn Animation.compress(obj: Animation, page_size: i64 = 8192, fps: i64 = 120,
 }
 pub fn Animation.is_capture_included(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Animation").view_of(), std.bytes.of_str("is_capture_included").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Animation.on_changed<T: Class + std.Storable + std.Portable>(obj: Animation, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Animation.as_object(obj), "Animation", "changed", me, handler.name, flags) }
 pub fn Animation.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Animation, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Animation.as_object(obj), "Animation", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Animation.set_path(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Animation.take_over_path(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Animation.get_path(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Animation.set_path_cache(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Animation.set_name(obj: Animation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Animation.get_name(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Animation.get_rid(obj: Animation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Animation.set_local_to_scene(obj: Animation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Animation.is_local_to_scene(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Animation.get_local_scene(obj: Animation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Animation.setup_local_to_scene(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Animation.reset_state(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Animation.set_id_for_path(obj: Animation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Animation.get_id_for_path(obj: Animation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Animation.is_built_in(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Animation.set_scene_unique_id(obj: Animation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Animation.get_scene_unique_id(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Animation.emit_changed(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Animation.duplicate(obj: Animation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Animation.duplicate_deep(obj: Animation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Animation.copy_from_resource<A0: IsResource>(obj: Animation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Animation.set_path(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Animation.take_over_path(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Animation.get_path(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Animation.set_path_cache(obj: Animation, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Animation.set_name(obj: Animation, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Animation.get_name(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Animation.get_rid(obj: Animation) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Animation.set_local_to_scene(obj: Animation, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Animation.is_local_to_scene(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Animation.get_local_scene(obj: Animation) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Animation.setup_local_to_scene(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Animation.reset_state(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Animation.set_id_for_path(obj: Animation, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Animation.get_id_for_path(obj: Animation, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Animation.is_built_in(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Animation.set_scene_unique_id(obj: Animation, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Animation.get_scene_unique_id(obj: Animation) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Animation.emit_changed(obj: Animation) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Animation.duplicate(obj: Animation, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Animation.duplicate_deep(obj: Animation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Animation.copy_from_resource<A0: IsResource>(obj: Animation, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Animation.init_ref(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Animation.reference(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Animation.unreference(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Animation.get_reference_count(obj: Animation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Animation.init_ref(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Animation.reference(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Animation.unreference(obj: Animation) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Animation.get_reference_count(obj: Animation) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

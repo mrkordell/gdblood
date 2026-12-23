@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `StandardMaterial3D` (inherits `BaseMaterial3D`).
 @derive(Copy)
 pub struct StandardMaterial3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_STANDARD_MATERIAL3D: str = "StandardMaterial3D"
 
-pub fn StandardMaterial3D.from_raw(raw: std.ffi.MutPtr<u8>) -> StandardMaterial3D { StandardMaterial3D { raw } }
+pub fn StandardMaterial3D.from_id(id: u64) -> StandardMaterial3D { StandardMaterial3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn StandardMaterial3D.none() -> StandardMaterial3D { StandardMaterial3D { raw: std.ffi.MutPtr.null() } }
-pub fn StandardMaterial3D.is_null(obj: StandardMaterial3D) -> bool { obj.raw.is_null() }
-pub fn StandardMaterial3D.as_gd(obj: StandardMaterial3D) -> Gd<StandardMaterial3D> { Gd.from_raw(obj.raw) }
-pub fn StandardMaterial3D.from_gd(handle: Gd<StandardMaterial3D>) -> StandardMaterial3D { StandardMaterial3D { raw: handle.raw } }
+pub fn StandardMaterial3D.none() -> StandardMaterial3D { StandardMaterial3D { id: 0 } }
+pub fn StandardMaterial3D.is_null(obj: StandardMaterial3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn StandardMaterial3D.is_alive(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn StandardMaterial3D.as_gd(obj: StandardMaterial3D) -> Gd<StandardMaterial3D> { Gd.from_id(obj.id) }
+pub fn StandardMaterial3D.from_gd(handle: Gd<StandardMaterial3D>) -> StandardMaterial3D { StandardMaterial3D { id: handle.id } }
 pub fn StandardMaterial3D.new() -> Ref<StandardMaterial3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("StandardMaterial3D")
-    adopt_ref(StandardMaterial3D.from_raw(_raw), _raw)
+    let _id = construct_id("StandardMaterial3D")
+    adopt_ref(StandardMaterial3D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn StandardMaterial3D.retain(obj: StandardMaterial3D) -> Ref<StandardMaterial3D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `StandardMaterial3D` if it is one.
 pub fn StandardMaterial3D.downcast(obj: Object) -> Option<StandardMaterial3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("StandardMaterial3D") { .Some(StandardMaterial3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("StandardMaterial3D") { .Some(StandardMaterial3D { id: obj.id }) } else { .None }
 }
-pub fn StandardMaterial3D.as_base_material3d(obj: StandardMaterial3D) -> BaseMaterial3D { BaseMaterial3D { raw: obj.raw } }
-pub fn StandardMaterial3D.as_material(obj: StandardMaterial3D) -> Material { Material { raw: obj.raw } }
-pub fn StandardMaterial3D.as_resource(obj: StandardMaterial3D) -> Resource { Resource { raw: obj.raw } }
-pub fn StandardMaterial3D.as_ref_counted(obj: StandardMaterial3D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn StandardMaterial3D.as_object(obj: StandardMaterial3D) -> Object { Object { raw: obj.raw } }
+pub fn StandardMaterial3D.as_base_material3d(obj: StandardMaterial3D) -> BaseMaterial3D { BaseMaterial3D { id: obj.id } }
+pub fn StandardMaterial3D.as_material(obj: StandardMaterial3D) -> Material { Material { id: obj.id } }
+pub fn StandardMaterial3D.as_resource(obj: StandardMaterial3D) -> Resource { Resource { id: obj.id } }
+pub fn StandardMaterial3D.as_ref_counted(obj: StandardMaterial3D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn StandardMaterial3D.as_object(obj: StandardMaterial3D) -> Object { Object { id: obj.id } }
 
 impl IsMaterial for StandardMaterial3D { fn to_material(x: StandardMaterial3D) -> Material { StandardMaterial3D.as_material(x) } }
 impl IsResource for StandardMaterial3D { fn to_resource(x: StandardMaterial3D) -> Resource { StandardMaterial3D.as_resource(x) } }
@@ -42,9 +47,9 @@ impl IsObject for StandardMaterial3D { fn to_object(x: StandardMaterial3D) -> Ob
 impl GodotType for StandardMaterial3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "StandardMaterial3D" }
-    fn to_variant(x: StandardMaterial3D) -> Variant { .Object(StandardMaterial3D.as_object(x)) }
+    fn to_variant(move x: StandardMaterial3D) -> Variant { .Object(StandardMaterial3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<StandardMaterial3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StandardMaterial3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StandardMaterial3D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,194 +57,194 @@ pub fn StandardMaterial3D.on_changed<T: Class + std.Storable + std.Portable>(obj
 pub fn StandardMaterial3D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: StandardMaterial3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(StandardMaterial3D.as_object(obj), "StandardMaterial3D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from BaseMaterial3D.
-pub fn StandardMaterial3D.set_albedo(obj: StandardMaterial3D, albedo: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_albedo(BaseMaterial3D.from_raw(obj.raw), albedo) }
-pub fn StandardMaterial3D.get_albedo(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_albedo(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_transparency(obj: StandardMaterial3D, transparency: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transparency(BaseMaterial3D.from_raw(obj.raw), transparency) }
-pub fn StandardMaterial3D.get_transparency(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transparency(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_alpha_antialiasing(obj: StandardMaterial3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_antialiasing(BaseMaterial3D.from_raw(obj.raw), alpha_aa) }
-pub fn StandardMaterial3D.get_alpha_antialiasing(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_antialiasing(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_alpha_antialiasing_edge(obj: StandardMaterial3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_antialiasing_edge(BaseMaterial3D.from_raw(obj.raw), edge) }
-pub fn StandardMaterial3D.get_alpha_antialiasing_edge(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_antialiasing_edge(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_shading_mode(obj: StandardMaterial3D, shading_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_shading_mode(BaseMaterial3D.from_raw(obj.raw), shading_mode) }
-pub fn StandardMaterial3D.get_shading_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_shading_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_specular(obj: StandardMaterial3D, specular: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_specular(BaseMaterial3D.from_raw(obj.raw), specular) }
-pub fn StandardMaterial3D.get_specular(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_specular(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_metallic(obj: StandardMaterial3D, metallic: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_metallic(BaseMaterial3D.from_raw(obj.raw), metallic) }
-pub fn StandardMaterial3D.get_metallic(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_metallic(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_roughness(obj: StandardMaterial3D, roughness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_roughness(BaseMaterial3D.from_raw(obj.raw), roughness) }
-pub fn StandardMaterial3D.get_roughness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_roughness(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_emission(obj: StandardMaterial3D, emission: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission(BaseMaterial3D.from_raw(obj.raw), emission) }
-pub fn StandardMaterial3D.get_emission(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_emission_energy_multiplier(obj: StandardMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_energy_multiplier(BaseMaterial3D.from_raw(obj.raw), emission_energy_multiplier) }
-pub fn StandardMaterial3D.get_emission_energy_multiplier(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_energy_multiplier(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_emission_intensity(obj: StandardMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_intensity(BaseMaterial3D.from_raw(obj.raw), emission_energy_multiplier) }
-pub fn StandardMaterial3D.get_emission_intensity(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_intensity(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_normal_scale(obj: StandardMaterial3D, normal_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_normal_scale(BaseMaterial3D.from_raw(obj.raw), normal_scale) }
-pub fn StandardMaterial3D.get_normal_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_normal_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_rim(obj: StandardMaterial3D, rim: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_rim(BaseMaterial3D.from_raw(obj.raw), rim) }
-pub fn StandardMaterial3D.get_rim(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_rim(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_rim_tint(obj: StandardMaterial3D, rim_tint: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_rim_tint(BaseMaterial3D.from_raw(obj.raw), rim_tint) }
-pub fn StandardMaterial3D.get_rim_tint(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_rim_tint(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_clearcoat(obj: StandardMaterial3D, clearcoat: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_clearcoat(BaseMaterial3D.from_raw(obj.raw), clearcoat) }
-pub fn StandardMaterial3D.get_clearcoat(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_clearcoat(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_clearcoat_roughness(obj: StandardMaterial3D, clearcoat_roughness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_clearcoat_roughness(BaseMaterial3D.from_raw(obj.raw), clearcoat_roughness) }
-pub fn StandardMaterial3D.get_clearcoat_roughness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_clearcoat_roughness(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_anisotropy(obj: StandardMaterial3D, anisotropy: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_anisotropy(BaseMaterial3D.from_raw(obj.raw), anisotropy) }
-pub fn StandardMaterial3D.get_anisotropy(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_anisotropy(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_scale(obj: StandardMaterial3D, heightmap_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_scale(BaseMaterial3D.from_raw(obj.raw), heightmap_scale) }
-pub fn StandardMaterial3D.get_heightmap_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_subsurface_scattering_strength(obj: StandardMaterial3D, strength: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_subsurface_scattering_strength(BaseMaterial3D.from_raw(obj.raw), strength) }
-pub fn StandardMaterial3D.get_subsurface_scattering_strength(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_subsurface_scattering_strength(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_transmittance_color(obj: StandardMaterial3D, color: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_color(BaseMaterial3D.from_raw(obj.raw), color) }
-pub fn StandardMaterial3D.get_transmittance_color(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_color(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_transmittance_depth(obj: StandardMaterial3D, depth: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_depth(BaseMaterial3D.from_raw(obj.raw), depth) }
-pub fn StandardMaterial3D.get_transmittance_depth(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_depth(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_transmittance_boost(obj: StandardMaterial3D, boost: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_boost(BaseMaterial3D.from_raw(obj.raw), boost) }
-pub fn StandardMaterial3D.get_transmittance_boost(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_boost(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_backlight(obj: StandardMaterial3D, backlight: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_backlight(BaseMaterial3D.from_raw(obj.raw), backlight) }
-pub fn StandardMaterial3D.get_backlight(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_backlight(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_refraction(obj: StandardMaterial3D, refraction: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_refraction(BaseMaterial3D.from_raw(obj.raw), refraction) }
-pub fn StandardMaterial3D.get_refraction(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_refraction(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_point_size(obj: StandardMaterial3D, point_size: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_point_size(BaseMaterial3D.from_raw(obj.raw), point_size) }
-pub fn StandardMaterial3D.get_point_size(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_point_size(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_detail_uv(obj: StandardMaterial3D, detail_uv: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_detail_uv(BaseMaterial3D.from_raw(obj.raw), detail_uv) }
-pub fn StandardMaterial3D.get_detail_uv(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_detail_uv(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_blend_mode(obj: StandardMaterial3D, blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_blend_mode(BaseMaterial3D.from_raw(obj.raw), blend_mode) }
-pub fn StandardMaterial3D.get_blend_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_blend_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_depth_draw_mode(obj: StandardMaterial3D, depth_draw_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_depth_draw_mode(BaseMaterial3D.from_raw(obj.raw), depth_draw_mode) }
-pub fn StandardMaterial3D.get_depth_draw_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_depth_draw_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_depth_test(obj: StandardMaterial3D, depth_test: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_depth_test(BaseMaterial3D.from_raw(obj.raw), depth_test) }
-pub fn StandardMaterial3D.get_depth_test(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_depth_test(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_cull_mode(obj: StandardMaterial3D, cull_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_cull_mode(BaseMaterial3D.from_raw(obj.raw), cull_mode) }
-pub fn StandardMaterial3D.get_cull_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_cull_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_diffuse_mode(obj: StandardMaterial3D, diffuse_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_diffuse_mode(BaseMaterial3D.from_raw(obj.raw), diffuse_mode) }
-pub fn StandardMaterial3D.get_diffuse_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_diffuse_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_specular_mode(obj: StandardMaterial3D, specular_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_specular_mode(BaseMaterial3D.from_raw(obj.raw), specular_mode) }
-pub fn StandardMaterial3D.get_specular_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_specular_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_flag(obj: StandardMaterial3D, flag: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_flag(BaseMaterial3D.from_raw(obj.raw), flag, enable) }
-pub fn StandardMaterial3D.get_flag(obj: StandardMaterial3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_flag(BaseMaterial3D.from_raw(obj.raw), flag) }
-pub fn StandardMaterial3D.set_texture_filter(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_texture_filter(BaseMaterial3D.from_raw(obj.raw), mode) }
-pub fn StandardMaterial3D.get_texture_filter(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_texture_filter(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_feature(obj: StandardMaterial3D, feature: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_feature(BaseMaterial3D.from_raw(obj.raw), feature, enable) }
-pub fn StandardMaterial3D.get_feature(obj: StandardMaterial3D, feature: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_feature(BaseMaterial3D.from_raw(obj.raw), feature) }
-pub fn StandardMaterial3D.set_texture<A1: IsTexture2D>(obj: StandardMaterial3D, param: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_texture(BaseMaterial3D.from_raw(obj.raw), param, texture) }
-pub fn StandardMaterial3D.get_texture(obj: StandardMaterial3D, param: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_texture(BaseMaterial3D.from_raw(obj.raw), param) }
-pub fn StandardMaterial3D.set_detail_blend_mode(obj: StandardMaterial3D, detail_blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_detail_blend_mode(BaseMaterial3D.from_raw(obj.raw), detail_blend_mode) }
-pub fn StandardMaterial3D.get_detail_blend_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_detail_blend_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv1_scale(obj: StandardMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_scale(BaseMaterial3D.from_raw(obj.raw), scale) }
-pub fn StandardMaterial3D.get_uv1_scale(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv1_offset(obj: StandardMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_offset(BaseMaterial3D.from_raw(obj.raw), offset) }
-pub fn StandardMaterial3D.get_uv1_offset(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_offset(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv1_triplanar_blend_sharpness(obj: StandardMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_triplanar_blend_sharpness(BaseMaterial3D.from_raw(obj.raw), sharpness) }
-pub fn StandardMaterial3D.get_uv1_triplanar_blend_sharpness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_triplanar_blend_sharpness(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv2_scale(obj: StandardMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_scale(BaseMaterial3D.from_raw(obj.raw), scale) }
-pub fn StandardMaterial3D.get_uv2_scale(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv2_offset(obj: StandardMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_offset(BaseMaterial3D.from_raw(obj.raw), offset) }
-pub fn StandardMaterial3D.get_uv2_offset(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_offset(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_uv2_triplanar_blend_sharpness(obj: StandardMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_triplanar_blend_sharpness(BaseMaterial3D.from_raw(obj.raw), sharpness) }
-pub fn StandardMaterial3D.get_uv2_triplanar_blend_sharpness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_triplanar_blend_sharpness(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_billboard_mode(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_billboard_mode(BaseMaterial3D.from_raw(obj.raw), mode) }
-pub fn StandardMaterial3D.get_billboard_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_billboard_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_particles_anim_h_frames(obj: StandardMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_h_frames(BaseMaterial3D.from_raw(obj.raw), frames) }
-pub fn StandardMaterial3D.get_particles_anim_h_frames(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_h_frames(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_particles_anim_v_frames(obj: StandardMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_v_frames(BaseMaterial3D.from_raw(obj.raw), frames) }
-pub fn StandardMaterial3D.get_particles_anim_v_frames(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_v_frames(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_particles_anim_loop(obj: StandardMaterial3D, r#loop: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_loop(BaseMaterial3D.from_raw(obj.raw), r#loop) }
-pub fn StandardMaterial3D.get_particles_anim_loop(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_loop(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_deep_parallax(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax(BaseMaterial3D.from_raw(obj.raw), enable) }
-pub fn StandardMaterial3D.is_heightmap_deep_parallax_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_heightmap_deep_parallax_enabled(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_deep_parallax_min_layers(obj: StandardMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_min_layers(BaseMaterial3D.from_raw(obj.raw), r#layer) }
-pub fn StandardMaterial3D.get_heightmap_deep_parallax_min_layers(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_min_layers(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_deep_parallax_max_layers(obj: StandardMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_max_layers(BaseMaterial3D.from_raw(obj.raw), r#layer) }
-pub fn StandardMaterial3D.get_heightmap_deep_parallax_max_layers(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_max_layers(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_deep_parallax_flip_tangent(obj: StandardMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_flip_tangent(BaseMaterial3D.from_raw(obj.raw), flip) }
-pub fn StandardMaterial3D.get_heightmap_deep_parallax_flip_tangent(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_flip_tangent(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_heightmap_deep_parallax_flip_binormal(obj: StandardMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_flip_binormal(BaseMaterial3D.from_raw(obj.raw), flip) }
-pub fn StandardMaterial3D.get_heightmap_deep_parallax_flip_binormal(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_flip_binormal(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_grow(obj: StandardMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_grow(BaseMaterial3D.from_raw(obj.raw), amount) }
-pub fn StandardMaterial3D.get_grow(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_grow(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_emission_operator(obj: StandardMaterial3D, operator: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_operator(BaseMaterial3D.from_raw(obj.raw), operator) }
-pub fn StandardMaterial3D.get_emission_operator(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_operator(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_ao_light_affect(obj: StandardMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_ao_light_affect(BaseMaterial3D.from_raw(obj.raw), amount) }
-pub fn StandardMaterial3D.get_ao_light_affect(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_ao_light_affect(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_alpha_scissor_threshold(obj: StandardMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_scissor_threshold(BaseMaterial3D.from_raw(obj.raw), threshold) }
-pub fn StandardMaterial3D.get_alpha_scissor_threshold(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_scissor_threshold(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_alpha_hash_scale(obj: StandardMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_hash_scale(BaseMaterial3D.from_raw(obj.raw), threshold) }
-pub fn StandardMaterial3D.get_alpha_hash_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_hash_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_grow_enabled(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_grow_enabled(BaseMaterial3D.from_raw(obj.raw), enable) }
-pub fn StandardMaterial3D.is_grow_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_grow_enabled(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_metallic_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_metallic_texture_channel(BaseMaterial3D.from_raw(obj.raw), channel) }
-pub fn StandardMaterial3D.get_metallic_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_metallic_texture_channel(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_roughness_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_roughness_texture_channel(BaseMaterial3D.from_raw(obj.raw), channel) }
-pub fn StandardMaterial3D.get_roughness_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_roughness_texture_channel(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_ao_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_ao_texture_channel(BaseMaterial3D.from_raw(obj.raw), channel) }
-pub fn StandardMaterial3D.get_ao_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_ao_texture_channel(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_refraction_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_refraction_texture_channel(BaseMaterial3D.from_raw(obj.raw), channel) }
-pub fn StandardMaterial3D.get_refraction_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_refraction_texture_channel(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_proximity_fade_enabled(obj: StandardMaterial3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_proximity_fade_enabled(BaseMaterial3D.from_raw(obj.raw), enabled) }
-pub fn StandardMaterial3D.is_proximity_fade_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_proximity_fade_enabled(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_proximity_fade_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_proximity_fade_distance(BaseMaterial3D.from_raw(obj.raw), distance) }
-pub fn StandardMaterial3D.get_proximity_fade_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_proximity_fade_distance(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_msdf_pixel_range(obj: StandardMaterial3D, range: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_msdf_pixel_range(BaseMaterial3D.from_raw(obj.raw), range) }
-pub fn StandardMaterial3D.get_msdf_pixel_range(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_msdf_pixel_range(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_msdf_outline_size(obj: StandardMaterial3D, size: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_msdf_outline_size(BaseMaterial3D.from_raw(obj.raw), size) }
-pub fn StandardMaterial3D.get_msdf_outline_size(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_msdf_outline_size(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_distance_fade(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade(BaseMaterial3D.from_raw(obj.raw), mode) }
-pub fn StandardMaterial3D.get_distance_fade(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_distance_fade_max_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade_max_distance(BaseMaterial3D.from_raw(obj.raw), distance) }
-pub fn StandardMaterial3D.get_distance_fade_max_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade_max_distance(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_distance_fade_min_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade_min_distance(BaseMaterial3D.from_raw(obj.raw), distance) }
-pub fn StandardMaterial3D.get_distance_fade_min_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade_min_distance(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_z_clip_scale(obj: StandardMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_z_clip_scale(BaseMaterial3D.from_raw(obj.raw), scale) }
-pub fn StandardMaterial3D.get_z_clip_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_z_clip_scale(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_fov_override(obj: StandardMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_fov_override(BaseMaterial3D.from_raw(obj.raw), scale) }
-pub fn StandardMaterial3D.get_fov_override(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_fov_override(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_mode(obj: StandardMaterial3D, stencil_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_mode(BaseMaterial3D.from_raw(obj.raw), stencil_mode) }
-pub fn StandardMaterial3D.get_stencil_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_mode(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_flags(obj: StandardMaterial3D, stencil_flags: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_flags(BaseMaterial3D.from_raw(obj.raw), stencil_flags) }
-pub fn StandardMaterial3D.get_stencil_flags(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_flags(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_compare(obj: StandardMaterial3D, stencil_compare: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_compare(BaseMaterial3D.from_raw(obj.raw), stencil_compare) }
-pub fn StandardMaterial3D.get_stencil_compare(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_compare(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_reference(obj: StandardMaterial3D, stencil_reference: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_reference(BaseMaterial3D.from_raw(obj.raw), stencil_reference) }
-pub fn StandardMaterial3D.get_stencil_reference(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_reference(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_effect_color(obj: StandardMaterial3D, stencil_color: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_effect_color(BaseMaterial3D.from_raw(obj.raw), stencil_color) }
-pub fn StandardMaterial3D.get_stencil_effect_color(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_effect_color(BaseMaterial3D.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_stencil_effect_outline_thickness(obj: StandardMaterial3D, stencil_outline_thickness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_effect_outline_thickness(BaseMaterial3D.from_raw(obj.raw), stencil_outline_thickness) }
-pub fn StandardMaterial3D.get_stencil_effect_outline_thickness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_effect_outline_thickness(BaseMaterial3D.from_raw(obj.raw)) }
+pub fn StandardMaterial3D.set_albedo(obj: StandardMaterial3D, albedo: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_albedo(BaseMaterial3D.from_id(obj.id), albedo) }
+pub fn StandardMaterial3D.get_albedo(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_albedo(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_transparency(obj: StandardMaterial3D, transparency: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transparency(BaseMaterial3D.from_id(obj.id), transparency) }
+pub fn StandardMaterial3D.get_transparency(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transparency(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_alpha_antialiasing(obj: StandardMaterial3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_antialiasing(BaseMaterial3D.from_id(obj.id), alpha_aa) }
+pub fn StandardMaterial3D.get_alpha_antialiasing(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_antialiasing(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_alpha_antialiasing_edge(obj: StandardMaterial3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_antialiasing_edge(BaseMaterial3D.from_id(obj.id), edge) }
+pub fn StandardMaterial3D.get_alpha_antialiasing_edge(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_antialiasing_edge(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_shading_mode(obj: StandardMaterial3D, shading_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_shading_mode(BaseMaterial3D.from_id(obj.id), shading_mode) }
+pub fn StandardMaterial3D.get_shading_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_shading_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_specular(obj: StandardMaterial3D, specular: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_specular(BaseMaterial3D.from_id(obj.id), specular) }
+pub fn StandardMaterial3D.get_specular(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_specular(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_metallic(obj: StandardMaterial3D, metallic: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_metallic(BaseMaterial3D.from_id(obj.id), metallic) }
+pub fn StandardMaterial3D.get_metallic(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_metallic(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_roughness(obj: StandardMaterial3D, roughness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_roughness(BaseMaterial3D.from_id(obj.id), roughness) }
+pub fn StandardMaterial3D.get_roughness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_roughness(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_emission(obj: StandardMaterial3D, emission: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission(BaseMaterial3D.from_id(obj.id), emission) }
+pub fn StandardMaterial3D.get_emission(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_emission_energy_multiplier(obj: StandardMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_energy_multiplier(BaseMaterial3D.from_id(obj.id), emission_energy_multiplier) }
+pub fn StandardMaterial3D.get_emission_energy_multiplier(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_energy_multiplier(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_emission_intensity(obj: StandardMaterial3D, emission_energy_multiplier: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_intensity(BaseMaterial3D.from_id(obj.id), emission_energy_multiplier) }
+pub fn StandardMaterial3D.get_emission_intensity(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_intensity(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_normal_scale(obj: StandardMaterial3D, normal_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_normal_scale(BaseMaterial3D.from_id(obj.id), normal_scale) }
+pub fn StandardMaterial3D.get_normal_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_normal_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_rim(obj: StandardMaterial3D, rim: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_rim(BaseMaterial3D.from_id(obj.id), rim) }
+pub fn StandardMaterial3D.get_rim(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_rim(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_rim_tint(obj: StandardMaterial3D, rim_tint: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_rim_tint(BaseMaterial3D.from_id(obj.id), rim_tint) }
+pub fn StandardMaterial3D.get_rim_tint(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_rim_tint(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_clearcoat(obj: StandardMaterial3D, clearcoat: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_clearcoat(BaseMaterial3D.from_id(obj.id), clearcoat) }
+pub fn StandardMaterial3D.get_clearcoat(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_clearcoat(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_clearcoat_roughness(obj: StandardMaterial3D, clearcoat_roughness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_clearcoat_roughness(BaseMaterial3D.from_id(obj.id), clearcoat_roughness) }
+pub fn StandardMaterial3D.get_clearcoat_roughness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_clearcoat_roughness(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_anisotropy(obj: StandardMaterial3D, anisotropy: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_anisotropy(BaseMaterial3D.from_id(obj.id), anisotropy) }
+pub fn StandardMaterial3D.get_anisotropy(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_anisotropy(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_scale(obj: StandardMaterial3D, heightmap_scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_scale(BaseMaterial3D.from_id(obj.id), heightmap_scale) }
+pub fn StandardMaterial3D.get_heightmap_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_subsurface_scattering_strength(obj: StandardMaterial3D, strength: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_subsurface_scattering_strength(BaseMaterial3D.from_id(obj.id), strength) }
+pub fn StandardMaterial3D.get_subsurface_scattering_strength(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_subsurface_scattering_strength(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_transmittance_color(obj: StandardMaterial3D, color: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_color(BaseMaterial3D.from_id(obj.id), color) }
+pub fn StandardMaterial3D.get_transmittance_color(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_color(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_transmittance_depth(obj: StandardMaterial3D, depth: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_depth(BaseMaterial3D.from_id(obj.id), depth) }
+pub fn StandardMaterial3D.get_transmittance_depth(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_depth(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_transmittance_boost(obj: StandardMaterial3D, boost: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_transmittance_boost(BaseMaterial3D.from_id(obj.id), boost) }
+pub fn StandardMaterial3D.get_transmittance_boost(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_transmittance_boost(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_backlight(obj: StandardMaterial3D, backlight: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_backlight(BaseMaterial3D.from_id(obj.id), backlight) }
+pub fn StandardMaterial3D.get_backlight(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_backlight(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_refraction(obj: StandardMaterial3D, refraction: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_refraction(BaseMaterial3D.from_id(obj.id), refraction) }
+pub fn StandardMaterial3D.get_refraction(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_refraction(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_point_size(obj: StandardMaterial3D, point_size: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_point_size(BaseMaterial3D.from_id(obj.id), point_size) }
+pub fn StandardMaterial3D.get_point_size(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_point_size(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_detail_uv(obj: StandardMaterial3D, detail_uv: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_detail_uv(BaseMaterial3D.from_id(obj.id), detail_uv) }
+pub fn StandardMaterial3D.get_detail_uv(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_detail_uv(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_blend_mode(obj: StandardMaterial3D, blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_blend_mode(BaseMaterial3D.from_id(obj.id), blend_mode) }
+pub fn StandardMaterial3D.get_blend_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_blend_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_depth_draw_mode(obj: StandardMaterial3D, depth_draw_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_depth_draw_mode(BaseMaterial3D.from_id(obj.id), depth_draw_mode) }
+pub fn StandardMaterial3D.get_depth_draw_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_depth_draw_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_depth_test(obj: StandardMaterial3D, depth_test: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_depth_test(BaseMaterial3D.from_id(obj.id), depth_test) }
+pub fn StandardMaterial3D.get_depth_test(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_depth_test(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_cull_mode(obj: StandardMaterial3D, cull_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_cull_mode(BaseMaterial3D.from_id(obj.id), cull_mode) }
+pub fn StandardMaterial3D.get_cull_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_cull_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_diffuse_mode(obj: StandardMaterial3D, diffuse_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_diffuse_mode(BaseMaterial3D.from_id(obj.id), diffuse_mode) }
+pub fn StandardMaterial3D.get_diffuse_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_diffuse_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_specular_mode(obj: StandardMaterial3D, specular_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_specular_mode(BaseMaterial3D.from_id(obj.id), specular_mode) }
+pub fn StandardMaterial3D.get_specular_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_specular_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_flag(obj: StandardMaterial3D, flag: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_flag(BaseMaterial3D.from_id(obj.id), flag, enable) }
+pub fn StandardMaterial3D.get_flag(obj: StandardMaterial3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_flag(BaseMaterial3D.from_id(obj.id), flag) }
+pub fn StandardMaterial3D.set_texture_filter(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_texture_filter(BaseMaterial3D.from_id(obj.id), mode) }
+pub fn StandardMaterial3D.get_texture_filter(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_texture_filter(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_feature(obj: StandardMaterial3D, feature: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_feature(BaseMaterial3D.from_id(obj.id), feature, enable) }
+pub fn StandardMaterial3D.get_feature(obj: StandardMaterial3D, feature: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_feature(BaseMaterial3D.from_id(obj.id), feature) }
+pub fn StandardMaterial3D.set_texture<A1: IsTexture2D>(obj: StandardMaterial3D, param: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_texture(BaseMaterial3D.from_id(obj.id), param, texture) }
+pub fn StandardMaterial3D.get_texture(obj: StandardMaterial3D, param: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_texture(BaseMaterial3D.from_id(obj.id), param) }
+pub fn StandardMaterial3D.set_detail_blend_mode(obj: StandardMaterial3D, detail_blend_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_detail_blend_mode(BaseMaterial3D.from_id(obj.id), detail_blend_mode) }
+pub fn StandardMaterial3D.get_detail_blend_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_detail_blend_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv1_scale(obj: StandardMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_scale(BaseMaterial3D.from_id(obj.id), scale) }
+pub fn StandardMaterial3D.get_uv1_scale(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv1_offset(obj: StandardMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_offset(BaseMaterial3D.from_id(obj.id), offset) }
+pub fn StandardMaterial3D.get_uv1_offset(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_offset(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv1_triplanar_blend_sharpness(obj: StandardMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv1_triplanar_blend_sharpness(BaseMaterial3D.from_id(obj.id), sharpness) }
+pub fn StandardMaterial3D.get_uv1_triplanar_blend_sharpness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv1_triplanar_blend_sharpness(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv2_scale(obj: StandardMaterial3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_scale(BaseMaterial3D.from_id(obj.id), scale) }
+pub fn StandardMaterial3D.get_uv2_scale(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv2_offset(obj: StandardMaterial3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_offset(BaseMaterial3D.from_id(obj.id), offset) }
+pub fn StandardMaterial3D.get_uv2_offset(obj: StandardMaterial3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_offset(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_uv2_triplanar_blend_sharpness(obj: StandardMaterial3D, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_uv2_triplanar_blend_sharpness(BaseMaterial3D.from_id(obj.id), sharpness) }
+pub fn StandardMaterial3D.get_uv2_triplanar_blend_sharpness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_uv2_triplanar_blend_sharpness(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_billboard_mode(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_billboard_mode(BaseMaterial3D.from_id(obj.id), mode) }
+pub fn StandardMaterial3D.get_billboard_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_billboard_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_particles_anim_h_frames(obj: StandardMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_h_frames(BaseMaterial3D.from_id(obj.id), frames) }
+pub fn StandardMaterial3D.get_particles_anim_h_frames(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_h_frames(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_particles_anim_v_frames(obj: StandardMaterial3D, frames: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_v_frames(BaseMaterial3D.from_id(obj.id), frames) }
+pub fn StandardMaterial3D.get_particles_anim_v_frames(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_v_frames(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_particles_anim_loop(obj: StandardMaterial3D, r#loop: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_particles_anim_loop(BaseMaterial3D.from_id(obj.id), r#loop) }
+pub fn StandardMaterial3D.get_particles_anim_loop(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_particles_anim_loop(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_deep_parallax(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax(BaseMaterial3D.from_id(obj.id), enable) }
+pub fn StandardMaterial3D.is_heightmap_deep_parallax_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_heightmap_deep_parallax_enabled(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_deep_parallax_min_layers(obj: StandardMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_min_layers(BaseMaterial3D.from_id(obj.id), r#layer) }
+pub fn StandardMaterial3D.get_heightmap_deep_parallax_min_layers(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_min_layers(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_deep_parallax_max_layers(obj: StandardMaterial3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_max_layers(BaseMaterial3D.from_id(obj.id), r#layer) }
+pub fn StandardMaterial3D.get_heightmap_deep_parallax_max_layers(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_max_layers(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_deep_parallax_flip_tangent(obj: StandardMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_flip_tangent(BaseMaterial3D.from_id(obj.id), flip) }
+pub fn StandardMaterial3D.get_heightmap_deep_parallax_flip_tangent(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_flip_tangent(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_heightmap_deep_parallax_flip_binormal(obj: StandardMaterial3D, flip: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_heightmap_deep_parallax_flip_binormal(BaseMaterial3D.from_id(obj.id), flip) }
+pub fn StandardMaterial3D.get_heightmap_deep_parallax_flip_binormal(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_heightmap_deep_parallax_flip_binormal(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_grow(obj: StandardMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_grow(BaseMaterial3D.from_id(obj.id), amount) }
+pub fn StandardMaterial3D.get_grow(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_grow(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_emission_operator(obj: StandardMaterial3D, operator: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_emission_operator(BaseMaterial3D.from_id(obj.id), operator) }
+pub fn StandardMaterial3D.get_emission_operator(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_emission_operator(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_ao_light_affect(obj: StandardMaterial3D, amount: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_ao_light_affect(BaseMaterial3D.from_id(obj.id), amount) }
+pub fn StandardMaterial3D.get_ao_light_affect(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_ao_light_affect(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_alpha_scissor_threshold(obj: StandardMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_scissor_threshold(BaseMaterial3D.from_id(obj.id), threshold) }
+pub fn StandardMaterial3D.get_alpha_scissor_threshold(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_scissor_threshold(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_alpha_hash_scale(obj: StandardMaterial3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_alpha_hash_scale(BaseMaterial3D.from_id(obj.id), threshold) }
+pub fn StandardMaterial3D.get_alpha_hash_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_alpha_hash_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_grow_enabled(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_grow_enabled(BaseMaterial3D.from_id(obj.id), enable) }
+pub fn StandardMaterial3D.is_grow_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_grow_enabled(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_metallic_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_metallic_texture_channel(BaseMaterial3D.from_id(obj.id), channel) }
+pub fn StandardMaterial3D.get_metallic_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_metallic_texture_channel(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_roughness_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_roughness_texture_channel(BaseMaterial3D.from_id(obj.id), channel) }
+pub fn StandardMaterial3D.get_roughness_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_roughness_texture_channel(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_ao_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_ao_texture_channel(BaseMaterial3D.from_id(obj.id), channel) }
+pub fn StandardMaterial3D.get_ao_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_ao_texture_channel(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_refraction_texture_channel(obj: StandardMaterial3D, channel: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_refraction_texture_channel(BaseMaterial3D.from_id(obj.id), channel) }
+pub fn StandardMaterial3D.get_refraction_texture_channel(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_refraction_texture_channel(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_proximity_fade_enabled(obj: StandardMaterial3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_proximity_fade_enabled(BaseMaterial3D.from_id(obj.id), enabled) }
+pub fn StandardMaterial3D.is_proximity_fade_enabled(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.is_proximity_fade_enabled(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_proximity_fade_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_proximity_fade_distance(BaseMaterial3D.from_id(obj.id), distance) }
+pub fn StandardMaterial3D.get_proximity_fade_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_proximity_fade_distance(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_msdf_pixel_range(obj: StandardMaterial3D, range: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_msdf_pixel_range(BaseMaterial3D.from_id(obj.id), range) }
+pub fn StandardMaterial3D.get_msdf_pixel_range(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_msdf_pixel_range(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_msdf_outline_size(obj: StandardMaterial3D, size: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_msdf_outline_size(BaseMaterial3D.from_id(obj.id), size) }
+pub fn StandardMaterial3D.get_msdf_outline_size(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_msdf_outline_size(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_distance_fade(obj: StandardMaterial3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade(BaseMaterial3D.from_id(obj.id), mode) }
+pub fn StandardMaterial3D.get_distance_fade(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_distance_fade_max_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade_max_distance(BaseMaterial3D.from_id(obj.id), distance) }
+pub fn StandardMaterial3D.get_distance_fade_max_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade_max_distance(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_distance_fade_min_distance(obj: StandardMaterial3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_distance_fade_min_distance(BaseMaterial3D.from_id(obj.id), distance) }
+pub fn StandardMaterial3D.get_distance_fade_min_distance(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_distance_fade_min_distance(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_z_clip_scale(obj: StandardMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_z_clip_scale(BaseMaterial3D.from_id(obj.id), scale) }
+pub fn StandardMaterial3D.get_z_clip_scale(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_z_clip_scale(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_fov_override(obj: StandardMaterial3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_fov_override(BaseMaterial3D.from_id(obj.id), scale) }
+pub fn StandardMaterial3D.get_fov_override(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_fov_override(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_mode(obj: StandardMaterial3D, stencil_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_mode(BaseMaterial3D.from_id(obj.id), stencil_mode) }
+pub fn StandardMaterial3D.get_stencil_mode(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_mode(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_flags(obj: StandardMaterial3D, stencil_flags: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_flags(BaseMaterial3D.from_id(obj.id), stencil_flags) }
+pub fn StandardMaterial3D.get_stencil_flags(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_flags(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_compare(obj: StandardMaterial3D, stencil_compare: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_compare(BaseMaterial3D.from_id(obj.id), stencil_compare) }
+pub fn StandardMaterial3D.get_stencil_compare(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_compare(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_reference(obj: StandardMaterial3D, stencil_reference: i64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_reference(BaseMaterial3D.from_id(obj.id), stencil_reference) }
+pub fn StandardMaterial3D.get_stencil_reference(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_reference(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_effect_color(obj: StandardMaterial3D, stencil_color: Color) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_effect_color(BaseMaterial3D.from_id(obj.id), stencil_color) }
+pub fn StandardMaterial3D.get_stencil_effect_color(obj: StandardMaterial3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_effect_color(BaseMaterial3D.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_stencil_effect_outline_thickness(obj: StandardMaterial3D, stencil_outline_thickness: f64) needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.set_stencil_effect_outline_thickness(BaseMaterial3D.from_id(obj.id), stencil_outline_thickness) }
+pub fn StandardMaterial3D.get_stencil_effect_outline_thickness(obj: StandardMaterial3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { BaseMaterial3D.get_stencil_effect_outline_thickness(BaseMaterial3D.from_id(obj.id)) }
 
 // Inherited from Material.
-pub fn StandardMaterial3D.set_next_pass<A0: IsMaterial>(obj: StandardMaterial3D, next_pass: A0) needs { gdblood_sys.GdExtensionDispatch } { Material.set_next_pass(Material.from_raw(obj.raw), next_pass) }
-pub fn StandardMaterial3D.get_next_pass(obj: StandardMaterial3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Material.get_next_pass(Material.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_render_priority(obj: StandardMaterial3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Material.set_render_priority(Material.from_raw(obj.raw), priority) }
-pub fn StandardMaterial3D.get_render_priority(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Material.get_render_priority(Material.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.inspect_native_shader_code(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Material.inspect_native_shader_code(Material.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.create_placeholder(obj: StandardMaterial3D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Material.create_placeholder(Material.from_raw(obj.raw)) }
+pub fn StandardMaterial3D.set_next_pass<A0: IsMaterial>(obj: StandardMaterial3D, next_pass: A0) needs { gdblood_sys.GdExtensionDispatch } { Material.set_next_pass(Material.from_id(obj.id), next_pass) }
+pub fn StandardMaterial3D.get_next_pass(obj: StandardMaterial3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { Material.get_next_pass(Material.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_render_priority(obj: StandardMaterial3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Material.set_render_priority(Material.from_id(obj.id), priority) }
+pub fn StandardMaterial3D.get_render_priority(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Material.get_render_priority(Material.from_id(obj.id)) }
+pub fn StandardMaterial3D.inspect_native_shader_code(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Material.inspect_native_shader_code(Material.from_id(obj.id)) }
+pub fn StandardMaterial3D.create_placeholder(obj: StandardMaterial3D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Material.create_placeholder(Material.from_id(obj.id)) }
 
 // Inherited from Resource.
-pub fn StandardMaterial3D.set_path(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn StandardMaterial3D.take_over_path(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn StandardMaterial3D.get_path(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_path_cache(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn StandardMaterial3D.set_name(obj: StandardMaterial3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn StandardMaterial3D.get_name(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.get_rid(obj: StandardMaterial3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_local_to_scene(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn StandardMaterial3D.is_local_to_scene(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.get_local_scene(obj: StandardMaterial3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.setup_local_to_scene(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.reset_state(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_id_for_path(obj: StandardMaterial3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn StandardMaterial3D.get_id_for_path(obj: StandardMaterial3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn StandardMaterial3D.is_built_in(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.set_scene_unique_id(obj: StandardMaterial3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn StandardMaterial3D.get_scene_unique_id(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.emit_changed(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.duplicate(obj: StandardMaterial3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn StandardMaterial3D.duplicate_deep(obj: StandardMaterial3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn StandardMaterial3D.copy_from_resource<A0: IsResource>(obj: StandardMaterial3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn StandardMaterial3D.set_path(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn StandardMaterial3D.take_over_path(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn StandardMaterial3D.get_path(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_path_cache(obj: StandardMaterial3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn StandardMaterial3D.set_name(obj: StandardMaterial3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn StandardMaterial3D.get_name(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.get_rid(obj: StandardMaterial3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_local_to_scene(obj: StandardMaterial3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn StandardMaterial3D.is_local_to_scene(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.get_local_scene(obj: StandardMaterial3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.setup_local_to_scene(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.reset_state(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_id_for_path(obj: StandardMaterial3D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn StandardMaterial3D.get_id_for_path(obj: StandardMaterial3D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn StandardMaterial3D.is_built_in(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.set_scene_unique_id(obj: StandardMaterial3D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn StandardMaterial3D.get_scene_unique_id(obj: StandardMaterial3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.emit_changed(obj: StandardMaterial3D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn StandardMaterial3D.duplicate(obj: StandardMaterial3D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn StandardMaterial3D.duplicate_deep(obj: StandardMaterial3D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn StandardMaterial3D.copy_from_resource<A0: IsResource>(obj: StandardMaterial3D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn StandardMaterial3D.init_ref(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.reference(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.unreference(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn StandardMaterial3D.get_reference_count(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn StandardMaterial3D.init_ref(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn StandardMaterial3D.reference(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn StandardMaterial3D.unreference(obj: StandardMaterial3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn StandardMaterial3D.get_reference_count(obj: StandardMaterial3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

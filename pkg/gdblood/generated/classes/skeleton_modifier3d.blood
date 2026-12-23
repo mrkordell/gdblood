@@ -6,36 +6,41 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SkeletonModifier3D` (inherits `Node3D`).
 @derive(Copy)
 pub struct SkeletonModifier3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SKELETON_MODIFIER3D: str = "SkeletonModifier3D"
 
-pub fn SkeletonModifier3D.from_raw(raw: std.ffi.MutPtr<u8>) -> SkeletonModifier3D { SkeletonModifier3D { raw } }
+pub fn SkeletonModifier3D.from_id(id: u64) -> SkeletonModifier3D { SkeletonModifier3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SkeletonModifier3D.none() -> SkeletonModifier3D { SkeletonModifier3D { raw: std.ffi.MutPtr.null() } }
-pub fn SkeletonModifier3D.is_null(obj: SkeletonModifier3D) -> bool { obj.raw.is_null() }
-pub fn SkeletonModifier3D.as_gd(obj: SkeletonModifier3D) -> Gd<SkeletonModifier3D> { Gd.from_raw(obj.raw) }
-pub fn SkeletonModifier3D.from_gd(handle: Gd<SkeletonModifier3D>) -> SkeletonModifier3D { SkeletonModifier3D { raw: handle.raw } }
+pub fn SkeletonModifier3D.none() -> SkeletonModifier3D { SkeletonModifier3D { id: 0 } }
+pub fn SkeletonModifier3D.is_null(obj: SkeletonModifier3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SkeletonModifier3D.is_alive(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SkeletonModifier3D.as_gd(obj: SkeletonModifier3D) -> Gd<SkeletonModifier3D> { Gd.from_id(obj.id) }
+pub fn SkeletonModifier3D.from_gd(handle: Gd<SkeletonModifier3D>) -> SkeletonModifier3D { SkeletonModifier3D { id: handle.id } }
 pub fn SkeletonModifier3D.new() -> SkeletonModifier3D needs { gdblood_sys.GdExtensionDispatch } {
-    SkeletonModifier3D.from_raw(construct_raw("SkeletonModifier3D"))
+    SkeletonModifier3D.from_id(construct_id("SkeletonModifier3D"))
 }
 /// Returns the object as `SkeletonModifier3D` if it is one.
 pub fn SkeletonModifier3D.downcast(obj: Object) -> Option<SkeletonModifier3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SkeletonModifier3D") { .Some(SkeletonModifier3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SkeletonModifier3D") { .Some(SkeletonModifier3D { id: obj.id }) } else { .None }
 }
-pub fn SkeletonModifier3D.as_node3d(obj: SkeletonModifier3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn SkeletonModifier3D.as_node(obj: SkeletonModifier3D) -> Node { Node { raw: obj.raw } }
-pub fn SkeletonModifier3D.as_object(obj: SkeletonModifier3D) -> Object { Object { raw: obj.raw } }
+pub fn SkeletonModifier3D.as_node3d(obj: SkeletonModifier3D) -> Node3D { Node3D { id: obj.id } }
+pub fn SkeletonModifier3D.as_node(obj: SkeletonModifier3D) -> Node { Node { id: obj.id } }
+pub fn SkeletonModifier3D.as_object(obj: SkeletonModifier3D) -> Object { Object { id: obj.id } }
 
 impl IsNode for SkeletonModifier3D { fn to_node(x: SkeletonModifier3D) -> Node { SkeletonModifier3D.as_node(x) } }
 impl IsObject for SkeletonModifier3D { fn to_object(x: SkeletonModifier3D) -> Object { SkeletonModifier3D.as_object(x) } }
 impl GodotType for SkeletonModifier3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SkeletonModifier3D" }
-    fn to_variant(x: SkeletonModifier3D) -> Variant { .Object(SkeletonModifier3D.as_object(x)) }
+    fn to_variant(move x: SkeletonModifier3D) -> Variant { .Object(SkeletonModifier3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SkeletonModifier3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkeletonModifier3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkeletonModifier3D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -72,26 +77,24 @@ pub const VIRTUAL_HASH_SKELETON_MODIFIER3D_SKELETON_CHANGED: u32 = 2926744397
 pub const VIRTUAL_HASH_SKELETON_MODIFIER3D_VALIDATE_BONE_NAMES: u32 = 3218959716
 pub fn SkeletonModifier3D.get_skeleton(obj: SkeletonModifier3D) -> Option<Skeleton3D> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModifier3D").view_of(), std.bytes.of_str("get_skeleton").view_of(), 1488626673)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(Skeleton3D.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(Skeleton3D.from_id(_id)) }
 }
 pub fn SkeletonModifier3D.set_active(obj: SkeletonModifier3D, active: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModifier3D").view_of(), std.bytes.of_str("set_active").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if active { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if active { 1 } else { 0 })
 }
 pub fn SkeletonModifier3D.is_active(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModifier3D").view_of(), std.bytes.of_str("is_active").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SkeletonModifier3D.set_influence(obj: SkeletonModifier3D, influence: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModifier3D").view_of(), std.bytes.of_str("set_influence").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), influence)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, influence)
 }
 pub fn SkeletonModifier3D.get_influence(obj: SkeletonModifier3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModifier3D").view_of(), std.bytes.of_str("get_influence").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `modification_processed()`.
 pub fn SkeletonModifier3D.on_modification_processed<T: Class + std.Storable + std.Portable>(obj: SkeletonModifier3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SkeletonModifier3D.as_object(obj), "SkeletonModifier3D", "modification_processed", me, handler.name, flags) }
@@ -109,198 +112,198 @@ pub fn SkeletonModifier3D.on_editor_description_changed<T: Class + std.Storable 
 pub fn SkeletonModifier3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: SkeletonModifier3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SkeletonModifier3D.as_object(obj), "SkeletonModifier3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node3D.
-pub fn SkeletonModifier3D.set_transform(obj: SkeletonModifier3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn SkeletonModifier3D.get_transform(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_position(obj: SkeletonModifier3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn SkeletonModifier3D.get_position(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_rotation(obj: SkeletonModifier3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn SkeletonModifier3D.get_rotation(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_rotation_degrees(obj: SkeletonModifier3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn SkeletonModifier3D.get_rotation_degrees(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_rotation_order(obj: SkeletonModifier3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn SkeletonModifier3D.get_rotation_order(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_rotation_edit_mode(obj: SkeletonModifier3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn SkeletonModifier3D.get_rotation_edit_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_scale(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn SkeletonModifier3D.get_scale(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_quaternion(obj: SkeletonModifier3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn SkeletonModifier3D.get_quaternion(obj: SkeletonModifier3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_basis(obj: SkeletonModifier3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn SkeletonModifier3D.get_basis(obj: SkeletonModifier3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_global_transform(obj: SkeletonModifier3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn SkeletonModifier3D.get_global_transform(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_global_transform_interpolated(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_global_position(obj: SkeletonModifier3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn SkeletonModifier3D.get_global_position(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_global_basis(obj: SkeletonModifier3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn SkeletonModifier3D.get_global_basis(obj: SkeletonModifier3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_global_rotation(obj: SkeletonModifier3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn SkeletonModifier3D.get_global_rotation(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_global_rotation_degrees(obj: SkeletonModifier3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn SkeletonModifier3D.get_global_rotation_degrees(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_parent_node_3d(obj: SkeletonModifier3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_ignore_transform_notification(obj: SkeletonModifier3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn SkeletonModifier3D.set_as_top_level(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_set_as_top_level(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_disable_scale(obj: SkeletonModifier3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn SkeletonModifier3D.is_scale_disabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_world_3d(obj: SkeletonModifier3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.force_update_transform(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_visibility_parent(obj: SkeletonModifier3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.get_visibility_parent(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.update_gizmos(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.add_gizmo<A0: IsNode3DGizmo>(obj: SkeletonModifier3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn SkeletonModifier3D.get_gizmos(obj: SkeletonModifier3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.clear_gizmos(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: SkeletonModifier3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn SkeletonModifier3D.clear_subgizmo_selection(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_visible(obj: SkeletonModifier3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn SkeletonModifier3D.is_visible(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_visible_in_tree(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.show(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.hide(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_notify_local_transform(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_local_transform_notification_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_notify_transform(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_transform_notification_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.rotate(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn SkeletonModifier3D.global_rotate(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn SkeletonModifier3D.global_scale(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn SkeletonModifier3D.global_translate(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn SkeletonModifier3D.rotate_object_local(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn SkeletonModifier3D.scale_object_local(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn SkeletonModifier3D.translate_object_local(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn SkeletonModifier3D.rotate_x(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn SkeletonModifier3D.rotate_y(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn SkeletonModifier3D.rotate_z(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn SkeletonModifier3D.translate(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn SkeletonModifier3D.orthonormalize(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_identity(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.look_at(obj: SkeletonModifier3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn SkeletonModifier3D.look_at_from_position(obj: SkeletonModifier3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn SkeletonModifier3D.to_local(obj: SkeletonModifier3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn SkeletonModifier3D.to_global(obj: SkeletonModifier3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn SkeletonModifier3D.set_transform(obj: SkeletonModifier3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn SkeletonModifier3D.get_transform(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_position(obj: SkeletonModifier3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn SkeletonModifier3D.get_position(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_rotation(obj: SkeletonModifier3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn SkeletonModifier3D.get_rotation(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_rotation_degrees(obj: SkeletonModifier3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn SkeletonModifier3D.get_rotation_degrees(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_rotation_order(obj: SkeletonModifier3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn SkeletonModifier3D.get_rotation_order(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_rotation_edit_mode(obj: SkeletonModifier3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn SkeletonModifier3D.get_rotation_edit_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_scale(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn SkeletonModifier3D.get_scale(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_quaternion(obj: SkeletonModifier3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn SkeletonModifier3D.get_quaternion(obj: SkeletonModifier3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_basis(obj: SkeletonModifier3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn SkeletonModifier3D.get_basis(obj: SkeletonModifier3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_global_transform(obj: SkeletonModifier3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn SkeletonModifier3D.get_global_transform(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_global_transform_interpolated(obj: SkeletonModifier3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_global_position(obj: SkeletonModifier3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn SkeletonModifier3D.get_global_position(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_global_basis(obj: SkeletonModifier3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn SkeletonModifier3D.get_global_basis(obj: SkeletonModifier3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_global_rotation(obj: SkeletonModifier3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn SkeletonModifier3D.get_global_rotation(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_global_rotation_degrees(obj: SkeletonModifier3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn SkeletonModifier3D.get_global_rotation_degrees(obj: SkeletonModifier3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_parent_node_3d(obj: SkeletonModifier3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_ignore_transform_notification(obj: SkeletonModifier3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn SkeletonModifier3D.set_as_top_level(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_set_as_top_level(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_disable_scale(obj: SkeletonModifier3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn SkeletonModifier3D.is_scale_disabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_world_3d(obj: SkeletonModifier3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.force_update_transform(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_visibility_parent(obj: SkeletonModifier3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.get_visibility_parent(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.update_gizmos(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.add_gizmo<A0: IsNode3DGizmo>(obj: SkeletonModifier3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn SkeletonModifier3D.get_gizmos(obj: SkeletonModifier3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.clear_gizmos(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: SkeletonModifier3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn SkeletonModifier3D.clear_subgizmo_selection(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_visible(obj: SkeletonModifier3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn SkeletonModifier3D.is_visible(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_visible_in_tree(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.show(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.hide(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_notify_local_transform(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_local_transform_notification_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_notify_transform(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_transform_notification_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.rotate(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn SkeletonModifier3D.global_rotate(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn SkeletonModifier3D.global_scale(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn SkeletonModifier3D.global_translate(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn SkeletonModifier3D.rotate_object_local(obj: SkeletonModifier3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn SkeletonModifier3D.scale_object_local(obj: SkeletonModifier3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn SkeletonModifier3D.translate_object_local(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn SkeletonModifier3D.rotate_x(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn SkeletonModifier3D.rotate_y(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn SkeletonModifier3D.rotate_z(obj: SkeletonModifier3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn SkeletonModifier3D.translate(obj: SkeletonModifier3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn SkeletonModifier3D.orthonormalize(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_identity(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn SkeletonModifier3D.look_at(obj: SkeletonModifier3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn SkeletonModifier3D.look_at_from_position(obj: SkeletonModifier3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn SkeletonModifier3D.to_local(obj: SkeletonModifier3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn SkeletonModifier3D.to_global(obj: SkeletonModifier3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn SkeletonModifier3D.add_sibling<A0: IsNode>(obj: SkeletonModifier3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn SkeletonModifier3D.set_name(obj: SkeletonModifier3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn SkeletonModifier3D.get_name(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.add_child<A0: IsNode>(obj: SkeletonModifier3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn SkeletonModifier3D.remove_child<A0: IsNode>(obj: SkeletonModifier3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn SkeletonModifier3D.reparent<A0: IsNode>(obj: SkeletonModifier3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn SkeletonModifier3D.get_child_count(obj: SkeletonModifier3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn SkeletonModifier3D.get_children(obj: SkeletonModifier3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn SkeletonModifier3D.get_child(obj: SkeletonModifier3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn SkeletonModifier3D.has_node(obj: SkeletonModifier3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.get_node(obj: SkeletonModifier3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.get_node_or_null(obj: SkeletonModifier3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.get_parent(obj: SkeletonModifier3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.find_child(obj: SkeletonModifier3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn SkeletonModifier3D.find_children(obj: SkeletonModifier3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn SkeletonModifier3D.find_parent(obj: SkeletonModifier3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn SkeletonModifier3D.has_node_and_resource(obj: SkeletonModifier3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.get_node_and_resource(obj: SkeletonModifier3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn SkeletonModifier3D.is_inside_tree(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_part_of_edited_scene(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_ancestor_of<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn SkeletonModifier3D.is_greater_than<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn SkeletonModifier3D.get_path(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_path_to<A0: IsNode>(obj: SkeletonModifier3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn SkeletonModifier3D.add_to_group(obj: SkeletonModifier3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn SkeletonModifier3D.remove_from_group(obj: SkeletonModifier3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn SkeletonModifier3D.is_in_group(obj: SkeletonModifier3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn SkeletonModifier3D.move_child<A0: IsNode>(obj: SkeletonModifier3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn SkeletonModifier3D.get_groups(obj: SkeletonModifier3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_owner<A0: IsNode>(obj: SkeletonModifier3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn SkeletonModifier3D.get_owner(obj: SkeletonModifier3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_index(obj: SkeletonModifier3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn SkeletonModifier3D.print_tree(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.print_tree_pretty(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_tree_string(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_tree_string_pretty(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_scene_file_path(obj: SkeletonModifier3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn SkeletonModifier3D.get_scene_file_path(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.propagate_notification(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn SkeletonModifier3D.propagate_call(obj: SkeletonModifier3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn SkeletonModifier3D.set_physics_process(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.get_physics_process_delta_time(obj: SkeletonModifier3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_physics_processing(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_process_delta_time(obj: SkeletonModifier3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.set_process_priority(obj: SkeletonModifier3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn SkeletonModifier3D.get_process_priority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_physics_process_priority(obj: SkeletonModifier3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn SkeletonModifier3D.get_physics_process_priority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_processing(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_processing_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_shortcut_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_processing_shortcut_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_unhandled_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_processing_unhandled_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_unhandled_key_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_processing_unhandled_key_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn SkeletonModifier3D.get_process_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.can_process(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_thread_group(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn SkeletonModifier3D.get_process_thread_group(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_thread_messages(obj: SkeletonModifier3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn SkeletonModifier3D.get_process_thread_messages(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_thread_group_order(obj: SkeletonModifier3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn SkeletonModifier3D.get_process_thread_group_order(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.queue_accessibility_update(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_accessibility_element(obj: SkeletonModifier3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_display_folded(obj: SkeletonModifier3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn SkeletonModifier3D.is_displayed_folded(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_process_internal(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_processing_internal(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_physics_process_internal(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_physics_processing_internal(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_physics_interpolation_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn SkeletonModifier3D.get_physics_interpolation_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_physics_interpolated(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_physics_interpolated_and_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.reset_physics_interpolation(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_auto_translate_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn SkeletonModifier3D.get_auto_translate_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.can_auto_translate(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_translation_domain_inherited(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_window(obj: SkeletonModifier3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_last_exclusive_window(obj: SkeletonModifier3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_tree(obj: SkeletonModifier3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.create_tween(obj: SkeletonModifier3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.duplicate(obj: SkeletonModifier3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn SkeletonModifier3D.replace_by<A0: IsNode>(obj: SkeletonModifier3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn SkeletonModifier3D.set_scene_instance_load_placeholder(obj: SkeletonModifier3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn SkeletonModifier3D.get_scene_instance_load_placeholder(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_editable_instance<A0: IsNode>(obj: SkeletonModifier3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn SkeletonModifier3D.is_editable_instance<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn SkeletonModifier3D.get_viewport(obj: SkeletonModifier3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.queue_free(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.request_ready(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_node_ready(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_multiplayer_authority(obj: SkeletonModifier3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn SkeletonModifier3D.get_multiplayer_authority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.is_multiplayer_authority(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.get_multiplayer(obj: SkeletonModifier3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.rpc_config(obj: SkeletonModifier3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn SkeletonModifier3D.get_node_rpc_config(obj: SkeletonModifier3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_editor_description(obj: SkeletonModifier3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn SkeletonModifier3D.get_editor_description(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.set_unique_name_in_owner(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn SkeletonModifier3D.is_unique_name_in_owner(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.atr(obj: SkeletonModifier3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn SkeletonModifier3D.atr_n(obj: SkeletonModifier3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn SkeletonModifier3D.rpc(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn SkeletonModifier3D.rpc_id(obj: SkeletonModifier3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn SkeletonModifier3D.update_configuration_warnings(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn SkeletonModifier3D.call_deferred_thread_group(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn SkeletonModifier3D.set_deferred_thread_group(obj: SkeletonModifier3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn SkeletonModifier3D.notify_deferred_thread_group(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn SkeletonModifier3D.call_thread_safe(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn SkeletonModifier3D.set_thread_safe(obj: SkeletonModifier3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn SkeletonModifier3D.notify_thread_safe(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn SkeletonModifier3D.add_sibling<A0: IsNode>(obj: SkeletonModifier3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn SkeletonModifier3D.set_name(obj: SkeletonModifier3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn SkeletonModifier3D.get_name(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.add_child<A0: IsNode>(obj: SkeletonModifier3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn SkeletonModifier3D.remove_child<A0: IsNode>(obj: SkeletonModifier3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn SkeletonModifier3D.reparent<A0: IsNode>(obj: SkeletonModifier3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn SkeletonModifier3D.get_child_count(obj: SkeletonModifier3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn SkeletonModifier3D.get_children(obj: SkeletonModifier3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn SkeletonModifier3D.get_child(obj: SkeletonModifier3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn SkeletonModifier3D.has_node(obj: SkeletonModifier3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.get_node(obj: SkeletonModifier3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.get_node_or_null(obj: SkeletonModifier3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.get_parent(obj: SkeletonModifier3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.find_child(obj: SkeletonModifier3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn SkeletonModifier3D.find_children(obj: SkeletonModifier3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn SkeletonModifier3D.find_parent(obj: SkeletonModifier3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn SkeletonModifier3D.has_node_and_resource(obj: SkeletonModifier3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.get_node_and_resource(obj: SkeletonModifier3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn SkeletonModifier3D.is_inside_tree(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_part_of_edited_scene(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_ancestor_of<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn SkeletonModifier3D.is_greater_than<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn SkeletonModifier3D.get_path(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_path_to<A0: IsNode>(obj: SkeletonModifier3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn SkeletonModifier3D.add_to_group(obj: SkeletonModifier3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn SkeletonModifier3D.remove_from_group(obj: SkeletonModifier3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn SkeletonModifier3D.is_in_group(obj: SkeletonModifier3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn SkeletonModifier3D.move_child<A0: IsNode>(obj: SkeletonModifier3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn SkeletonModifier3D.get_groups(obj: SkeletonModifier3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_owner<A0: IsNode>(obj: SkeletonModifier3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn SkeletonModifier3D.get_owner(obj: SkeletonModifier3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_index(obj: SkeletonModifier3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn SkeletonModifier3D.print_tree(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.print_tree_pretty(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_tree_string(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_tree_string_pretty(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_scene_file_path(obj: SkeletonModifier3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn SkeletonModifier3D.get_scene_file_path(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.propagate_notification(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn SkeletonModifier3D.propagate_call(obj: SkeletonModifier3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn SkeletonModifier3D.set_physics_process(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.get_physics_process_delta_time(obj: SkeletonModifier3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_physics_processing(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_process_delta_time(obj: SkeletonModifier3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.set_process_priority(obj: SkeletonModifier3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn SkeletonModifier3D.get_process_priority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_physics_process_priority(obj: SkeletonModifier3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn SkeletonModifier3D.get_physics_process_priority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_processing(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_processing_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_shortcut_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_processing_shortcut_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_unhandled_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_processing_unhandled_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_unhandled_key_input(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_processing_unhandled_key_input(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn SkeletonModifier3D.get_process_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.can_process(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_thread_group(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn SkeletonModifier3D.get_process_thread_group(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_thread_messages(obj: SkeletonModifier3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn SkeletonModifier3D.get_process_thread_messages(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_thread_group_order(obj: SkeletonModifier3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn SkeletonModifier3D.get_process_thread_group_order(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.queue_accessibility_update(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_accessibility_element(obj: SkeletonModifier3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_display_folded(obj: SkeletonModifier3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn SkeletonModifier3D.is_displayed_folded(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_process_internal(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_processing_internal(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_physics_process_internal(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_physics_processing_internal(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_physics_interpolation_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn SkeletonModifier3D.get_physics_interpolation_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_physics_interpolated(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_physics_interpolated_and_enabled(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.reset_physics_interpolation(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_auto_translate_mode(obj: SkeletonModifier3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn SkeletonModifier3D.get_auto_translate_mode(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.can_auto_translate(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_translation_domain_inherited(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_window(obj: SkeletonModifier3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_last_exclusive_window(obj: SkeletonModifier3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_tree(obj: SkeletonModifier3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.create_tween(obj: SkeletonModifier3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.duplicate(obj: SkeletonModifier3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn SkeletonModifier3D.replace_by<A0: IsNode>(obj: SkeletonModifier3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn SkeletonModifier3D.set_scene_instance_load_placeholder(obj: SkeletonModifier3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn SkeletonModifier3D.get_scene_instance_load_placeholder(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_editable_instance<A0: IsNode>(obj: SkeletonModifier3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn SkeletonModifier3D.is_editable_instance<A0: IsNode>(obj: SkeletonModifier3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn SkeletonModifier3D.get_viewport(obj: SkeletonModifier3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.queue_free(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.request_ready(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_node_ready(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_multiplayer_authority(obj: SkeletonModifier3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn SkeletonModifier3D.get_multiplayer_authority(obj: SkeletonModifier3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.is_multiplayer_authority(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.get_multiplayer(obj: SkeletonModifier3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.rpc_config(obj: SkeletonModifier3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn SkeletonModifier3D.get_node_rpc_config(obj: SkeletonModifier3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_editor_description(obj: SkeletonModifier3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn SkeletonModifier3D.get_editor_description(obj: SkeletonModifier3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.set_unique_name_in_owner(obj: SkeletonModifier3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn SkeletonModifier3D.is_unique_name_in_owner(obj: SkeletonModifier3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.atr(obj: SkeletonModifier3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn SkeletonModifier3D.atr_n(obj: SkeletonModifier3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn SkeletonModifier3D.rpc(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn SkeletonModifier3D.rpc_id(obj: SkeletonModifier3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn SkeletonModifier3D.update_configuration_warnings(obj: SkeletonModifier3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn SkeletonModifier3D.call_deferred_thread_group(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn SkeletonModifier3D.set_deferred_thread_group(obj: SkeletonModifier3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn SkeletonModifier3D.notify_deferred_thread_group(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn SkeletonModifier3D.call_thread_safe(obj: SkeletonModifier3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn SkeletonModifier3D.set_thread_safe(obj: SkeletonModifier3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn SkeletonModifier3D.notify_thread_safe(obj: SkeletonModifier3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
 
 /// Overrides `SkeletonModifier3D._process_modification_with_delta(delta)`.
 @inline(always)
@@ -310,7 +313,7 @@ pub fn Members.skeleton_modifier3d_process_modification_with_delta<T: Class + st
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "SkeletonModifier3D", "_process_modification_with_delta", VIRTUAL_HASH_SKELETON_MODIFIER3D_PROCESS_MODIFICATION_WITH_DELTA)
 }
@@ -322,7 +325,7 @@ pub fn Members.skeleton_modifier3d_process_modification<T: Class + std.Storable 
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "SkeletonModifier3D", "_process_modification", VIRTUAL_HASH_SKELETON_MODIFIER3D_PROCESS_MODIFICATION)
 }
@@ -334,9 +337,9 @@ pub fn Members.skeleton_modifier3d_skeleton_changed<T: Class + std.Storable + st
     body: |Instance<T>, Skeleton3D, Skeleton3D| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = Skeleton3D.from_raw(frame_object_raw(0))
-        let _a1 = Skeleton3D.from_raw(frame_object_raw(1))
-        body(Instance { handle: m.instance }, _a0, _a1)
+        let _a0 = Skeleton3D.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        let _a1 = Skeleton3D.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(1))
+        body(running_instance(m.instance), _a0, _a1)
     }
     match_virtual(mut m, "SkeletonModifier3D", "_skeleton_changed", VIRTUAL_HASH_SKELETON_MODIFIER3D_SKELETON_CHANGED)
 }
@@ -348,7 +351,7 @@ pub fn Members.skeleton_modifier3d_validate_bone_names<T: Class + std.Storable +
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "SkeletonModifier3D", "_validate_bone_names", VIRTUAL_HASH_SKELETON_MODIFIER3D_VALIDATE_BONE_NAMES)
 }

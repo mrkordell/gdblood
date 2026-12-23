@@ -31,7 +31,7 @@ pub fn Lamp.toggle(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
         s.times += 1
         (s.node, s.board, s.on, s.times)
     }
-    if !board.is_none() { Switchboard.lamp_called(board, me) }
+    if !board.is_null() { Switchboard.lamp_called(board, me) }
     me.emit(LampSwitched {
         lamp: node.as_node()
         on
@@ -75,6 +75,7 @@ pub struct Switchboard {
     @gdblood.Class(export) pub partner: gdblood.Node2D = gdblood.Node2D.none()
     pub button: gdblood.Button = gdblood.Button.none()
     pub lamp: gdblood.Instance<Lamp> = gdblood.Instance.none()
+    pub recipe: gdblood.Instance<Recipe> = gdblood.Instance.none()
     pub seen: Vec<str> = []
 }
 
@@ -96,7 +97,7 @@ pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.
     m.method0("fail_in_lamp") { me => Lamp.fail(me.read() { s => s.lamp }) }
     m.method0("free_lamp") { me => {
         let lamp = me.read() { s => s.lamp }
-        gdblood.destroy_object(lamp.object())
+        gdblood.destroy_object(lamp.object)
         Lamp.times(lamp)
     } }
     m.method0("use_no_lamp") { _me => Lamp.times(gdblood.Instance.none()) }
@@ -109,9 +110,14 @@ pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.
     m.method0("connect_unlisted") { me => me.read() { s => s.button }.on_pressed(me, NEVER_LISTED) }
     m.method0("connect_misspelled") { me => {
         let button = me.read() { s => s.button }.as_object()
-        button.connect("pressed", gdblood.Callable.new(me.object(), "presed"))
+        button.connect("pressed", gdblood.Callable.new(me.object, "presed"))
     } }
     m.method0("cook") { _me => cook() }
+    m.method0("keep_recipe") { me => {
+        let recipe = gdblood.Instance.new_counted<Recipe>().until_return()
+        me.edit() { mut s => s.recipe = recipe }
+    } }
+    m.method0("kept_servings") { me => me.read() { s => s.recipe }.read() { r => r.servings } }
     m.method0("cook_uncounted") { _me => gdblood.Instance.new<Recipe>().read() { s => s.servings } }
     m.method8("sum", "a", "b", "c", "d", "e", "f", "g", "h") {
         _me, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64 => a + b + c + d + e + f + g + h

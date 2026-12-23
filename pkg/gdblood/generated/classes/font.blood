@@ -6,29 +6,34 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Font` (inherits `Resource`).
 @derive(Copy)
 pub struct Font {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_FONT: str = "Font"
 
-pub fn Font.from_raw(raw: std.ffi.MutPtr<u8>) -> Font { Font { raw } }
+pub fn Font.from_id(id: u64) -> Font { Font { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Font.none() -> Font { Font { raw: std.ffi.MutPtr.null() } }
-pub fn Font.is_null(obj: Font) -> bool { obj.raw.is_null() }
-pub fn Font.as_gd(obj: Font) -> Gd<Font> { Gd.from_raw(obj.raw) }
-pub fn Font.from_gd(handle: Gd<Font>) -> Font { Font { raw: handle.raw } }
+pub fn Font.none() -> Font { Font { id: 0 } }
+pub fn Font.is_null(obj: Font) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Font.is_alive(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Font.as_gd(obj: Font) -> Gd<Font> { Gd.from_id(obj.id) }
+pub fn Font.from_gd(handle: Gd<Font>) -> Font { Font { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Font.retain(obj: Font) -> Ref<Font> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Font` if it is one.
 pub fn Font.downcast(obj: Object) -> Option<Font> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Font") { .Some(Font { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Font") { .Some(Font { id: obj.id }) } else { .None }
 }
-pub fn Font.as_resource(obj: Font) -> Resource { Resource { raw: obj.raw } }
-pub fn Font.as_ref_counted(obj: Font) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Font.as_object(obj: Font) -> Object { Object { raw: obj.raw } }
+pub fn Font.as_resource(obj: Font) -> Resource { Resource { id: obj.id } }
+pub fn Font.as_ref_counted(obj: Font) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Font.as_object(obj: Font) -> Object { Object { id: obj.id } }
 
 /// `Font`, or a class that extends it.
 pub trait IsFont { fn to_font(x: Self) -> Font }
@@ -38,28 +43,28 @@ impl IsObject for Font { fn to_object(x: Font) -> Object { Font.as_object(x) } }
 impl GodotType for Font {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Font" }
-    fn to_variant(x: Font) -> Variant { .Object(Font.as_object(x)) }
+    fn to_variant(move x: Font) -> Variant { .Object(Font.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Font> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Font.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Font.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn Font.set_fallbacks(obj: Font, fallbacks: Vec<Font>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("set_fallbacks").view_of(), 381264803)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    push_value_elements(fallbacks) { _e => push_value_object_raw(_e.raw) }
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    push_value_elements(fallbacks) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Font.get_fallbacks(obj: Font) -> Held<Vec<Font>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_fallbacks").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
-    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Font.from_raw(read_variant_object_raw(_e)) }, _box)
+    hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Font.from_id(read_variant_object_id(_e)) }, _box)
 }
 pub fn Font.find_variation(obj: Font, variation_coordinates: Vec<DictionaryEntry>, face_index: i64 = 0, strength: f64 = 0.0, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, spacing_top: i64 = 0, spacing_bottom: i64 = 0, spacing_space: i64 = 0, spacing_glyph: i64 = 0, baseline_offset: f64 = 0.0, palette_index: i64 = 0, custom_colors: Vec<Color> = []) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("find_variation").view_of(), 3275867622)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_dictionary(variation_coordinates)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(face_index)
@@ -78,7 +83,7 @@ pub fn Font.find_variation(obj: Font, variation_coordinates: Vec<DictionaryEntry
 }
 pub fn Font.get_rids(obj: Font) -> Vec<RID> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_rids").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_rid(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -86,78 +91,78 @@ pub fn Font.get_rids(obj: Font) -> Vec<RID> needs { gdblood_sys.GdExtensionDispa
 }
 pub fn Font.get_height(obj: Font, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_height").view_of(), 378113874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Font.get_ascent(obj: Font, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_ascent").view_of(), 378113874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Font.get_descent(obj: Font, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_descent").view_of(), 378113874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Font.get_underline_position(obj: Font, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_underline_position").view_of(), 378113874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Font.get_underline_thickness(obj: Font, font_size: i64 = 16) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_underline_thickness").view_of(), 378113874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Font.get_font_name(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_font_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Font.get_font_style_name(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_font_style_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Font.get_ot_name_strings(obj: Font) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_ot_name_strings").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Font.get_font_style(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_font_style").view_of(), 2520224254)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Font.get_font_weight(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_font_weight").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Font.get_font_stretch(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_font_stretch").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Font.get_palette_count(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_palette_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Font.get_palette_name(obj: Font, index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_palette_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Font.get_palette_colors(obj: Font, index: i64) -> Vec<Color> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_palette_colors").view_of(), 2552048864)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(37)
     let _value = read_variant_packed_color_array(std.ffi.Ptr.as_const(_box))
@@ -166,26 +171,26 @@ pub fn Font.get_palette_colors(obj: Font, index: i64) -> Vec<Color> needs { gdbl
 }
 pub fn Font.get_spacing(obj: Font, spacing: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_spacing").view_of(), 1310880908)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(spacing)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Font.get_opentype_features(obj: Font) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_opentype_features").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Font.set_cache_capacity(obj: Font, single_line: i64, multi_line: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("set_cache_capacity").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(single_line)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(multi_line)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Font.get_string_size(obj: Font, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_string_size").view_of(), 1868866121)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(width)
@@ -198,7 +203,7 @@ pub fn Font.get_string_size(obj: Font, text: str, alignment: i64 = 0, width: f64
 }
 pub fn Font.get_multiline_string_size(obj: Font, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_multiline_string_size").view_of(), 519636710)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(alignment)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(width)
@@ -213,7 +218,7 @@ pub fn Font.get_multiline_string_size(obj: Font, text: str, alignment: i64 = 0, 
 }
 pub fn Font.draw_string(obj: Font, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_string").view_of(), 1976686372)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
@@ -229,7 +234,7 @@ pub fn Font.draw_string(obj: Font, canvas_item: RID, pos: Vector2, text: str, al
 }
 pub fn Font.draw_multiline_string(obj: Font, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_multiline_string").view_of(), 2686601589)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
@@ -247,7 +252,7 @@ pub fn Font.draw_multiline_string(obj: Font, canvas_item: RID, pos: Vector2, tex
 }
 pub fn Font.draw_string_outline(obj: Font, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_string_outline").view_of(), 701417663)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
@@ -264,7 +269,7 @@ pub fn Font.draw_string_outline(obj: Font, canvas_item: RID, pos: Vector2, text:
 }
 pub fn Font.draw_multiline_string_outline(obj: Font, canvas_item: RID, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_multiline_string_outline").view_of(), 4147839237)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
@@ -283,7 +288,7 @@ pub fn Font.draw_multiline_string_outline(obj: Font, canvas_item: RID, pos: Vect
 }
 pub fn Font.get_char_size(obj: Font, char: i64, font_size: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_char_size").view_of(), 3016396712)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(char)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
@@ -291,7 +296,7 @@ pub fn Font.get_char_size(obj: Font, char: i64, font_size: i64) -> Vector2 needs
 }
 pub fn Font.draw_char(obj: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_char").view_of(), 3500170256)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(char)
@@ -302,7 +307,7 @@ pub fn Font.draw_char(obj: Font, canvas_item: RID, pos: Vector2, char: i64, font
 }
 pub fn Font.draw_char_outline(obj: Font, canvas_item: RID, pos: Vector2, char: i64, font_size: i64, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("draw_char_outline").view_of(), 1684114874)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas_item.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(char)
@@ -314,72 +319,72 @@ pub fn Font.draw_char_outline(obj: Font, canvas_item: RID, pos: Vector2, char: i
 }
 pub fn Font.has_char(obj: Font, char: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("has_char").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(char)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Font.get_supported_chars(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_supported_chars").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Font.is_language_supported(obj: Font, language: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("is_language_supported").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Font.is_script_supported(obj: Font, script: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("is_script_supported").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(script).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Font.get_supported_feature_list(obj: Font) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_supported_feature_list").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Font.get_supported_variation_list(obj: Font) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_supported_variation_list").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Font.get_face_count(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Font").view_of(), std.bytes.of_str("get_face_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Font.on_changed<T: Class + std.Storable + std.Portable>(obj: Font, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Font.as_object(obj), "Font", "changed", me, handler.name, flags) }
 pub fn Font.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Font, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Font.as_object(obj), "Font", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Font.set_path(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Font.take_over_path(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Font.get_path(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Font.set_path_cache(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Font.set_name(obj: Font, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Font.get_name(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Font.get_rid(obj: Font) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Font.set_local_to_scene(obj: Font, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Font.is_local_to_scene(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Font.get_local_scene(obj: Font) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Font.setup_local_to_scene(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Font.reset_state(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Font.set_id_for_path(obj: Font, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Font.get_id_for_path(obj: Font, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Font.is_built_in(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Font.set_scene_unique_id(obj: Font, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Font.get_scene_unique_id(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Font.emit_changed(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Font.duplicate(obj: Font, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Font.duplicate_deep(obj: Font, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Font.copy_from_resource<A0: IsResource>(obj: Font, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Font.set_path(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Font.take_over_path(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Font.get_path(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Font.set_path_cache(obj: Font, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Font.set_name(obj: Font, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Font.get_name(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Font.get_rid(obj: Font) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Font.set_local_to_scene(obj: Font, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Font.is_local_to_scene(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Font.get_local_scene(obj: Font) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Font.setup_local_to_scene(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Font.reset_state(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Font.set_id_for_path(obj: Font, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Font.get_id_for_path(obj: Font, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Font.is_built_in(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Font.set_scene_unique_id(obj: Font, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Font.get_scene_unique_id(obj: Font) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Font.emit_changed(obj: Font) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Font.duplicate(obj: Font, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Font.duplicate_deep(obj: Font, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Font.copy_from_resource<A0: IsResource>(obj: Font, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Font.init_ref(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Font.reference(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Font.unreference(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Font.get_reference_count(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Font.init_ref(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Font.reference(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Font.unreference(obj: Font) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Font.get_reference_count(obj: Font) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

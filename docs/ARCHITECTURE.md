@@ -103,6 +103,11 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
   closure drops it when it ends.
 - A trap inside a closure loses the struct. C remembers the handle, so later
   uses say so instead of waiting for it.
+- An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
+  freed one is reported instead of touched, and an id is never reused for another object.
+- After `edit`, Blood lists the ids of the `RefCounted` objects in the struct, and C compares them
+  with the references it holds for that object. C owns the references because Blood has no destructor
+  and a trap skips cleanup. A class whose fields cannot hold an object skips this.
 - C counts live objects and warns at unload if any were never freed.
 
 ### One dispatch export

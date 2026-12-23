@@ -182,13 +182,14 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
     if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
         errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
-    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS"}:
+    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
     binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
     binds.add(("ClassDB", "class_exists", int(c_hashes["CLASSDB_CLASS_EXISTS"])))
     binds.add(("ClassDB", "is_parent_class", int(c_hashes["CLASSDB_IS_PARENT_CLASS"])))
+    binds.add(("RefCounted", "unreference", int(c_hashes["REFCOUNTED_UNREFERENCE"])))
 
     for version, (api, interface) in dumps.items():
         accepted = {}

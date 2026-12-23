@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Input` (inherits `Object`).
 @derive(Copy)
 pub struct Input {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_INPUT: str = "Input"
 
-pub fn Input.from_raw(raw: std.ffi.MutPtr<u8>) -> Input { Input { raw } }
+pub fn Input.from_id(id: u64) -> Input { Input { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Input.none() -> Input { Input { raw: std.ffi.MutPtr.null() } }
-pub fn Input.is_null(obj: Input) -> bool { obj.raw.is_null() }
-pub fn Input.as_gd(obj: Input) -> Gd<Input> { Gd.from_raw(obj.raw) }
-pub fn Input.from_gd(handle: Gd<Input>) -> Input { Input { raw: handle.raw } }
+pub fn Input.none() -> Input { Input { id: 0 } }
+pub fn Input.is_null(obj: Input) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Input.is_alive(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Input.as_gd(obj: Input) -> Gd<Input> { Gd.from_id(obj.id) }
+pub fn Input.from_gd(handle: Gd<Input>) -> Input { Input { id: handle.id } }
 pub fn Input.singleton() -> Input needs { gdblood_sys.GdExtensionDispatch } {
-    Input.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Input").view_of()) ?? std.ffi.MutPtr.null())
+    Input.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("Input").view_of()))
 }
 /// Returns the object as `Input` if it is one.
 pub fn Input.downcast(obj: Object) -> Option<Input> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Input") { .Some(Input { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Input") { .Some(Input { id: obj.id }) } else { .None }
 }
-pub fn Input.as_object(obj: Input) -> Object { Object { raw: obj.raw } }
+pub fn Input.as_object(obj: Input) -> Object { Object { id: obj.id } }
 
 impl IsObject for Input { fn to_object(x: Input) -> Object { Input.as_object(x) } }
 impl GodotType for Input {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Input" }
-    fn to_variant(x: Input) -> Variant { .Object(Input.as_object(x)) }
+    fn to_variant(move x: Input) -> Variant { .Object(Input.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Input> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Input.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Input.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -62,56 +67,56 @@ pub const INPUT_CURSOR_HELP: i64 = 16
 pub const SIGNAL_INPUT_JOY_CONNECTION_CHANGED: str = "joy_connection_changed"
 pub fn Input.is_anything_pressed(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_anything_pressed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Input.is_key_pressed(obj: Input, keycode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_key_pressed").view_of(), 1938909964)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_physical_key_pressed(obj: Input, keycode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_physical_key_pressed").view_of(), 1938909964)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_key_label_pressed(obj: Input, keycode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_key_label_pressed").view_of(), 1938909964)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(keycode)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_mouse_button_pressed(obj: Input, button: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_mouse_button_pressed").view_of(), 1821097125)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_joy_button_pressed(obj: Input, device: i64, button: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_button_pressed").view_of(), 787208542)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_action_pressed(obj: Input, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_action_pressed").view_of(), 1558498928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_action_just_pressed(obj: Input, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_action_just_pressed").view_of(), 1558498928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_action_just_released(obj: Input, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_action_just_released").view_of(), 1558498928)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
@@ -119,45 +124,45 @@ pub fn Input.is_action_just_released(obj: Input, action: str, exact_match: bool 
 pub fn Input.is_action_just_pressed_by_event<A1: IsInputEvent>(obj: Input, action: str, event: A1, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _event = IsInputEvent.to_input_event(event)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_action_just_pressed_by_event").view_of(), 551972873)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_event.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_event.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_action_just_released_by_event<A1: IsInputEvent>(obj: Input, action: str, event: A1, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _event = IsInputEvent.to_input_event(event)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_action_just_released_by_event").view_of(), 551972873)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_event.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_event.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.get_action_strength(obj: Input, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_action_strength").view_of(), 801543509)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.get_action_raw_strength(obj: Input, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_action_raw_strength").view_of(), 801543509)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if exact_match { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.get_axis(obj: Input, negative_action: str, positive_action: str) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_axis").view_of(), 1958752504)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(negative_action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(positive_action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.get_vector(obj: Input, negative_x: str, positive_x: str, negative_y: str, positive_y: str, deadzone: f64 = -1.0) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_vector").view_of(), 2479607902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(negative_x).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(positive_x).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(negative_y).view_of())
@@ -168,61 +173,61 @@ pub fn Input.get_vector(obj: Input, negative_x: str, positive_x: str, negative_y
 }
 pub fn Input.add_joy_mapping(obj: Input, mapping: str, update_existing: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("add_joy_mapping").view_of(), 1168363258)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(mapping).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if update_existing { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.remove_joy_mapping(obj: Input, guid: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("remove_joy_mapping").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(guid).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.is_joy_known(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_known").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.get_joy_axis(obj: Input, device: i64, axis: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_axis").view_of(), 4063175957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.get_joy_name(obj: Input, device: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_name").view_of(), 990163283)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Input.get_joy_guid(obj: Input, device: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_guid").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn Input.get_joy_info(obj: Input, device: i64) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_info").view_of(), 3485342025)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Input.should_ignore_device(obj: Input, vendor_id: i64, product_id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("should_ignore_device").view_of(), 2522259332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(vendor_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(product_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.get_connected_joypads(obj: Input) -> Vec<i64> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_connected_joypads").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_i64(_e) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -230,38 +235,38 @@ pub fn Input.get_connected_joypads(obj: Input) -> Vec<i64> needs { gdblood_sys.G
 }
 pub fn Input.get_joy_vibration_strength(obj: Input, device: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_vibration_strength").view_of(), 3114997196)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Input.get_joy_vibration_duration(obj: Input, device: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_vibration_duration").view_of(), 4025615559)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.get_joy_vibration_remaining_duration(obj: Input, device: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_vibration_remaining_duration").view_of(), 4025615559)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.is_joy_vibrating(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_vibrating").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.has_joy_vibration(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("has_joy_vibration").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.start_joy_vibration(obj: Input, device: i64, weak_magnitude: f64, strong_magnitude: f64, duration: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("start_joy_vibration").view_of(), 2576575033)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(weak_magnitude)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(strong_magnitude)
@@ -270,115 +275,115 @@ pub fn Input.start_joy_vibration(obj: Input, device: i64, weak_magnitude: f64, s
 }
 pub fn Input.stop_joy_vibration(obj: Input, device: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("stop_joy_vibration").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), device)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, device)
 }
 pub fn Input.vibrate_handheld(obj: Input, duration_ms: i64 = 500, amplitude: f64 = -1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("vibrate_handheld").view_of(), 544894297)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(duration_ms)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(amplitude)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.set_ignore_joypad_on_unfocused_application(obj: Input, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_ignore_joypad_on_unfocused_application").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Input.is_ignoring_joypad_on_unfocused_application(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_ignoring_joypad_on_unfocused_application").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Input.get_gravity(obj: Input) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_gravity").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_accelerometer(obj: Input) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_accelerometer").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_magnetometer(obj: Input) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_magnetometer").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_gyroscope(obj: Input) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_gyroscope").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_joy_accelerometer(obj: Input, device: i64) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_accelerometer").view_of(), 711720468)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_joy_gravity(obj: Input, device: i64) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_gravity").view_of(), 711720468)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_joy_gyroscope(obj: Input, device: i64) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_gyroscope").view_of(), 711720468)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector3()
 }
 pub fn Input.get_joy_motion_sensors_rate(obj: Input, device: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_motion_sensors_rate").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn Input.is_joy_motion_sensors_enabled(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_motion_sensors_enabled").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.set_joy_motion_sensors_enabled(obj: Input, device: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_joy_motion_sensors_enabled").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.has_joy_motion_sensors(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("has_joy_motion_sensors").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.start_joy_motion_sensors_calibration(obj: Input, device: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("start_joy_motion_sensors_calibration").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), device)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, device)
 }
 pub fn Input.stop_joy_motion_sensors_calibration(obj: Input, device: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("stop_joy_motion_sensors_calibration").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), device)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, device)
 }
 pub fn Input.clear_joy_motion_sensors_calibration(obj: Input, device: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("clear_joy_motion_sensors_calibration").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), device)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, device)
 }
 pub fn Input.get_joy_motion_sensors_calibration(obj: Input, device: i64) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_joy_motion_sensors_calibration").view_of(), 3485342025)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn Input.set_joy_motion_sensors_calibration(obj: Input, device: i64, calibration_info: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_joy_motion_sensors_calibration").view_of(), 64545446)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     push_value_dictionary(calibration_info)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
@@ -386,99 +391,99 @@ pub fn Input.set_joy_motion_sensors_calibration(obj: Input, device: i64, calibra
 }
 pub fn Input.is_joy_motion_sensors_calibrated(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_motion_sensors_calibrated").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.is_joy_motion_sensors_calibrating(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_joy_motion_sensors_calibrating").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.set_gravity(obj: Input, value: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_gravity").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), value.x, value.y, value.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, value.x, value.y, value.z)
 }
 pub fn Input.set_accelerometer(obj: Input, value: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_accelerometer").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), value.x, value.y, value.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, value.x, value.y, value.z)
 }
 pub fn Input.set_magnetometer(obj: Input, value: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_magnetometer").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), value.x, value.y, value.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, value.x, value.y, value.z)
 }
 pub fn Input.set_gyroscope(obj: Input, value: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_gyroscope").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, optional_pointer(obj.raw), value.x, value.y, value.z)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, value.x, value.y, value.z)
 }
 pub fn Input.set_joy_light(obj: Input, device: i64, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_joy_light").view_of(), 2878471219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.has_joy_light(obj: Input, device: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("has_joy_light").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(device)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn Input.get_last_mouse_velocity(obj: Input) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_last_mouse_velocity").view_of(), 1497962370)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Input.get_last_mouse_screen_velocity(obj: Input) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_last_mouse_screen_velocity").view_of(), 1497962370)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn Input.get_mouse_button_mask(obj: Input) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_mouse_button_mask").view_of(), 2512161324)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Input.set_mouse_mode(obj: Input, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_mouse_mode").view_of(), 2228490894)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn Input.get_mouse_mode(obj: Input) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_mouse_mode").view_of(), 965286182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Input.warp_mouse(obj: Input, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("warp_mouse").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), position.x, position.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, position.x, position.y)
 }
 pub fn Input.action_press(obj: Input, action: str, strength: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("action_press").view_of(), 1713091165)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(strength)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.action_release(obj: Input, action: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("action_release").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(action).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Input.set_default_cursor_shape(obj: Input, shape: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_default_cursor_shape").view_of(), 2124816902)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), shape)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, shape)
 }
 pub fn Input.get_current_cursor_shape(obj: Input) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("get_current_cursor_shape").view_of(), 3455658929)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Input.set_custom_mouse_cursor<A0: IsResource>(obj: Input, image: A0, shape: i64 = 0, hotspot: Vector2 = Vector2 { x: 0.0, y: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _image = IsResource.to_resource(image)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_custom_mouse_cursor").view_of(), 703945977)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_image.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_image.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(hotspot.x, hotspot.y)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -486,35 +491,35 @@ pub fn Input.set_custom_mouse_cursor<A0: IsResource>(obj: Input, image: A0, shap
 pub fn Input.parse_input_event<A0: IsInputEvent>(obj: Input, event: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _event = IsInputEvent.to_input_event(event)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("parse_input_event").view_of(), 3754044979)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_event.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _event.id)
 }
 pub fn Input.set_use_accumulated_input(obj: Input, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_use_accumulated_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Input.is_using_accumulated_input(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_using_accumulated_input").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Input.flush_buffered_events(obj: Input) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("flush_buffered_events").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Input.set_emulate_mouse_from_touch(obj: Input, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_emulate_mouse_from_touch").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Input.is_emulating_mouse_from_touch(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_emulating_mouse_from_touch").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Input.set_emulate_touch_from_mouse(obj: Input, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("set_emulate_touch_from_mouse").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn Input.is_emulating_touch_from_mouse(obj: Input) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Input").view_of(), std.bytes.of_str("is_emulating_touch_from_mouse").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `joy_connection_changed(device, connected)`.
 pub fn Input.on_joy_connection_changed<T: Class + std.Storable + std.Portable>(obj: Input, me: Instance<T>, handler: Handler<T, (i64, bool)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Input.as_object(obj), "Input", "joy_connection_changed", me, handler.name, flags) }

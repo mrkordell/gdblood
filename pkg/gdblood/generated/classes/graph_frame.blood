@@ -6,30 +6,35 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GraphFrame` (inherits `GraphElement`).
 @derive(Copy)
 pub struct GraphFrame {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GRAPH_FRAME: str = "GraphFrame"
 
-pub fn GraphFrame.from_raw(raw: std.ffi.MutPtr<u8>) -> GraphFrame { GraphFrame { raw } }
+pub fn GraphFrame.from_id(id: u64) -> GraphFrame { GraphFrame { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GraphFrame.none() -> GraphFrame { GraphFrame { raw: std.ffi.MutPtr.null() } }
-pub fn GraphFrame.is_null(obj: GraphFrame) -> bool { obj.raw.is_null() }
-pub fn GraphFrame.as_gd(obj: GraphFrame) -> Gd<GraphFrame> { Gd.from_raw(obj.raw) }
-pub fn GraphFrame.from_gd(handle: Gd<GraphFrame>) -> GraphFrame { GraphFrame { raw: handle.raw } }
+pub fn GraphFrame.none() -> GraphFrame { GraphFrame { id: 0 } }
+pub fn GraphFrame.is_null(obj: GraphFrame) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GraphFrame.is_alive(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GraphFrame.as_gd(obj: GraphFrame) -> Gd<GraphFrame> { Gd.from_id(obj.id) }
+pub fn GraphFrame.from_gd(handle: Gd<GraphFrame>) -> GraphFrame { GraphFrame { id: handle.id } }
 pub fn GraphFrame.new() -> GraphFrame needs { gdblood_sys.GdExtensionDispatch } {
-    GraphFrame.from_raw(construct_raw("GraphFrame"))
+    GraphFrame.from_id(construct_id("GraphFrame"))
 }
 /// Returns the object as `GraphFrame` if it is one.
 pub fn GraphFrame.downcast(obj: Object) -> Option<GraphFrame> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GraphFrame") { .Some(GraphFrame { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GraphFrame") { .Some(GraphFrame { id: obj.id }) } else { .None }
 }
-pub fn GraphFrame.as_graph_element(obj: GraphFrame) -> GraphElement { GraphElement { raw: obj.raw } }
-pub fn GraphFrame.as_container(obj: GraphFrame) -> Container { Container { raw: obj.raw } }
-pub fn GraphFrame.as_control(obj: GraphFrame) -> Control { Control { raw: obj.raw } }
-pub fn GraphFrame.as_canvas_item(obj: GraphFrame) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn GraphFrame.as_node(obj: GraphFrame) -> Node { Node { raw: obj.raw } }
-pub fn GraphFrame.as_object(obj: GraphFrame) -> Object { Object { raw: obj.raw } }
+pub fn GraphFrame.as_graph_element(obj: GraphFrame) -> GraphElement { GraphElement { id: obj.id } }
+pub fn GraphFrame.as_container(obj: GraphFrame) -> Container { Container { id: obj.id } }
+pub fn GraphFrame.as_control(obj: GraphFrame) -> Control { Control { id: obj.id } }
+pub fn GraphFrame.as_canvas_item(obj: GraphFrame) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn GraphFrame.as_node(obj: GraphFrame) -> Node { Node { id: obj.id } }
+pub fn GraphFrame.as_object(obj: GraphFrame) -> Object { Object { id: obj.id } }
 
 impl IsControl for GraphFrame { fn to_control(x: GraphFrame) -> Control { GraphFrame.as_control(x) } }
 impl IsNode for GraphFrame { fn to_node(x: GraphFrame) -> Node { GraphFrame.as_node(x) } }
@@ -37,71 +42,69 @@ impl IsObject for GraphFrame { fn to_object(x: GraphFrame) -> Object { GraphFram
 impl GodotType for GraphFrame {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GraphFrame" }
-    fn to_variant(x: GraphFrame) -> Variant { .Object(GraphFrame.as_object(x)) }
+    fn to_variant(move x: GraphFrame) -> Variant { .Object(GraphFrame.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GraphFrame> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphFrame.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphFrame.from_id(_x.id)) } else { .None }
     }
 }
 
 pub const SIGNAL_GRAPH_FRAME_AUTOSHRINK_CHANGED: str = "autoshrink_changed"
 pub fn GraphFrame.set_title(obj: GraphFrame, title: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_title").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GraphFrame.get_title(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("get_title").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn GraphFrame.get_titlebar_hbox(obj: GraphFrame) -> Option<HBoxContainer> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("get_titlebar_hbox").view_of(), 3590609951)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(HBoxContainer.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(HBoxContainer.from_id(_id)) }
 }
 pub fn GraphFrame.set_autoshrink_enabled(obj: GraphFrame, shrink: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_autoshrink_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if shrink { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if shrink { 1 } else { 0 })
 }
 pub fn GraphFrame.is_autoshrink_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("is_autoshrink_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphFrame.set_autoshrink_margin(obj: GraphFrame, autoshrink_margin: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_autoshrink_margin").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), autoshrink_margin)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, autoshrink_margin)
 }
 pub fn GraphFrame.get_autoshrink_margin(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("get_autoshrink_margin").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GraphFrame.set_drag_margin(obj: GraphFrame, drag_margin: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_drag_margin").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), drag_margin)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, drag_margin)
 }
 pub fn GraphFrame.get_drag_margin(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("get_drag_margin").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GraphFrame.set_tint_color_enabled(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_tint_color_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GraphFrame.is_tint_color_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("is_tint_color_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GraphFrame.set_tint_color(obj: GraphFrame, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("set_tint_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, optional_pointer(obj.raw), color.r, color.g, color.b, color.a)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
 }
 pub fn GraphFrame.get_tint_color(obj: GraphFrame) -> Color needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GraphFrame").view_of(), std.bytes.of_str("get_tint_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_color()
 }
@@ -144,420 +147,420 @@ pub fn GraphFrame.on_editor_description_changed<T: Class + std.Storable + std.Po
 pub fn GraphFrame.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: GraphFrame, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GraphFrame.as_object(obj), "GraphFrame", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from GraphElement.
-pub fn GraphFrame.set_resizable(obj: GraphFrame, resizable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_resizable(GraphElement.from_raw(obj.raw), resizable) }
-pub fn GraphFrame.is_resizable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_resizable(GraphElement.from_raw(obj.raw)) }
-pub fn GraphFrame.set_draggable(obj: GraphFrame, draggable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_draggable(GraphElement.from_raw(obj.raw), draggable) }
-pub fn GraphFrame.is_draggable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_draggable(GraphElement.from_raw(obj.raw)) }
-pub fn GraphFrame.set_selectable(obj: GraphFrame, selectable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_selectable(GraphElement.from_raw(obj.raw), selectable) }
-pub fn GraphFrame.is_selectable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_selectable(GraphElement.from_raw(obj.raw)) }
-pub fn GraphFrame.set_selected(obj: GraphFrame, selected: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_selected(GraphElement.from_raw(obj.raw), selected) }
-pub fn GraphFrame.is_selected(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_selected(GraphElement.from_raw(obj.raw)) }
-pub fn GraphFrame.set_scaling_menus(obj: GraphFrame, scaling_menus: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_scaling_menus(GraphElement.from_raw(obj.raw), scaling_menus) }
-pub fn GraphFrame.is_scaling_menus(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_scaling_menus(GraphElement.from_raw(obj.raw)) }
-pub fn GraphFrame.set_position_offset(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_position_offset(GraphElement.from_raw(obj.raw), offset) }
-pub fn GraphFrame.get_position_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { GraphElement.get_position_offset(GraphElement.from_raw(obj.raw)) }
+pub fn GraphFrame.set_resizable(obj: GraphFrame, resizable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_resizable(GraphElement.from_id(obj.id), resizable) }
+pub fn GraphFrame.is_resizable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_resizable(GraphElement.from_id(obj.id)) }
+pub fn GraphFrame.set_draggable(obj: GraphFrame, draggable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_draggable(GraphElement.from_id(obj.id), draggable) }
+pub fn GraphFrame.is_draggable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_draggable(GraphElement.from_id(obj.id)) }
+pub fn GraphFrame.set_selectable(obj: GraphFrame, selectable: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_selectable(GraphElement.from_id(obj.id), selectable) }
+pub fn GraphFrame.is_selectable(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_selectable(GraphElement.from_id(obj.id)) }
+pub fn GraphFrame.set_selected(obj: GraphFrame, selected: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_selected(GraphElement.from_id(obj.id), selected) }
+pub fn GraphFrame.is_selected(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_selected(GraphElement.from_id(obj.id)) }
+pub fn GraphFrame.set_scaling_menus(obj: GraphFrame, scaling_menus: bool) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_scaling_menus(GraphElement.from_id(obj.id), scaling_menus) }
+pub fn GraphFrame.is_scaling_menus(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { GraphElement.is_scaling_menus(GraphElement.from_id(obj.id)) }
+pub fn GraphFrame.set_position_offset(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { GraphElement.set_position_offset(GraphElement.from_id(obj.id), offset) }
+pub fn GraphFrame.get_position_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { GraphElement.get_position_offset(GraphElement.from_id(obj.id)) }
 
 // Inherited from Container.
-pub fn GraphFrame.queue_sort(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Container.queue_sort(Container.from_raw(obj.raw)) }
-pub fn GraphFrame.fit_child_in_rect<A0: IsControl>(obj: GraphFrame, child: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { Container.fit_child_in_rect(Container.from_raw(obj.raw), child, rect) }
-pub fn GraphFrame.set_accessibility_region(obj: GraphFrame, r#region: bool) needs { gdblood_sys.GdExtensionDispatch } { Container.set_accessibility_region(Container.from_raw(obj.raw), r#region) }
-pub fn GraphFrame.is_accessibility_region(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Container.is_accessibility_region(Container.from_raw(obj.raw)) }
+pub fn GraphFrame.queue_sort(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Container.queue_sort(Container.from_id(obj.id)) }
+pub fn GraphFrame.fit_child_in_rect<A0: IsControl>(obj: GraphFrame, child: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { Container.fit_child_in_rect(Container.from_id(obj.id), child, rect) }
+pub fn GraphFrame.set_accessibility_region(obj: GraphFrame, r#region: bool) needs { gdblood_sys.GdExtensionDispatch } { Container.set_accessibility_region(Container.from_id(obj.id), r#region) }
+pub fn GraphFrame.is_accessibility_region(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Container.is_accessibility_region(Container.from_id(obj.id)) }
 
 // Inherited from Control.
-pub fn GraphFrame.accept_event(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_combined_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_combined_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_propagate_maximum_size(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_propagating_maximum_size(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_bound_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_anchors_preset(obj: GraphFrame, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn GraphFrame.set_offsets_preset(obj: GraphFrame, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn GraphFrame.set_anchors_and_offsets_preset(obj: GraphFrame, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn GraphFrame.set_anchor(obj: GraphFrame, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn GraphFrame.get_anchor(obj: GraphFrame, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn GraphFrame.set_offset(obj: GraphFrame, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn GraphFrame.get_offset(obj: GraphFrame, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn GraphFrame.set_anchor_and_offset(obj: GraphFrame, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn GraphFrame.set_begin(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn GraphFrame.set_end(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn GraphFrame.set_position(obj: GraphFrame, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn GraphFrame.set_size(obj: GraphFrame, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn GraphFrame.reset_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_custom_maximum_size(obj: GraphFrame, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn GraphFrame.set_custom_minimum_size(obj: GraphFrame, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn GraphFrame.set_global_position(obj: GraphFrame, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn GraphFrame.set_rotation(obj: GraphFrame, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn GraphFrame.set_rotation_degrees(obj: GraphFrame, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn GraphFrame.set_scale(obj: GraphFrame, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn GraphFrame.set_pivot_offset(obj: GraphFrame, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn GraphFrame.set_pivot_offset_ratio(obj: GraphFrame, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn GraphFrame.get_begin(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_end(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_rotation(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_rotation_degrees(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_scale(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_pivot_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_pivot_offset_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_combined_pivot_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_custom_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_custom_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_parent_area_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_global_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_screen_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_global_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_focus_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_focus_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_focus_mode_with_override(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_focus_behavior_recursive(obj: GraphFrame, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn GraphFrame.get_focus_behavior_recursive(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.has_focus(obj: GraphFrame, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn GraphFrame.grab_focus(obj: GraphFrame, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn GraphFrame.release_focus(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.find_prev_valid_focus(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.find_next_valid_focus(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.find_valid_focus_neighbor(obj: GraphFrame, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn GraphFrame.set_h_size_flags(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn GraphFrame.get_h_size_flags(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_stretch_ratio(obj: GraphFrame, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn GraphFrame.get_stretch_ratio(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_v_size_flags(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn GraphFrame.get_v_size_flags(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_enabled(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn GraphFrame.is_offset_transform_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_position(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn GraphFrame.get_offset_transform_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_position_ratio(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn GraphFrame.get_offset_transform_position_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_scale(obj: GraphFrame, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn GraphFrame.get_offset_transform_scale(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_rotation(obj: GraphFrame, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn GraphFrame.get_offset_transform_rotation(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_pivot(obj: GraphFrame, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn GraphFrame.get_offset_transform_pivot(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_pivot_ratio(obj: GraphFrame, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn GraphFrame.get_offset_transform_pivot_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_offset_transform_visual_only(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn GraphFrame.is_offset_transform_visual_only(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_theme<A0: IsTheme>(obj: GraphFrame, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn GraphFrame.get_theme(obj: GraphFrame) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_theme_type_variation(obj: GraphFrame, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn GraphFrame.get_theme_type_variation(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.begin_bulk_theme_override(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.end_bulk_theme_override(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.add_theme_icon_override<A1: IsTexture2D>(obj: GraphFrame, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn GraphFrame.add_theme_stylebox_override<A1: IsStyleBox>(obj: GraphFrame, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn GraphFrame.add_theme_font_override<A1: IsFont>(obj: GraphFrame, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn GraphFrame.add_theme_font_size_override(obj: GraphFrame, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn GraphFrame.add_theme_color_override(obj: GraphFrame, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn GraphFrame.add_theme_constant_override(obj: GraphFrame, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn GraphFrame.remove_theme_icon_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.remove_theme_stylebox_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.remove_theme_font_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.remove_theme_font_size_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.remove_theme_color_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.remove_theme_constant_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.get_theme_icon(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_stylebox(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_font(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_font_size(obj: GraphFrame, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_color(obj: GraphFrame, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_constant(obj: GraphFrame, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_icon_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_stylebox_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_font_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_font_size_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_color_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_constant_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.has_theme_icon(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_stylebox(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_font(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_font_size(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_color(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.has_theme_constant(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn GraphFrame.get_theme_default_base_scale(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_theme_default_font(obj: GraphFrame) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_theme_default_font_size(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_parent_control(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_h_grow_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphFrame.get_h_grow_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_v_grow_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphFrame.get_v_grow_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_tooltip_auto_translate_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_tooltip_auto_translate_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_tooltip_text(obj: GraphFrame, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn GraphFrame.get_tooltip_text(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_tooltip(obj: GraphFrame, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn GraphFrame.set_translation_context(obj: GraphFrame, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn GraphFrame.get_translation_context(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_default_cursor_shape(obj: GraphFrame, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn GraphFrame.get_default_cursor_shape(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_cursor_shape(obj: GraphFrame, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn GraphFrame.set_focus_neighbor(obj: GraphFrame, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn GraphFrame.get_focus_neighbor(obj: GraphFrame, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn GraphFrame.set_focus_next(obj: GraphFrame, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn GraphFrame.get_focus_next(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_focus_previous(obj: GraphFrame, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn GraphFrame.get_focus_previous(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.force_drag<A1: IsControl>(obj: GraphFrame, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn GraphFrame.accessibility_drag(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.accessibility_drop(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_name(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn GraphFrame.get_accessibility_name(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_description(obj: GraphFrame, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn GraphFrame.get_accessibility_description(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_live(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_accessibility_live(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_controls_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphFrame.get_accessibility_controls_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_described_by_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphFrame.get_accessibility_described_by_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_labeled_by_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphFrame.get_accessibility_labeled_by_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_accessibility_flow_to_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn GraphFrame.get_accessibility_flow_to_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_mouse_filter(obj: GraphFrame, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn GraphFrame.get_mouse_filter(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.get_mouse_filter_with_override(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_mouse_behavior_recursive(obj: GraphFrame, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn GraphFrame.get_mouse_behavior_recursive(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_force_pass_scroll_events(obj: GraphFrame, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn GraphFrame.is_force_pass_scroll_events(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_clip_contents(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_clipping_contents(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.grab_click_focus(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_drag_forwarding(obj: GraphFrame, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn GraphFrame.set_drag_preview<A0: IsControl>(obj: GraphFrame, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn GraphFrame.is_drag_successful(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.warp_mouse(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn GraphFrame.set_shortcut_context<A0: IsNode>(obj: GraphFrame, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn GraphFrame.get_shortcut_context(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.update_maximum_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.update_minimum_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_layout_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn GraphFrame.get_layout_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.is_layout_rtl(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_auto_translate(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_auto_translating(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn GraphFrame.set_localize_numeral_system(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_localizing_numeral_system(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn GraphFrame.accept_event(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_combined_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_combined_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_propagate_maximum_size(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn GraphFrame.is_propagating_maximum_size(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_bound_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_anchors_preset(obj: GraphFrame, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn GraphFrame.set_offsets_preset(obj: GraphFrame, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn GraphFrame.set_anchors_and_offsets_preset(obj: GraphFrame, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn GraphFrame.set_anchor(obj: GraphFrame, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn GraphFrame.get_anchor(obj: GraphFrame, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn GraphFrame.set_offset(obj: GraphFrame, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn GraphFrame.get_offset(obj: GraphFrame, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn GraphFrame.set_anchor_and_offset(obj: GraphFrame, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn GraphFrame.set_begin(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn GraphFrame.set_end(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn GraphFrame.set_position(obj: GraphFrame, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn GraphFrame.set_size(obj: GraphFrame, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn GraphFrame.reset_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_custom_maximum_size(obj: GraphFrame, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn GraphFrame.set_custom_minimum_size(obj: GraphFrame, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn GraphFrame.set_global_position(obj: GraphFrame, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn GraphFrame.set_rotation(obj: GraphFrame, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn GraphFrame.set_rotation_degrees(obj: GraphFrame, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn GraphFrame.set_scale(obj: GraphFrame, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn GraphFrame.set_pivot_offset(obj: GraphFrame, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn GraphFrame.set_pivot_offset_ratio(obj: GraphFrame, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn GraphFrame.get_begin(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_end(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_rotation(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_rotation_degrees(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_scale(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_pivot_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_pivot_offset_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_combined_pivot_offset(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_custom_maximum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_custom_minimum_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_parent_area_size(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_global_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_screen_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_global_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_focus_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn GraphFrame.get_focus_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_focus_mode_with_override(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_focus_behavior_recursive(obj: GraphFrame, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn GraphFrame.get_focus_behavior_recursive(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn GraphFrame.has_focus(obj: GraphFrame, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn GraphFrame.grab_focus(obj: GraphFrame, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn GraphFrame.release_focus(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn GraphFrame.find_prev_valid_focus(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn GraphFrame.find_next_valid_focus(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn GraphFrame.find_valid_focus_neighbor(obj: GraphFrame, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn GraphFrame.set_h_size_flags(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn GraphFrame.get_h_size_flags(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_stretch_ratio(obj: GraphFrame, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn GraphFrame.get_stretch_ratio(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_v_size_flags(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn GraphFrame.get_v_size_flags(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_enabled(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn GraphFrame.is_offset_transform_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_position(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn GraphFrame.get_offset_transform_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_position_ratio(obj: GraphFrame, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn GraphFrame.get_offset_transform_position_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_scale(obj: GraphFrame, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn GraphFrame.get_offset_transform_scale(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_rotation(obj: GraphFrame, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn GraphFrame.get_offset_transform_rotation(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_pivot(obj: GraphFrame, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn GraphFrame.get_offset_transform_pivot(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_pivot_ratio(obj: GraphFrame, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn GraphFrame.get_offset_transform_pivot_ratio(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_offset_transform_visual_only(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn GraphFrame.is_offset_transform_visual_only(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_theme<A0: IsTheme>(obj: GraphFrame, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn GraphFrame.get_theme(obj: GraphFrame) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_theme_type_variation(obj: GraphFrame, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn GraphFrame.get_theme_type_variation(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn GraphFrame.begin_bulk_theme_override(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn GraphFrame.end_bulk_theme_override(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn GraphFrame.add_theme_icon_override<A1: IsTexture2D>(obj: GraphFrame, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn GraphFrame.add_theme_stylebox_override<A1: IsStyleBox>(obj: GraphFrame, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn GraphFrame.add_theme_font_override<A1: IsFont>(obj: GraphFrame, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn GraphFrame.add_theme_font_size_override(obj: GraphFrame, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn GraphFrame.add_theme_color_override(obj: GraphFrame, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn GraphFrame.add_theme_constant_override(obj: GraphFrame, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn GraphFrame.remove_theme_icon_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.remove_theme_stylebox_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.remove_theme_font_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.remove_theme_font_size_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.remove_theme_color_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.remove_theme_constant_override(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.get_theme_icon(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_stylebox(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_font(obj: GraphFrame, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_font_size(obj: GraphFrame, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_color(obj: GraphFrame, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_constant(obj: GraphFrame, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_icon_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_stylebox_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_font_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_font_size_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_color_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_constant_override(obj: GraphFrame, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn GraphFrame.has_theme_icon(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_stylebox(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_font(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_font_size(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_color(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.has_theme_constant(obj: GraphFrame, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn GraphFrame.get_theme_default_base_scale(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_theme_default_font(obj: GraphFrame) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_theme_default_font_size(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_parent_control(obj: GraphFrame) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_h_grow_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn GraphFrame.get_h_grow_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_v_grow_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn GraphFrame.get_v_grow_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_tooltip_auto_translate_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn GraphFrame.get_tooltip_auto_translate_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_tooltip_text(obj: GraphFrame, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn GraphFrame.get_tooltip_text(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_tooltip(obj: GraphFrame, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn GraphFrame.set_translation_context(obj: GraphFrame, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn GraphFrame.get_translation_context(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_default_cursor_shape(obj: GraphFrame, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn GraphFrame.get_default_cursor_shape(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_cursor_shape(obj: GraphFrame, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn GraphFrame.set_focus_neighbor(obj: GraphFrame, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn GraphFrame.get_focus_neighbor(obj: GraphFrame, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn GraphFrame.set_focus_next(obj: GraphFrame, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn GraphFrame.get_focus_next(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_focus_previous(obj: GraphFrame, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn GraphFrame.get_focus_previous(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn GraphFrame.force_drag<A1: IsControl>(obj: GraphFrame, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn GraphFrame.accessibility_drag(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn GraphFrame.accessibility_drop(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_name(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn GraphFrame.get_accessibility_name(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_description(obj: GraphFrame, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn GraphFrame.get_accessibility_description(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_live(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn GraphFrame.get_accessibility_live(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_controls_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphFrame.get_accessibility_controls_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_described_by_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphFrame.get_accessibility_described_by_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_labeled_by_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphFrame.get_accessibility_labeled_by_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_accessibility_flow_to_nodes(obj: GraphFrame, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn GraphFrame.get_accessibility_flow_to_nodes(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_mouse_filter(obj: GraphFrame, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn GraphFrame.get_mouse_filter(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn GraphFrame.get_mouse_filter_with_override(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_mouse_behavior_recursive(obj: GraphFrame, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn GraphFrame.get_mouse_behavior_recursive(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_force_pass_scroll_events(obj: GraphFrame, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn GraphFrame.is_force_pass_scroll_events(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_clip_contents(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn GraphFrame.is_clipping_contents(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn GraphFrame.grab_click_focus(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_drag_forwarding(obj: GraphFrame, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn GraphFrame.set_drag_preview<A0: IsControl>(obj: GraphFrame, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn GraphFrame.is_drag_successful(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn GraphFrame.warp_mouse(obj: GraphFrame, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn GraphFrame.set_shortcut_context<A0: IsNode>(obj: GraphFrame, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn GraphFrame.get_shortcut_context(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn GraphFrame.update_maximum_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.update_minimum_size(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_layout_direction(obj: GraphFrame, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn GraphFrame.get_layout_direction(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn GraphFrame.is_layout_rtl(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_auto_translate(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn GraphFrame.is_auto_translating(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn GraphFrame.set_localize_numeral_system(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn GraphFrame.is_localizing_numeral_system(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn GraphFrame.get_canvas_item(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_visible(obj: GraphFrame, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn GraphFrame.is_visible(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.is_visible_in_tree(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.show(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.hide(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.queue_redraw(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.move_to_front(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_as_top_level(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_set_as_top_level(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_light_mask(obj: GraphFrame, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn GraphFrame.get_light_mask(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_modulate(obj: GraphFrame, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn GraphFrame.get_modulate(obj: GraphFrame) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_self_modulate(obj: GraphFrame, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn GraphFrame.get_self_modulate(obj: GraphFrame) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_z_index(obj: GraphFrame, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn GraphFrame.get_z_index(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_z_as_relative(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_z_relative(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_y_sort_enabled(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GraphFrame.is_y_sort_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_draw_behind_parent(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_draw_behind_parent_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.draw_line(obj: GraphFrame, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn GraphFrame.draw_dashed_line(obj: GraphFrame, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn GraphFrame.draw_polyline(obj: GraphFrame, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GraphFrame.draw_polyline_colors(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GraphFrame.draw_ellipse_arc(obj: GraphFrame, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GraphFrame.draw_arc(obj: GraphFrame, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GraphFrame.draw_multiline(obj: GraphFrame, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GraphFrame.draw_multiline_colors(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GraphFrame.draw_rect(obj: GraphFrame, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn GraphFrame.draw_circle(obj: GraphFrame, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn GraphFrame.draw_ellipse(obj: GraphFrame, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn GraphFrame.draw_texture<A0: IsTexture2D>(obj: GraphFrame, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn GraphFrame.draw_texture_rect<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn GraphFrame.draw_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn GraphFrame.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn GraphFrame.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn GraphFrame.draw_style_box<A0: IsStyleBox>(obj: GraphFrame, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn GraphFrame.draw_primitive(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GraphFrame.draw_polygon(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GraphFrame.draw_colored_polygon(obj: GraphFrame, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn GraphFrame.draw_string<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GraphFrame.draw_multiline_string<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GraphFrame.draw_string_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GraphFrame.draw_multiline_string_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GraphFrame.draw_char<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn GraphFrame.draw_char_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn GraphFrame.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GraphFrame, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn GraphFrame.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GraphFrame, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn GraphFrame.draw_set_transform(obj: GraphFrame, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn GraphFrame.draw_set_transform_matrix(obj: GraphFrame, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn GraphFrame.draw_animation_slice(obj: GraphFrame, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn GraphFrame.draw_end_animation(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_global_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_global_transform_with_canvas(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_viewport_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_viewport_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_canvas_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_screen_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_local_mouse_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_global_mouse_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_canvas(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_canvas_layer_node(obj: GraphFrame) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.get_world_2d(obj: GraphFrame) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_material<A0: IsMaterial>(obj: GraphFrame, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn GraphFrame.get_material(obj: GraphFrame) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_instance_shader_parameter(obj: GraphFrame, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn GraphFrame.get_instance_shader_parameter(obj: GraphFrame, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn GraphFrame.set_use_parent_material(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.get_use_parent_material(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_notify_local_transform(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_local_transform_notification_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_notify_transform(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_transform_notification_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.force_update_transform(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.make_canvas_position_local(obj: GraphFrame, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn GraphFrame.make_input_local<A0: IsInputEvent>(obj: GraphFrame, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn GraphFrame.set_visibility_layer(obj: GraphFrame, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GraphFrame.get_visibility_layer(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_visibility_layer_bit(obj: GraphFrame, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn GraphFrame.get_visibility_layer_bit(obj: GraphFrame, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GraphFrame.set_texture_filter(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_texture_filter(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_texture_repeat(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_texture_repeat(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_clip_children_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_clip_children_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn GraphFrame.set_oversampling_with_scale(obj: GraphFrame, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GraphFrame.get_oversampling_with_scale(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn GraphFrame.get_canvas_item(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_visible(obj: GraphFrame, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn GraphFrame.is_visible(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.is_visible_in_tree(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.show(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.hide(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.queue_redraw(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.move_to_front(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_as_top_level(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.is_set_as_top_level(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_light_mask(obj: GraphFrame, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn GraphFrame.get_light_mask(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_modulate(obj: GraphFrame, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn GraphFrame.get_modulate(obj: GraphFrame) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_self_modulate(obj: GraphFrame, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn GraphFrame.get_self_modulate(obj: GraphFrame) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_z_index(obj: GraphFrame, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn GraphFrame.get_z_index(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_z_as_relative(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.is_z_relative(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_y_sort_enabled(obj: GraphFrame, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn GraphFrame.is_y_sort_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_draw_behind_parent(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.is_draw_behind_parent_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.draw_line(obj: GraphFrame, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn GraphFrame.draw_dashed_line(obj: GraphFrame, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn GraphFrame.draw_polyline(obj: GraphFrame, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GraphFrame.draw_polyline_colors(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GraphFrame.draw_ellipse_arc(obj: GraphFrame, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GraphFrame.draw_arc(obj: GraphFrame, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GraphFrame.draw_multiline(obj: GraphFrame, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GraphFrame.draw_multiline_colors(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GraphFrame.draw_rect(obj: GraphFrame, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn GraphFrame.draw_circle(obj: GraphFrame, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn GraphFrame.draw_ellipse(obj: GraphFrame, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn GraphFrame.draw_texture<A0: IsTexture2D>(obj: GraphFrame, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn GraphFrame.draw_texture_rect<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn GraphFrame.draw_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn GraphFrame.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn GraphFrame.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GraphFrame, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn GraphFrame.draw_style_box<A0: IsStyleBox>(obj: GraphFrame, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn GraphFrame.draw_primitive(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GraphFrame.draw_polygon(obj: GraphFrame, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GraphFrame.draw_colored_polygon(obj: GraphFrame, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn GraphFrame.draw_string<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GraphFrame.draw_multiline_string<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GraphFrame.draw_string_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GraphFrame.draw_multiline_string_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GraphFrame.draw_char<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn GraphFrame.draw_char_outline<A0: IsFont>(obj: GraphFrame, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn GraphFrame.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GraphFrame, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn GraphFrame.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GraphFrame, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn GraphFrame.draw_set_transform(obj: GraphFrame, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn GraphFrame.draw_set_transform_matrix(obj: GraphFrame, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn GraphFrame.draw_animation_slice(obj: GraphFrame, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn GraphFrame.draw_end_animation(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_global_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_global_transform_with_canvas(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_viewport_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_viewport_rect(obj: GraphFrame) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_canvas_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_screen_transform(obj: GraphFrame) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_local_mouse_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_global_mouse_position(obj: GraphFrame) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_canvas(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_canvas_layer_node(obj: GraphFrame) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.get_world_2d(obj: GraphFrame) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_material<A0: IsMaterial>(obj: GraphFrame, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn GraphFrame.get_material(obj: GraphFrame) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_instance_shader_parameter(obj: GraphFrame, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn GraphFrame.get_instance_shader_parameter(obj: GraphFrame, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn GraphFrame.set_use_parent_material(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.get_use_parent_material(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_notify_local_transform(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.is_local_transform_notification_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_notify_transform(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GraphFrame.is_transform_notification_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.force_update_transform(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.make_canvas_position_local(obj: GraphFrame, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn GraphFrame.make_input_local<A0: IsInputEvent>(obj: GraphFrame, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn GraphFrame.set_visibility_layer(obj: GraphFrame, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GraphFrame.get_visibility_layer(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_visibility_layer_bit(obj: GraphFrame, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn GraphFrame.get_visibility_layer_bit(obj: GraphFrame, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GraphFrame.set_texture_filter(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphFrame.get_texture_filter(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_texture_repeat(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphFrame.get_texture_repeat(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_clip_children_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn GraphFrame.get_clip_children_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn GraphFrame.set_oversampling_with_scale(obj: GraphFrame, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn GraphFrame.get_oversampling_with_scale(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn GraphFrame.add_sibling<A0: IsNode>(obj: GraphFrame, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn GraphFrame.set_name(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn GraphFrame.get_name(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.add_child<A0: IsNode>(obj: GraphFrame, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn GraphFrame.remove_child<A0: IsNode>(obj: GraphFrame, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn GraphFrame.reparent<A0: IsNode>(obj: GraphFrame, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn GraphFrame.get_child_count(obj: GraphFrame, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphFrame.get_children(obj: GraphFrame, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphFrame.get_child(obj: GraphFrame, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn GraphFrame.has_node(obj: GraphFrame, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn GraphFrame.get_node(obj: GraphFrame, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn GraphFrame.get_node_or_null(obj: GraphFrame, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn GraphFrame.get_parent(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.find_child(obj: GraphFrame, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn GraphFrame.find_children(obj: GraphFrame, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn GraphFrame.find_parent(obj: GraphFrame, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn GraphFrame.has_node_and_resource(obj: GraphFrame, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GraphFrame.get_node_and_resource(obj: GraphFrame, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GraphFrame.is_inside_tree(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_part_of_edited_scene(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_ancestor_of<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn GraphFrame.is_greater_than<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn GraphFrame.get_path(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_path_to<A0: IsNode>(obj: GraphFrame, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn GraphFrame.add_to_group(obj: GraphFrame, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn GraphFrame.remove_from_group(obj: GraphFrame, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn GraphFrame.is_in_group(obj: GraphFrame, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn GraphFrame.move_child<A0: IsNode>(obj: GraphFrame, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn GraphFrame.get_groups(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_owner<A0: IsNode>(obj: GraphFrame, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn GraphFrame.get_owner(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_index(obj: GraphFrame, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn GraphFrame.print_tree(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.print_tree_pretty(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_tree_string(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_tree_string_pretty(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_scene_file_path(obj: GraphFrame, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn GraphFrame.get_scene_file_path(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.propagate_notification(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn GraphFrame.propagate_call(obj: GraphFrame, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn GraphFrame.set_physics_process(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.get_physics_process_delta_time(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_physics_processing(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_process_delta_time(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.set_process_priority(obj: GraphFrame, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GraphFrame.get_process_priority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_physics_process_priority(obj: GraphFrame, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GraphFrame.get_physics_process_priority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_processing(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_processing_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_shortcut_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_processing_shortcut_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_unhandled_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_processing_unhandled_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_unhandled_key_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_processing_unhandled_key_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_process_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.can_process(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_thread_group(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_process_thread_group(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_thread_messages(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn GraphFrame.get_process_thread_messages(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_thread_group_order(obj: GraphFrame, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn GraphFrame.get_process_thread_group_order(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.queue_accessibility_update(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_accessibility_element(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_display_folded(obj: GraphFrame, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn GraphFrame.is_displayed_folded(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_process_internal(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_processing_internal(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_physics_process_internal(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_physics_processing_internal(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_physics_interpolation_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_physics_interpolation_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_physics_interpolated(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_physics_interpolated_and_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.reset_physics_interpolation(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_auto_translate_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn GraphFrame.get_auto_translate_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.can_auto_translate(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_translation_domain_inherited(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_window(obj: GraphFrame) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_last_exclusive_window(obj: GraphFrame) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_tree(obj: GraphFrame) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.create_tween(obj: GraphFrame) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.duplicate(obj: GraphFrame, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn GraphFrame.replace_by<A0: IsNode>(obj: GraphFrame, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn GraphFrame.set_scene_instance_load_placeholder(obj: GraphFrame, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn GraphFrame.get_scene_instance_load_placeholder(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_editable_instance<A0: IsNode>(obj: GraphFrame, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn GraphFrame.is_editable_instance<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn GraphFrame.get_viewport(obj: GraphFrame) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.queue_free(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.request_ready(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_node_ready(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_multiplayer_authority(obj: GraphFrame, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn GraphFrame.get_multiplayer_authority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.is_multiplayer_authority(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.get_multiplayer(obj: GraphFrame) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.rpc_config(obj: GraphFrame, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn GraphFrame.get_node_rpc_config(obj: GraphFrame) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_editor_description(obj: GraphFrame, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn GraphFrame.get_editor_description(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.set_unique_name_in_owner(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn GraphFrame.is_unique_name_in_owner(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.atr(obj: GraphFrame, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn GraphFrame.atr_n(obj: GraphFrame, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn GraphFrame.rpc(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphFrame.rpc_id(obj: GraphFrame, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn GraphFrame.update_configuration_warnings(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn GraphFrame.call_deferred_thread_group(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphFrame.set_deferred_thread_group(obj: GraphFrame, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn GraphFrame.notify_deferred_thread_group(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn GraphFrame.call_thread_safe(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn GraphFrame.set_thread_safe(obj: GraphFrame, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn GraphFrame.notify_thread_safe(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn GraphFrame.add_sibling<A0: IsNode>(obj: GraphFrame, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn GraphFrame.set_name(obj: GraphFrame, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn GraphFrame.get_name(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn GraphFrame.add_child<A0: IsNode>(obj: GraphFrame, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn GraphFrame.remove_child<A0: IsNode>(obj: GraphFrame, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn GraphFrame.reparent<A0: IsNode>(obj: GraphFrame, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn GraphFrame.get_child_count(obj: GraphFrame, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn GraphFrame.get_children(obj: GraphFrame, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn GraphFrame.get_child(obj: GraphFrame, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn GraphFrame.has_node(obj: GraphFrame, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn GraphFrame.get_node(obj: GraphFrame, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn GraphFrame.get_node_or_null(obj: GraphFrame, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn GraphFrame.get_parent(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn GraphFrame.find_child(obj: GraphFrame, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn GraphFrame.find_children(obj: GraphFrame, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn GraphFrame.find_parent(obj: GraphFrame, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn GraphFrame.has_node_and_resource(obj: GraphFrame, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GraphFrame.get_node_and_resource(obj: GraphFrame, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GraphFrame.is_inside_tree(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_part_of_edited_scene(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_ancestor_of<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn GraphFrame.is_greater_than<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn GraphFrame.get_path(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_path_to<A0: IsNode>(obj: GraphFrame, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn GraphFrame.add_to_group(obj: GraphFrame, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn GraphFrame.remove_from_group(obj: GraphFrame, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn GraphFrame.is_in_group(obj: GraphFrame, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn GraphFrame.move_child<A0: IsNode>(obj: GraphFrame, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn GraphFrame.get_groups(obj: GraphFrame) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_owner<A0: IsNode>(obj: GraphFrame, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn GraphFrame.get_owner(obj: GraphFrame) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_index(obj: GraphFrame, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn GraphFrame.print_tree(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn GraphFrame.print_tree_pretty(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_tree_string(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_tree_string_pretty(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_scene_file_path(obj: GraphFrame, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn GraphFrame.get_scene_file_path(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn GraphFrame.propagate_notification(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn GraphFrame.propagate_call(obj: GraphFrame, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn GraphFrame.set_physics_process(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.get_physics_process_delta_time(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_physics_processing(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_process_delta_time(obj: GraphFrame) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.set_process_priority(obj: GraphFrame, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn GraphFrame.get_process_priority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_physics_process_priority(obj: GraphFrame, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn GraphFrame.get_physics_process_priority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_processing(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_processing_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_shortcut_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_processing_shortcut_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_unhandled_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_processing_unhandled_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_unhandled_key_input(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_processing_unhandled_key_input(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn GraphFrame.get_process_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn GraphFrame.can_process(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_thread_group(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn GraphFrame.get_process_thread_group(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_thread_messages(obj: GraphFrame, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn GraphFrame.get_process_thread_messages(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_thread_group_order(obj: GraphFrame, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn GraphFrame.get_process_thread_group_order(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn GraphFrame.queue_accessibility_update(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_accessibility_element(obj: GraphFrame) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_display_folded(obj: GraphFrame, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn GraphFrame.is_displayed_folded(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_process_internal(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_processing_internal(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_physics_process_internal(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_physics_processing_internal(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_physics_interpolation_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn GraphFrame.get_physics_interpolation_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_physics_interpolated(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_physics_interpolated_and_enabled(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn GraphFrame.reset_physics_interpolation(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_auto_translate_mode(obj: GraphFrame, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn GraphFrame.get_auto_translate_mode(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn GraphFrame.can_auto_translate(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_translation_domain_inherited(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_window(obj: GraphFrame) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_last_exclusive_window(obj: GraphFrame) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_tree(obj: GraphFrame) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn GraphFrame.create_tween(obj: GraphFrame) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn GraphFrame.duplicate(obj: GraphFrame, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn GraphFrame.replace_by<A0: IsNode>(obj: GraphFrame, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn GraphFrame.set_scene_instance_load_placeholder(obj: GraphFrame, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn GraphFrame.get_scene_instance_load_placeholder(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_editable_instance<A0: IsNode>(obj: GraphFrame, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn GraphFrame.is_editable_instance<A0: IsNode>(obj: GraphFrame, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn GraphFrame.get_viewport(obj: GraphFrame) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn GraphFrame.queue_free(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn GraphFrame.request_ready(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_node_ready(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_multiplayer_authority(obj: GraphFrame, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn GraphFrame.get_multiplayer_authority(obj: GraphFrame) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GraphFrame.is_multiplayer_authority(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GraphFrame.get_multiplayer(obj: GraphFrame) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn GraphFrame.rpc_config(obj: GraphFrame, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn GraphFrame.get_node_rpc_config(obj: GraphFrame) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_editor_description(obj: GraphFrame, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn GraphFrame.get_editor_description(obj: GraphFrame) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn GraphFrame.set_unique_name_in_owner(obj: GraphFrame, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn GraphFrame.is_unique_name_in_owner(obj: GraphFrame) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn GraphFrame.atr(obj: GraphFrame, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn GraphFrame.atr_n(obj: GraphFrame, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn GraphFrame.rpc(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn GraphFrame.rpc_id(obj: GraphFrame, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn GraphFrame.update_configuration_warnings(obj: GraphFrame) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn GraphFrame.call_deferred_thread_group(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn GraphFrame.set_deferred_thread_group(obj: GraphFrame, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn GraphFrame.notify_deferred_thread_group(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn GraphFrame.call_thread_safe(obj: GraphFrame, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn GraphFrame.set_thread_safe(obj: GraphFrame, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn GraphFrame.notify_thread_safe(obj: GraphFrame, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

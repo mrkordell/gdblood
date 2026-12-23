@@ -6,66 +6,67 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `CSGMesh3D` (inherits `CSGPrimitive3D`).
 @derive(Copy)
 pub struct CSGMesh3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_CSGMESH3D: str = "CSGMesh3D"
 
-pub fn CSGMesh3D.from_raw(raw: std.ffi.MutPtr<u8>) -> CSGMesh3D { CSGMesh3D { raw } }
+pub fn CSGMesh3D.from_id(id: u64) -> CSGMesh3D { CSGMesh3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn CSGMesh3D.none() -> CSGMesh3D { CSGMesh3D { raw: std.ffi.MutPtr.null() } }
-pub fn CSGMesh3D.is_null(obj: CSGMesh3D) -> bool { obj.raw.is_null() }
-pub fn CSGMesh3D.as_gd(obj: CSGMesh3D) -> Gd<CSGMesh3D> { Gd.from_raw(obj.raw) }
-pub fn CSGMesh3D.from_gd(handle: Gd<CSGMesh3D>) -> CSGMesh3D { CSGMesh3D { raw: handle.raw } }
+pub fn CSGMesh3D.none() -> CSGMesh3D { CSGMesh3D { id: 0 } }
+pub fn CSGMesh3D.is_null(obj: CSGMesh3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn CSGMesh3D.is_alive(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn CSGMesh3D.as_gd(obj: CSGMesh3D) -> Gd<CSGMesh3D> { Gd.from_id(obj.id) }
+pub fn CSGMesh3D.from_gd(handle: Gd<CSGMesh3D>) -> CSGMesh3D { CSGMesh3D { id: handle.id } }
 pub fn CSGMesh3D.new() -> CSGMesh3D needs { gdblood_sys.GdExtensionDispatch } {
-    CSGMesh3D.from_raw(construct_raw("CSGMesh3D"))
+    CSGMesh3D.from_id(construct_id("CSGMesh3D"))
 }
 /// Returns the object as `CSGMesh3D` if it is one.
 pub fn CSGMesh3D.downcast(obj: Object) -> Option<CSGMesh3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("CSGMesh3D") { .Some(CSGMesh3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("CSGMesh3D") { .Some(CSGMesh3D { id: obj.id }) } else { .None }
 }
-pub fn CSGMesh3D.as_csgprimitive3d(obj: CSGMesh3D) -> CSGPrimitive3D { CSGPrimitive3D { raw: obj.raw } }
-pub fn CSGMesh3D.as_csgshape3d(obj: CSGMesh3D) -> CSGShape3D { CSGShape3D { raw: obj.raw } }
-pub fn CSGMesh3D.as_geometry_instance3d(obj: CSGMesh3D) -> GeometryInstance3D { GeometryInstance3D { raw: obj.raw } }
-pub fn CSGMesh3D.as_visual_instance3d(obj: CSGMesh3D) -> VisualInstance3D { VisualInstance3D { raw: obj.raw } }
-pub fn CSGMesh3D.as_node3d(obj: CSGMesh3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn CSGMesh3D.as_node(obj: CSGMesh3D) -> Node { Node { raw: obj.raw } }
-pub fn CSGMesh3D.as_object(obj: CSGMesh3D) -> Object { Object { raw: obj.raw } }
+pub fn CSGMesh3D.as_csgprimitive3d(obj: CSGMesh3D) -> CSGPrimitive3D { CSGPrimitive3D { id: obj.id } }
+pub fn CSGMesh3D.as_csgshape3d(obj: CSGMesh3D) -> CSGShape3D { CSGShape3D { id: obj.id } }
+pub fn CSGMesh3D.as_geometry_instance3d(obj: CSGMesh3D) -> GeometryInstance3D { GeometryInstance3D { id: obj.id } }
+pub fn CSGMesh3D.as_visual_instance3d(obj: CSGMesh3D) -> VisualInstance3D { VisualInstance3D { id: obj.id } }
+pub fn CSGMesh3D.as_node3d(obj: CSGMesh3D) -> Node3D { Node3D { id: obj.id } }
+pub fn CSGMesh3D.as_node(obj: CSGMesh3D) -> Node { Node { id: obj.id } }
+pub fn CSGMesh3D.as_object(obj: CSGMesh3D) -> Object { Object { id: obj.id } }
 
 impl IsNode for CSGMesh3D { fn to_node(x: CSGMesh3D) -> Node { CSGMesh3D.as_node(x) } }
 impl IsObject for CSGMesh3D { fn to_object(x: CSGMesh3D) -> Object { CSGMesh3D.as_object(x) } }
 impl GodotType for CSGMesh3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "CSGMesh3D" }
-    fn to_variant(x: CSGMesh3D) -> Variant { .Object(CSGMesh3D.as_object(x)) }
+    fn to_variant(move x: CSGMesh3D) -> Variant { .Object(CSGMesh3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CSGMesh3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CSGMesh3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CSGMesh3D.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn CSGMesh3D.set_mesh<A0: IsMesh>(obj: CSGMesh3D, mesh: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mesh = IsMesh.to_mesh(mesh)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CSGMesh3D").view_of(), std.bytes.of_str("set_mesh").view_of(), 194775623)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_mesh.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _mesh.id)
 }
 pub fn CSGMesh3D.get_mesh(obj: CSGMesh3D) -> Option<Ref<Mesh>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CSGMesh3D").view_of(), std.bytes.of_str("get_mesh").view_of(), 4081188045)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Mesh.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Mesh.from_id(_id), _id)) }
 }
 pub fn CSGMesh3D.set_material<A0: IsMaterial>(obj: CSGMesh3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CSGMesh3D").view_of(), std.bytes.of_str("set_material").view_of(), 2757459619)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _material.id)
 }
 pub fn CSGMesh3D.get_material(obj: CSGMesh3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CSGMesh3D").view_of(), std.bytes.of_str("get_material").view_of(), 5934680)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn CSGMesh3D.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: CSGMesh3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CSGMesh3D.as_object(obj), "CSGMesh3D", "visibility_changed", me, handler.name, flags) }
 pub fn CSGMesh3D.on_ready<T: Class + std.Storable + std.Portable>(obj: CSGMesh3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CSGMesh3D.as_object(obj), "CSGMesh3D", "ready", me, handler.name, flags) }
@@ -81,277 +82,277 @@ pub fn CSGMesh3D.on_editor_description_changed<T: Class + std.Storable + std.Por
 pub fn CSGMesh3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: CSGMesh3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(CSGMesh3D.as_object(obj), "CSGMesh3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from CSGPrimitive3D.
-pub fn CSGMesh3D.set_flip_faces(obj: CSGMesh3D, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGPrimitive3D.set_flip_faces(CSGPrimitive3D.from_raw(obj.raw), flip_faces) }
-pub fn CSGMesh3D.get_flip_faces(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGPrimitive3D.get_flip_faces(CSGPrimitive3D.from_raw(obj.raw)) }
+pub fn CSGMesh3D.set_flip_faces(obj: CSGMesh3D, flip_faces: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGPrimitive3D.set_flip_faces(CSGPrimitive3D.from_id(obj.id), flip_faces) }
+pub fn CSGMesh3D.get_flip_faces(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGPrimitive3D.get_flip_faces(CSGPrimitive3D.from_id(obj.id)) }
 
 // Inherited from CSGShape3D.
-pub fn CSGMesh3D.is_root_shape(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_root_shape(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_operation(obj: CSGMesh3D, operation: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_operation(CSGShape3D.from_raw(obj.raw), operation) }
-pub fn CSGMesh3D.get_operation(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_operation(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_snap(obj: CSGMesh3D, snap: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_snap(CSGShape3D.from_raw(obj.raw), snap) }
-pub fn CSGMesh3D.get_snap(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_snap(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_use_collision(obj: CSGMesh3D, operation: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_use_collision(CSGShape3D.from_raw(obj.raw), operation) }
-pub fn CSGMesh3D.is_using_collision(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_using_collision(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_collision_layer(obj: CSGMesh3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_layer(CSGShape3D.from_raw(obj.raw), r#layer) }
-pub fn CSGMesh3D.get_collision_layer(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_layer(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_collision_mask(obj: CSGMesh3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_mask(CSGShape3D.from_raw(obj.raw), mask) }
-pub fn CSGMesh3D.get_collision_mask(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_mask(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_collision_mask_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_mask_value(CSGShape3D.from_raw(obj.raw), layer_number, value) }
-pub fn CSGMesh3D.get_collision_mask_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_mask_value(CSGShape3D.from_raw(obj.raw), layer_number) }
-pub fn CSGMesh3D.set_collision_layer_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_layer_value(CSGShape3D.from_raw(obj.raw), layer_number, value) }
-pub fn CSGMesh3D.get_collision_layer_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_layer_value(CSGShape3D.from_raw(obj.raw), layer_number) }
-pub fn CSGMesh3D.set_collision_priority(obj: CSGMesh3D, priority: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_priority(CSGShape3D.from_raw(obj.raw), priority) }
-pub fn CSGMesh3D.get_collision_priority(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_priority(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.bake_collision_shape(obj: CSGMesh3D) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.bake_collision_shape(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_calculate_tangents(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_calculate_tangents(CSGShape3D.from_raw(obj.raw), enabled) }
-pub fn CSGMesh3D.is_calculating_tangents(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_calculating_tangents(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_meshes(obj: CSGMesh3D) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_meshes(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.bake_static_mesh(obj: CSGMesh3D) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.bake_static_mesh(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_autosmooth(obj: CSGMesh3D, autosmooth: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_autosmooth(CSGShape3D.from_raw(obj.raw), autosmooth) }
-pub fn CSGMesh3D.is_autosmooth(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_autosmooth(CSGShape3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_smoothing_angle(obj: CSGMesh3D, smoothing_angle: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_smoothing_angle(CSGShape3D.from_raw(obj.raw), smoothing_angle) }
-pub fn CSGMesh3D.get_smoothing_angle(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_smoothing_angle(CSGShape3D.from_raw(obj.raw)) }
+pub fn CSGMesh3D.is_root_shape(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_root_shape(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_operation(obj: CSGMesh3D, operation: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_operation(CSGShape3D.from_id(obj.id), operation) }
+pub fn CSGMesh3D.get_operation(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_operation(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_snap(obj: CSGMesh3D, snap: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_snap(CSGShape3D.from_id(obj.id), snap) }
+pub fn CSGMesh3D.get_snap(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_snap(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_use_collision(obj: CSGMesh3D, operation: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_use_collision(CSGShape3D.from_id(obj.id), operation) }
+pub fn CSGMesh3D.is_using_collision(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_using_collision(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_collision_layer(obj: CSGMesh3D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_layer(CSGShape3D.from_id(obj.id), r#layer) }
+pub fn CSGMesh3D.get_collision_layer(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_layer(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_collision_mask(obj: CSGMesh3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_mask(CSGShape3D.from_id(obj.id), mask) }
+pub fn CSGMesh3D.get_collision_mask(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_mask(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_collision_mask_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_mask_value(CSGShape3D.from_id(obj.id), layer_number, value) }
+pub fn CSGMesh3D.get_collision_mask_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_mask_value(CSGShape3D.from_id(obj.id), layer_number) }
+pub fn CSGMesh3D.set_collision_layer_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_layer_value(CSGShape3D.from_id(obj.id), layer_number, value) }
+pub fn CSGMesh3D.get_collision_layer_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_layer_value(CSGShape3D.from_id(obj.id), layer_number) }
+pub fn CSGMesh3D.set_collision_priority(obj: CSGMesh3D, priority: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_collision_priority(CSGShape3D.from_id(obj.id), priority) }
+pub fn CSGMesh3D.get_collision_priority(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_collision_priority(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.bake_collision_shape(obj: CSGMesh3D) -> Option<Ref<ConcavePolygonShape3D>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.bake_collision_shape(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_calculate_tangents(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_calculate_tangents(CSGShape3D.from_id(obj.id), enabled) }
+pub fn CSGMesh3D.is_calculating_tangents(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_calculating_tangents(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_meshes(obj: CSGMesh3D) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_meshes(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.bake_static_mesh(obj: CSGMesh3D) -> Option<Ref<ArrayMesh>> needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.bake_static_mesh(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_autosmooth(obj: CSGMesh3D, autosmooth: bool) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_autosmooth(CSGShape3D.from_id(obj.id), autosmooth) }
+pub fn CSGMesh3D.is_autosmooth(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.is_autosmooth(CSGShape3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_smoothing_angle(obj: CSGMesh3D, smoothing_angle: f64) needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.set_smoothing_angle(CSGShape3D.from_id(obj.id), smoothing_angle) }
+pub fn CSGMesh3D.get_smoothing_angle(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { CSGShape3D.get_smoothing_angle(CSGShape3D.from_id(obj.id)) }
 
 // Inherited from GeometryInstance3D.
-pub fn CSGMesh3D.set_material_override<A0: IsMaterial>(obj: CSGMesh3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_raw(obj.raw), material) }
-pub fn CSGMesh3D.get_material_override(obj: CSGMesh3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_material_overlay<A0: IsMaterial>(obj: CSGMesh3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_raw(obj.raw), material) }
-pub fn CSGMesh3D.get_material_overlay(obj: CSGMesh3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_cast_shadows_setting(obj: CSGMesh3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_raw(obj.raw), shadow_casting_setting) }
-pub fn CSGMesh3D.get_cast_shadows_setting(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_lod_bias(obj: CSGMesh3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_raw(obj.raw), bias) }
-pub fn CSGMesh3D.get_lod_bias(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_transparency(obj: CSGMesh3D, transparency: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_raw(obj.raw), transparency) }
-pub fn CSGMesh3D.get_transparency(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_range_end_margin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn CSGMesh3D.get_visibility_range_end_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_range_end(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn CSGMesh3D.get_visibility_range_end(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_range_begin_margin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn CSGMesh3D.get_visibility_range_begin_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_range_begin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn CSGMesh3D.get_visibility_range_begin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_range_fade_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_visibility_range_fade_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_instance_shader_parameter(obj: CSGMesh3D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_raw(obj.raw), name, value) }
-pub fn CSGMesh3D.get_instance_shader_parameter(obj: CSGMesh3D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_raw(obj.raw), name) }
-pub fn CSGMesh3D.set_extra_cull_margin(obj: CSGMesh3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_raw(obj.raw), margin) }
-pub fn CSGMesh3D.get_extra_cull_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_lightmap_texel_scale(obj: CSGMesh3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_raw(obj.raw), scale) }
-pub fn CSGMesh3D.get_lightmap_texel_scale(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_lightmap_scale(obj: CSGMesh3D, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_raw(obj.raw), scale) }
-pub fn CSGMesh3D.get_lightmap_scale(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_gi_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_gi_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_ignore_occlusion_culling(obj: CSGMesh3D, ignore_culling: bool) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_raw(obj.raw), ignore_culling) }
-pub fn CSGMesh3D.is_ignoring_occlusion_culling(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_custom_aabb(obj: CSGMesh3D, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_raw(obj.raw), aabb) }
-pub fn CSGMesh3D.get_custom_aabb(obj: CSGMesh3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_raw(obj.raw)) }
+pub fn CSGMesh3D.set_material_override<A0: IsMaterial>(obj: CSGMesh3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_id(obj.id), material) }
+pub fn CSGMesh3D.get_material_override(obj: CSGMesh3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_material_overlay<A0: IsMaterial>(obj: CSGMesh3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_id(obj.id), material) }
+pub fn CSGMesh3D.get_material_overlay(obj: CSGMesh3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_cast_shadows_setting(obj: CSGMesh3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_id(obj.id), shadow_casting_setting) }
+pub fn CSGMesh3D.get_cast_shadows_setting(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_lod_bias(obj: CSGMesh3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_id(obj.id), bias) }
+pub fn CSGMesh3D.get_lod_bias(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_transparency(obj: CSGMesh3D, transparency: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_id(obj.id), transparency) }
+pub fn CSGMesh3D.get_transparency(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_range_end_margin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn CSGMesh3D.get_visibility_range_end_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_range_end(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn CSGMesh3D.get_visibility_range_end(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_range_begin_margin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn CSGMesh3D.get_visibility_range_begin_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_range_begin(obj: CSGMesh3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn CSGMesh3D.get_visibility_range_begin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_range_fade_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_visibility_range_fade_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_instance_shader_parameter(obj: CSGMesh3D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name, value) }
+pub fn CSGMesh3D.get_instance_shader_parameter(obj: CSGMesh3D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name) }
+pub fn CSGMesh3D.set_extra_cull_margin(obj: CSGMesh3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_id(obj.id), margin) }
+pub fn CSGMesh3D.get_extra_cull_margin(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_lightmap_texel_scale(obj: CSGMesh3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn CSGMesh3D.get_lightmap_texel_scale(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_lightmap_scale(obj: CSGMesh3D, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn CSGMesh3D.get_lightmap_scale(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_gi_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_gi_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_ignore_occlusion_culling(obj: CSGMesh3D, ignore_culling: bool) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_id(obj.id), ignore_culling) }
+pub fn CSGMesh3D.is_ignoring_occlusion_culling(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_custom_aabb(obj: CSGMesh3D, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_id(obj.id), aabb) }
+pub fn CSGMesh3D.get_custom_aabb(obj: CSGMesh3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_id(obj.id)) }
 
 // Inherited from VisualInstance3D.
-pub fn CSGMesh3D.set_base(obj: CSGMesh3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_raw(obj.raw), base) }
-pub fn CSGMesh3D.get_base(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_instance(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_layer_mask(obj: CSGMesh3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_raw(obj.raw), mask) }
-pub fn CSGMesh3D.get_layer_mask(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_layer_mask_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number, value) }
-pub fn CSGMesh3D.get_layer_mask_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number) }
-pub fn CSGMesh3D.set_sorting_offset(obj: CSGMesh3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_raw(obj.raw), offset) }
-pub fn CSGMesh3D.get_sorting_offset(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_sorting_use_aabb_center(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw), enabled) }
-pub fn CSGMesh3D.is_sorting_use_aabb_center(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_aabb(obj: CSGMesh3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_raw(obj.raw)) }
+pub fn CSGMesh3D.set_base(obj: CSGMesh3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn CSGMesh3D.get_base(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_instance(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_layer_mask(obj: CSGMesh3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn CSGMesh3D.get_layer_mask(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_layer_mask_value(obj: CSGMesh3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn CSGMesh3D.get_layer_mask_value(obj: CSGMesh3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn CSGMesh3D.set_sorting_offset(obj: CSGMesh3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn CSGMesh3D.get_sorting_offset(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_sorting_use_aabb_center(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn CSGMesh3D.is_sorting_use_aabb_center(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_aabb(obj: CSGMesh3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn CSGMesh3D.set_transform(obj: CSGMesh3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn CSGMesh3D.get_transform(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_position(obj: CSGMesh3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn CSGMesh3D.get_position(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_rotation(obj: CSGMesh3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn CSGMesh3D.get_rotation(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_rotation_degrees(obj: CSGMesh3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn CSGMesh3D.get_rotation_degrees(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_rotation_order(obj: CSGMesh3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn CSGMesh3D.get_rotation_order(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_rotation_edit_mode(obj: CSGMesh3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn CSGMesh3D.get_rotation_edit_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_scale(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn CSGMesh3D.get_scale(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_quaternion(obj: CSGMesh3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn CSGMesh3D.get_quaternion(obj: CSGMesh3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_basis(obj: CSGMesh3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn CSGMesh3D.get_basis(obj: CSGMesh3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_global_transform(obj: CSGMesh3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn CSGMesh3D.get_global_transform(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_global_transform_interpolated(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_global_position(obj: CSGMesh3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn CSGMesh3D.get_global_position(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_global_basis(obj: CSGMesh3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn CSGMesh3D.get_global_basis(obj: CSGMesh3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_global_rotation(obj: CSGMesh3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn CSGMesh3D.get_global_rotation(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_global_rotation_degrees(obj: CSGMesh3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn CSGMesh3D.get_global_rotation_degrees(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_parent_node_3d(obj: CSGMesh3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_ignore_transform_notification(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn CSGMesh3D.set_as_top_level(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_set_as_top_level(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_disable_scale(obj: CSGMesh3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn CSGMesh3D.is_scale_disabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_world_3d(obj: CSGMesh3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.force_update_transform(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visibility_parent(obj: CSGMesh3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.get_visibility_parent(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.update_gizmos(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.add_gizmo<A0: IsNode3DGizmo>(obj: CSGMesh3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn CSGMesh3D.get_gizmos(obj: CSGMesh3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.clear_gizmos(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: CSGMesh3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn CSGMesh3D.clear_subgizmo_selection(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_visible(obj: CSGMesh3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn CSGMesh3D.is_visible(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_visible_in_tree(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.show(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.hide(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_notify_local_transform(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_local_transform_notification_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_notify_transform(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_transform_notification_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.rotate(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn CSGMesh3D.global_rotate(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn CSGMesh3D.global_scale(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn CSGMesh3D.global_translate(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn CSGMesh3D.rotate_object_local(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn CSGMesh3D.scale_object_local(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn CSGMesh3D.translate_object_local(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn CSGMesh3D.rotate_x(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn CSGMesh3D.rotate_y(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn CSGMesh3D.rotate_z(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn CSGMesh3D.translate(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn CSGMesh3D.orthonormalize(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_identity(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn CSGMesh3D.look_at(obj: CSGMesh3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn CSGMesh3D.look_at_from_position(obj: CSGMesh3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn CSGMesh3D.to_local(obj: CSGMesh3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn CSGMesh3D.to_global(obj: CSGMesh3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn CSGMesh3D.set_transform(obj: CSGMesh3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn CSGMesh3D.get_transform(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_position(obj: CSGMesh3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn CSGMesh3D.get_position(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_rotation(obj: CSGMesh3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn CSGMesh3D.get_rotation(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_rotation_degrees(obj: CSGMesh3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn CSGMesh3D.get_rotation_degrees(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_rotation_order(obj: CSGMesh3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn CSGMesh3D.get_rotation_order(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_rotation_edit_mode(obj: CSGMesh3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn CSGMesh3D.get_rotation_edit_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_scale(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn CSGMesh3D.get_scale(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_quaternion(obj: CSGMesh3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn CSGMesh3D.get_quaternion(obj: CSGMesh3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_basis(obj: CSGMesh3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn CSGMesh3D.get_basis(obj: CSGMesh3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_global_transform(obj: CSGMesh3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn CSGMesh3D.get_global_transform(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_global_transform_interpolated(obj: CSGMesh3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_global_position(obj: CSGMesh3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn CSGMesh3D.get_global_position(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_global_basis(obj: CSGMesh3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn CSGMesh3D.get_global_basis(obj: CSGMesh3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_global_rotation(obj: CSGMesh3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn CSGMesh3D.get_global_rotation(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_global_rotation_degrees(obj: CSGMesh3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn CSGMesh3D.get_global_rotation_degrees(obj: CSGMesh3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_parent_node_3d(obj: CSGMesh3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_ignore_transform_notification(obj: CSGMesh3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn CSGMesh3D.set_as_top_level(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_set_as_top_level(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_disable_scale(obj: CSGMesh3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn CSGMesh3D.is_scale_disabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.get_world_3d(obj: CSGMesh3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.force_update_transform(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visibility_parent(obj: CSGMesh3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn CSGMesh3D.get_visibility_parent(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.update_gizmos(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.add_gizmo<A0: IsNode3DGizmo>(obj: CSGMesh3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn CSGMesh3D.get_gizmos(obj: CSGMesh3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.clear_gizmos(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: CSGMesh3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn CSGMesh3D.clear_subgizmo_selection(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_visible(obj: CSGMesh3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn CSGMesh3D.is_visible(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.is_visible_in_tree(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.show(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.hide(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_notify_local_transform(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_local_transform_notification_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_notify_transform(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_transform_notification_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.rotate(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn CSGMesh3D.global_rotate(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn CSGMesh3D.global_scale(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn CSGMesh3D.global_translate(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn CSGMesh3D.rotate_object_local(obj: CSGMesh3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn CSGMesh3D.scale_object_local(obj: CSGMesh3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn CSGMesh3D.translate_object_local(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn CSGMesh3D.rotate_x(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn CSGMesh3D.rotate_y(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn CSGMesh3D.rotate_z(obj: CSGMesh3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn CSGMesh3D.translate(obj: CSGMesh3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn CSGMesh3D.orthonormalize(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.set_identity(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn CSGMesh3D.look_at(obj: CSGMesh3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn CSGMesh3D.look_at_from_position(obj: CSGMesh3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn CSGMesh3D.to_local(obj: CSGMesh3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn CSGMesh3D.to_global(obj: CSGMesh3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn CSGMesh3D.add_sibling<A0: IsNode>(obj: CSGMesh3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn CSGMesh3D.set_name(obj: CSGMesh3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn CSGMesh3D.get_name(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.add_child<A0: IsNode>(obj: CSGMesh3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn CSGMesh3D.remove_child<A0: IsNode>(obj: CSGMesh3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn CSGMesh3D.reparent<A0: IsNode>(obj: CSGMesh3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn CSGMesh3D.get_child_count(obj: CSGMesh3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn CSGMesh3D.get_children(obj: CSGMesh3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn CSGMesh3D.get_child(obj: CSGMesh3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn CSGMesh3D.has_node(obj: CSGMesh3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.get_node(obj: CSGMesh3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.get_node_or_null(obj: CSGMesh3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.get_parent(obj: CSGMesh3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.find_child(obj: CSGMesh3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn CSGMesh3D.find_children(obj: CSGMesh3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn CSGMesh3D.find_parent(obj: CSGMesh3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn CSGMesh3D.has_node_and_resource(obj: CSGMesh3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.get_node_and_resource(obj: CSGMesh3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn CSGMesh3D.is_inside_tree(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_part_of_edited_scene(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_ancestor_of<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn CSGMesh3D.is_greater_than<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn CSGMesh3D.get_path(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_path_to<A0: IsNode>(obj: CSGMesh3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn CSGMesh3D.add_to_group(obj: CSGMesh3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn CSGMesh3D.remove_from_group(obj: CSGMesh3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn CSGMesh3D.is_in_group(obj: CSGMesh3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn CSGMesh3D.move_child<A0: IsNode>(obj: CSGMesh3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn CSGMesh3D.get_groups(obj: CSGMesh3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_owner<A0: IsNode>(obj: CSGMesh3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn CSGMesh3D.get_owner(obj: CSGMesh3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_index(obj: CSGMesh3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn CSGMesh3D.print_tree(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.print_tree_pretty(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_tree_string(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_tree_string_pretty(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_scene_file_path(obj: CSGMesh3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn CSGMesh3D.get_scene_file_path(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.propagate_notification(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn CSGMesh3D.propagate_call(obj: CSGMesh3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn CSGMesh3D.set_physics_process(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.get_physics_process_delta_time(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_physics_processing(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_process_delta_time(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.set_process_priority(obj: CSGMesh3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn CSGMesh3D.get_process_priority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_physics_process_priority(obj: CSGMesh3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn CSGMesh3D.get_physics_process_priority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_processing(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_processing_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_shortcut_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_processing_shortcut_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_unhandled_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_processing_unhandled_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_unhandled_key_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_processing_unhandled_key_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_process_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.can_process(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_thread_group(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_process_thread_group(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_thread_messages(obj: CSGMesh3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn CSGMesh3D.get_process_thread_messages(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_thread_group_order(obj: CSGMesh3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn CSGMesh3D.get_process_thread_group_order(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.queue_accessibility_update(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_accessibility_element(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_display_folded(obj: CSGMesh3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn CSGMesh3D.is_displayed_folded(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_process_internal(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_processing_internal(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_physics_process_internal(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_physics_processing_internal(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_physics_interpolation_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_physics_interpolation_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_physics_interpolated(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_physics_interpolated_and_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.reset_physics_interpolation(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_auto_translate_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn CSGMesh3D.get_auto_translate_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.can_auto_translate(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_translation_domain_inherited(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_window(obj: CSGMesh3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_last_exclusive_window(obj: CSGMesh3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_tree(obj: CSGMesh3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.create_tween(obj: CSGMesh3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.duplicate(obj: CSGMesh3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn CSGMesh3D.replace_by<A0: IsNode>(obj: CSGMesh3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn CSGMesh3D.set_scene_instance_load_placeholder(obj: CSGMesh3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn CSGMesh3D.get_scene_instance_load_placeholder(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_editable_instance<A0: IsNode>(obj: CSGMesh3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn CSGMesh3D.is_editable_instance<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn CSGMesh3D.get_viewport(obj: CSGMesh3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.queue_free(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.request_ready(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_node_ready(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_multiplayer_authority(obj: CSGMesh3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn CSGMesh3D.get_multiplayer_authority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.is_multiplayer_authority(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.get_multiplayer(obj: CSGMesh3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.rpc_config(obj: CSGMesh3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn CSGMesh3D.get_node_rpc_config(obj: CSGMesh3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_editor_description(obj: CSGMesh3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn CSGMesh3D.get_editor_description(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.set_unique_name_in_owner(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn CSGMesh3D.is_unique_name_in_owner(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.atr(obj: CSGMesh3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn CSGMesh3D.atr_n(obj: CSGMesh3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn CSGMesh3D.rpc(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn CSGMesh3D.rpc_id(obj: CSGMesh3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn CSGMesh3D.update_configuration_warnings(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn CSGMesh3D.call_deferred_thread_group(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn CSGMesh3D.set_deferred_thread_group(obj: CSGMesh3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn CSGMesh3D.notify_deferred_thread_group(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn CSGMesh3D.call_thread_safe(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn CSGMesh3D.set_thread_safe(obj: CSGMesh3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn CSGMesh3D.notify_thread_safe(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn CSGMesh3D.add_sibling<A0: IsNode>(obj: CSGMesh3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn CSGMesh3D.set_name(obj: CSGMesh3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn CSGMesh3D.get_name(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.add_child<A0: IsNode>(obj: CSGMesh3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn CSGMesh3D.remove_child<A0: IsNode>(obj: CSGMesh3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn CSGMesh3D.reparent<A0: IsNode>(obj: CSGMesh3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn CSGMesh3D.get_child_count(obj: CSGMesh3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn CSGMesh3D.get_children(obj: CSGMesh3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn CSGMesh3D.get_child(obj: CSGMesh3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn CSGMesh3D.has_node(obj: CSGMesh3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn CSGMesh3D.get_node(obj: CSGMesh3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn CSGMesh3D.get_node_or_null(obj: CSGMesh3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn CSGMesh3D.get_parent(obj: CSGMesh3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.find_child(obj: CSGMesh3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn CSGMesh3D.find_children(obj: CSGMesh3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn CSGMesh3D.find_parent(obj: CSGMesh3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn CSGMesh3D.has_node_and_resource(obj: CSGMesh3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn CSGMesh3D.get_node_and_resource(obj: CSGMesh3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn CSGMesh3D.is_inside_tree(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_part_of_edited_scene(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_ancestor_of<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn CSGMesh3D.is_greater_than<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn CSGMesh3D.get_path(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_path_to<A0: IsNode>(obj: CSGMesh3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn CSGMesh3D.add_to_group(obj: CSGMesh3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn CSGMesh3D.remove_from_group(obj: CSGMesh3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn CSGMesh3D.is_in_group(obj: CSGMesh3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn CSGMesh3D.move_child<A0: IsNode>(obj: CSGMesh3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn CSGMesh3D.get_groups(obj: CSGMesh3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_owner<A0: IsNode>(obj: CSGMesh3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn CSGMesh3D.get_owner(obj: CSGMesh3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_index(obj: CSGMesh3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn CSGMesh3D.print_tree(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.print_tree_pretty(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_tree_string(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_tree_string_pretty(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_scene_file_path(obj: CSGMesh3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn CSGMesh3D.get_scene_file_path(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.propagate_notification(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn CSGMesh3D.propagate_call(obj: CSGMesh3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn CSGMesh3D.set_physics_process(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.get_physics_process_delta_time(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_physics_processing(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_process_delta_time(obj: CSGMesh3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.set_process_priority(obj: CSGMesh3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn CSGMesh3D.get_process_priority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_physics_process_priority(obj: CSGMesh3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn CSGMesh3D.get_physics_process_priority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_processing(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_processing_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_shortcut_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_processing_shortcut_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_unhandled_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_processing_unhandled_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_unhandled_key_input(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_processing_unhandled_key_input(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_process_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.can_process(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_thread_group(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_process_thread_group(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_thread_messages(obj: CSGMesh3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn CSGMesh3D.get_process_thread_messages(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_thread_group_order(obj: CSGMesh3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn CSGMesh3D.get_process_thread_group_order(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.queue_accessibility_update(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_accessibility_element(obj: CSGMesh3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_display_folded(obj: CSGMesh3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn CSGMesh3D.is_displayed_folded(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_process_internal(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_processing_internal(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_physics_process_internal(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_physics_processing_internal(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_physics_interpolation_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_physics_interpolation_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_physics_interpolated(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_physics_interpolated_and_enabled(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.reset_physics_interpolation(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_auto_translate_mode(obj: CSGMesh3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn CSGMesh3D.get_auto_translate_mode(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.can_auto_translate(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_translation_domain_inherited(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_window(obj: CSGMesh3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_last_exclusive_window(obj: CSGMesh3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_tree(obj: CSGMesh3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.create_tween(obj: CSGMesh3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.duplicate(obj: CSGMesh3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn CSGMesh3D.replace_by<A0: IsNode>(obj: CSGMesh3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn CSGMesh3D.set_scene_instance_load_placeholder(obj: CSGMesh3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn CSGMesh3D.get_scene_instance_load_placeholder(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_editable_instance<A0: IsNode>(obj: CSGMesh3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn CSGMesh3D.is_editable_instance<A0: IsNode>(obj: CSGMesh3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn CSGMesh3D.get_viewport(obj: CSGMesh3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.queue_free(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.request_ready(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_node_ready(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_multiplayer_authority(obj: CSGMesh3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn CSGMesh3D.get_multiplayer_authority(obj: CSGMesh3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.is_multiplayer_authority(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.get_multiplayer(obj: CSGMesh3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.rpc_config(obj: CSGMesh3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn CSGMesh3D.get_node_rpc_config(obj: CSGMesh3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_editor_description(obj: CSGMesh3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn CSGMesh3D.get_editor_description(obj: CSGMesh3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.set_unique_name_in_owner(obj: CSGMesh3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn CSGMesh3D.is_unique_name_in_owner(obj: CSGMesh3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.atr(obj: CSGMesh3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn CSGMesh3D.atr_n(obj: CSGMesh3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn CSGMesh3D.rpc(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn CSGMesh3D.rpc_id(obj: CSGMesh3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn CSGMesh3D.update_configuration_warnings(obj: CSGMesh3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn CSGMesh3D.call_deferred_thread_group(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn CSGMesh3D.set_deferred_thread_group(obj: CSGMesh3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn CSGMesh3D.notify_deferred_thread_group(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn CSGMesh3D.call_thread_safe(obj: CSGMesh3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn CSGMesh3D.set_thread_safe(obj: CSGMesh3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn CSGMesh3D.notify_thread_safe(obj: CSGMesh3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

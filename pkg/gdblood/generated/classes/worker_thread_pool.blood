@@ -6,39 +6,44 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `WorkerThreadPool` (inherits `Object`).
 @derive(Copy)
 pub struct WorkerThreadPool {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_WORKER_THREAD_POOL: str = "WorkerThreadPool"
 
-pub fn WorkerThreadPool.from_raw(raw: std.ffi.MutPtr<u8>) -> WorkerThreadPool { WorkerThreadPool { raw } }
+pub fn WorkerThreadPool.from_id(id: u64) -> WorkerThreadPool { WorkerThreadPool { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn WorkerThreadPool.none() -> WorkerThreadPool { WorkerThreadPool { raw: std.ffi.MutPtr.null() } }
-pub fn WorkerThreadPool.is_null(obj: WorkerThreadPool) -> bool { obj.raw.is_null() }
-pub fn WorkerThreadPool.as_gd(obj: WorkerThreadPool) -> Gd<WorkerThreadPool> { Gd.from_raw(obj.raw) }
-pub fn WorkerThreadPool.from_gd(handle: Gd<WorkerThreadPool>) -> WorkerThreadPool { WorkerThreadPool { raw: handle.raw } }
+pub fn WorkerThreadPool.none() -> WorkerThreadPool { WorkerThreadPool { id: 0 } }
+pub fn WorkerThreadPool.is_null(obj: WorkerThreadPool) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn WorkerThreadPool.is_alive(obj: WorkerThreadPool) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn WorkerThreadPool.as_gd(obj: WorkerThreadPool) -> Gd<WorkerThreadPool> { Gd.from_id(obj.id) }
+pub fn WorkerThreadPool.from_gd(handle: Gd<WorkerThreadPool>) -> WorkerThreadPool { WorkerThreadPool { id: handle.id } }
 pub fn WorkerThreadPool.singleton() -> WorkerThreadPool needs { gdblood_sys.GdExtensionDispatch } {
-    WorkerThreadPool.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("WorkerThreadPool").view_of()) ?? std.ffi.MutPtr.null())
+    WorkerThreadPool.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("WorkerThreadPool").view_of()))
 }
 /// Returns the object as `WorkerThreadPool` if it is one.
 pub fn WorkerThreadPool.downcast(obj: Object) -> Option<WorkerThreadPool> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("WorkerThreadPool") { .Some(WorkerThreadPool { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("WorkerThreadPool") { .Some(WorkerThreadPool { id: obj.id }) } else { .None }
 }
-pub fn WorkerThreadPool.as_object(obj: WorkerThreadPool) -> Object { Object { raw: obj.raw } }
+pub fn WorkerThreadPool.as_object(obj: WorkerThreadPool) -> Object { Object { id: obj.id } }
 
 impl IsObject for WorkerThreadPool { fn to_object(x: WorkerThreadPool) -> Object { WorkerThreadPool.as_object(x) } }
 impl GodotType for WorkerThreadPool {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "WorkerThreadPool" }
-    fn to_variant(x: WorkerThreadPool) -> Variant { .Object(WorkerThreadPool.as_object(x)) }
+    fn to_variant(move x: WorkerThreadPool) -> Variant { .Object(WorkerThreadPool.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WorkerThreadPool> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WorkerThreadPool.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WorkerThreadPool.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn WorkerThreadPool.add_task(obj: WorkerThreadPool, action: Callable, high_priority: bool = false, description: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("add_task").view_of(), 3745067146)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(action)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if high_priority { 1 } else { 0 })
@@ -47,23 +52,23 @@ pub fn WorkerThreadPool.add_task(obj: WorkerThreadPool, action: Callable, high_p
 }
 pub fn WorkerThreadPool.is_task_completed(obj: WorkerThreadPool, task_id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("is_task_completed").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(task_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn WorkerThreadPool.wait_for_task_completion(obj: WorkerThreadPool, task_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("wait_for_task_completion").view_of(), 844576869)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(task_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WorkerThreadPool.get_caller_task_id(obj: WorkerThreadPool) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("get_caller_task_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn WorkerThreadPool.add_group_task(obj: WorkerThreadPool, action: Callable, elements: i64, tasks_needed: i64 = -1, high_priority: bool = false, description: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("add_group_task").view_of(), 1801953219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_callable(action)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(elements)
@@ -74,21 +79,21 @@ pub fn WorkerThreadPool.add_group_task(obj: WorkerThreadPool, action: Callable, 
 }
 pub fn WorkerThreadPool.is_group_task_completed(obj: WorkerThreadPool, group_id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("is_group_task_completed").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(group_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn WorkerThreadPool.get_group_processed_element_count(obj: WorkerThreadPool, group_id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("get_group_processed_element_count").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(group_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn WorkerThreadPool.wait_for_group_task_completion(obj: WorkerThreadPool, group_id: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("wait_for_group_task_completion").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), group_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, group_id)
 }
 pub fn WorkerThreadPool.get_caller_group_id(obj: WorkerThreadPool) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("WorkerThreadPool").view_of(), std.bytes.of_str("get_caller_group_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }

@@ -6,85 +6,88 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PacketPeerStream` (inherits `PacketPeer`).
 @derive(Copy)
 pub struct PacketPeerStream {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PACKET_PEER_STREAM: str = "PacketPeerStream"
 
-pub fn PacketPeerStream.from_raw(raw: std.ffi.MutPtr<u8>) -> PacketPeerStream { PacketPeerStream { raw } }
+pub fn PacketPeerStream.from_id(id: u64) -> PacketPeerStream { PacketPeerStream { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PacketPeerStream.none() -> PacketPeerStream { PacketPeerStream { raw: std.ffi.MutPtr.null() } }
-pub fn PacketPeerStream.is_null(obj: PacketPeerStream) -> bool { obj.raw.is_null() }
-pub fn PacketPeerStream.as_gd(obj: PacketPeerStream) -> Gd<PacketPeerStream> { Gd.from_raw(obj.raw) }
-pub fn PacketPeerStream.from_gd(handle: Gd<PacketPeerStream>) -> PacketPeerStream { PacketPeerStream { raw: handle.raw } }
+pub fn PacketPeerStream.none() -> PacketPeerStream { PacketPeerStream { id: 0 } }
+pub fn PacketPeerStream.is_null(obj: PacketPeerStream) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PacketPeerStream.is_alive(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PacketPeerStream.as_gd(obj: PacketPeerStream) -> Gd<PacketPeerStream> { Gd.from_id(obj.id) }
+pub fn PacketPeerStream.from_gd(handle: Gd<PacketPeerStream>) -> PacketPeerStream { PacketPeerStream { id: handle.id } }
 pub fn PacketPeerStream.new() -> Ref<PacketPeerStream> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PacketPeerStream")
-    adopt_ref(PacketPeerStream.from_raw(_raw), _raw)
+    let _id = construct_id("PacketPeerStream")
+    adopt_ref(PacketPeerStream.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PacketPeerStream.retain(obj: PacketPeerStream) -> Ref<PacketPeerStream> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PacketPeerStream` if it is one.
 pub fn PacketPeerStream.downcast(obj: Object) -> Option<PacketPeerStream> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PacketPeerStream") { .Some(PacketPeerStream { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PacketPeerStream") { .Some(PacketPeerStream { id: obj.id }) } else { .None }
 }
-pub fn PacketPeerStream.as_packet_peer(obj: PacketPeerStream) -> PacketPeer { PacketPeer { raw: obj.raw } }
-pub fn PacketPeerStream.as_ref_counted(obj: PacketPeerStream) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PacketPeerStream.as_object(obj: PacketPeerStream) -> Object { Object { raw: obj.raw } }
+pub fn PacketPeerStream.as_packet_peer(obj: PacketPeerStream) -> PacketPeer { PacketPeer { id: obj.id } }
+pub fn PacketPeerStream.as_ref_counted(obj: PacketPeerStream) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PacketPeerStream.as_object(obj: PacketPeerStream) -> Object { Object { id: obj.id } }
 
 impl IsObject for PacketPeerStream { fn to_object(x: PacketPeerStream) -> Object { PacketPeerStream.as_object(x) } }
 impl GodotType for PacketPeerStream {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PacketPeerStream" }
-    fn to_variant(x: PacketPeerStream) -> Variant { .Object(PacketPeerStream.as_object(x)) }
+    fn to_variant(move x: PacketPeerStream) -> Variant { .Object(PacketPeerStream.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PacketPeerStream> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerStream.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PacketPeerStream.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn PacketPeerStream.set_stream_peer<A0: IsStreamPeer>(obj: PacketPeerStream, peer: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _peer = IsStreamPeer.to_stream_peer(peer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("set_stream_peer").view_of(), 3281897016)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_peer.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _peer.id)
 }
 pub fn PacketPeerStream.get_stream_peer(obj: PacketPeerStream) -> Option<Ref<StreamPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("get_stream_peer").view_of(), 2741655269)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(StreamPeer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(StreamPeer.from_id(_id), _id)) }
 }
 pub fn PacketPeerStream.set_input_buffer_max_size(obj: PacketPeerStream, max_size_bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("set_input_buffer_max_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_size_bytes)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_size_bytes)
 }
 pub fn PacketPeerStream.set_output_buffer_max_size(obj: PacketPeerStream, max_size_bytes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("set_output_buffer_max_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_size_bytes)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_size_bytes)
 }
 pub fn PacketPeerStream.get_input_buffer_max_size(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("get_input_buffer_max_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn PacketPeerStream.get_output_buffer_max_size(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PacketPeerStream").view_of(), std.bytes.of_str("get_output_buffer_max_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 
 // Inherited from PacketPeer.
-pub fn PacketPeerStream.get_var(obj: PacketPeerStream, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_raw(obj.raw), allow_objects) }
-pub fn PacketPeerStream.put_var(obj: PacketPeerStream, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_raw(obj.raw), var, full_objects) }
-pub fn PacketPeerStream.get_packet(obj: PacketPeerStream) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerStream.put_packet(obj: PacketPeerStream, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_raw(obj.raw), buffer) }
-pub fn PacketPeerStream.get_packet_error(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerStream.get_available_packet_count(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerStream.get_encode_buffer_max_size(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_raw(obj.raw)) }
-pub fn PacketPeerStream.set_encode_buffer_max_size(obj: PacketPeerStream, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_raw(obj.raw), max_size) }
+pub fn PacketPeerStream.get_var(obj: PacketPeerStream, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_var(PacketPeer.from_id(obj.id), allow_objects) }
+pub fn PacketPeerStream.put_var(obj: PacketPeerStream, var: Variant, full_objects: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_var(PacketPeer.from_id(obj.id), var, full_objects) }
+pub fn PacketPeerStream.get_packet(obj: PacketPeerStream) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerStream.put_packet(obj: PacketPeerStream, buffer: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.put_packet(PacketPeer.from_id(obj.id), buffer) }
+pub fn PacketPeerStream.get_packet_error(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_packet_error(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerStream.get_available_packet_count(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_available_packet_count(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerStream.get_encode_buffer_max_size(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.get_encode_buffer_max_size(PacketPeer.from_id(obj.id)) }
+pub fn PacketPeerStream.set_encode_buffer_max_size(obj: PacketPeerStream, max_size: i64) needs { gdblood_sys.GdExtensionDispatch } { PacketPeer.set_encode_buffer_max_size(PacketPeer.from_id(obj.id), max_size) }
 
 // Inherited from RefCounted.
-pub fn PacketPeerStream.init_ref(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerStream.reference(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerStream.unreference(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PacketPeerStream.get_reference_count(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PacketPeerStream.init_ref(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerStream.reference(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerStream.unreference(obj: PacketPeerStream) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PacketPeerStream.get_reference_count(obj: PacketPeerStream) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

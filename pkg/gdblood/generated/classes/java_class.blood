@@ -6,71 +6,74 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `JavaClass` (inherits `RefCounted`).
 @derive(Copy)
 pub struct JavaClass {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_JAVA_CLASS: str = "JavaClass"
 
-pub fn JavaClass.from_raw(raw: std.ffi.MutPtr<u8>) -> JavaClass { JavaClass { raw } }
+pub fn JavaClass.from_id(id: u64) -> JavaClass { JavaClass { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn JavaClass.none() -> JavaClass { JavaClass { raw: std.ffi.MutPtr.null() } }
-pub fn JavaClass.is_null(obj: JavaClass) -> bool { obj.raw.is_null() }
-pub fn JavaClass.as_gd(obj: JavaClass) -> Gd<JavaClass> { Gd.from_raw(obj.raw) }
-pub fn JavaClass.from_gd(handle: Gd<JavaClass>) -> JavaClass { JavaClass { raw: handle.raw } }
+pub fn JavaClass.none() -> JavaClass { JavaClass { id: 0 } }
+pub fn JavaClass.is_null(obj: JavaClass) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn JavaClass.is_alive(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn JavaClass.as_gd(obj: JavaClass) -> Gd<JavaClass> { Gd.from_id(obj.id) }
+pub fn JavaClass.from_gd(handle: Gd<JavaClass>) -> JavaClass { JavaClass { id: handle.id } }
 pub fn JavaClass.new() -> Ref<JavaClass> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("JavaClass")
-    adopt_ref(JavaClass.from_raw(_raw), _raw)
+    let _id = construct_id("JavaClass")
+    adopt_ref(JavaClass.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn JavaClass.retain(obj: JavaClass) -> Ref<JavaClass> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `JavaClass` if it is one.
 pub fn JavaClass.downcast(obj: Object) -> Option<JavaClass> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("JavaClass") { .Some(JavaClass { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("JavaClass") { .Some(JavaClass { id: obj.id }) } else { .None }
 }
-pub fn JavaClass.as_ref_counted(obj: JavaClass) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn JavaClass.as_object(obj: JavaClass) -> Object { Object { raw: obj.raw } }
+pub fn JavaClass.as_ref_counted(obj: JavaClass) -> RefCounted { RefCounted { id: obj.id } }
+pub fn JavaClass.as_object(obj: JavaClass) -> Object { Object { id: obj.id } }
 
 impl IsObject for JavaClass { fn to_object(x: JavaClass) -> Object { JavaClass.as_object(x) } }
 impl GodotType for JavaClass {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "JavaClass" }
-    fn to_variant(x: JavaClass) -> Variant { .Object(JavaClass.as_object(x)) }
+    fn to_variant(move x: JavaClass) -> Variant { .Object(JavaClass.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JavaClass> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaClass.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaClass.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn JavaClass.get_java_class_name(obj: JavaClass) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JavaClass").view_of(), std.bytes.of_str("get_java_class_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn JavaClass.get_java_method_list(obj: JavaClass) -> Held<Vec<Vec<DictionaryEntry>>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JavaClass").view_of(), std.bytes.of_str("get_java_method_list").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => read_variant_dictionary(_e) }, _box)
 }
 pub fn JavaClass.get_java_parent_class(obj: JavaClass) -> Option<Ref<JavaClass>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JavaClass").view_of(), std.bytes.of_str("get_java_parent_class").view_of(), 541536347)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(JavaClass.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(JavaClass.from_id(_id), _id)) }
 }
 pub fn JavaClass.has_java_method(obj: JavaClass, method: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JavaClass").view_of(), std.bytes.of_str("has_java_method").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 
 // Inherited from RefCounted.
-pub fn JavaClass.init_ref(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn JavaClass.reference(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn JavaClass.unreference(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn JavaClass.get_reference_count(obj: JavaClass) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn JavaClass.init_ref(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn JavaClass.reference(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn JavaClass.unreference(obj: JavaClass) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn JavaClass.get_reference_count(obj: JavaClass) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

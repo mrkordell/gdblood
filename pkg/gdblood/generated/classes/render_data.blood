@@ -6,54 +6,55 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `RenderData` (inherits `Object`).
 @derive(Copy)
 pub struct RenderData {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_RENDER_DATA: str = "RenderData"
 
-pub fn RenderData.from_raw(raw: std.ffi.MutPtr<u8>) -> RenderData { RenderData { raw } }
+pub fn RenderData.from_id(id: u64) -> RenderData { RenderData { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn RenderData.none() -> RenderData { RenderData { raw: std.ffi.MutPtr.null() } }
-pub fn RenderData.is_null(obj: RenderData) -> bool { obj.raw.is_null() }
-pub fn RenderData.as_gd(obj: RenderData) -> Gd<RenderData> { Gd.from_raw(obj.raw) }
-pub fn RenderData.from_gd(handle: Gd<RenderData>) -> RenderData { RenderData { raw: handle.raw } }
+pub fn RenderData.none() -> RenderData { RenderData { id: 0 } }
+pub fn RenderData.is_null(obj: RenderData) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn RenderData.is_alive(obj: RenderData) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn RenderData.as_gd(obj: RenderData) -> Gd<RenderData> { Gd.from_id(obj.id) }
+pub fn RenderData.from_gd(handle: Gd<RenderData>) -> RenderData { RenderData { id: handle.id } }
 /// Returns the object as `RenderData` if it is one.
 pub fn RenderData.downcast(obj: Object) -> Option<RenderData> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("RenderData") { .Some(RenderData { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("RenderData") { .Some(RenderData { id: obj.id }) } else { .None }
 }
-pub fn RenderData.as_object(obj: RenderData) -> Object { Object { raw: obj.raw } }
+pub fn RenderData.as_object(obj: RenderData) -> Object { Object { id: obj.id } }
 
 impl IsObject for RenderData { fn to_object(x: RenderData) -> Object { RenderData.as_object(x) } }
 impl GodotType for RenderData {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "RenderData" }
-    fn to_variant(x: RenderData) -> Variant { .Object(RenderData.as_object(x)) }
+    fn to_variant(move x: RenderData) -> Variant { .Object(RenderData.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RenderData> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderData.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderData.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn RenderData.get_render_scene_buffers(obj: RenderData) -> Option<Ref<RenderSceneBuffers>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderData").view_of(), std.bytes.of_str("get_render_scene_buffers").view_of(), 2793216201)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(RenderSceneBuffers.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(RenderSceneBuffers.from_id(_id), _id)) }
 }
 pub fn RenderData.get_render_scene_data(obj: RenderData) -> Option<RenderSceneData> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderData").view_of(), std.bytes.of_str("get_render_scene_data").view_of(), 1288715698)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(RenderSceneData.from_raw(_raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(RenderSceneData.from_id(_id)) }
 }
 pub fn RenderData.get_environment(obj: RenderData) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderData").view_of(), std.bytes.of_str("get_environment").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn RenderData.get_camera_attributes(obj: RenderData) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RenderData").view_of(), std.bytes.of_str("get_camera_attributes").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }

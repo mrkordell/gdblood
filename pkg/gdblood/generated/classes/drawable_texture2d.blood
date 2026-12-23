@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `DrawableTexture2D` (inherits `Texture2D`).
 @derive(Copy)
 pub struct DrawableTexture2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_DRAWABLE_TEXTURE2D: str = "DrawableTexture2D"
 
-pub fn DrawableTexture2D.from_raw(raw: std.ffi.MutPtr<u8>) -> DrawableTexture2D { DrawableTexture2D { raw } }
+pub fn DrawableTexture2D.from_id(id: u64) -> DrawableTexture2D { DrawableTexture2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn DrawableTexture2D.none() -> DrawableTexture2D { DrawableTexture2D { raw: std.ffi.MutPtr.null() } }
-pub fn DrawableTexture2D.is_null(obj: DrawableTexture2D) -> bool { obj.raw.is_null() }
-pub fn DrawableTexture2D.as_gd(obj: DrawableTexture2D) -> Gd<DrawableTexture2D> { Gd.from_raw(obj.raw) }
-pub fn DrawableTexture2D.from_gd(handle: Gd<DrawableTexture2D>) -> DrawableTexture2D { DrawableTexture2D { raw: handle.raw } }
+pub fn DrawableTexture2D.none() -> DrawableTexture2D { DrawableTexture2D { id: 0 } }
+pub fn DrawableTexture2D.is_null(obj: DrawableTexture2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn DrawableTexture2D.is_alive(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn DrawableTexture2D.as_gd(obj: DrawableTexture2D) -> Gd<DrawableTexture2D> { Gd.from_id(obj.id) }
+pub fn DrawableTexture2D.from_gd(handle: Gd<DrawableTexture2D>) -> DrawableTexture2D { DrawableTexture2D { id: handle.id } }
 pub fn DrawableTexture2D.new() -> Ref<DrawableTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("DrawableTexture2D")
-    adopt_ref(DrawableTexture2D.from_raw(_raw), _raw)
+    let _id = construct_id("DrawableTexture2D")
+    adopt_ref(DrawableTexture2D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn DrawableTexture2D.retain(obj: DrawableTexture2D) -> Ref<DrawableTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `DrawableTexture2D` if it is one.
 pub fn DrawableTexture2D.downcast(obj: Object) -> Option<DrawableTexture2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("DrawableTexture2D") { .Some(DrawableTexture2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("DrawableTexture2D") { .Some(DrawableTexture2D { id: obj.id }) } else { .None }
 }
-pub fn DrawableTexture2D.as_texture2d(obj: DrawableTexture2D) -> Texture2D { Texture2D { raw: obj.raw } }
-pub fn DrawableTexture2D.as_texture(obj: DrawableTexture2D) -> Texture { Texture { raw: obj.raw } }
-pub fn DrawableTexture2D.as_resource(obj: DrawableTexture2D) -> Resource { Resource { raw: obj.raw } }
-pub fn DrawableTexture2D.as_ref_counted(obj: DrawableTexture2D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn DrawableTexture2D.as_object(obj: DrawableTexture2D) -> Object { Object { raw: obj.raw } }
+pub fn DrawableTexture2D.as_texture2d(obj: DrawableTexture2D) -> Texture2D { Texture2D { id: obj.id } }
+pub fn DrawableTexture2D.as_texture(obj: DrawableTexture2D) -> Texture { Texture { id: obj.id } }
+pub fn DrawableTexture2D.as_resource(obj: DrawableTexture2D) -> Resource { Resource { id: obj.id } }
+pub fn DrawableTexture2D.as_ref_counted(obj: DrawableTexture2D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn DrawableTexture2D.as_object(obj: DrawableTexture2D) -> Object { Object { id: obj.id } }
 
 impl IsTexture2D for DrawableTexture2D { fn to_texture2d(x: DrawableTexture2D) -> Texture2D { DrawableTexture2D.as_texture2d(x) } }
 impl IsTexture for DrawableTexture2D { fn to_texture(x: DrawableTexture2D) -> Texture { DrawableTexture2D.as_texture(x) } }
@@ -43,9 +48,9 @@ impl IsObject for DrawableTexture2D { fn to_object(x: DrawableTexture2D) -> Obje
 impl GodotType for DrawableTexture2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "DrawableTexture2D" }
-    fn to_variant(x: DrawableTexture2D) -> Variant { .Object(DrawableTexture2D.as_object(x)) }
+    fn to_variant(move x: DrawableTexture2D) -> Variant { .Object(DrawableTexture2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<DrawableTexture2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DrawableTexture2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(DrawableTexture2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -55,19 +60,19 @@ pub const DRAWABLE_TEXTURE2D_DRAWABLE_FORMAT_RGBAH: i64 = 2
 pub const DRAWABLE_TEXTURE2D_DRAWABLE_FORMAT_RGBAF: i64 = 3
 pub fn DrawableTexture2D.set_format(obj: DrawableTexture2D, format: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("set_format").view_of(), 2875673594)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, format)
 }
 pub fn DrawableTexture2D.set_use_mipmaps(obj: DrawableTexture2D, mipmaps: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("set_use_mipmaps").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if mipmaps { 1 } else { 0 })
 }
 pub fn DrawableTexture2D.get_use_mipmaps(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("get_use_mipmaps").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn DrawableTexture2D.setup(obj: DrawableTexture2D, width: i64, height: i64, format: i64, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, use_mipmaps: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("setup").view_of(), 674365339)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
@@ -75,80 +80,80 @@ pub fn DrawableTexture2D.setup(obj: DrawableTexture2D, width: i64, height: i64, 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn DrawableTexture2D.blit_rect<A1: IsTexture2D>(obj: DrawableTexture2D, rect: Rect2i, source: A1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, mipmap: i64 = 0, material: Material = Material.none()) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn DrawableTexture2D.blit_rect<A1: IsTexture2D>(obj: DrawableTexture2D, rect: Rect2i, source: A1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, mipmap: i64 = 0, material: Material = Material { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _source = IsTexture2D.to_texture2d(source)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("blit_rect").view_of(), 319217173)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_source.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_source.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mipmap)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(material.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn DrawableTexture2D.blit_rect_multi(obj: DrawableTexture2D, rect: Rect2i, sources: Vec<Texture2D>, extra_targets: Vec<DrawableTexture2D>, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, mipmap: i64 = 0, material: Material = Material.none()) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn DrawableTexture2D.blit_rect_multi(obj: DrawableTexture2D, rect: Rect2i, sources: Vec<Texture2D>, extra_targets: Vec<DrawableTexture2D>, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, mipmap: i64 = 0, material: Material = Material { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("blit_rect_multi").view_of(), 3074783066)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2i(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    push_value_elements(sources) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(sources) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    push_value_elements(extra_targets) { _e => push_value_object_raw(_e.raw) }
+    push_value_elements(extra_targets) { _e => push_value_object_id(_e.id) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mipmap)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(material.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn DrawableTexture2D.generate_mipmaps(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("DrawableTexture2D").view_of(), std.bytes.of_str("generate_mipmaps").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn DrawableTexture2D.on_changed<T: Class + std.Storable + std.Portable>(obj: DrawableTexture2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DrawableTexture2D.as_object(obj), "DrawableTexture2D", "changed", me, handler.name, flags) }
 pub fn DrawableTexture2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: DrawableTexture2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(DrawableTexture2D.as_object(obj), "DrawableTexture2D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Texture2D.
-pub fn DrawableTexture2D.get_format(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_mipmap_count(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_width(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_height(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_size(obj: DrawableTexture2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.has_alpha(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.has_mipmaps(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.draw(obj: DrawableTexture2D, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_raw(obj.raw), canvas_item, position, modulate, transpose) }
-pub fn DrawableTexture2D.draw_rect(obj: DrawableTexture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_raw(obj.raw), canvas_item, rect, tile, modulate, transpose) }
-pub fn DrawableTexture2D.draw_rect_region(obj: DrawableTexture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_raw(obj.raw), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn DrawableTexture2D.get_image(obj: DrawableTexture2D) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.create_placeholder(obj: DrawableTexture2D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_raw(obj.raw)) }
+pub fn DrawableTexture2D.get_format(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_format(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_mipmap_count(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_mipmap_count(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_width(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_width(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_height(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_height(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_size(obj: DrawableTexture2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_size(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.has_alpha(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_alpha(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.has_mipmaps(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Texture2D.has_mipmaps(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.draw(obj: DrawableTexture2D, canvas_item: RID, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw(Texture2D.from_id(obj.id), canvas_item, position, modulate, transpose) }
+pub fn DrawableTexture2D.draw_rect(obj: DrawableTexture2D, canvas_item: RID, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect(Texture2D.from_id(obj.id), canvas_item, rect, tile, modulate, transpose) }
+pub fn DrawableTexture2D.draw_rect_region(obj: DrawableTexture2D, canvas_item: RID, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Texture2D.draw_rect_region(Texture2D.from_id(obj.id), canvas_item, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn DrawableTexture2D.get_image(obj: DrawableTexture2D) -> Option<Ref<Image>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.get_image(Texture2D.from_id(obj.id)) }
+pub fn DrawableTexture2D.create_placeholder(obj: DrawableTexture2D) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Texture2D.create_placeholder(Texture2D.from_id(obj.id)) }
 
 // Inherited from Texture.
 
 // Inherited from Resource.
-pub fn DrawableTexture2D.set_path(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn DrawableTexture2D.take_over_path(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn DrawableTexture2D.get_path(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.set_path_cache(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn DrawableTexture2D.set_name(obj: DrawableTexture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn DrawableTexture2D.get_name(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_rid(obj: DrawableTexture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.set_local_to_scene(obj: DrawableTexture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn DrawableTexture2D.is_local_to_scene(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_local_scene(obj: DrawableTexture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.setup_local_to_scene(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.reset_state(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.set_id_for_path(obj: DrawableTexture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn DrawableTexture2D.get_id_for_path(obj: DrawableTexture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn DrawableTexture2D.is_built_in(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.set_scene_unique_id(obj: DrawableTexture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn DrawableTexture2D.get_scene_unique_id(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.emit_changed(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.duplicate(obj: DrawableTexture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn DrawableTexture2D.duplicate_deep(obj: DrawableTexture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn DrawableTexture2D.copy_from_resource<A0: IsResource>(obj: DrawableTexture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn DrawableTexture2D.set_path(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn DrawableTexture2D.take_over_path(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn DrawableTexture2D.get_path(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.set_path_cache(obj: DrawableTexture2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn DrawableTexture2D.set_name(obj: DrawableTexture2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn DrawableTexture2D.get_name(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_rid(obj: DrawableTexture2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.set_local_to_scene(obj: DrawableTexture2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn DrawableTexture2D.is_local_to_scene(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_local_scene(obj: DrawableTexture2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.setup_local_to_scene(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.reset_state(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.set_id_for_path(obj: DrawableTexture2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn DrawableTexture2D.get_id_for_path(obj: DrawableTexture2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn DrawableTexture2D.is_built_in(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.set_scene_unique_id(obj: DrawableTexture2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn DrawableTexture2D.get_scene_unique_id(obj: DrawableTexture2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.emit_changed(obj: DrawableTexture2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn DrawableTexture2D.duplicate(obj: DrawableTexture2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn DrawableTexture2D.duplicate_deep(obj: DrawableTexture2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn DrawableTexture2D.copy_from_resource<A0: IsResource>(obj: DrawableTexture2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn DrawableTexture2D.init_ref(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.reference(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.unreference(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn DrawableTexture2D.get_reference_count(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn DrawableTexture2D.init_ref(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn DrawableTexture2D.reference(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn DrawableTexture2D.unreference(obj: DrawableTexture2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn DrawableTexture2D.get_reference_count(obj: DrawableTexture2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

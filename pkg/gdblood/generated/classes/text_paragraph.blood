@@ -6,105 +6,108 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TextParagraph` (inherits `RefCounted`).
 @derive(Copy)
 pub struct TextParagraph {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TEXT_PARAGRAPH: str = "TextParagraph"
 
-pub fn TextParagraph.from_raw(raw: std.ffi.MutPtr<u8>) -> TextParagraph { TextParagraph { raw } }
+pub fn TextParagraph.from_id(id: u64) -> TextParagraph { TextParagraph { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TextParagraph.none() -> TextParagraph { TextParagraph { raw: std.ffi.MutPtr.null() } }
-pub fn TextParagraph.is_null(obj: TextParagraph) -> bool { obj.raw.is_null() }
-pub fn TextParagraph.as_gd(obj: TextParagraph) -> Gd<TextParagraph> { Gd.from_raw(obj.raw) }
-pub fn TextParagraph.from_gd(handle: Gd<TextParagraph>) -> TextParagraph { TextParagraph { raw: handle.raw } }
+pub fn TextParagraph.none() -> TextParagraph { TextParagraph { id: 0 } }
+pub fn TextParagraph.is_null(obj: TextParagraph) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TextParagraph.is_alive(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TextParagraph.as_gd(obj: TextParagraph) -> Gd<TextParagraph> { Gd.from_id(obj.id) }
+pub fn TextParagraph.from_gd(handle: Gd<TextParagraph>) -> TextParagraph { TextParagraph { id: handle.id } }
 pub fn TextParagraph.new() -> Ref<TextParagraph> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("TextParagraph")
-    adopt_ref(TextParagraph.from_raw(_raw), _raw)
+    let _id = construct_id("TextParagraph")
+    adopt_ref(TextParagraph.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn TextParagraph.retain(obj: TextParagraph) -> Ref<TextParagraph> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `TextParagraph` if it is one.
 pub fn TextParagraph.downcast(obj: Object) -> Option<TextParagraph> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TextParagraph") { .Some(TextParagraph { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TextParagraph") { .Some(TextParagraph { id: obj.id }) } else { .None }
 }
-pub fn TextParagraph.as_ref_counted(obj: TextParagraph) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn TextParagraph.as_object(obj: TextParagraph) -> Object { Object { raw: obj.raw } }
+pub fn TextParagraph.as_ref_counted(obj: TextParagraph) -> RefCounted { RefCounted { id: obj.id } }
+pub fn TextParagraph.as_object(obj: TextParagraph) -> Object { Object { id: obj.id } }
 
 impl IsObject for TextParagraph { fn to_object(x: TextParagraph) -> Object { TextParagraph.as_object(x) } }
 impl GodotType for TextParagraph {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TextParagraph" }
-    fn to_variant(x: TextParagraph) -> Variant { .Object(TextParagraph.as_object(x)) }
+    fn to_variant(move x: TextParagraph) -> Variant { .Object(TextParagraph.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TextParagraph> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextParagraph.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TextParagraph.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn TextParagraph.clear(obj: TextParagraph) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("clear").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn TextParagraph.duplicate(obj: TextParagraph) -> Option<Ref<TextParagraph>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("duplicate").view_of(), 3607706709)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(TextParagraph.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(TextParagraph.from_id(_id), _id)) }
 }
 pub fn TextParagraph.set_direction(obj: TextParagraph, direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_direction").view_of(), 1418190634)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), direction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, direction)
 }
 pub fn TextParagraph.get_direction(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_direction").view_of(), 2516697328)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.get_inferred_direction(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_inferred_direction").view_of(), 2516697328)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_custom_punctuation(obj: TextParagraph, custom_punctuation: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_custom_punctuation").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(custom_punctuation).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextParagraph.get_custom_punctuation(obj: TextParagraph) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_custom_punctuation").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TextParagraph.set_orientation(obj: TextParagraph, orientation: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_orientation").view_of(), 42823726)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), orientation)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, orientation)
 }
 pub fn TextParagraph.get_orientation(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_orientation").view_of(), 175768116)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_preserve_invalid(obj: TextParagraph, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_preserve_invalid").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn TextParagraph.get_preserve_invalid(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_preserve_invalid").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TextParagraph.set_preserve_control(obj: TextParagraph, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_preserve_control").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn TextParagraph.get_preserve_control(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_preserve_control").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TextParagraph.set_bidi_override(obj: TextParagraph, override: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_bidi_override").view_of(), 381264803)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_array(override)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -112,9 +115,9 @@ pub fn TextParagraph.set_bidi_override(obj: TextParagraph, override: Vec<Variant
 pub fn TextParagraph.set_dropcap<A1: IsFont>(obj: TextParagraph, text: str, font: A1, font_size: i64, dropcap_margins: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: 0.0, y: 0.0 } }, language: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_dropcap").view_of(), 2498990330)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     stage_rect2(dropcap_margins)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
@@ -123,14 +126,14 @@ pub fn TextParagraph.set_dropcap<A1: IsFont>(obj: TextParagraph, text: str, font
 }
 pub fn TextParagraph.clear_dropcap(obj: TextParagraph) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("clear_dropcap").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn TextParagraph.add_string<A1: IsFont>(obj: TextParagraph, text: str, font: A1, font_size: i64, language: str = "", meta: Variant = Variant.Nil) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _font = IsFont.to_font(font)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("add_string").view_of(), 621426851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_font.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
     push_value_variant(meta)
@@ -139,7 +142,7 @@ pub fn TextParagraph.add_string<A1: IsFont>(obj: TextParagraph, text: str, font:
 }
 pub fn TextParagraph.add_object(obj: TextParagraph, key: Variant, size: Vector2, inline_align: i64 = 5, length: i64 = 1, baseline: f64 = 0.0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("add_object").view_of(), 1316529304)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_variant(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(size.x, size.y)
@@ -150,7 +153,7 @@ pub fn TextParagraph.add_object(obj: TextParagraph, key: Variant, size: Vector2,
 }
 pub fn TextParagraph.resize_object(obj: TextParagraph, key: Variant, size: Vector2, inline_align: i64 = 5, baseline: f64 = 0.0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("resize_object").view_of(), 2095776372)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_variant(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(size.x, size.y)
@@ -160,134 +163,134 @@ pub fn TextParagraph.resize_object(obj: TextParagraph, key: Variant, size: Vecto
 }
 pub fn TextParagraph.has_object(obj: TextParagraph, key: Variant) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("has_object").view_of(), 77467830)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_variant(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn TextParagraph.set_alignment(obj: TextParagraph, alignment: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_alignment").view_of(), 2312603777)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), alignment)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, alignment)
 }
 pub fn TextParagraph.get_alignment(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_alignment").view_of(), 341400642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.tab_align(obj: TextParagraph, tab_stops: Vec<f32>) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("tab_align").view_of(), 2899603908)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_float32_array(tab_stops)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(32)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextParagraph.set_break_flags(obj: TextParagraph, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_break_flags").view_of(), 2809697122)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, flags)
 }
 pub fn TextParagraph.get_break_flags(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_break_flags").view_of(), 2340632602)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_justification_flags(obj: TextParagraph, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_justification_flags").view_of(), 2877345813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, flags)
 }
 pub fn TextParagraph.get_justification_flags(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_justification_flags").view_of(), 1583363614)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_text_overrun_behavior(obj: TextParagraph, overrun_behavior: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_text_overrun_behavior").view_of(), 1008890932)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), overrun_behavior)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, overrun_behavior)
 }
 pub fn TextParagraph.get_text_overrun_behavior(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_text_overrun_behavior").view_of(), 3779142101)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_ellipsis_char(obj: TextParagraph, char: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_ellipsis_char").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(char).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TextParagraph.get_ellipsis_char(obj: TextParagraph) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_ellipsis_char").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TextParagraph.set_width(obj: TextParagraph, width: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_width").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, width)
 }
 pub fn TextParagraph.get_width(obj: TextParagraph) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_width").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextParagraph.get_non_wrapped_size(obj: TextParagraph) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_non_wrapped_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn TextParagraph.get_size(obj: TextParagraph) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn TextParagraph.get_rid(obj: TextParagraph) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_rid").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn TextParagraph.get_line_rid(obj: TextParagraph, line: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_rid").view_of(), 495598643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn TextParagraph.get_dropcap_rid(obj: TextParagraph) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_dropcap_rid").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn TextParagraph.get_range(obj: TextParagraph) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_range").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn TextParagraph.get_line_count(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_max_lines_visible(obj: TextParagraph, max_lines_visible: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_max_lines_visible").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_lines_visible)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_lines_visible)
 }
 pub fn TextParagraph.get_max_lines_visible(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_max_lines_visible").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.set_line_spacing(obj: TextParagraph, line_spacing: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("set_line_spacing").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), line_spacing)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, line_spacing)
 }
 pub fn TextParagraph.get_line_spacing(obj: TextParagraph) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_spacing").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn TextParagraph.get_line_objects(obj: TextParagraph, line: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_objects").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
 pub fn TextParagraph.get_line_object_rect(obj: TextParagraph, line: i64, key: Variant) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_object_rect").view_of(), 204315017)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     push_value_variant(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
@@ -296,61 +299,61 @@ pub fn TextParagraph.get_line_object_rect(obj: TextParagraph, line: i64, key: Va
 }
 pub fn TextParagraph.get_line_size(obj: TextParagraph, line: i64) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_size").view_of(), 2299179447)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn TextParagraph.get_line_range(obj: TextParagraph, line: i64) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_range").view_of(), 880721226)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn TextParagraph.get_line_ascent(obj: TextParagraph, line: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_ascent").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn TextParagraph.get_line_descent(obj: TextParagraph, line: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_descent").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn TextParagraph.get_line_width(obj: TextParagraph, line: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_width").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn TextParagraph.get_line_underline_position(obj: TextParagraph, line: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_underline_position").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn TextParagraph.get_line_underline_thickness(obj: TextParagraph, line: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_line_underline_thickness").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn TextParagraph.get_dropcap_size(obj: TextParagraph) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_dropcap_size").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn TextParagraph.get_dropcap_lines(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("get_dropcap_lines").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TextParagraph.draw(obj: TextParagraph, canvas: RID, pos: Vector2, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, dc_color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw").view_of(), 1492808103)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -360,7 +363,7 @@ pub fn TextParagraph.draw(obj: TextParagraph, canvas: RID, pos: Vector2, color: 
 }
 pub fn TextParagraph.draw_outline(obj: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64 = 1, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, dc_color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw_outline").view_of(), 3820500590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(outline_size)
@@ -371,7 +374,7 @@ pub fn TextParagraph.draw_outline(obj: TextParagraph, canvas: RID, pos: Vector2,
 }
 pub fn TextParagraph.draw_line(obj: TextParagraph, canvas: RID, pos: Vector2, line: i64, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw_line").view_of(), 828033758)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
@@ -381,7 +384,7 @@ pub fn TextParagraph.draw_line(obj: TextParagraph, canvas: RID, pos: Vector2, li
 }
 pub fn TextParagraph.draw_line_outline(obj: TextParagraph, canvas: RID, pos: Vector2, line: i64, outline_size: i64 = 1, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw_line_outline").view_of(), 2822696703)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(line)
@@ -392,7 +395,7 @@ pub fn TextParagraph.draw_line_outline(obj: TextParagraph, canvas: RID, pos: Vec
 }
 pub fn TextParagraph.draw_dropcap(obj: TextParagraph, canvas: RID, pos: Vector2, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw_dropcap").view_of(), 3625105422)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
@@ -401,7 +404,7 @@ pub fn TextParagraph.draw_dropcap(obj: TextParagraph, canvas: RID, pos: Vector2,
 }
 pub fn TextParagraph.draw_dropcap_outline(obj: TextParagraph, canvas: RID, pos: Vector2, outline_size: i64 = 1, color: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("draw_dropcap_outline").view_of(), 2592177763)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(canvas.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(pos.x, pos.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(outline_size)
@@ -411,13 +414,13 @@ pub fn TextParagraph.draw_dropcap_outline(obj: TextParagraph, canvas: RID, pos: 
 }
 pub fn TextParagraph.hit_test(obj: TextParagraph, coords: Vector2) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TextParagraph").view_of(), std.bytes.of_str("hit_test").view_of(), 3820158470)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(coords.x, coords.y)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 
 // Inherited from RefCounted.
-pub fn TextParagraph.init_ref(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn TextParagraph.reference(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn TextParagraph.unreference(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn TextParagraph.get_reference_count(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn TextParagraph.init_ref(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn TextParagraph.reference(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn TextParagraph.unreference(obj: TextParagraph) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn TextParagraph.get_reference_count(obj: TextParagraph) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

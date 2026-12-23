@@ -6,35 +6,40 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AudioStreamPlayer` (inherits `Node`).
 @derive(Copy)
 pub struct AudioStreamPlayer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_AUDIO_STREAM_PLAYER: str = "AudioStreamPlayer"
 
-pub fn AudioStreamPlayer.from_raw(raw: std.ffi.MutPtr<u8>) -> AudioStreamPlayer { AudioStreamPlayer { raw } }
+pub fn AudioStreamPlayer.from_id(id: u64) -> AudioStreamPlayer { AudioStreamPlayer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AudioStreamPlayer.none() -> AudioStreamPlayer { AudioStreamPlayer { raw: std.ffi.MutPtr.null() } }
-pub fn AudioStreamPlayer.is_null(obj: AudioStreamPlayer) -> bool { obj.raw.is_null() }
-pub fn AudioStreamPlayer.as_gd(obj: AudioStreamPlayer) -> Gd<AudioStreamPlayer> { Gd.from_raw(obj.raw) }
-pub fn AudioStreamPlayer.from_gd(handle: Gd<AudioStreamPlayer>) -> AudioStreamPlayer { AudioStreamPlayer { raw: handle.raw } }
+pub fn AudioStreamPlayer.none() -> AudioStreamPlayer { AudioStreamPlayer { id: 0 } }
+pub fn AudioStreamPlayer.is_null(obj: AudioStreamPlayer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AudioStreamPlayer.is_alive(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AudioStreamPlayer.as_gd(obj: AudioStreamPlayer) -> Gd<AudioStreamPlayer> { Gd.from_id(obj.id) }
+pub fn AudioStreamPlayer.from_gd(handle: Gd<AudioStreamPlayer>) -> AudioStreamPlayer { AudioStreamPlayer { id: handle.id } }
 pub fn AudioStreamPlayer.new() -> AudioStreamPlayer needs { gdblood_sys.GdExtensionDispatch } {
-    AudioStreamPlayer.from_raw(construct_raw("AudioStreamPlayer"))
+    AudioStreamPlayer.from_id(construct_id("AudioStreamPlayer"))
 }
 /// Returns the object as `AudioStreamPlayer` if it is one.
 pub fn AudioStreamPlayer.downcast(obj: Object) -> Option<AudioStreamPlayer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AudioStreamPlayer") { .Some(AudioStreamPlayer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AudioStreamPlayer") { .Some(AudioStreamPlayer { id: obj.id }) } else { .None }
 }
-pub fn AudioStreamPlayer.as_node(obj: AudioStreamPlayer) -> Node { Node { raw: obj.raw } }
-pub fn AudioStreamPlayer.as_object(obj: AudioStreamPlayer) -> Object { Object { raw: obj.raw } }
+pub fn AudioStreamPlayer.as_node(obj: AudioStreamPlayer) -> Node { Node { id: obj.id } }
+pub fn AudioStreamPlayer.as_object(obj: AudioStreamPlayer) -> Object { Object { id: obj.id } }
 
 impl IsNode for AudioStreamPlayer { fn to_node(x: AudioStreamPlayer) -> Node { AudioStreamPlayer.as_node(x) } }
 impl IsObject for AudioStreamPlayer { fn to_object(x: AudioStreamPlayer) -> Object { AudioStreamPlayer.as_object(x) } }
 impl GodotType for AudioStreamPlayer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AudioStreamPlayer" }
-    fn to_variant(x: AudioStreamPlayer) -> Variant { .Object(AudioStreamPlayer.as_object(x)) }
+    fn to_variant(move x: AudioStreamPlayer) -> Variant { .Object(AudioStreamPlayer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AudioStreamPlayer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioStreamPlayer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioStreamPlayer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -45,125 +50,121 @@ pub const SIGNAL_AUDIO_STREAM_PLAYER_FINISHED: str = "finished"
 pub fn AudioStreamPlayer.set_stream<A0: IsAudioStream>(obj: AudioStreamPlayer, stream: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsAudioStream.to_audio_stream(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_stream").view_of(), 2210767741)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _stream.id)
 }
 pub fn AudioStreamPlayer.get_stream(obj: AudioStreamPlayer) -> Option<Ref<AudioStream>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_stream").view_of(), 160907539)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(AudioStream.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioStream.from_id(_id), _id)) }
 }
 pub fn AudioStreamPlayer.set_volume_db(obj: AudioStreamPlayer, volume_db: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_volume_db").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), volume_db)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, volume_db)
 }
 pub fn AudioStreamPlayer.get_volume_db(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_volume_db").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.set_volume_linear(obj: AudioStreamPlayer, volume_linear: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_volume_linear").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), volume_linear)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, volume_linear)
 }
 pub fn AudioStreamPlayer.get_volume_linear(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_volume_linear").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.set_pitch_scale(obj: AudioStreamPlayer, pitch_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_pitch_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), pitch_scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, pitch_scale)
 }
 pub fn AudioStreamPlayer.get_pitch_scale(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_pitch_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.play(obj: AudioStreamPlayer, from_position: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("play").view_of(), 1958160172)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), from_position)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, from_position)
 }
 pub fn AudioStreamPlayer.seek(obj: AudioStreamPlayer, to_position: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("seek").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), to_position)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, to_position)
 }
 pub fn AudioStreamPlayer.stop(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.is_playing(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("is_playing").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AudioStreamPlayer.get_playback_position(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_playback_position").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.set_bus(obj: AudioStreamPlayer, bus: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_bus").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(bus).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioStreamPlayer.get_bus(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_bus").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AudioStreamPlayer.set_autoplay(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_autoplay").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn AudioStreamPlayer.is_autoplay_enabled(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("is_autoplay_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AudioStreamPlayer.set_mix_target(obj: AudioStreamPlayer, mix_target: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_mix_target").view_of(), 2300306138)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mix_target)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mix_target)
 }
 pub fn AudioStreamPlayer.get_mix_target(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_mix_target").view_of(), 172807476)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.set_playing(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_playing").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn AudioStreamPlayer.set_stream_paused(obj: AudioStreamPlayer, pause: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_stream_paused").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if pause { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if pause { 1 } else { 0 })
 }
 pub fn AudioStreamPlayer.get_stream_paused(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_stream_paused").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AudioStreamPlayer.set_max_polyphony(obj: AudioStreamPlayer, max_polyphony: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_max_polyphony").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), max_polyphony)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_polyphony)
 }
 pub fn AudioStreamPlayer.get_max_polyphony(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_max_polyphony").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioStreamPlayer.has_stream_playback(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("has_stream_playback").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn AudioStreamPlayer.get_stream_playback(obj: AudioStreamPlayer) -> Option<Ref<AudioStreamPlayback>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_stream_playback").view_of(), 210135309)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(AudioStreamPlayback.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioStreamPlayback.from_id(_id), _id)) }
 }
 pub fn AudioStreamPlayer.set_playback_type(obj: AudioStreamPlayer, playback_type: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("set_playback_type").view_of(), 725473817)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), playback_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, playback_type)
 }
 pub fn AudioStreamPlayer.get_playback_type(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioStreamPlayer").view_of(), std.bytes.of_str("get_playback_type").view_of(), 4011264623)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `finished()`.
 pub fn AudioStreamPlayer.on_finished<T: Class + std.Storable + std.Portable>(obj: AudioStreamPlayer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AudioStreamPlayer.as_object(obj), "AudioStreamPlayer", "finished", me, handler.name, flags) }
@@ -180,122 +181,122 @@ pub fn AudioStreamPlayer.on_editor_description_changed<T: Class + std.Storable +
 pub fn AudioStreamPlayer.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: AudioStreamPlayer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AudioStreamPlayer.as_object(obj), "AudioStreamPlayer", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node.
-pub fn AudioStreamPlayer.add_sibling<A0: IsNode>(obj: AudioStreamPlayer, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn AudioStreamPlayer.set_name(obj: AudioStreamPlayer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn AudioStreamPlayer.get_name(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.add_child<A0: IsNode>(obj: AudioStreamPlayer, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn AudioStreamPlayer.remove_child<A0: IsNode>(obj: AudioStreamPlayer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn AudioStreamPlayer.reparent<A0: IsNode>(obj: AudioStreamPlayer, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn AudioStreamPlayer.get_child_count(obj: AudioStreamPlayer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn AudioStreamPlayer.get_children(obj: AudioStreamPlayer, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn AudioStreamPlayer.get_child(obj: AudioStreamPlayer, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn AudioStreamPlayer.has_node(obj: AudioStreamPlayer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn AudioStreamPlayer.get_node(obj: AudioStreamPlayer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn AudioStreamPlayer.get_node_or_null(obj: AudioStreamPlayer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn AudioStreamPlayer.get_parent(obj: AudioStreamPlayer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.find_child(obj: AudioStreamPlayer, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn AudioStreamPlayer.find_children(obj: AudioStreamPlayer, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn AudioStreamPlayer.find_parent(obj: AudioStreamPlayer, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn AudioStreamPlayer.has_node_and_resource(obj: AudioStreamPlayer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn AudioStreamPlayer.get_node_and_resource(obj: AudioStreamPlayer, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn AudioStreamPlayer.is_inside_tree(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_part_of_edited_scene(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_ancestor_of<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn AudioStreamPlayer.is_greater_than<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn AudioStreamPlayer.get_path(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_path_to<A0: IsNode>(obj: AudioStreamPlayer, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn AudioStreamPlayer.add_to_group(obj: AudioStreamPlayer, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn AudioStreamPlayer.remove_from_group(obj: AudioStreamPlayer, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn AudioStreamPlayer.is_in_group(obj: AudioStreamPlayer, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn AudioStreamPlayer.move_child<A0: IsNode>(obj: AudioStreamPlayer, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn AudioStreamPlayer.get_groups(obj: AudioStreamPlayer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_owner<A0: IsNode>(obj: AudioStreamPlayer, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn AudioStreamPlayer.get_owner(obj: AudioStreamPlayer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_index(obj: AudioStreamPlayer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn AudioStreamPlayer.print_tree(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.print_tree_pretty(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_tree_string(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_tree_string_pretty(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_scene_file_path(obj: AudioStreamPlayer, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn AudioStreamPlayer.get_scene_file_path(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.propagate_notification(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn AudioStreamPlayer.propagate_call(obj: AudioStreamPlayer, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn AudioStreamPlayer.set_physics_process(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.get_physics_process_delta_time(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_physics_processing(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_process_delta_time(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.set_process_priority(obj: AudioStreamPlayer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn AudioStreamPlayer.get_process_priority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_physics_process_priority(obj: AudioStreamPlayer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn AudioStreamPlayer.get_physics_process_priority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_processing(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_processing_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_shortcut_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_processing_shortcut_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_unhandled_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_processing_unhandled_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_unhandled_key_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_processing_unhandled_key_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn AudioStreamPlayer.get_process_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.can_process(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_thread_group(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn AudioStreamPlayer.get_process_thread_group(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_thread_messages(obj: AudioStreamPlayer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn AudioStreamPlayer.get_process_thread_messages(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_thread_group_order(obj: AudioStreamPlayer, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn AudioStreamPlayer.get_process_thread_group_order(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.queue_accessibility_update(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_accessibility_element(obj: AudioStreamPlayer) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_display_folded(obj: AudioStreamPlayer, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn AudioStreamPlayer.is_displayed_folded(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_process_internal(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_processing_internal(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_physics_process_internal(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_physics_processing_internal(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_physics_interpolation_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn AudioStreamPlayer.get_physics_interpolation_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_physics_interpolated(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_physics_interpolated_and_enabled(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.reset_physics_interpolation(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_auto_translate_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn AudioStreamPlayer.get_auto_translate_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.can_auto_translate(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_translation_domain_inherited(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_window(obj: AudioStreamPlayer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_last_exclusive_window(obj: AudioStreamPlayer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_tree(obj: AudioStreamPlayer) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.create_tween(obj: AudioStreamPlayer) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.duplicate(obj: AudioStreamPlayer, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn AudioStreamPlayer.replace_by<A0: IsNode>(obj: AudioStreamPlayer, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn AudioStreamPlayer.set_scene_instance_load_placeholder(obj: AudioStreamPlayer, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn AudioStreamPlayer.get_scene_instance_load_placeholder(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_editable_instance<A0: IsNode>(obj: AudioStreamPlayer, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn AudioStreamPlayer.is_editable_instance<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn AudioStreamPlayer.get_viewport(obj: AudioStreamPlayer) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.queue_free(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.request_ready(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_node_ready(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_multiplayer_authority(obj: AudioStreamPlayer, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn AudioStreamPlayer.get_multiplayer_authority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.is_multiplayer_authority(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.get_multiplayer(obj: AudioStreamPlayer) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.rpc_config(obj: AudioStreamPlayer, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn AudioStreamPlayer.get_node_rpc_config(obj: AudioStreamPlayer) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_editor_description(obj: AudioStreamPlayer, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn AudioStreamPlayer.get_editor_description(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.set_unique_name_in_owner(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn AudioStreamPlayer.is_unique_name_in_owner(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.atr(obj: AudioStreamPlayer, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn AudioStreamPlayer.atr_n(obj: AudioStreamPlayer, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn AudioStreamPlayer.rpc(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn AudioStreamPlayer.rpc_id(obj: AudioStreamPlayer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn AudioStreamPlayer.update_configuration_warnings(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn AudioStreamPlayer.call_deferred_thread_group(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn AudioStreamPlayer.set_deferred_thread_group(obj: AudioStreamPlayer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn AudioStreamPlayer.notify_deferred_thread_group(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn AudioStreamPlayer.call_thread_safe(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn AudioStreamPlayer.set_thread_safe(obj: AudioStreamPlayer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn AudioStreamPlayer.notify_thread_safe(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn AudioStreamPlayer.add_sibling<A0: IsNode>(obj: AudioStreamPlayer, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn AudioStreamPlayer.set_name(obj: AudioStreamPlayer, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn AudioStreamPlayer.get_name(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.add_child<A0: IsNode>(obj: AudioStreamPlayer, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn AudioStreamPlayer.remove_child<A0: IsNode>(obj: AudioStreamPlayer, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn AudioStreamPlayer.reparent<A0: IsNode>(obj: AudioStreamPlayer, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn AudioStreamPlayer.get_child_count(obj: AudioStreamPlayer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn AudioStreamPlayer.get_children(obj: AudioStreamPlayer, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn AudioStreamPlayer.get_child(obj: AudioStreamPlayer, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn AudioStreamPlayer.has_node(obj: AudioStreamPlayer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn AudioStreamPlayer.get_node(obj: AudioStreamPlayer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn AudioStreamPlayer.get_node_or_null(obj: AudioStreamPlayer, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn AudioStreamPlayer.get_parent(obj: AudioStreamPlayer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.find_child(obj: AudioStreamPlayer, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn AudioStreamPlayer.find_children(obj: AudioStreamPlayer, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn AudioStreamPlayer.find_parent(obj: AudioStreamPlayer, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn AudioStreamPlayer.has_node_and_resource(obj: AudioStreamPlayer, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn AudioStreamPlayer.get_node_and_resource(obj: AudioStreamPlayer, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn AudioStreamPlayer.is_inside_tree(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_part_of_edited_scene(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_ancestor_of<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn AudioStreamPlayer.is_greater_than<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn AudioStreamPlayer.get_path(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_path_to<A0: IsNode>(obj: AudioStreamPlayer, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn AudioStreamPlayer.add_to_group(obj: AudioStreamPlayer, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn AudioStreamPlayer.remove_from_group(obj: AudioStreamPlayer, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn AudioStreamPlayer.is_in_group(obj: AudioStreamPlayer, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn AudioStreamPlayer.move_child<A0: IsNode>(obj: AudioStreamPlayer, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn AudioStreamPlayer.get_groups(obj: AudioStreamPlayer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_owner<A0: IsNode>(obj: AudioStreamPlayer, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn AudioStreamPlayer.get_owner(obj: AudioStreamPlayer) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_index(obj: AudioStreamPlayer, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn AudioStreamPlayer.print_tree(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.print_tree_pretty(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_tree_string(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_tree_string_pretty(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_scene_file_path(obj: AudioStreamPlayer, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn AudioStreamPlayer.get_scene_file_path(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.propagate_notification(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn AudioStreamPlayer.propagate_call(obj: AudioStreamPlayer, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn AudioStreamPlayer.set_physics_process(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.get_physics_process_delta_time(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_physics_processing(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_process_delta_time(obj: AudioStreamPlayer) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.set_process_priority(obj: AudioStreamPlayer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn AudioStreamPlayer.get_process_priority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_physics_process_priority(obj: AudioStreamPlayer, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn AudioStreamPlayer.get_physics_process_priority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_processing(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_processing_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_shortcut_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_processing_shortcut_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_unhandled_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_processing_unhandled_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_unhandled_key_input(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_processing_unhandled_key_input(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn AudioStreamPlayer.get_process_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.can_process(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_thread_group(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn AudioStreamPlayer.get_process_thread_group(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_thread_messages(obj: AudioStreamPlayer, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn AudioStreamPlayer.get_process_thread_messages(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_thread_group_order(obj: AudioStreamPlayer, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn AudioStreamPlayer.get_process_thread_group_order(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.queue_accessibility_update(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_accessibility_element(obj: AudioStreamPlayer) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_display_folded(obj: AudioStreamPlayer, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn AudioStreamPlayer.is_displayed_folded(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_process_internal(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_processing_internal(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_physics_process_internal(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_physics_processing_internal(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_physics_interpolation_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn AudioStreamPlayer.get_physics_interpolation_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_physics_interpolated(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_physics_interpolated_and_enabled(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.reset_physics_interpolation(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_auto_translate_mode(obj: AudioStreamPlayer, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn AudioStreamPlayer.get_auto_translate_mode(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.can_auto_translate(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_translation_domain_inherited(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_window(obj: AudioStreamPlayer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_last_exclusive_window(obj: AudioStreamPlayer) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_tree(obj: AudioStreamPlayer) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.create_tween(obj: AudioStreamPlayer) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.duplicate(obj: AudioStreamPlayer, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn AudioStreamPlayer.replace_by<A0: IsNode>(obj: AudioStreamPlayer, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn AudioStreamPlayer.set_scene_instance_load_placeholder(obj: AudioStreamPlayer, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn AudioStreamPlayer.get_scene_instance_load_placeholder(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_editable_instance<A0: IsNode>(obj: AudioStreamPlayer, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn AudioStreamPlayer.is_editable_instance<A0: IsNode>(obj: AudioStreamPlayer, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn AudioStreamPlayer.get_viewport(obj: AudioStreamPlayer) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.queue_free(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.request_ready(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_node_ready(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_multiplayer_authority(obj: AudioStreamPlayer, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn AudioStreamPlayer.get_multiplayer_authority(obj: AudioStreamPlayer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.is_multiplayer_authority(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.get_multiplayer(obj: AudioStreamPlayer) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.rpc_config(obj: AudioStreamPlayer, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn AudioStreamPlayer.get_node_rpc_config(obj: AudioStreamPlayer) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_editor_description(obj: AudioStreamPlayer, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn AudioStreamPlayer.get_editor_description(obj: AudioStreamPlayer) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.set_unique_name_in_owner(obj: AudioStreamPlayer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn AudioStreamPlayer.is_unique_name_in_owner(obj: AudioStreamPlayer) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.atr(obj: AudioStreamPlayer, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn AudioStreamPlayer.atr_n(obj: AudioStreamPlayer, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn AudioStreamPlayer.rpc(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn AudioStreamPlayer.rpc_id(obj: AudioStreamPlayer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn AudioStreamPlayer.update_configuration_warnings(obj: AudioStreamPlayer) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn AudioStreamPlayer.call_deferred_thread_group(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn AudioStreamPlayer.set_deferred_thread_group(obj: AudioStreamPlayer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn AudioStreamPlayer.notify_deferred_thread_group(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn AudioStreamPlayer.call_thread_safe(obj: AudioStreamPlayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn AudioStreamPlayer.set_thread_safe(obj: AudioStreamPlayer, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn AudioStreamPlayer.notify_thread_safe(obj: AudioStreamPlayer, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Material` (inherits `Resource`).
 @derive(Copy)
 pub struct Material {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MATERIAL: str = "Material"
 
-pub fn Material.from_raw(raw: std.ffi.MutPtr<u8>) -> Material { Material { raw } }
+pub fn Material.from_id(id: u64) -> Material { Material { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Material.none() -> Material { Material { raw: std.ffi.MutPtr.null() } }
-pub fn Material.is_null(obj: Material) -> bool { obj.raw.is_null() }
-pub fn Material.as_gd(obj: Material) -> Gd<Material> { Gd.from_raw(obj.raw) }
-pub fn Material.from_gd(handle: Gd<Material>) -> Material { Material { raw: handle.raw } }
+pub fn Material.none() -> Material { Material { id: 0 } }
+pub fn Material.is_null(obj: Material) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Material.is_alive(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Material.as_gd(obj: Material) -> Gd<Material> { Gd.from_id(obj.id) }
+pub fn Material.from_gd(handle: Gd<Material>) -> Material { Material { id: handle.id } }
 pub fn Material.new() -> Ref<Material> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("Material")
-    adopt_ref(Material.from_raw(_raw), _raw)
+    let _id = construct_id("Material")
+    adopt_ref(Material.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn Material.retain(obj: Material) -> Ref<Material> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Material` if it is one.
 pub fn Material.downcast(obj: Object) -> Option<Material> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Material") { .Some(Material { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Material") { .Some(Material { id: obj.id }) } else { .None }
 }
-pub fn Material.as_resource(obj: Material) -> Resource { Resource { raw: obj.raw } }
-pub fn Material.as_ref_counted(obj: Material) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn Material.as_object(obj: Material) -> Object { Object { raw: obj.raw } }
+pub fn Material.as_resource(obj: Material) -> Resource { Resource { id: obj.id } }
+pub fn Material.as_ref_counted(obj: Material) -> RefCounted { RefCounted { id: obj.id } }
+pub fn Material.as_object(obj: Material) -> Object { Object { id: obj.id } }
 
 /// `Material`, or a class that extends it.
 pub trait IsMaterial { fn to_material(x: Self) -> Material }
@@ -42,9 +47,9 @@ impl IsObject for Material { fn to_object(x: Material) -> Object { Material.as_o
 impl GodotType for Material {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Material" }
-    fn to_variant(x: Material) -> Variant { .Object(Material.as_object(x)) }
+    fn to_variant(move x: Material) -> Variant { .Object(Material.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Material> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Material.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Material.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -57,65 +62,61 @@ pub const VIRTUAL_HASH_MATERIAL_CAN_USE_RENDER_PRIORITY: u32 = 36873697
 pub fn Material.set_next_pass<A0: IsMaterial>(obj: Material, next_pass: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _next_pass = IsMaterial.to_material(next_pass)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("set_next_pass").view_of(), 2757459619)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_next_pass.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _next_pass.id)
 }
 pub fn Material.get_next_pass(obj: Material) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("get_next_pass").view_of(), 5934680)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn Material.set_render_priority(obj: Material, priority: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("set_render_priority").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), priority)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, priority)
 }
 pub fn Material.get_render_priority(obj: Material) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("get_render_priority").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Material.inspect_native_shader_code(obj: Material) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("inspect_native_shader_code").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn Material.create_placeholder(obj: Material) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Material").view_of(), std.bytes.of_str("create_placeholder").view_of(), 121922552)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Resource.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Resource.from_id(_id), _id)) }
 }
 pub fn Material.on_changed<T: Class + std.Storable + std.Portable>(obj: Material, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Material.as_object(obj), "Material", "changed", me, handler.name, flags) }
 pub fn Material.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Material, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Material.as_object(obj), "Material", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn Material.set_path(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn Material.take_over_path(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn Material.get_path(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn Material.set_path_cache(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn Material.set_name(obj: Material, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn Material.get_name(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn Material.get_rid(obj: Material) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn Material.set_local_to_scene(obj: Material, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn Material.is_local_to_scene(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Material.get_local_scene(obj: Material) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn Material.setup_local_to_scene(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn Material.reset_state(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn Material.set_id_for_path(obj: Material, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn Material.get_id_for_path(obj: Material, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn Material.is_built_in(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn Material.set_scene_unique_id(obj: Material, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn Material.get_scene_unique_id(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn Material.emit_changed(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn Material.duplicate(obj: Material, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn Material.duplicate_deep(obj: Material, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn Material.copy_from_resource<A0: IsResource>(obj: Material, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn Material.set_path(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Material.take_over_path(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Material.get_path(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Material.set_path_cache(obj: Material, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Material.set_name(obj: Material, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Material.get_name(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Material.get_rid(obj: Material) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Material.set_local_to_scene(obj: Material, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Material.is_local_to_scene(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Material.get_local_scene(obj: Material) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Material.setup_local_to_scene(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Material.reset_state(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Material.set_id_for_path(obj: Material, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Material.get_id_for_path(obj: Material, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Material.is_built_in(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Material.set_scene_unique_id(obj: Material, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Material.get_scene_unique_id(obj: Material) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Material.emit_changed(obj: Material) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Material.duplicate(obj: Material, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Material.duplicate_deep(obj: Material, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Material.copy_from_resource<A0: IsResource>(obj: Material, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Material.init_ref(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn Material.reference(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn Material.unreference(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn Material.get_reference_count(obj: Material) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn Material.init_ref(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Material.reference(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Material.unreference(obj: Material) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Material.get_reference_count(obj: Material) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `Material._get_shader_rid()`.
 @inline(always)
@@ -124,7 +125,7 @@ pub fn Members.material_get_shader_rid<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> RID,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(Instance { handle: m.instance })
+        let _result = body(running_instance(m.instance))
         push_value_rid(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(23)
     }
@@ -138,7 +139,7 @@ pub fn Members.material_get_shader_mode<T: Class + std.Storable + std.Portable>(
     body: |Instance<T>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(Instance { handle: m.instance }))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance)))
     }
     match_virtual(mut m, "Material", "_get_shader_mode", VIRTUAL_HASH_MATERIAL_GET_SHADER_MODE)
 }
@@ -150,7 +151,7 @@ pub fn Members.material_can_do_next_pass<T: Class + std.Storable + std.Portable>
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "Material", "_can_do_next_pass", VIRTUAL_HASH_MATERIAL_CAN_DO_NEXT_PASS)
 }
@@ -162,7 +163,7 @@ pub fn Members.material_can_use_render_priority<T: Class + std.Storable + std.Po
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "Material", "_can_use_render_priority", VIRTUAL_HASH_MATERIAL_CAN_USE_RENDER_PRIORITY)
 }

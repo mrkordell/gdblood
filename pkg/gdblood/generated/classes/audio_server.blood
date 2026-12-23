@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AudioServer` (inherits `Object`).
 @derive(Copy)
 pub struct AudioServer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_AUDIO_SERVER: str = "AudioServer"
 
-pub fn AudioServer.from_raw(raw: std.ffi.MutPtr<u8>) -> AudioServer { AudioServer { raw } }
+pub fn AudioServer.from_id(id: u64) -> AudioServer { AudioServer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AudioServer.none() -> AudioServer { AudioServer { raw: std.ffi.MutPtr.null() } }
-pub fn AudioServer.is_null(obj: AudioServer) -> bool { obj.raw.is_null() }
-pub fn AudioServer.as_gd(obj: AudioServer) -> Gd<AudioServer> { Gd.from_raw(obj.raw) }
-pub fn AudioServer.from_gd(handle: Gd<AudioServer>) -> AudioServer { AudioServer { raw: handle.raw } }
+pub fn AudioServer.none() -> AudioServer { AudioServer { id: 0 } }
+pub fn AudioServer.is_null(obj: AudioServer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AudioServer.is_alive(obj: AudioServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AudioServer.as_gd(obj: AudioServer) -> Gd<AudioServer> { Gd.from_id(obj.id) }
+pub fn AudioServer.from_gd(handle: Gd<AudioServer>) -> AudioServer { AudioServer { id: handle.id } }
 pub fn AudioServer.singleton() -> AudioServer needs { gdblood_sys.GdExtensionDispatch } {
-    AudioServer.from_raw(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("AudioServer").view_of()) ?? std.ffi.MutPtr.null())
+    AudioServer.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("AudioServer").view_of()))
 }
 /// Returns the object as `AudioServer` if it is one.
 pub fn AudioServer.downcast(obj: Object) -> Option<AudioServer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AudioServer") { .Some(AudioServer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AudioServer") { .Some(AudioServer { id: obj.id }) } else { .None }
 }
-pub fn AudioServer.as_object(obj: AudioServer) -> Object { Object { raw: obj.raw } }
+pub fn AudioServer.as_object(obj: AudioServer) -> Object { Object { id: obj.id } }
 
 impl IsObject for AudioServer { fn to_object(x: AudioServer) -> Object { AudioServer.as_object(x) } }
 impl GodotType for AudioServer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AudioServer" }
-    fn to_variant(x: AudioServer) -> Variant { .Object(AudioServer.as_object(x)) }
+    fn to_variant(move x: AudioServer) -> Variant { .Object(AudioServer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AudioServer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioServer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioServer.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -48,178 +53,174 @@ pub const SIGNAL_AUDIO_SERVER_BUS_LAYOUT_CHANGED: str = "bus_layout_changed"
 pub const SIGNAL_AUDIO_SERVER_BUS_RENAMED: str = "bus_renamed"
 pub fn AudioServer.set_bus_count(obj: AudioServer, amount: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_count").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), amount)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, amount)
 }
 pub fn AudioServer.get_bus_count(obj: AudioServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioServer.remove_bus(obj: AudioServer, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("remove_bus").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn AudioServer.add_bus(obj: AudioServer, at_position: i64 = -1) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("add_bus").view_of(), 1025054187)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), at_position)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, at_position)
 }
 pub fn AudioServer.move_bus(obj: AudioServer, index: i64, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("move_bus").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to_index)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.set_bus_name(obj: AudioServer, bus_idx: i64, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_name").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_bus_name(obj: AudioServer, bus_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn AudioServer.get_bus_index(obj: AudioServer, bus_name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_index").view_of(), 2458036349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(bus_name).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn AudioServer.get_bus_channels(obj: AudioServer, bus_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_channels").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn AudioServer.set_bus_volume_db(obj: AudioServer, bus_idx: i64, volume_db: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_volume_db").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(volume_db)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_bus_volume_db(obj: AudioServer, bus_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_volume_db").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn AudioServer.set_bus_volume_linear(obj: AudioServer, bus_idx: i64, volume_linear: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_volume_linear").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(volume_linear)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_bus_volume_linear(obj: AudioServer, bus_idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_volume_linear").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn AudioServer.set_bus_send(obj: AudioServer, bus_idx: i64, send: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_send").view_of(), 3780747571)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(send).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_bus_send(obj: AudioServer, bus_idx: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_send").view_of(), 659327637)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
 pub fn AudioServer.set_bus_solo(obj: AudioServer, bus_idx: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_solo").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.is_bus_solo(obj: AudioServer, bus_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("is_bus_solo").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AudioServer.set_bus_mute(obj: AudioServer, bus_idx: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_mute").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.is_bus_mute(obj: AudioServer, bus_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("is_bus_mute").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AudioServer.set_bus_bypass_effects(obj: AudioServer, bus_idx: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_bypass_effects").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.is_bus_bypassing_effects(obj: AudioServer, bus_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("is_bus_bypassing_effects").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AudioServer.add_bus_effect<A1: IsAudioEffect>(obj: AudioServer, bus_idx: i64, effect: A1, at_position: i64 = -1) needs { gdblood_sys.GdExtensionDispatch } {
     let _effect = IsAudioEffect.to_audio_effect(effect)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("add_bus_effect").view_of(), 4068819785)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_effect.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_effect.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(at_position)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.remove_bus_effect(obj: AudioServer, bus_idx: i64, effect_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("remove_bus_effect").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_bus_effect_count(obj: AudioServer, bus_idx: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_effect_count").view_of(), 3744713108)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn AudioServer.get_bus_effect(obj: AudioServer, bus_idx: i64, effect_idx: i64) -> Option<Ref<AudioEffect>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_effect").view_of(), 726064442)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AudioEffect.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioEffect.from_id(_id), _id)) }
 }
 pub fn AudioServer.get_bus_effect_instance(obj: AudioServer, bus_idx: i64, effect_idx: i64, channel: i64 = 0) -> Option<Ref<AudioEffectInstance>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_effect_instance").view_of(), 1829771234)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channel)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(AudioEffectInstance.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioEffectInstance.from_id(_id), _id)) }
 }
 pub fn AudioServer.swap_bus_effects(obj: AudioServer, bus_idx: i64, effect_idx: i64, by_effect_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("swap_bus_effects").view_of(), 1649997291)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(by_effect_idx)
@@ -227,7 +228,7 @@ pub fn AudioServer.swap_bus_effects(obj: AudioServer, bus_idx: i64, effect_idx: 
 }
 pub fn AudioServer.set_bus_effect_enabled(obj: AudioServer, bus_idx: i64, effect_idx: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_effect_enabled").view_of(), 1383440665)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
@@ -235,62 +236,62 @@ pub fn AudioServer.set_bus_effect_enabled(obj: AudioServer, bus_idx: i64, effect
 }
 pub fn AudioServer.is_bus_effect_enabled(obj: AudioServer, bus_idx: i64, effect_idx: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("is_bus_effect_enabled").view_of(), 2522259332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(effect_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AudioServer.get_bus_peak_volume_left_db(obj: AudioServer, bus_idx: i64, channel: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_peak_volume_left_db").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channel)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn AudioServer.get_bus_peak_volume_right_db(obj: AudioServer, bus_idx: i64, channel: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_bus_peak_volume_right_db").view_of(), 3085491603)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(bus_idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(channel)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn AudioServer.set_playback_speed_scale(obj: AudioServer, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_playback_speed_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
 }
 pub fn AudioServer.get_playback_speed_scale(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_playback_speed_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.lock(obj: AudioServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("lock").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn AudioServer.unlock(obj: AudioServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("unlock").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn AudioServer.get_speaker_mode(obj: AudioServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_speaker_mode").view_of(), 2549190337)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_mix_rate(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_mix_rate").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_input_mix_rate(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_mix_rate").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_driver_name(obj: AudioServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_driver_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn AudioServer.get_output_device_list(obj: AudioServer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_output_device_list").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -298,31 +299,31 @@ pub fn AudioServer.get_output_device_list(obj: AudioServer) -> Vec<str> needs { 
 }
 pub fn AudioServer.get_output_device(obj: AudioServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_output_device").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn AudioServer.set_output_device(obj: AudioServer, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_output_device").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.get_time_to_next_mix(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_time_to_next_mix").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_time_since_last_mix(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_time_since_last_mix").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_output_latency(obj: AudioServer) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_output_latency").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_input_device_list(obj: AudioServer) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_device_list").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -330,33 +331,33 @@ pub fn AudioServer.get_input_device_list(obj: AudioServer) -> Vec<str> needs { g
 }
 pub fn AudioServer.get_input_device(obj: AudioServer) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_device").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn AudioServer.set_input_device(obj: AudioServer, name: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_input_device").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn AudioServer.set_input_device_active(obj: AudioServer, active: bool) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_input_device_active").view_of(), 1413768114)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if active { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn AudioServer.get_input_frames_available(obj: AudioServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_frames_available").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_input_buffer_length_frames(obj: AudioServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_buffer_length_frames").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn AudioServer.get_input_frames(obj: AudioServer, frames: i64) -> Vec<Vector2> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("get_input_frames").view_of(), 2649534757)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(frames)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(35)
     let _value = read_variant_packed_vector2_array(std.ffi.Ptr.as_const(_box))
@@ -366,30 +367,28 @@ pub fn AudioServer.get_input_frames(obj: AudioServer, frames: i64) -> Vec<Vector
 pub fn AudioServer.set_bus_layout<A0: IsAudioBusLayout>(obj: AudioServer, bus_layout: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _bus_layout = IsAudioBusLayout.to_audio_bus_layout(bus_layout)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_bus_layout").view_of(), 3319058824)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_bus_layout.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _bus_layout.id)
 }
 pub fn AudioServer.generate_bus_layout(obj: AudioServer) -> Option<Ref<AudioBusLayout>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("generate_bus_layout").view_of(), 3769973890)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(AudioBusLayout.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(AudioBusLayout.from_id(_id), _id)) }
 }
 pub fn AudioServer.set_enable_tagging_used_audio_streams(obj: AudioServer, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("set_enable_tagging_used_audio_streams").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn AudioServer.is_stream_registered_as_sample<A0: IsAudioStream>(obj: AudioServer, stream: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsAudioStream.to_audio_stream(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("is_stream_registered_as_sample").view_of(), 500225754)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stream.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn AudioServer.register_stream_as_sample<A0: IsAudioStream>(obj: AudioServer, stream: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _stream = IsAudioStream.to_audio_stream(stream)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AudioServer").view_of(), std.bytes.of_str("register_stream_as_sample").view_of(), 2210767741)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_stream.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _stream.id)
 }
 /// Runs `handler` of `me` on every `bus_layout_changed()`.
 pub fn AudioServer.on_bus_layout_changed<T: Class + std.Storable + std.Portable>(obj: AudioServer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(AudioServer.as_object(obj), "AudioServer", "bus_layout_changed", me, handler.name, flags) }

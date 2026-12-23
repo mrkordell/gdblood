@@ -6,28 +6,33 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `MultiplayerAPI` (inherits `RefCounted`).
 @derive(Copy)
 pub struct MultiplayerAPI {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_MULTIPLAYER_API: str = "MultiplayerAPI"
 
-pub fn MultiplayerAPI.from_raw(raw: std.ffi.MutPtr<u8>) -> MultiplayerAPI { MultiplayerAPI { raw } }
+pub fn MultiplayerAPI.from_id(id: u64) -> MultiplayerAPI { MultiplayerAPI { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn MultiplayerAPI.none() -> MultiplayerAPI { MultiplayerAPI { raw: std.ffi.MutPtr.null() } }
-pub fn MultiplayerAPI.is_null(obj: MultiplayerAPI) -> bool { obj.raw.is_null() }
-pub fn MultiplayerAPI.as_gd(obj: MultiplayerAPI) -> Gd<MultiplayerAPI> { Gd.from_raw(obj.raw) }
-pub fn MultiplayerAPI.from_gd(handle: Gd<MultiplayerAPI>) -> MultiplayerAPI { MultiplayerAPI { raw: handle.raw } }
+pub fn MultiplayerAPI.none() -> MultiplayerAPI { MultiplayerAPI { id: 0 } }
+pub fn MultiplayerAPI.is_null(obj: MultiplayerAPI) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn MultiplayerAPI.is_alive(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn MultiplayerAPI.as_gd(obj: MultiplayerAPI) -> Gd<MultiplayerAPI> { Gd.from_id(obj.id) }
+pub fn MultiplayerAPI.from_gd(handle: Gd<MultiplayerAPI>) -> MultiplayerAPI { MultiplayerAPI { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn MultiplayerAPI.retain(obj: MultiplayerAPI) -> Ref<MultiplayerAPI> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `MultiplayerAPI` if it is one.
 pub fn MultiplayerAPI.downcast(obj: Object) -> Option<MultiplayerAPI> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("MultiplayerAPI") { .Some(MultiplayerAPI { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("MultiplayerAPI") { .Some(MultiplayerAPI { id: obj.id }) } else { .None }
 }
-pub fn MultiplayerAPI.as_ref_counted(obj: MultiplayerAPI) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn MultiplayerAPI.as_object(obj: MultiplayerAPI) -> Object { Object { raw: obj.raw } }
+pub fn MultiplayerAPI.as_ref_counted(obj: MultiplayerAPI) -> RefCounted { RefCounted { id: obj.id } }
+pub fn MultiplayerAPI.as_object(obj: MultiplayerAPI) -> Object { Object { id: obj.id } }
 
 /// `MultiplayerAPI`, or a class that extends it.
 pub trait IsMultiplayerAPI { fn to_multiplayer_api(x: Self) -> MultiplayerAPI }
@@ -36,9 +41,9 @@ impl IsObject for MultiplayerAPI { fn to_object(x: MultiplayerAPI) -> Object { M
 impl GodotType for MultiplayerAPI {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "MultiplayerAPI" }
-    fn to_variant(x: MultiplayerAPI) -> Variant { .Object(MultiplayerAPI.as_object(x)) }
+    fn to_variant(move x: MultiplayerAPI) -> Variant { .Object(MultiplayerAPI.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MultiplayerAPI> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MultiplayerAPI.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(MultiplayerAPI.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -52,42 +57,40 @@ pub const SIGNAL_MULTIPLAYER_API_CONNECTION_FAILED: str = "connection_failed"
 pub const SIGNAL_MULTIPLAYER_API_SERVER_DISCONNECTED: str = "server_disconnected"
 pub fn MultiplayerAPI.has_multiplayer_peer(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("has_multiplayer_peer").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn MultiplayerAPI.get_multiplayer_peer(obj: MultiplayerAPI) -> Option<Ref<MultiplayerPeer>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("get_multiplayer_peer").view_of(), 3223692825)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(MultiplayerPeer.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(MultiplayerPeer.from_id(_id), _id)) }
 }
 pub fn MultiplayerAPI.set_multiplayer_peer<A0: IsMultiplayerPeer>(obj: MultiplayerAPI, peer: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _peer = IsMultiplayerPeer.to_multiplayer_peer(peer)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("set_multiplayer_peer").view_of(), 3694835298)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_peer.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _peer.id)
 }
 pub fn MultiplayerAPI.get_unique_id(obj: MultiplayerAPI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("get_unique_id").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerAPI.is_server(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("is_server").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn MultiplayerAPI.get_remote_sender_id(obj: MultiplayerAPI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("get_remote_sender_id").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerAPI.poll(obj: MultiplayerAPI) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("poll").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn MultiplayerAPI.rpc<A1: IsObject>(obj: MultiplayerAPI, peer: i64, object: A1, method: str, arguments: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("rpc").view_of(), 2077486355)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(peer)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
     push_value_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
@@ -96,8 +99,8 @@ pub fn MultiplayerAPI.rpc<A1: IsObject>(obj: MultiplayerAPI, peer: i64, object: 
 pub fn MultiplayerAPI.object_configuration_add<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("object_configuration_add").view_of(), 1171879464)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     push_value_variant(configuration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
@@ -105,15 +108,15 @@ pub fn MultiplayerAPI.object_configuration_add<A0: IsObject>(obj: MultiplayerAPI
 pub fn MultiplayerAPI.object_configuration_remove<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _object = IsObject.to_object(object)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("object_configuration_remove").view_of(), 1171879464)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_object.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     push_value_variant(configuration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn MultiplayerAPI.get_peers(obj: MultiplayerAPI) -> Vec<i32> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("get_peers").view_of(), 969006518)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(30)
     let _value = read_variant_packed_int32_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -134,10 +137,8 @@ pub fn MultiplayerAPI.get_default_interface() -> str needs { gdblood_sys.GdExten
 pub fn MultiplayerAPI.create_default_interface() -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("MultiplayerAPI").view_of(), std.bytes.of_str("create_default_interface").view_of(), 3294156723)
     gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(MultiplayerAPI.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(MultiplayerAPI.from_id(_id), _id)) }
 }
 /// Runs `handler` of `me` on every `peer_connected(id)`.
 pub fn MultiplayerAPI.on_peer_connected<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPI, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "peer_connected", me, handler.name, flags) }
@@ -151,7 +152,7 @@ pub fn MultiplayerAPI.on_connection_failed<T: Class + std.Storable + std.Portabl
 pub fn MultiplayerAPI.on_server_disconnected<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPI, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "server_disconnected", me, handler.name, flags) }
 
 // Inherited from RefCounted.
-pub fn MultiplayerAPI.init_ref(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerAPI.reference(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerAPI.unreference(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn MultiplayerAPI.get_reference_count(obj: MultiplayerAPI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn MultiplayerAPI.init_ref(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerAPI.reference(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerAPI.unreference(obj: MultiplayerAPI) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn MultiplayerAPI.get_reference_count(obj: MultiplayerAPI) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

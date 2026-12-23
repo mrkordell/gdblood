@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `TouchScreenButton` (inherits `Node2D`).
 @derive(Copy)
 pub struct TouchScreenButton {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_TOUCH_SCREEN_BUTTON: str = "TouchScreenButton"
 
-pub fn TouchScreenButton.from_raw(raw: std.ffi.MutPtr<u8>) -> TouchScreenButton { TouchScreenButton { raw } }
+pub fn TouchScreenButton.from_id(id: u64) -> TouchScreenButton { TouchScreenButton { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn TouchScreenButton.none() -> TouchScreenButton { TouchScreenButton { raw: std.ffi.MutPtr.null() } }
-pub fn TouchScreenButton.is_null(obj: TouchScreenButton) -> bool { obj.raw.is_null() }
-pub fn TouchScreenButton.as_gd(obj: TouchScreenButton) -> Gd<TouchScreenButton> { Gd.from_raw(obj.raw) }
-pub fn TouchScreenButton.from_gd(handle: Gd<TouchScreenButton>) -> TouchScreenButton { TouchScreenButton { raw: handle.raw } }
+pub fn TouchScreenButton.none() -> TouchScreenButton { TouchScreenButton { id: 0 } }
+pub fn TouchScreenButton.is_null(obj: TouchScreenButton) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn TouchScreenButton.is_alive(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn TouchScreenButton.as_gd(obj: TouchScreenButton) -> Gd<TouchScreenButton> { Gd.from_id(obj.id) }
+pub fn TouchScreenButton.from_gd(handle: Gd<TouchScreenButton>) -> TouchScreenButton { TouchScreenButton { id: handle.id } }
 pub fn TouchScreenButton.new() -> TouchScreenButton needs { gdblood_sys.GdExtensionDispatch } {
-    TouchScreenButton.from_raw(construct_raw("TouchScreenButton"))
+    TouchScreenButton.from_id(construct_id("TouchScreenButton"))
 }
 /// Returns the object as `TouchScreenButton` if it is one.
 pub fn TouchScreenButton.downcast(obj: Object) -> Option<TouchScreenButton> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("TouchScreenButton") { .Some(TouchScreenButton { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("TouchScreenButton") { .Some(TouchScreenButton { id: obj.id }) } else { .None }
 }
-pub fn TouchScreenButton.as_node2d(obj: TouchScreenButton) -> Node2D { Node2D { raw: obj.raw } }
-pub fn TouchScreenButton.as_canvas_item(obj: TouchScreenButton) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn TouchScreenButton.as_node(obj: TouchScreenButton) -> Node { Node { raw: obj.raw } }
-pub fn TouchScreenButton.as_object(obj: TouchScreenButton) -> Object { Object { raw: obj.raw } }
+pub fn TouchScreenButton.as_node2d(obj: TouchScreenButton) -> Node2D { Node2D { id: obj.id } }
+pub fn TouchScreenButton.as_canvas_item(obj: TouchScreenButton) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn TouchScreenButton.as_node(obj: TouchScreenButton) -> Node { Node { id: obj.id } }
+pub fn TouchScreenButton.as_object(obj: TouchScreenButton) -> Object { Object { id: obj.id } }
 
 impl IsNode for TouchScreenButton { fn to_node(x: TouchScreenButton) -> Node { TouchScreenButton.as_node(x) } }
 impl IsObject for TouchScreenButton { fn to_object(x: TouchScreenButton) -> Object { TouchScreenButton.as_object(x) } }
 impl GodotType for TouchScreenButton {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "TouchScreenButton" }
-    fn to_variant(x: TouchScreenButton) -> Variant { .Object(TouchScreenButton.as_object(x)) }
+    fn to_variant(move x: TouchScreenButton) -> Variant { .Object(TouchScreenButton.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TouchScreenButton> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TouchScreenButton.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TouchScreenButton.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,98 +52,90 @@ pub const SIGNAL_TOUCH_SCREEN_BUTTON_RELEASED: str = "released"
 pub fn TouchScreenButton.set_texture_normal<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_texture_normal").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn TouchScreenButton.get_texture_normal(obj: TouchScreenButton) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_texture_normal").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn TouchScreenButton.set_texture_pressed<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_texture_pressed").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn TouchScreenButton.get_texture_pressed(obj: TouchScreenButton) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_texture_pressed").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn TouchScreenButton.set_bitmask<A0: IsBitMap>(obj: TouchScreenButton, bitmask: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _bitmask = IsBitMap.to_bit_map(bitmask)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_bitmask").view_of(), 698588216)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_bitmask.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _bitmask.id)
 }
 pub fn TouchScreenButton.get_bitmask(obj: TouchScreenButton) -> Option<Ref<BitMap>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_bitmask").view_of(), 2459671998)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(BitMap.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(BitMap.from_id(_id), _id)) }
 }
 pub fn TouchScreenButton.set_shape<A0: IsShape2D>(obj: TouchScreenButton, shape: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _shape = IsShape2D.to_shape2d(shape)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_shape").view_of(), 771364740)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_shape.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _shape.id)
 }
 pub fn TouchScreenButton.get_shape(obj: TouchScreenButton) -> Option<Ref<Shape2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_shape").view_of(), 522005891)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Shape2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Shape2D.from_id(_id), _id)) }
 }
 pub fn TouchScreenButton.set_shape_centered(obj: TouchScreenButton, bool: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_shape_centered").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if bool { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if bool { 1 } else { 0 })
 }
 pub fn TouchScreenButton.is_shape_centered(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("is_shape_centered").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TouchScreenButton.set_shape_visible(obj: TouchScreenButton, bool: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_shape_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if bool { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if bool { 1 } else { 0 })
 }
 pub fn TouchScreenButton.is_shape_visible(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("is_shape_visible").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TouchScreenButton.set_action(obj: TouchScreenButton, action: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_action").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(action).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn TouchScreenButton.get_action(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_action").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn TouchScreenButton.set_visibility_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_visibility_mode").view_of(), 3031128463)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn TouchScreenButton.get_visibility_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("get_visibility_mode").view_of(), 2558996468)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn TouchScreenButton.set_passby_press(obj: TouchScreenButton, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("set_passby_press").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn TouchScreenButton.is_passby_press_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("is_passby_press_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn TouchScreenButton.is_pressed(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TouchScreenButton").view_of(), std.bytes.of_str("is_pressed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 /// Runs `handler` of `me` on every `pressed()`.
 pub fn TouchScreenButton.on_pressed<T: Class + std.Storable + std.Portable>(obj: TouchScreenButton, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TouchScreenButton.as_object(obj), "TouchScreenButton", "pressed", me, handler.name, flags) }
@@ -161,252 +158,252 @@ pub fn TouchScreenButton.on_editor_description_changed<T: Class + std.Storable +
 pub fn TouchScreenButton.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: TouchScreenButton, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(TouchScreenButton.as_object(obj), "TouchScreenButton", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node2D.
-pub fn TouchScreenButton.set_position(obj: TouchScreenButton, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_raw(obj.raw), position) }
-pub fn TouchScreenButton.set_rotation(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn TouchScreenButton.set_rotation_degrees(obj: TouchScreenButton, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn TouchScreenButton.set_skew(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn TouchScreenButton.set_scale(obj: TouchScreenButton, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn TouchScreenButton.get_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_rotation(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_rotation_degrees(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_skew(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_scale(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.rotate(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_raw(obj.raw), radians) }
-pub fn TouchScreenButton.move_local_x(obj: TouchScreenButton, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn TouchScreenButton.move_local_y(obj: TouchScreenButton, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn TouchScreenButton.translate(obj: TouchScreenButton, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_raw(obj.raw), offset) }
-pub fn TouchScreenButton.global_translate(obj: TouchScreenButton, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_raw(obj.raw), offset) }
-pub fn TouchScreenButton.apply_scale(obj: TouchScreenButton, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_raw(obj.raw), ratio) }
-pub fn TouchScreenButton.set_global_position(obj: TouchScreenButton, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_raw(obj.raw), position) }
-pub fn TouchScreenButton.get_global_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_global_rotation(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn TouchScreenButton.set_global_rotation_degrees(obj: TouchScreenButton, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn TouchScreenButton.get_global_rotation(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_global_rotation_degrees(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_global_skew(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn TouchScreenButton.get_global_skew(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_global_scale(obj: TouchScreenButton, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn TouchScreenButton.get_global_scale(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_transform(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn TouchScreenButton.set_global_transform(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn TouchScreenButton.look_at(obj: TouchScreenButton, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_raw(obj.raw), point) }
-pub fn TouchScreenButton.get_angle_to(obj: TouchScreenButton, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_raw(obj.raw), point) }
-pub fn TouchScreenButton.to_local(obj: TouchScreenButton, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_raw(obj.raw), global_point) }
-pub fn TouchScreenButton.to_global(obj: TouchScreenButton, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_raw(obj.raw), local_point) }
-pub fn TouchScreenButton.get_relative_transform_to_parent<A0: IsNode>(obj: TouchScreenButton, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_raw(obj.raw), parent) }
+pub fn TouchScreenButton.set_position(obj: TouchScreenButton, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_id(obj.id), position) }
+pub fn TouchScreenButton.set_rotation(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_id(obj.id), radians) }
+pub fn TouchScreenButton.set_rotation_degrees(obj: TouchScreenButton, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn TouchScreenButton.set_skew(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_id(obj.id), radians) }
+pub fn TouchScreenButton.set_scale(obj: TouchScreenButton, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_id(obj.id), scale) }
+pub fn TouchScreenButton.get_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.get_rotation(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.get_rotation_degrees(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.get_skew(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.get_scale(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.rotate(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_id(obj.id), radians) }
+pub fn TouchScreenButton.move_local_x(obj: TouchScreenButton, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_id(obj.id), delta, scaled) }
+pub fn TouchScreenButton.move_local_y(obj: TouchScreenButton, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_id(obj.id), delta, scaled) }
+pub fn TouchScreenButton.translate(obj: TouchScreenButton, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_id(obj.id), offset) }
+pub fn TouchScreenButton.global_translate(obj: TouchScreenButton, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_id(obj.id), offset) }
+pub fn TouchScreenButton.apply_scale(obj: TouchScreenButton, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_id(obj.id), ratio) }
+pub fn TouchScreenButton.set_global_position(obj: TouchScreenButton, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_id(obj.id), position) }
+pub fn TouchScreenButton.get_global_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.set_global_rotation(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_id(obj.id), radians) }
+pub fn TouchScreenButton.set_global_rotation_degrees(obj: TouchScreenButton, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn TouchScreenButton.get_global_rotation(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.get_global_rotation_degrees(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.set_global_skew(obj: TouchScreenButton, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_id(obj.id), radians) }
+pub fn TouchScreenButton.get_global_skew(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.set_global_scale(obj: TouchScreenButton, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_id(obj.id), scale) }
+pub fn TouchScreenButton.get_global_scale(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_id(obj.id)) }
+pub fn TouchScreenButton.set_transform(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_id(obj.id), xform) }
+pub fn TouchScreenButton.set_global_transform(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_id(obj.id), xform) }
+pub fn TouchScreenButton.look_at(obj: TouchScreenButton, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_id(obj.id), point) }
+pub fn TouchScreenButton.get_angle_to(obj: TouchScreenButton, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_id(obj.id), point) }
+pub fn TouchScreenButton.to_local(obj: TouchScreenButton, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_id(obj.id), global_point) }
+pub fn TouchScreenButton.to_global(obj: TouchScreenButton, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_id(obj.id), local_point) }
+pub fn TouchScreenButton.get_relative_transform_to_parent<A0: IsNode>(obj: TouchScreenButton, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_id(obj.id), parent) }
 
 // Inherited from CanvasItem.
-pub fn TouchScreenButton.get_canvas_item(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_visible(obj: TouchScreenButton, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn TouchScreenButton.is_visible(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_visible_in_tree(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.show(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.hide(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.queue_redraw(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.move_to_front(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_as_top_level(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_set_as_top_level(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_light_mask(obj: TouchScreenButton, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn TouchScreenButton.get_light_mask(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_modulate(obj: TouchScreenButton, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn TouchScreenButton.get_modulate(obj: TouchScreenButton) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_self_modulate(obj: TouchScreenButton, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn TouchScreenButton.get_self_modulate(obj: TouchScreenButton) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_z_index(obj: TouchScreenButton, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn TouchScreenButton.get_z_index(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_z_as_relative(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_z_relative(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_y_sort_enabled(obj: TouchScreenButton, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn TouchScreenButton.is_y_sort_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_draw_behind_parent(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_draw_behind_parent_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.draw_line(obj: TouchScreenButton, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn TouchScreenButton.draw_dashed_line(obj: TouchScreenButton, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn TouchScreenButton.draw_polyline(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn TouchScreenButton.draw_polyline_colors(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn TouchScreenButton.draw_ellipse_arc(obj: TouchScreenButton, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn TouchScreenButton.draw_arc(obj: TouchScreenButton, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn TouchScreenButton.draw_multiline(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn TouchScreenButton.draw_multiline_colors(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn TouchScreenButton.draw_rect(obj: TouchScreenButton, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn TouchScreenButton.draw_circle(obj: TouchScreenButton, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn TouchScreenButton.draw_ellipse(obj: TouchScreenButton, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn TouchScreenButton.draw_texture<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn TouchScreenButton.draw_texture_rect<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn TouchScreenButton.draw_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn TouchScreenButton.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn TouchScreenButton.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn TouchScreenButton.draw_style_box<A0: IsStyleBox>(obj: TouchScreenButton, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn TouchScreenButton.draw_primitive(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn TouchScreenButton.draw_polygon(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn TouchScreenButton.draw_colored_polygon(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn TouchScreenButton.draw_string<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TouchScreenButton.draw_multiline_string<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn TouchScreenButton.draw_string_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TouchScreenButton.draw_multiline_string_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn TouchScreenButton.draw_char<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn TouchScreenButton.draw_char_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn TouchScreenButton.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: TouchScreenButton, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn TouchScreenButton.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: TouchScreenButton, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn TouchScreenButton.draw_set_transform(obj: TouchScreenButton, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn TouchScreenButton.draw_set_transform_matrix(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn TouchScreenButton.draw_animation_slice(obj: TouchScreenButton, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn TouchScreenButton.draw_end_animation(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_global_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_global_transform_with_canvas(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_viewport_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_viewport_rect(obj: TouchScreenButton) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_canvas_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_screen_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_local_mouse_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_global_mouse_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_canvas(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_canvas_layer_node(obj: TouchScreenButton) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_world_2d(obj: TouchScreenButton) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_material<A0: IsMaterial>(obj: TouchScreenButton, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn TouchScreenButton.get_material(obj: TouchScreenButton) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_instance_shader_parameter(obj: TouchScreenButton, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn TouchScreenButton.get_instance_shader_parameter(obj: TouchScreenButton, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn TouchScreenButton.set_use_parent_material(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.get_use_parent_material(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_notify_local_transform(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_local_transform_notification_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_notify_transform(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_transform_notification_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.force_update_transform(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.make_canvas_position_local(obj: TouchScreenButton, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn TouchScreenButton.make_input_local<A0: IsInputEvent>(obj: TouchScreenButton, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn TouchScreenButton.set_visibility_layer(obj: TouchScreenButton, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn TouchScreenButton.get_visibility_layer(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_visibility_layer_bit(obj: TouchScreenButton, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn TouchScreenButton.get_visibility_layer_bit(obj: TouchScreenButton, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn TouchScreenButton.set_texture_filter(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_texture_filter(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_texture_repeat(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_texture_repeat(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_clip_children_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_clip_children_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_oversampling_with_scale(obj: TouchScreenButton, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn TouchScreenButton.get_oversampling_with_scale(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn TouchScreenButton.get_canvas_item(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_visible(obj: TouchScreenButton, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn TouchScreenButton.is_visible(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.is_visible_in_tree(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.show(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.hide(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.queue_redraw(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.move_to_front(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_as_top_level(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_set_as_top_level(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_light_mask(obj: TouchScreenButton, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn TouchScreenButton.get_light_mask(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_modulate(obj: TouchScreenButton, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn TouchScreenButton.get_modulate(obj: TouchScreenButton) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_self_modulate(obj: TouchScreenButton, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn TouchScreenButton.get_self_modulate(obj: TouchScreenButton) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_z_index(obj: TouchScreenButton, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn TouchScreenButton.get_z_index(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_z_as_relative(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_z_relative(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_y_sort_enabled(obj: TouchScreenButton, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn TouchScreenButton.is_y_sort_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_draw_behind_parent(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_draw_behind_parent_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.draw_line(obj: TouchScreenButton, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn TouchScreenButton.draw_dashed_line(obj: TouchScreenButton, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn TouchScreenButton.draw_polyline(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn TouchScreenButton.draw_polyline_colors(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn TouchScreenButton.draw_ellipse_arc(obj: TouchScreenButton, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn TouchScreenButton.draw_arc(obj: TouchScreenButton, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn TouchScreenButton.draw_multiline(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn TouchScreenButton.draw_multiline_colors(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn TouchScreenButton.draw_rect(obj: TouchScreenButton, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn TouchScreenButton.draw_circle(obj: TouchScreenButton, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn TouchScreenButton.draw_ellipse(obj: TouchScreenButton, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn TouchScreenButton.draw_texture<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn TouchScreenButton.draw_texture_rect<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn TouchScreenButton.draw_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn TouchScreenButton.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn TouchScreenButton.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: TouchScreenButton, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn TouchScreenButton.draw_style_box<A0: IsStyleBox>(obj: TouchScreenButton, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn TouchScreenButton.draw_primitive(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn TouchScreenButton.draw_polygon(obj: TouchScreenButton, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn TouchScreenButton.draw_colored_polygon(obj: TouchScreenButton, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn TouchScreenButton.draw_string<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TouchScreenButton.draw_multiline_string<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TouchScreenButton.draw_string_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TouchScreenButton.draw_multiline_string_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TouchScreenButton.draw_char<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn TouchScreenButton.draw_char_outline<A0: IsFont>(obj: TouchScreenButton, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn TouchScreenButton.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: TouchScreenButton, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn TouchScreenButton.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: TouchScreenButton, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn TouchScreenButton.draw_set_transform(obj: TouchScreenButton, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn TouchScreenButton.draw_set_transform_matrix(obj: TouchScreenButton, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn TouchScreenButton.draw_animation_slice(obj: TouchScreenButton, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn TouchScreenButton.draw_end_animation(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_global_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_global_transform_with_canvas(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_viewport_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_viewport_rect(obj: TouchScreenButton) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_canvas_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_screen_transform(obj: TouchScreenButton) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_local_mouse_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_global_mouse_position(obj: TouchScreenButton) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_canvas(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_canvas_layer_node(obj: TouchScreenButton) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.get_world_2d(obj: TouchScreenButton) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_material<A0: IsMaterial>(obj: TouchScreenButton, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn TouchScreenButton.get_material(obj: TouchScreenButton) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_instance_shader_parameter(obj: TouchScreenButton, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn TouchScreenButton.get_instance_shader_parameter(obj: TouchScreenButton, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn TouchScreenButton.set_use_parent_material(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.get_use_parent_material(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_notify_local_transform(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_local_transform_notification_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_notify_transform(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_transform_notification_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.force_update_transform(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.make_canvas_position_local(obj: TouchScreenButton, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn TouchScreenButton.make_input_local<A0: IsInputEvent>(obj: TouchScreenButton, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn TouchScreenButton.set_visibility_layer(obj: TouchScreenButton, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn TouchScreenButton.get_visibility_layer(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_visibility_layer_bit(obj: TouchScreenButton, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn TouchScreenButton.get_visibility_layer_bit(obj: TouchScreenButton, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn TouchScreenButton.set_texture_filter(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_texture_filter(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_texture_repeat(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_texture_repeat(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_clip_children_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_clip_children_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn TouchScreenButton.set_oversampling_with_scale(obj: TouchScreenButton, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn TouchScreenButton.get_oversampling_with_scale(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn TouchScreenButton.add_sibling<A0: IsNode>(obj: TouchScreenButton, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn TouchScreenButton.set_name(obj: TouchScreenButton, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn TouchScreenButton.get_name(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.add_child<A0: IsNode>(obj: TouchScreenButton, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn TouchScreenButton.remove_child<A0: IsNode>(obj: TouchScreenButton, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn TouchScreenButton.reparent<A0: IsNode>(obj: TouchScreenButton, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn TouchScreenButton.get_child_count(obj: TouchScreenButton, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn TouchScreenButton.get_children(obj: TouchScreenButton, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn TouchScreenButton.get_child(obj: TouchScreenButton, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn TouchScreenButton.has_node(obj: TouchScreenButton, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn TouchScreenButton.get_node(obj: TouchScreenButton, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn TouchScreenButton.get_node_or_null(obj: TouchScreenButton, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn TouchScreenButton.get_parent(obj: TouchScreenButton) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.find_child(obj: TouchScreenButton, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn TouchScreenButton.find_children(obj: TouchScreenButton, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn TouchScreenButton.find_parent(obj: TouchScreenButton, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn TouchScreenButton.has_node_and_resource(obj: TouchScreenButton, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn TouchScreenButton.get_node_and_resource(obj: TouchScreenButton, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn TouchScreenButton.is_inside_tree(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_part_of_edited_scene(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_ancestor_of<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn TouchScreenButton.is_greater_than<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn TouchScreenButton.get_path(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_path_to<A0: IsNode>(obj: TouchScreenButton, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn TouchScreenButton.add_to_group(obj: TouchScreenButton, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn TouchScreenButton.remove_from_group(obj: TouchScreenButton, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn TouchScreenButton.is_in_group(obj: TouchScreenButton, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn TouchScreenButton.move_child<A0: IsNode>(obj: TouchScreenButton, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn TouchScreenButton.get_groups(obj: TouchScreenButton) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_owner<A0: IsNode>(obj: TouchScreenButton, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn TouchScreenButton.get_owner(obj: TouchScreenButton) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_index(obj: TouchScreenButton, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn TouchScreenButton.print_tree(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.print_tree_pretty(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_tree_string(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_tree_string_pretty(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_scene_file_path(obj: TouchScreenButton, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn TouchScreenButton.get_scene_file_path(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.propagate_notification(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn TouchScreenButton.propagate_call(obj: TouchScreenButton, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn TouchScreenButton.set_physics_process(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.get_physics_process_delta_time(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_physics_processing(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_process_delta_time(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.set_process_priority(obj: TouchScreenButton, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn TouchScreenButton.get_process_priority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_physics_process_priority(obj: TouchScreenButton, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn TouchScreenButton.get_physics_process_priority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_processing(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_processing_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_shortcut_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_processing_shortcut_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_unhandled_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_processing_unhandled_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_unhandled_key_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_processing_unhandled_key_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_process_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.can_process(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_thread_group(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_process_thread_group(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_thread_messages(obj: TouchScreenButton, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn TouchScreenButton.get_process_thread_messages(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_thread_group_order(obj: TouchScreenButton, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn TouchScreenButton.get_process_thread_group_order(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.queue_accessibility_update(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_accessibility_element(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_display_folded(obj: TouchScreenButton, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn TouchScreenButton.is_displayed_folded(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_process_internal(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_processing_internal(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_physics_process_internal(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_physics_processing_internal(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_physics_interpolation_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_physics_interpolation_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_physics_interpolated(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_physics_interpolated_and_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.reset_physics_interpolation(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_auto_translate_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn TouchScreenButton.get_auto_translate_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.can_auto_translate(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_translation_domain_inherited(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_window(obj: TouchScreenButton) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_last_exclusive_window(obj: TouchScreenButton) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_tree(obj: TouchScreenButton) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.create_tween(obj: TouchScreenButton) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.duplicate(obj: TouchScreenButton, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn TouchScreenButton.replace_by<A0: IsNode>(obj: TouchScreenButton, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn TouchScreenButton.set_scene_instance_load_placeholder(obj: TouchScreenButton, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn TouchScreenButton.get_scene_instance_load_placeholder(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_editable_instance<A0: IsNode>(obj: TouchScreenButton, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn TouchScreenButton.is_editable_instance<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn TouchScreenButton.get_viewport(obj: TouchScreenButton) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.queue_free(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.request_ready(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_node_ready(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_multiplayer_authority(obj: TouchScreenButton, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn TouchScreenButton.get_multiplayer_authority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.is_multiplayer_authority(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.get_multiplayer(obj: TouchScreenButton) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.rpc_config(obj: TouchScreenButton, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn TouchScreenButton.get_node_rpc_config(obj: TouchScreenButton) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_editor_description(obj: TouchScreenButton, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn TouchScreenButton.get_editor_description(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.set_unique_name_in_owner(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn TouchScreenButton.is_unique_name_in_owner(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.atr(obj: TouchScreenButton, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn TouchScreenButton.atr_n(obj: TouchScreenButton, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn TouchScreenButton.rpc(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn TouchScreenButton.rpc_id(obj: TouchScreenButton, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn TouchScreenButton.update_configuration_warnings(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn TouchScreenButton.call_deferred_thread_group(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn TouchScreenButton.set_deferred_thread_group(obj: TouchScreenButton, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn TouchScreenButton.notify_deferred_thread_group(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn TouchScreenButton.call_thread_safe(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn TouchScreenButton.set_thread_safe(obj: TouchScreenButton, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn TouchScreenButton.notify_thread_safe(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn TouchScreenButton.add_sibling<A0: IsNode>(obj: TouchScreenButton, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn TouchScreenButton.set_name(obj: TouchScreenButton, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn TouchScreenButton.get_name(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.add_child<A0: IsNode>(obj: TouchScreenButton, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn TouchScreenButton.remove_child<A0: IsNode>(obj: TouchScreenButton, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn TouchScreenButton.reparent<A0: IsNode>(obj: TouchScreenButton, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn TouchScreenButton.get_child_count(obj: TouchScreenButton, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn TouchScreenButton.get_children(obj: TouchScreenButton, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn TouchScreenButton.get_child(obj: TouchScreenButton, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn TouchScreenButton.has_node(obj: TouchScreenButton, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn TouchScreenButton.get_node(obj: TouchScreenButton, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn TouchScreenButton.get_node_or_null(obj: TouchScreenButton, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn TouchScreenButton.get_parent(obj: TouchScreenButton) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.find_child(obj: TouchScreenButton, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn TouchScreenButton.find_children(obj: TouchScreenButton, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn TouchScreenButton.find_parent(obj: TouchScreenButton, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn TouchScreenButton.has_node_and_resource(obj: TouchScreenButton, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn TouchScreenButton.get_node_and_resource(obj: TouchScreenButton, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn TouchScreenButton.is_inside_tree(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_part_of_edited_scene(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_ancestor_of<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn TouchScreenButton.is_greater_than<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn TouchScreenButton.get_path(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_path_to<A0: IsNode>(obj: TouchScreenButton, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn TouchScreenButton.add_to_group(obj: TouchScreenButton, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn TouchScreenButton.remove_from_group(obj: TouchScreenButton, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn TouchScreenButton.is_in_group(obj: TouchScreenButton, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn TouchScreenButton.move_child<A0: IsNode>(obj: TouchScreenButton, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn TouchScreenButton.get_groups(obj: TouchScreenButton) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_owner<A0: IsNode>(obj: TouchScreenButton, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn TouchScreenButton.get_owner(obj: TouchScreenButton) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_index(obj: TouchScreenButton, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn TouchScreenButton.print_tree(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.print_tree_pretty(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_tree_string(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_tree_string_pretty(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_scene_file_path(obj: TouchScreenButton, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn TouchScreenButton.get_scene_file_path(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.propagate_notification(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn TouchScreenButton.propagate_call(obj: TouchScreenButton, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn TouchScreenButton.set_physics_process(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.get_physics_process_delta_time(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_physics_processing(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_process_delta_time(obj: TouchScreenButton) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.set_process_priority(obj: TouchScreenButton, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn TouchScreenButton.get_process_priority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_physics_process_priority(obj: TouchScreenButton, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn TouchScreenButton.get_physics_process_priority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_processing(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_processing_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_shortcut_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_processing_shortcut_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_unhandled_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_processing_unhandled_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_unhandled_key_input(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_processing_unhandled_key_input(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_process_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.can_process(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_thread_group(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_process_thread_group(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_thread_messages(obj: TouchScreenButton, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn TouchScreenButton.get_process_thread_messages(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_thread_group_order(obj: TouchScreenButton, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn TouchScreenButton.get_process_thread_group_order(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.queue_accessibility_update(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_accessibility_element(obj: TouchScreenButton) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_display_folded(obj: TouchScreenButton, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn TouchScreenButton.is_displayed_folded(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_process_internal(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_processing_internal(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_physics_process_internal(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_physics_processing_internal(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_physics_interpolation_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_physics_interpolation_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_physics_interpolated(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_physics_interpolated_and_enabled(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.reset_physics_interpolation(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_auto_translate_mode(obj: TouchScreenButton, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn TouchScreenButton.get_auto_translate_mode(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.can_auto_translate(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_translation_domain_inherited(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_window(obj: TouchScreenButton) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_last_exclusive_window(obj: TouchScreenButton) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_tree(obj: TouchScreenButton) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.create_tween(obj: TouchScreenButton) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.duplicate(obj: TouchScreenButton, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn TouchScreenButton.replace_by<A0: IsNode>(obj: TouchScreenButton, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn TouchScreenButton.set_scene_instance_load_placeholder(obj: TouchScreenButton, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn TouchScreenButton.get_scene_instance_load_placeholder(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_editable_instance<A0: IsNode>(obj: TouchScreenButton, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn TouchScreenButton.is_editable_instance<A0: IsNode>(obj: TouchScreenButton, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn TouchScreenButton.get_viewport(obj: TouchScreenButton) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.queue_free(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.request_ready(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_node_ready(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_multiplayer_authority(obj: TouchScreenButton, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn TouchScreenButton.get_multiplayer_authority(obj: TouchScreenButton) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.is_multiplayer_authority(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.get_multiplayer(obj: TouchScreenButton) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.rpc_config(obj: TouchScreenButton, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn TouchScreenButton.get_node_rpc_config(obj: TouchScreenButton) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_editor_description(obj: TouchScreenButton, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn TouchScreenButton.get_editor_description(obj: TouchScreenButton) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.set_unique_name_in_owner(obj: TouchScreenButton, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn TouchScreenButton.is_unique_name_in_owner(obj: TouchScreenButton) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.atr(obj: TouchScreenButton, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn TouchScreenButton.atr_n(obj: TouchScreenButton, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn TouchScreenButton.rpc(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn TouchScreenButton.rpc_id(obj: TouchScreenButton, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn TouchScreenButton.update_configuration_warnings(obj: TouchScreenButton) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn TouchScreenButton.call_deferred_thread_group(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn TouchScreenButton.set_deferred_thread_group(obj: TouchScreenButton, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn TouchScreenButton.notify_deferred_thread_group(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn TouchScreenButton.call_thread_safe(obj: TouchScreenButton, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn TouchScreenButton.set_thread_safe(obj: TouchScreenButton, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn TouchScreenButton.notify_thread_safe(obj: TouchScreenButton, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

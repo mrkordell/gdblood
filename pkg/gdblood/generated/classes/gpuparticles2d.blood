@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GPUParticles2D` (inherits `Node2D`).
 @derive(Copy)
 pub struct GPUParticles2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GPUPARTICLES2D: str = "GPUParticles2D"
 
-pub fn GPUParticles2D.from_raw(raw: std.ffi.MutPtr<u8>) -> GPUParticles2D { GPUParticles2D { raw } }
+pub fn GPUParticles2D.from_id(id: u64) -> GPUParticles2D { GPUParticles2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GPUParticles2D.none() -> GPUParticles2D { GPUParticles2D { raw: std.ffi.MutPtr.null() } }
-pub fn GPUParticles2D.is_null(obj: GPUParticles2D) -> bool { obj.raw.is_null() }
-pub fn GPUParticles2D.as_gd(obj: GPUParticles2D) -> Gd<GPUParticles2D> { Gd.from_raw(obj.raw) }
-pub fn GPUParticles2D.from_gd(handle: Gd<GPUParticles2D>) -> GPUParticles2D { GPUParticles2D { raw: handle.raw } }
+pub fn GPUParticles2D.none() -> GPUParticles2D { GPUParticles2D { id: 0 } }
+pub fn GPUParticles2D.is_null(obj: GPUParticles2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GPUParticles2D.is_alive(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GPUParticles2D.as_gd(obj: GPUParticles2D) -> Gd<GPUParticles2D> { Gd.from_id(obj.id) }
+pub fn GPUParticles2D.from_gd(handle: Gd<GPUParticles2D>) -> GPUParticles2D { GPUParticles2D { id: handle.id } }
 pub fn GPUParticles2D.new() -> GPUParticles2D needs { gdblood_sys.GdExtensionDispatch } {
-    GPUParticles2D.from_raw(construct_raw("GPUParticles2D"))
+    GPUParticles2D.from_id(construct_id("GPUParticles2D"))
 }
 /// Returns the object as `GPUParticles2D` if it is one.
 pub fn GPUParticles2D.downcast(obj: Object) -> Option<GPUParticles2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GPUParticles2D") { .Some(GPUParticles2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GPUParticles2D") { .Some(GPUParticles2D { id: obj.id }) } else { .None }
 }
-pub fn GPUParticles2D.as_node2d(obj: GPUParticles2D) -> Node2D { Node2D { raw: obj.raw } }
-pub fn GPUParticles2D.as_canvas_item(obj: GPUParticles2D) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn GPUParticles2D.as_node(obj: GPUParticles2D) -> Node { Node { raw: obj.raw } }
-pub fn GPUParticles2D.as_object(obj: GPUParticles2D) -> Object { Object { raw: obj.raw } }
+pub fn GPUParticles2D.as_node2d(obj: GPUParticles2D) -> Node2D { Node2D { id: obj.id } }
+pub fn GPUParticles2D.as_canvas_item(obj: GPUParticles2D) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn GPUParticles2D.as_node(obj: GPUParticles2D) -> Node { Node { id: obj.id } }
+pub fn GPUParticles2D.as_object(obj: GPUParticles2D) -> Object { Object { id: obj.id } }
 
 impl IsNode for GPUParticles2D { fn to_node(x: GPUParticles2D) -> Node { GPUParticles2D.as_node(x) } }
 impl IsObject for GPUParticles2D { fn to_object(x: GPUParticles2D) -> Object { GPUParticles2D.as_object(x) } }
 impl GodotType for GPUParticles2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GPUParticles2D" }
-    fn to_variant(x: GPUParticles2D) -> Variant { .Object(GPUParticles2D.as_object(x)) }
+    fn to_variant(move x: GPUParticles2D) -> Variant { .Object(GPUParticles2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GPUParticles2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GPUParticles2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GPUParticles2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -51,188 +56,184 @@ pub const GPUPARTICLES2D_EMIT_FLAG_CUSTOM: i64 = 16
 pub const SIGNAL_GPUPARTICLES2D_FINISHED: str = "finished"
 pub fn GPUParticles2D.set_emitting(obj: GPUParticles2D, emitting: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_emitting").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if emitting { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if emitting { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_amount(obj: GPUParticles2D, amount: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_amount").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), amount)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, amount)
 }
 pub fn GPUParticles2D.set_lifetime(obj: GPUParticles2D, secs: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_lifetime").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), secs)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, secs)
 }
 pub fn GPUParticles2D.set_one_shot(obj: GPUParticles2D, secs: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_one_shot").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if secs { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if secs { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_pre_process_time(obj: GPUParticles2D, secs: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_pre_process_time").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), secs)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, secs)
 }
 pub fn GPUParticles2D.set_explosiveness_ratio(obj: GPUParticles2D, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_explosiveness_ratio").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), ratio)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ratio)
 }
 pub fn GPUParticles2D.set_randomness_ratio(obj: GPUParticles2D, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_randomness_ratio").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), ratio)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ratio)
 }
 pub fn GPUParticles2D.set_visibility_rect(obj: GPUParticles2D, visibility_rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_visibility_rect").view_of(), 2046264180)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(visibility_rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GPUParticles2D.set_use_local_coordinates(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_use_local_coordinates").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_fixed_fps(obj: GPUParticles2D, fps: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_fixed_fps").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), fps)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, fps)
 }
 pub fn GPUParticles2D.set_fractional_delta(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_fractional_delta").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_interpolate(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_interpolate").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enable { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_process_material<A0: IsMaterial>(obj: GPUParticles2D, material: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _material = IsMaterial.to_material(material)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_process_material").view_of(), 2757459619)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_material.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _material.id)
 }
 pub fn GPUParticles2D.set_speed_scale(obj: GPUParticles2D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_speed_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), scale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
 }
 pub fn GPUParticles2D.set_collision_base_size(obj: GPUParticles2D, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_collision_base_size").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), size)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size)
 }
 pub fn GPUParticles2D.set_interp_to_end(obj: GPUParticles2D, interp: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_interp_to_end").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), interp)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, interp)
 }
 pub fn GPUParticles2D.request_particles_process(obj: GPUParticles2D, process_time: f64, process_time_residual: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("request_particles_process").view_of(), 2019720106)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(process_time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(process_time_residual)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GPUParticles2D.is_emitting(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("is_emitting").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_amount(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_amount").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_lifetime(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_lifetime").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_one_shot(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_one_shot").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_pre_process_time(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_pre_process_time").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_explosiveness_ratio(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_explosiveness_ratio").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_randomness_ratio(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_randomness_ratio").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_visibility_rect(obj: GPUParticles2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_visibility_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn GPUParticles2D.get_use_local_coordinates(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_use_local_coordinates").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_fixed_fps(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_fixed_fps").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_fractional_delta(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_fractional_delta").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_interpolate(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_interpolate").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_process_material(obj: GPUParticles2D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_process_material").view_of(), 5934680)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Material.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Material.from_id(_id), _id)) }
 }
 pub fn GPUParticles2D.get_speed_scale(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_speed_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_collision_base_size(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_collision_base_size").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.get_interp_to_end(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_interp_to_end").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.set_draw_order(obj: GPUParticles2D, order: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_draw_order").view_of(), 1939677959)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), order)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, order)
 }
 pub fn GPUParticles2D.get_draw_order(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_draw_order").view_of(), 941479095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.set_texture<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn GPUParticles2D.get_texture(obj: GPUParticles2D) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_texture").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn GPUParticles2D.capture_rect(obj: GPUParticles2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("capture_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn GPUParticles2D.restart(obj: GPUParticles2D, keep_seed: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("restart").view_of(), 107499316)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if keep_seed { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if keep_seed { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_sub_emitter(obj: GPUParticles2D, path: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_sub_emitter").view_of(), 1348162250)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn GPUParticles2D.get_sub_emitter(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_sub_emitter").view_of(), 4075236667)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(22)
     let _value = read_variant_str(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -240,7 +241,7 @@ pub fn GPUParticles2D.get_sub_emitter(obj: GPUParticles2D) -> str needs { gdbloo
 }
 pub fn GPUParticles2D.emit_particle(obj: GPUParticles2D, xform: Transform2D, velocity: Vector2, color: Color, custom: Color, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("emit_particle").view_of(), 2179202058)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_transform2d(xform)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     gdblood_sys.GdExtensionDispatch.ptrcall_push_vec2(velocity.x, velocity.y)
@@ -251,64 +252,64 @@ pub fn GPUParticles2D.emit_particle(obj: GPUParticles2D, xform: Transform2D, vel
 }
 pub fn GPUParticles2D.set_trail_enabled(obj: GPUParticles2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_trail_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn GPUParticles2D.set_trail_lifetime(obj: GPUParticles2D, secs: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_trail_lifetime").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), secs)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, secs)
 }
 pub fn GPUParticles2D.is_trail_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("is_trail_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.get_trail_lifetime(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_trail_lifetime").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.set_trail_sections(obj: GPUParticles2D, sections: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_trail_sections").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), sections)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, sections)
 }
 pub fn GPUParticles2D.get_trail_sections(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_trail_sections").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.set_trail_section_subdivisions(obj: GPUParticles2D, subdivisions: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_trail_section_subdivisions").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), subdivisions)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, subdivisions)
 }
 pub fn GPUParticles2D.get_trail_section_subdivisions(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_trail_section_subdivisions").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.convert_from_particles<A0: IsNode>(obj: GPUParticles2D, particles: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _particles = IsNode.to_node(particles)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("convert_from_particles").view_of(), 1078189570)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_particles.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _particles.id)
 }
 pub fn GPUParticles2D.set_amount_ratio(obj: GPUParticles2D, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_amount_ratio").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), ratio)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ratio)
 }
 pub fn GPUParticles2D.get_amount_ratio(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_amount_ratio").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn GPUParticles2D.set_use_fixed_seed(obj: GPUParticles2D, use_fixed_seed: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_use_fixed_seed").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if use_fixed_seed { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if use_fixed_seed { 1 } else { 0 })
 }
 pub fn GPUParticles2D.get_use_fixed_seed(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_use_fixed_seed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GPUParticles2D.set_seed(obj: GPUParticles2D, seed: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("set_seed").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), seed)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, seed)
 }
 pub fn GPUParticles2D.get_seed(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GPUParticles2D").view_of(), std.bytes.of_str("get_seed").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `finished()`.
 pub fn GPUParticles2D.on_finished<T: Class + std.Storable + std.Portable>(obj: GPUParticles2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GPUParticles2D.as_object(obj), "GPUParticles2D", "finished", me, handler.name, flags) }
@@ -329,252 +330,252 @@ pub fn GPUParticles2D.on_editor_description_changed<T: Class + std.Storable + st
 pub fn GPUParticles2D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: GPUParticles2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GPUParticles2D.as_object(obj), "GPUParticles2D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Node2D.
-pub fn GPUParticles2D.set_position(obj: GPUParticles2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_raw(obj.raw), position) }
-pub fn GPUParticles2D.set_rotation(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn GPUParticles2D.set_rotation_degrees(obj: GPUParticles2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn GPUParticles2D.set_skew(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn GPUParticles2D.set_scale(obj: GPUParticles2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn GPUParticles2D.get_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_rotation(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_rotation_degrees(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_skew(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_scale(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.rotate(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_raw(obj.raw), radians) }
-pub fn GPUParticles2D.move_local_x(obj: GPUParticles2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn GPUParticles2D.move_local_y(obj: GPUParticles2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_raw(obj.raw), delta, scaled) }
-pub fn GPUParticles2D.translate(obj: GPUParticles2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_raw(obj.raw), offset) }
-pub fn GPUParticles2D.global_translate(obj: GPUParticles2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_raw(obj.raw), offset) }
-pub fn GPUParticles2D.apply_scale(obj: GPUParticles2D, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_raw(obj.raw), ratio) }
-pub fn GPUParticles2D.set_global_position(obj: GPUParticles2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_raw(obj.raw), position) }
-pub fn GPUParticles2D.get_global_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_global_rotation(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_raw(obj.raw), radians) }
-pub fn GPUParticles2D.set_global_rotation_degrees(obj: GPUParticles2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_raw(obj.raw), degrees) }
-pub fn GPUParticles2D.get_global_rotation(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_global_rotation_degrees(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_global_skew(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_raw(obj.raw), radians) }
-pub fn GPUParticles2D.get_global_skew(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_global_scale(obj: GPUParticles2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_raw(obj.raw), scale) }
-pub fn GPUParticles2D.get_global_scale(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_transform(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn GPUParticles2D.set_global_transform(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_raw(obj.raw), xform) }
-pub fn GPUParticles2D.look_at(obj: GPUParticles2D, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_raw(obj.raw), point) }
-pub fn GPUParticles2D.get_angle_to(obj: GPUParticles2D, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_raw(obj.raw), point) }
-pub fn GPUParticles2D.to_local(obj: GPUParticles2D, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_raw(obj.raw), global_point) }
-pub fn GPUParticles2D.to_global(obj: GPUParticles2D, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_raw(obj.raw), local_point) }
-pub fn GPUParticles2D.get_relative_transform_to_parent<A0: IsNode>(obj: GPUParticles2D, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_raw(obj.raw), parent) }
+pub fn GPUParticles2D.set_position(obj: GPUParticles2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_position(Node2D.from_id(obj.id), position) }
+pub fn GPUParticles2D.set_rotation(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation(Node2D.from_id(obj.id), radians) }
+pub fn GPUParticles2D.set_rotation_degrees(obj: GPUParticles2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn GPUParticles2D.set_skew(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_skew(Node2D.from_id(obj.id), radians) }
+pub fn GPUParticles2D.set_scale(obj: GPUParticles2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_scale(Node2D.from_id(obj.id), scale) }
+pub fn GPUParticles2D.get_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_position(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.get_rotation(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.get_rotation_degrees(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.get_skew(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_skew(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.get_scale(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_scale(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.rotate(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.rotate(Node2D.from_id(obj.id), radians) }
+pub fn GPUParticles2D.move_local_x(obj: GPUParticles2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_x(Node2D.from_id(obj.id), delta, scaled) }
+pub fn GPUParticles2D.move_local_y(obj: GPUParticles2D, delta: f64, scaled: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node2D.move_local_y(Node2D.from_id(obj.id), delta, scaled) }
+pub fn GPUParticles2D.translate(obj: GPUParticles2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.translate(Node2D.from_id(obj.id), offset) }
+pub fn GPUParticles2D.global_translate(obj: GPUParticles2D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.global_translate(Node2D.from_id(obj.id), offset) }
+pub fn GPUParticles2D.apply_scale(obj: GPUParticles2D, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.apply_scale(Node2D.from_id(obj.id), ratio) }
+pub fn GPUParticles2D.set_global_position(obj: GPUParticles2D, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_position(Node2D.from_id(obj.id), position) }
+pub fn GPUParticles2D.get_global_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_position(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.set_global_rotation(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation(Node2D.from_id(obj.id), radians) }
+pub fn GPUParticles2D.set_global_rotation_degrees(obj: GPUParticles2D, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_rotation_degrees(Node2D.from_id(obj.id), degrees) }
+pub fn GPUParticles2D.get_global_rotation(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.get_global_rotation_degrees(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_rotation_degrees(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.set_global_skew(obj: GPUParticles2D, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_skew(Node2D.from_id(obj.id), radians) }
+pub fn GPUParticles2D.get_global_skew(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_skew(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.set_global_scale(obj: GPUParticles2D, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_scale(Node2D.from_id(obj.id), scale) }
+pub fn GPUParticles2D.get_global_scale(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_global_scale(Node2D.from_id(obj.id)) }
+pub fn GPUParticles2D.set_transform(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_transform(Node2D.from_id(obj.id), xform) }
+pub fn GPUParticles2D.set_global_transform(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { Node2D.set_global_transform(Node2D.from_id(obj.id), xform) }
+pub fn GPUParticles2D.look_at(obj: GPUParticles2D, point: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Node2D.look_at(Node2D.from_id(obj.id), point) }
+pub fn GPUParticles2D.get_angle_to(obj: GPUParticles2D, point: Vector2) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_angle_to(Node2D.from_id(obj.id), point) }
+pub fn GPUParticles2D.to_local(obj: GPUParticles2D, global_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_local(Node2D.from_id(obj.id), global_point) }
+pub fn GPUParticles2D.to_global(obj: GPUParticles2D, local_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Node2D.to_global(Node2D.from_id(obj.id), local_point) }
+pub fn GPUParticles2D.get_relative_transform_to_parent<A0: IsNode>(obj: GPUParticles2D, parent: A0) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { Node2D.get_relative_transform_to_parent(Node2D.from_id(obj.id), parent) }
 
 // Inherited from CanvasItem.
-pub fn GPUParticles2D.get_canvas_item(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_visible(obj: GPUParticles2D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn GPUParticles2D.is_visible(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_visible_in_tree(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.show(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.hide(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.queue_redraw(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.move_to_front(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_as_top_level(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_set_as_top_level(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_light_mask(obj: GPUParticles2D, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn GPUParticles2D.get_light_mask(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_modulate(obj: GPUParticles2D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn GPUParticles2D.get_modulate(obj: GPUParticles2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_self_modulate(obj: GPUParticles2D, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn GPUParticles2D.get_self_modulate(obj: GPUParticles2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_z_index(obj: GPUParticles2D, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn GPUParticles2D.get_z_index(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_z_as_relative(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_z_relative(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_y_sort_enabled(obj: GPUParticles2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GPUParticles2D.is_y_sort_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_draw_behind_parent(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_draw_behind_parent_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.draw_line(obj: GPUParticles2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn GPUParticles2D.draw_dashed_line(obj: GPUParticles2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn GPUParticles2D.draw_polyline(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GPUParticles2D.draw_polyline_colors(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GPUParticles2D.draw_ellipse_arc(obj: GPUParticles2D, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GPUParticles2D.draw_arc(obj: GPUParticles2D, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn GPUParticles2D.draw_multiline(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn GPUParticles2D.draw_multiline_colors(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn GPUParticles2D.draw_rect(obj: GPUParticles2D, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn GPUParticles2D.draw_circle(obj: GPUParticles2D, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn GPUParticles2D.draw_ellipse(obj: GPUParticles2D, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn GPUParticles2D.draw_texture<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn GPUParticles2D.draw_texture_rect<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn GPUParticles2D.draw_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn GPUParticles2D.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn GPUParticles2D.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn GPUParticles2D.draw_style_box<A0: IsStyleBox>(obj: GPUParticles2D, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn GPUParticles2D.draw_primitive(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GPUParticles2D.draw_polygon(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn GPUParticles2D.draw_colored_polygon(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn GPUParticles2D.draw_string<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GPUParticles2D.draw_multiline_string<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GPUParticles2D.draw_string_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn GPUParticles2D.draw_multiline_string_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn GPUParticles2D.draw_char<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn GPUParticles2D.draw_char_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn GPUParticles2D.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GPUParticles2D, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn GPUParticles2D.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GPUParticles2D, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn GPUParticles2D.draw_set_transform(obj: GPUParticles2D, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn GPUParticles2D.draw_set_transform_matrix(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn GPUParticles2D.draw_animation_slice(obj: GPUParticles2D, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn GPUParticles2D.draw_end_animation(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_global_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_global_transform_with_canvas(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_viewport_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_viewport_rect(obj: GPUParticles2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_canvas_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_screen_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_local_mouse_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_global_mouse_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_canvas(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_canvas_layer_node(obj: GPUParticles2D) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_world_2d(obj: GPUParticles2D) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_material<A0: IsMaterial>(obj: GPUParticles2D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn GPUParticles2D.get_material(obj: GPUParticles2D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_instance_shader_parameter(obj: GPUParticles2D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn GPUParticles2D.get_instance_shader_parameter(obj: GPUParticles2D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn GPUParticles2D.set_use_parent_material(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.get_use_parent_material(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_notify_local_transform(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_local_transform_notification_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_notify_transform(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_transform_notification_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.force_update_transform(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.make_canvas_position_local(obj: GPUParticles2D, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn GPUParticles2D.make_input_local<A0: IsInputEvent>(obj: GPUParticles2D, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn GPUParticles2D.set_visibility_layer(obj: GPUParticles2D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GPUParticles2D.get_visibility_layer(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_visibility_layer_bit(obj: GPUParticles2D, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn GPUParticles2D.get_visibility_layer_bit(obj: GPUParticles2D, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn GPUParticles2D.set_texture_filter(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_texture_filter(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_texture_repeat(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_texture_repeat(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_clip_children_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_clip_children_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_oversampling_with_scale(obj: GPUParticles2D, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn GPUParticles2D.get_oversampling_with_scale(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn GPUParticles2D.get_canvas_item(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_visible(obj: GPUParticles2D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn GPUParticles2D.is_visible(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.is_visible_in_tree(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.show(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.hide(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.queue_redraw(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.move_to_front(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_as_top_level(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_set_as_top_level(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_light_mask(obj: GPUParticles2D, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn GPUParticles2D.get_light_mask(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_modulate(obj: GPUParticles2D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn GPUParticles2D.get_modulate(obj: GPUParticles2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_self_modulate(obj: GPUParticles2D, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn GPUParticles2D.get_self_modulate(obj: GPUParticles2D) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_z_index(obj: GPUParticles2D, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn GPUParticles2D.get_z_index(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_z_as_relative(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_z_relative(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_y_sort_enabled(obj: GPUParticles2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn GPUParticles2D.is_y_sort_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_draw_behind_parent(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_draw_behind_parent_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.draw_line(obj: GPUParticles2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn GPUParticles2D.draw_dashed_line(obj: GPUParticles2D, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn GPUParticles2D.draw_polyline(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GPUParticles2D.draw_polyline_colors(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GPUParticles2D.draw_ellipse_arc(obj: GPUParticles2D, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GPUParticles2D.draw_arc(obj: GPUParticles2D, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn GPUParticles2D.draw_multiline(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn GPUParticles2D.draw_multiline_colors(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn GPUParticles2D.draw_rect(obj: GPUParticles2D, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn GPUParticles2D.draw_circle(obj: GPUParticles2D, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn GPUParticles2D.draw_ellipse(obj: GPUParticles2D, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn GPUParticles2D.draw_texture<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn GPUParticles2D.draw_texture_rect<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn GPUParticles2D.draw_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn GPUParticles2D.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn GPUParticles2D.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: GPUParticles2D, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn GPUParticles2D.draw_style_box<A0: IsStyleBox>(obj: GPUParticles2D, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn GPUParticles2D.draw_primitive(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GPUParticles2D.draw_polygon(obj: GPUParticles2D, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn GPUParticles2D.draw_colored_polygon(obj: GPUParticles2D, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn GPUParticles2D.draw_string<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GPUParticles2D.draw_multiline_string<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GPUParticles2D.draw_string_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn GPUParticles2D.draw_multiline_string_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn GPUParticles2D.draw_char<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn GPUParticles2D.draw_char_outline<A0: IsFont>(obj: GPUParticles2D, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn GPUParticles2D.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: GPUParticles2D, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn GPUParticles2D.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: GPUParticles2D, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn GPUParticles2D.draw_set_transform(obj: GPUParticles2D, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn GPUParticles2D.draw_set_transform_matrix(obj: GPUParticles2D, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn GPUParticles2D.draw_animation_slice(obj: GPUParticles2D, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn GPUParticles2D.draw_end_animation(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_global_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_global_transform_with_canvas(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_viewport_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_viewport_rect(obj: GPUParticles2D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_canvas_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_screen_transform(obj: GPUParticles2D) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_local_mouse_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_global_mouse_position(obj: GPUParticles2D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_canvas(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_canvas_layer_node(obj: GPUParticles2D) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.get_world_2d(obj: GPUParticles2D) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_material<A0: IsMaterial>(obj: GPUParticles2D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn GPUParticles2D.get_material(obj: GPUParticles2D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_instance_shader_parameter(obj: GPUParticles2D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn GPUParticles2D.get_instance_shader_parameter(obj: GPUParticles2D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn GPUParticles2D.set_use_parent_material(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.get_use_parent_material(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_notify_local_transform(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_local_transform_notification_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_notify_transform(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_transform_notification_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.force_update_transform(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.make_canvas_position_local(obj: GPUParticles2D, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn GPUParticles2D.make_input_local<A0: IsInputEvent>(obj: GPUParticles2D, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn GPUParticles2D.set_visibility_layer(obj: GPUParticles2D, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GPUParticles2D.get_visibility_layer(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_visibility_layer_bit(obj: GPUParticles2D, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn GPUParticles2D.get_visibility_layer_bit(obj: GPUParticles2D, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn GPUParticles2D.set_texture_filter(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_texture_filter(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_texture_repeat(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_texture_repeat(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_clip_children_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_clip_children_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn GPUParticles2D.set_oversampling_with_scale(obj: GPUParticles2D, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn GPUParticles2D.get_oversampling_with_scale(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn GPUParticles2D.add_sibling<A0: IsNode>(obj: GPUParticles2D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn GPUParticles2D.set_name(obj: GPUParticles2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn GPUParticles2D.get_name(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.add_child<A0: IsNode>(obj: GPUParticles2D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn GPUParticles2D.remove_child<A0: IsNode>(obj: GPUParticles2D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn GPUParticles2D.reparent<A0: IsNode>(obj: GPUParticles2D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn GPUParticles2D.get_child_count(obj: GPUParticles2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn GPUParticles2D.get_children(obj: GPUParticles2D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn GPUParticles2D.get_child(obj: GPUParticles2D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn GPUParticles2D.has_node(obj: GPUParticles2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn GPUParticles2D.get_node(obj: GPUParticles2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn GPUParticles2D.get_node_or_null(obj: GPUParticles2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn GPUParticles2D.get_parent(obj: GPUParticles2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.find_child(obj: GPUParticles2D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn GPUParticles2D.find_children(obj: GPUParticles2D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn GPUParticles2D.find_parent(obj: GPUParticles2D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn GPUParticles2D.has_node_and_resource(obj: GPUParticles2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GPUParticles2D.get_node_and_resource(obj: GPUParticles2D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn GPUParticles2D.is_inside_tree(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_part_of_edited_scene(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_ancestor_of<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn GPUParticles2D.is_greater_than<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn GPUParticles2D.get_path(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_path_to<A0: IsNode>(obj: GPUParticles2D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn GPUParticles2D.add_to_group(obj: GPUParticles2D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn GPUParticles2D.remove_from_group(obj: GPUParticles2D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn GPUParticles2D.is_in_group(obj: GPUParticles2D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn GPUParticles2D.move_child<A0: IsNode>(obj: GPUParticles2D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn GPUParticles2D.get_groups(obj: GPUParticles2D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_owner<A0: IsNode>(obj: GPUParticles2D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn GPUParticles2D.get_owner(obj: GPUParticles2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_index(obj: GPUParticles2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn GPUParticles2D.print_tree(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.print_tree_pretty(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_tree_string(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_tree_string_pretty(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_scene_file_path(obj: GPUParticles2D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn GPUParticles2D.get_scene_file_path(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.propagate_notification(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn GPUParticles2D.propagate_call(obj: GPUParticles2D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn GPUParticles2D.set_physics_process(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.get_physics_process_delta_time(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_physics_processing(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_process_delta_time(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.set_process_priority(obj: GPUParticles2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GPUParticles2D.get_process_priority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_physics_process_priority(obj: GPUParticles2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn GPUParticles2D.get_physics_process_priority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_processing(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_processing_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_shortcut_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_processing_shortcut_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_unhandled_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_processing_unhandled_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_unhandled_key_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_processing_unhandled_key_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_process_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.can_process(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_thread_group(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_process_thread_group(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_thread_messages(obj: GPUParticles2D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn GPUParticles2D.get_process_thread_messages(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_thread_group_order(obj: GPUParticles2D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn GPUParticles2D.get_process_thread_group_order(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.queue_accessibility_update(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_accessibility_element(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_display_folded(obj: GPUParticles2D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn GPUParticles2D.is_displayed_folded(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_process_internal(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_processing_internal(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_physics_process_internal(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_physics_processing_internal(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_physics_interpolation_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_physics_interpolation_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_physics_interpolated(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_physics_interpolated_and_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.reset_physics_interpolation(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_auto_translate_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn GPUParticles2D.get_auto_translate_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.can_auto_translate(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_translation_domain_inherited(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_window(obj: GPUParticles2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_last_exclusive_window(obj: GPUParticles2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_tree(obj: GPUParticles2D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.create_tween(obj: GPUParticles2D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.duplicate(obj: GPUParticles2D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn GPUParticles2D.replace_by<A0: IsNode>(obj: GPUParticles2D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn GPUParticles2D.set_scene_instance_load_placeholder(obj: GPUParticles2D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn GPUParticles2D.get_scene_instance_load_placeholder(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_editable_instance<A0: IsNode>(obj: GPUParticles2D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn GPUParticles2D.is_editable_instance<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn GPUParticles2D.get_viewport(obj: GPUParticles2D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.queue_free(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.request_ready(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_node_ready(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_multiplayer_authority(obj: GPUParticles2D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn GPUParticles2D.get_multiplayer_authority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.is_multiplayer_authority(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.get_multiplayer(obj: GPUParticles2D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.rpc_config(obj: GPUParticles2D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn GPUParticles2D.get_node_rpc_config(obj: GPUParticles2D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_editor_description(obj: GPUParticles2D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn GPUParticles2D.get_editor_description(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.set_unique_name_in_owner(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn GPUParticles2D.is_unique_name_in_owner(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.atr(obj: GPUParticles2D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn GPUParticles2D.atr_n(obj: GPUParticles2D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn GPUParticles2D.rpc(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn GPUParticles2D.rpc_id(obj: GPUParticles2D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn GPUParticles2D.update_configuration_warnings(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn GPUParticles2D.call_deferred_thread_group(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn GPUParticles2D.set_deferred_thread_group(obj: GPUParticles2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn GPUParticles2D.notify_deferred_thread_group(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn GPUParticles2D.call_thread_safe(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn GPUParticles2D.set_thread_safe(obj: GPUParticles2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn GPUParticles2D.notify_thread_safe(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn GPUParticles2D.add_sibling<A0: IsNode>(obj: GPUParticles2D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn GPUParticles2D.set_name(obj: GPUParticles2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn GPUParticles2D.get_name(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.add_child<A0: IsNode>(obj: GPUParticles2D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn GPUParticles2D.remove_child<A0: IsNode>(obj: GPUParticles2D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn GPUParticles2D.reparent<A0: IsNode>(obj: GPUParticles2D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn GPUParticles2D.get_child_count(obj: GPUParticles2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn GPUParticles2D.get_children(obj: GPUParticles2D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn GPUParticles2D.get_child(obj: GPUParticles2D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn GPUParticles2D.has_node(obj: GPUParticles2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn GPUParticles2D.get_node(obj: GPUParticles2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn GPUParticles2D.get_node_or_null(obj: GPUParticles2D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn GPUParticles2D.get_parent(obj: GPUParticles2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.find_child(obj: GPUParticles2D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn GPUParticles2D.find_children(obj: GPUParticles2D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn GPUParticles2D.find_parent(obj: GPUParticles2D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn GPUParticles2D.has_node_and_resource(obj: GPUParticles2D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GPUParticles2D.get_node_and_resource(obj: GPUParticles2D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn GPUParticles2D.is_inside_tree(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_part_of_edited_scene(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_ancestor_of<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn GPUParticles2D.is_greater_than<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn GPUParticles2D.get_path(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_path_to<A0: IsNode>(obj: GPUParticles2D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn GPUParticles2D.add_to_group(obj: GPUParticles2D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn GPUParticles2D.remove_from_group(obj: GPUParticles2D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn GPUParticles2D.is_in_group(obj: GPUParticles2D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn GPUParticles2D.move_child<A0: IsNode>(obj: GPUParticles2D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn GPUParticles2D.get_groups(obj: GPUParticles2D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_owner<A0: IsNode>(obj: GPUParticles2D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn GPUParticles2D.get_owner(obj: GPUParticles2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_index(obj: GPUParticles2D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn GPUParticles2D.print_tree(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.print_tree_pretty(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_tree_string(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_tree_string_pretty(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_scene_file_path(obj: GPUParticles2D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn GPUParticles2D.get_scene_file_path(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.propagate_notification(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn GPUParticles2D.propagate_call(obj: GPUParticles2D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn GPUParticles2D.set_physics_process(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.get_physics_process_delta_time(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_physics_processing(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_process_delta_time(obj: GPUParticles2D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.set_process_priority(obj: GPUParticles2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn GPUParticles2D.get_process_priority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_physics_process_priority(obj: GPUParticles2D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn GPUParticles2D.get_physics_process_priority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_processing(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_processing_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_shortcut_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_processing_shortcut_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_unhandled_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_processing_unhandled_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_unhandled_key_input(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_processing_unhandled_key_input(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_process_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.can_process(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_thread_group(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_process_thread_group(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_thread_messages(obj: GPUParticles2D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn GPUParticles2D.get_process_thread_messages(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_thread_group_order(obj: GPUParticles2D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn GPUParticles2D.get_process_thread_group_order(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.queue_accessibility_update(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_accessibility_element(obj: GPUParticles2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_display_folded(obj: GPUParticles2D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn GPUParticles2D.is_displayed_folded(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_process_internal(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_processing_internal(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_physics_process_internal(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_physics_processing_internal(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_physics_interpolation_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_physics_interpolation_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_physics_interpolated(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_physics_interpolated_and_enabled(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.reset_physics_interpolation(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_auto_translate_mode(obj: GPUParticles2D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn GPUParticles2D.get_auto_translate_mode(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.can_auto_translate(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_translation_domain_inherited(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_window(obj: GPUParticles2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_last_exclusive_window(obj: GPUParticles2D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_tree(obj: GPUParticles2D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.create_tween(obj: GPUParticles2D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.duplicate(obj: GPUParticles2D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn GPUParticles2D.replace_by<A0: IsNode>(obj: GPUParticles2D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn GPUParticles2D.set_scene_instance_load_placeholder(obj: GPUParticles2D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn GPUParticles2D.get_scene_instance_load_placeholder(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_editable_instance<A0: IsNode>(obj: GPUParticles2D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn GPUParticles2D.is_editable_instance<A0: IsNode>(obj: GPUParticles2D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn GPUParticles2D.get_viewport(obj: GPUParticles2D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.queue_free(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.request_ready(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_node_ready(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_multiplayer_authority(obj: GPUParticles2D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn GPUParticles2D.get_multiplayer_authority(obj: GPUParticles2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.is_multiplayer_authority(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.get_multiplayer(obj: GPUParticles2D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.rpc_config(obj: GPUParticles2D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn GPUParticles2D.get_node_rpc_config(obj: GPUParticles2D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_editor_description(obj: GPUParticles2D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn GPUParticles2D.get_editor_description(obj: GPUParticles2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.set_unique_name_in_owner(obj: GPUParticles2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn GPUParticles2D.is_unique_name_in_owner(obj: GPUParticles2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.atr(obj: GPUParticles2D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn GPUParticles2D.atr_n(obj: GPUParticles2D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn GPUParticles2D.rpc(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn GPUParticles2D.rpc_id(obj: GPUParticles2D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn GPUParticles2D.update_configuration_warnings(obj: GPUParticles2D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn GPUParticles2D.call_deferred_thread_group(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn GPUParticles2D.set_deferred_thread_group(obj: GPUParticles2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn GPUParticles2D.notify_deferred_thread_group(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn GPUParticles2D.call_thread_safe(obj: GPUParticles2D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn GPUParticles2D.set_thread_safe(obj: GPUParticles2D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn GPUParticles2D.notify_thread_safe(obj: GPUParticles2D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

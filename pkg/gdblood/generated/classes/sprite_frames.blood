@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SpriteFrames` (inherits `Resource`).
 @derive(Copy)
 pub struct SpriteFrames {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SPRITE_FRAMES: str = "SpriteFrames"
 
-pub fn SpriteFrames.from_raw(raw: std.ffi.MutPtr<u8>) -> SpriteFrames { SpriteFrames { raw } }
+pub fn SpriteFrames.from_id(id: u64) -> SpriteFrames { SpriteFrames { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SpriteFrames.none() -> SpriteFrames { SpriteFrames { raw: std.ffi.MutPtr.null() } }
-pub fn SpriteFrames.is_null(obj: SpriteFrames) -> bool { obj.raw.is_null() }
-pub fn SpriteFrames.as_gd(obj: SpriteFrames) -> Gd<SpriteFrames> { Gd.from_raw(obj.raw) }
-pub fn SpriteFrames.from_gd(handle: Gd<SpriteFrames>) -> SpriteFrames { SpriteFrames { raw: handle.raw } }
+pub fn SpriteFrames.none() -> SpriteFrames { SpriteFrames { id: 0 } }
+pub fn SpriteFrames.is_null(obj: SpriteFrames) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SpriteFrames.is_alive(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SpriteFrames.as_gd(obj: SpriteFrames) -> Gd<SpriteFrames> { Gd.from_id(obj.id) }
+pub fn SpriteFrames.from_gd(handle: Gd<SpriteFrames>) -> SpriteFrames { SpriteFrames { id: handle.id } }
 pub fn SpriteFrames.new() -> Ref<SpriteFrames> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("SpriteFrames")
-    adopt_ref(SpriteFrames.from_raw(_raw), _raw)
+    let _id = construct_id("SpriteFrames")
+    adopt_ref(SpriteFrames.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SpriteFrames.retain(obj: SpriteFrames) -> Ref<SpriteFrames> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SpriteFrames` if it is one.
 pub fn SpriteFrames.downcast(obj: Object) -> Option<SpriteFrames> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SpriteFrames") { .Some(SpriteFrames { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SpriteFrames") { .Some(SpriteFrames { id: obj.id }) } else { .None }
 }
-pub fn SpriteFrames.as_resource(obj: SpriteFrames) -> Resource { Resource { raw: obj.raw } }
-pub fn SpriteFrames.as_ref_counted(obj: SpriteFrames) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SpriteFrames.as_object(obj: SpriteFrames) -> Object { Object { raw: obj.raw } }
+pub fn SpriteFrames.as_resource(obj: SpriteFrames) -> Resource { Resource { id: obj.id } }
+pub fn SpriteFrames.as_ref_counted(obj: SpriteFrames) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SpriteFrames.as_object(obj: SpriteFrames) -> Object { Object { id: obj.id } }
 
 /// `SpriteFrames`, or a class that extends it.
 pub trait IsSpriteFrames { fn to_sprite_frames(x: Self) -> SpriteFrames }
@@ -42,9 +47,9 @@ impl IsObject for SpriteFrames { fn to_object(x: SpriteFrames) -> Object { Sprit
 impl GodotType for SpriteFrames {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SpriteFrames" }
-    fn to_variant(x: SpriteFrames) -> Variant { .Object(SpriteFrames.as_object(x)) }
+    fn to_variant(move x: SpriteFrames) -> Variant { .Object(SpriteFrames.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SpriteFrames> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SpriteFrames.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SpriteFrames.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -53,39 +58,39 @@ pub const SPRITE_FRAMES_LOOP_LINEAR: i64 = 1
 pub const SPRITE_FRAMES_LOOP_PINGPONG: i64 = 2
 pub fn SpriteFrames.add_animation(obj: SpriteFrames, anim: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("add_animation").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.has_animation(obj: SpriteFrames, anim: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("has_animation").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn SpriteFrames.duplicate_animation(obj: SpriteFrames, anim_from: str, anim_to: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("duplicate_animation").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim_from).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim_to).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.remove_animation(obj: SpriteFrames, anim: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("remove_animation").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.rename_animation(obj: SpriteFrames, anim: str, newname: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("rename_animation").view_of(), 3740211285)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(newname).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.get_animation_names(obj: SpriteFrames) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_animation_names").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -93,49 +98,49 @@ pub fn SpriteFrames.get_animation_names(obj: SpriteFrames) -> Vec<str> needs { g
 }
 pub fn SpriteFrames.set_animation_speed(obj: SpriteFrames, anim: str, fps: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("set_animation_speed").view_of(), 4135858297)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(fps)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.get_animation_speed(obj: SpriteFrames, anim: str) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_animation_speed").view_of(), 2349060816)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn SpriteFrames.set_animation_loop(obj: SpriteFrames, anim: str, r#loop: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("set_animation_loop").view_of(), 2524380260)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if r#loop { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.get_animation_loop(obj: SpriteFrames, anim: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_animation_loop").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
 pub fn SpriteFrames.set_animation_loop_mode(obj: SpriteFrames, anim: str, loop_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("set_animation_loop_mode").view_of(), 918068248)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(loop_mode)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.get_animation_loop_mode(obj: SpriteFrames, anim: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_animation_loop_mode").view_of(), 3606360228)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SpriteFrames.add_frame<A1: IsTexture2D>(obj: SpriteFrames, anim: str, texture: A1, duration: f64 = 1.0, at_position: i64 = -1) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("add_frame").view_of(), 1351332740)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(duration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(at_position)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
@@ -143,81 +148,79 @@ pub fn SpriteFrames.add_frame<A1: IsTexture2D>(obj: SpriteFrames, anim: str, tex
 pub fn SpriteFrames.set_frame<A2: IsTexture2D>(obj: SpriteFrames, anim: str, idx: i64, texture: A2, duration: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("set_frame").view_of(), 56804795)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(duration)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.remove_frame(obj: SpriteFrames, anim: str, idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("remove_frame").view_of(), 2415702435)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.get_frame_count(obj: SpriteFrames, anim: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_frame_count").view_of(), 2458036349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn SpriteFrames.get_frame_texture(obj: SpriteFrames, anim: str, idx: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_frame_texture").view_of(), 2900517879)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn SpriteFrames.get_frame_duration(obj: SpriteFrames, anim: str, idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("get_frame_duration").view_of(), 1129309260)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn SpriteFrames.clear(obj: SpriteFrames, anim: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("clear").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(anim).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn SpriteFrames.clear_all(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SpriteFrames").view_of(), std.bytes.of_str("clear_all").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn SpriteFrames.on_changed<T: Class + std.Storable + std.Portable>(obj: SpriteFrames, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SpriteFrames.as_object(obj), "SpriteFrames", "changed", me, handler.name, flags) }
 pub fn SpriteFrames.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: SpriteFrames, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SpriteFrames.as_object(obj), "SpriteFrames", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn SpriteFrames.set_path(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn SpriteFrames.take_over_path(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn SpriteFrames.get_path(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.set_path_cache(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn SpriteFrames.set_name(obj: SpriteFrames, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn SpriteFrames.get_name(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.get_rid(obj: SpriteFrames) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.set_local_to_scene(obj: SpriteFrames, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn SpriteFrames.is_local_to_scene(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.get_local_scene(obj: SpriteFrames) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.setup_local_to_scene(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.reset_state(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.set_id_for_path(obj: SpriteFrames, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn SpriteFrames.get_id_for_path(obj: SpriteFrames, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn SpriteFrames.is_built_in(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.set_scene_unique_id(obj: SpriteFrames, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn SpriteFrames.get_scene_unique_id(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.emit_changed(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn SpriteFrames.duplicate(obj: SpriteFrames, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn SpriteFrames.duplicate_deep(obj: SpriteFrames, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn SpriteFrames.copy_from_resource<A0: IsResource>(obj: SpriteFrames, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn SpriteFrames.set_path(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn SpriteFrames.take_over_path(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn SpriteFrames.get_path(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.set_path_cache(obj: SpriteFrames, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn SpriteFrames.set_name(obj: SpriteFrames, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn SpriteFrames.get_name(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.get_rid(obj: SpriteFrames) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.set_local_to_scene(obj: SpriteFrames, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn SpriteFrames.is_local_to_scene(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.get_local_scene(obj: SpriteFrames) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.setup_local_to_scene(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.reset_state(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.set_id_for_path(obj: SpriteFrames, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn SpriteFrames.get_id_for_path(obj: SpriteFrames, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn SpriteFrames.is_built_in(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.set_scene_unique_id(obj: SpriteFrames, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn SpriteFrames.get_scene_unique_id(obj: SpriteFrames) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.emit_changed(obj: SpriteFrames) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn SpriteFrames.duplicate(obj: SpriteFrames, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn SpriteFrames.duplicate_deep(obj: SpriteFrames, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn SpriteFrames.copy_from_resource<A0: IsResource>(obj: SpriteFrames, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn SpriteFrames.init_ref(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SpriteFrames.reference(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SpriteFrames.unreference(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SpriteFrames.get_reference_count(obj: SpriteFrames) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SpriteFrames.init_ref(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SpriteFrames.reference(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SpriteFrames.unreference(obj: SpriteFrames) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SpriteFrames.get_reference_count(obj: SpriteFrames) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

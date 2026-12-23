@@ -6,29 +6,34 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `ProgressBar` (inherits `Range`).
 @derive(Copy)
 pub struct ProgressBar {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PROGRESS_BAR: str = "ProgressBar"
 
-pub fn ProgressBar.from_raw(raw: std.ffi.MutPtr<u8>) -> ProgressBar { ProgressBar { raw } }
+pub fn ProgressBar.from_id(id: u64) -> ProgressBar { ProgressBar { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn ProgressBar.none() -> ProgressBar { ProgressBar { raw: std.ffi.MutPtr.null() } }
-pub fn ProgressBar.is_null(obj: ProgressBar) -> bool { obj.raw.is_null() }
-pub fn ProgressBar.as_gd(obj: ProgressBar) -> Gd<ProgressBar> { Gd.from_raw(obj.raw) }
-pub fn ProgressBar.from_gd(handle: Gd<ProgressBar>) -> ProgressBar { ProgressBar { raw: handle.raw } }
+pub fn ProgressBar.none() -> ProgressBar { ProgressBar { id: 0 } }
+pub fn ProgressBar.is_null(obj: ProgressBar) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn ProgressBar.is_alive(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn ProgressBar.as_gd(obj: ProgressBar) -> Gd<ProgressBar> { Gd.from_id(obj.id) }
+pub fn ProgressBar.from_gd(handle: Gd<ProgressBar>) -> ProgressBar { ProgressBar { id: handle.id } }
 pub fn ProgressBar.new() -> ProgressBar needs { gdblood_sys.GdExtensionDispatch } {
-    ProgressBar.from_raw(construct_raw("ProgressBar"))
+    ProgressBar.from_id(construct_id("ProgressBar"))
 }
 /// Returns the object as `ProgressBar` if it is one.
 pub fn ProgressBar.downcast(obj: Object) -> Option<ProgressBar> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("ProgressBar") { .Some(ProgressBar { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("ProgressBar") { .Some(ProgressBar { id: obj.id }) } else { .None }
 }
-pub fn ProgressBar.as_range(obj: ProgressBar) -> Range { Range { raw: obj.raw } }
-pub fn ProgressBar.as_control(obj: ProgressBar) -> Control { Control { raw: obj.raw } }
-pub fn ProgressBar.as_canvas_item(obj: ProgressBar) -> CanvasItem { CanvasItem { raw: obj.raw } }
-pub fn ProgressBar.as_node(obj: ProgressBar) -> Node { Node { raw: obj.raw } }
-pub fn ProgressBar.as_object(obj: ProgressBar) -> Object { Object { raw: obj.raw } }
+pub fn ProgressBar.as_range(obj: ProgressBar) -> Range { Range { id: obj.id } }
+pub fn ProgressBar.as_control(obj: ProgressBar) -> Control { Control { id: obj.id } }
+pub fn ProgressBar.as_canvas_item(obj: ProgressBar) -> CanvasItem { CanvasItem { id: obj.id } }
+pub fn ProgressBar.as_node(obj: ProgressBar) -> Node { Node { id: obj.id } }
+pub fn ProgressBar.as_object(obj: ProgressBar) -> Object { Object { id: obj.id } }
 
 impl IsControl for ProgressBar { fn to_control(x: ProgressBar) -> Control { ProgressBar.as_control(x) } }
 impl IsNode for ProgressBar { fn to_node(x: ProgressBar) -> Node { ProgressBar.as_node(x) } }
@@ -36,9 +41,9 @@ impl IsObject for ProgressBar { fn to_object(x: ProgressBar) -> Object { Progres
 impl GodotType for ProgressBar {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "ProgressBar" }
-    fn to_variant(x: ProgressBar) -> Variant { .Object(ProgressBar.as_object(x)) }
+    fn to_variant(move x: ProgressBar) -> Variant { .Object(ProgressBar.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ProgressBar> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ProgressBar.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ProgressBar.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -48,35 +53,35 @@ pub const PROGRESS_BAR_FILL_TOP_TO_BOTTOM: i64 = 2
 pub const PROGRESS_BAR_FILL_BOTTOM_TO_TOP: i64 = 3
 pub fn ProgressBar.set_fill_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("set_fill_mode").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
 }
 pub fn ProgressBar.get_fill_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("get_fill_mode").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn ProgressBar.set_show_percentage(obj: ProgressBar, visible: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("set_show_percentage").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if visible { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if visible { 1 } else { 0 })
 }
 pub fn ProgressBar.is_percentage_shown(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("is_percentage_shown").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn ProgressBar.set_indeterminate(obj: ProgressBar, indeterminate: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("set_indeterminate").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if indeterminate { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if indeterminate { 1 } else { 0 })
 }
 pub fn ProgressBar.is_indeterminate(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("is_indeterminate").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn ProgressBar.set_editor_preview_indeterminate(obj: ProgressBar, preview_indeterminate: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("set_editor_preview_indeterminate").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if preview_indeterminate { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if preview_indeterminate { 1 } else { 0 })
 }
 pub fn ProgressBar.is_editor_preview_indeterminate_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ProgressBar").view_of(), std.bytes.of_str("is_editor_preview_indeterminate_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn ProgressBar.on_value_changed<T: Class + std.Storable + std.Portable>(obj: ProgressBar, me: Instance<T>, handler: Handler<T, f64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ProgressBar.as_object(obj), "ProgressBar", "value_changed", me, handler.name, flags) }
 pub fn ProgressBar.on_changed<T: Class + std.Storable + std.Portable>(obj: ProgressBar, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ProgressBar.as_object(obj), "ProgressBar", "changed", me, handler.name, flags) }
@@ -107,425 +112,425 @@ pub fn ProgressBar.on_editor_description_changed<T: Class + std.Storable + std.P
 pub fn ProgressBar.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: ProgressBar, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(ProgressBar.as_object(obj), "ProgressBar", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from Range.
-pub fn ProgressBar.get_value(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_value(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.get_min(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_min(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.get_max(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_max(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.get_step(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_step(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.get_page(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_page(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.get_as_ratio(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_as_ratio(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.set_value(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_value(Range.from_raw(obj.raw), value) }
-pub fn ProgressBar.set_value_no_signal(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_value_no_signal(Range.from_raw(obj.raw), value) }
-pub fn ProgressBar.set_min(obj: ProgressBar, minimum: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_min(Range.from_raw(obj.raw), minimum) }
-pub fn ProgressBar.set_max(obj: ProgressBar, maximum: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_max(Range.from_raw(obj.raw), maximum) }
-pub fn ProgressBar.set_step(obj: ProgressBar, step: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_step(Range.from_raw(obj.raw), step) }
-pub fn ProgressBar.set_page(obj: ProgressBar, pagesize: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_page(Range.from_raw(obj.raw), pagesize) }
-pub fn ProgressBar.set_as_ratio(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_as_ratio(Range.from_raw(obj.raw), value) }
-pub fn ProgressBar.set_use_rounded_values(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_use_rounded_values(Range.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.is_using_rounded_values(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_using_rounded_values(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.set_exp_ratio(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_exp_ratio(Range.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.is_ratio_exp(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_ratio_exp(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.set_allow_greater(obj: ProgressBar, allow: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_allow_greater(Range.from_raw(obj.raw), allow) }
-pub fn ProgressBar.is_greater_allowed(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_greater_allowed(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.set_allow_lesser(obj: ProgressBar, allow: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_allow_lesser(Range.from_raw(obj.raw), allow) }
-pub fn ProgressBar.is_lesser_allowed(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_lesser_allowed(Range.from_raw(obj.raw)) }
-pub fn ProgressBar.share<A0: IsNode>(obj: ProgressBar, with: A0) needs { gdblood_sys.GdExtensionDispatch } { Range.share(Range.from_raw(obj.raw), with) }
-pub fn ProgressBar.unshare(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Range.unshare(Range.from_raw(obj.raw)) }
+pub fn ProgressBar.get_value(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_value(Range.from_id(obj.id)) }
+pub fn ProgressBar.get_min(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_min(Range.from_id(obj.id)) }
+pub fn ProgressBar.get_max(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_max(Range.from_id(obj.id)) }
+pub fn ProgressBar.get_step(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_step(Range.from_id(obj.id)) }
+pub fn ProgressBar.get_page(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_page(Range.from_id(obj.id)) }
+pub fn ProgressBar.get_as_ratio(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Range.get_as_ratio(Range.from_id(obj.id)) }
+pub fn ProgressBar.set_value(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_value(Range.from_id(obj.id), value) }
+pub fn ProgressBar.set_value_no_signal(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_value_no_signal(Range.from_id(obj.id), value) }
+pub fn ProgressBar.set_min(obj: ProgressBar, minimum: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_min(Range.from_id(obj.id), minimum) }
+pub fn ProgressBar.set_max(obj: ProgressBar, maximum: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_max(Range.from_id(obj.id), maximum) }
+pub fn ProgressBar.set_step(obj: ProgressBar, step: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_step(Range.from_id(obj.id), step) }
+pub fn ProgressBar.set_page(obj: ProgressBar, pagesize: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_page(Range.from_id(obj.id), pagesize) }
+pub fn ProgressBar.set_as_ratio(obj: ProgressBar, value: f64) needs { gdblood_sys.GdExtensionDispatch } { Range.set_as_ratio(Range.from_id(obj.id), value) }
+pub fn ProgressBar.set_use_rounded_values(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_use_rounded_values(Range.from_id(obj.id), enabled) }
+pub fn ProgressBar.is_using_rounded_values(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_using_rounded_values(Range.from_id(obj.id)) }
+pub fn ProgressBar.set_exp_ratio(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_exp_ratio(Range.from_id(obj.id), enabled) }
+pub fn ProgressBar.is_ratio_exp(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_ratio_exp(Range.from_id(obj.id)) }
+pub fn ProgressBar.set_allow_greater(obj: ProgressBar, allow: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_allow_greater(Range.from_id(obj.id), allow) }
+pub fn ProgressBar.is_greater_allowed(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_greater_allowed(Range.from_id(obj.id)) }
+pub fn ProgressBar.set_allow_lesser(obj: ProgressBar, allow: bool) needs { gdblood_sys.GdExtensionDispatch } { Range.set_allow_lesser(Range.from_id(obj.id), allow) }
+pub fn ProgressBar.is_lesser_allowed(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Range.is_lesser_allowed(Range.from_id(obj.id)) }
+pub fn ProgressBar.share<A0: IsNode>(obj: ProgressBar, with: A0) needs { gdblood_sys.GdExtensionDispatch } { Range.share(Range.from_id(obj.id), with) }
+pub fn ProgressBar.unshare(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Range.unshare(Range.from_id(obj.id)) }
 
 // Inherited from Control.
-pub fn ProgressBar.accept_event(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_combined_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_combined_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_propagate_maximum_size(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_propagating_maximum_size(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_bound_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_anchors_preset(obj: ProgressBar, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_raw(obj.raw), preset, keep_offsets) }
-pub fn ProgressBar.set_offsets_preset(obj: ProgressBar, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn ProgressBar.set_anchors_and_offsets_preset(obj: ProgressBar, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_raw(obj.raw), preset, resize_mode, margin) }
-pub fn ProgressBar.set_anchor(obj: ProgressBar, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_raw(obj.raw), side, anchor, keep_offset, push_opposite_anchor) }
-pub fn ProgressBar.get_anchor(obj: ProgressBar, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_raw(obj.raw), side) }
-pub fn ProgressBar.set_offset(obj: ProgressBar, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_raw(obj.raw), side, offset) }
-pub fn ProgressBar.get_offset(obj: ProgressBar, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_raw(obj.raw), offset) }
-pub fn ProgressBar.set_anchor_and_offset(obj: ProgressBar, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_raw(obj.raw), side, anchor, offset, push_opposite_anchor) }
-pub fn ProgressBar.set_begin(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_raw(obj.raw), position) }
-pub fn ProgressBar.set_end(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_raw(obj.raw), position) }
-pub fn ProgressBar.set_position(obj: ProgressBar, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn ProgressBar.set_size(obj: ProgressBar, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_raw(obj.raw), size, keep_offsets) }
-pub fn ProgressBar.reset_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_custom_maximum_size(obj: ProgressBar, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_raw(obj.raw), size) }
-pub fn ProgressBar.set_custom_minimum_size(obj: ProgressBar, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_raw(obj.raw), size) }
-pub fn ProgressBar.set_global_position(obj: ProgressBar, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_raw(obj.raw), position, keep_offsets) }
-pub fn ProgressBar.set_rotation(obj: ProgressBar, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_raw(obj.raw), radians) }
-pub fn ProgressBar.set_rotation_degrees(obj: ProgressBar, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_raw(obj.raw), degrees) }
-pub fn ProgressBar.set_scale(obj: ProgressBar, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_raw(obj.raw), scale) }
-pub fn ProgressBar.set_pivot_offset(obj: ProgressBar, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_raw(obj.raw), pivot_offset) }
-pub fn ProgressBar.set_pivot_offset_ratio(obj: ProgressBar, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn ProgressBar.get_begin(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_end(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_rotation(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_rotation_degrees(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_scale(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_pivot_offset(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_pivot_offset_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_combined_pivot_offset(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_custom_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_custom_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_parent_area_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_global_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_screen_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_global_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_focus_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_focus_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_focus_mode_with_override(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_focus_behavior_recursive(obj: ProgressBar, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_raw(obj.raw), focus_behavior_recursive) }
-pub fn ProgressBar.get_focus_behavior_recursive(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.has_focus(obj: ProgressBar, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_raw(obj.raw), ignore_hidden_focus) }
-pub fn ProgressBar.grab_focus(obj: ProgressBar, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_raw(obj.raw), hide_focus) }
-pub fn ProgressBar.release_focus(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.find_prev_valid_focus(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.find_next_valid_focus(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.find_valid_focus_neighbor(obj: ProgressBar, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn ProgressBar.set_h_size_flags(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn ProgressBar.get_h_size_flags(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_stretch_ratio(obj: ProgressBar, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_raw(obj.raw), ratio) }
-pub fn ProgressBar.get_stretch_ratio(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_v_size_flags(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_raw(obj.raw), flags) }
-pub fn ProgressBar.get_v_size_flags(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_enabled(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.is_offset_transform_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_position(obj: ProgressBar, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_raw(obj.raw), offset) }
-pub fn ProgressBar.get_offset_transform_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_position_ratio(obj: ProgressBar, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_raw(obj.raw), offset) }
-pub fn ProgressBar.get_offset_transform_position_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_scale(obj: ProgressBar, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_raw(obj.raw), scale) }
-pub fn ProgressBar.get_offset_transform_scale(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_rotation(obj: ProgressBar, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_raw(obj.raw), rotation) }
-pub fn ProgressBar.get_offset_transform_rotation(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_pivot(obj: ProgressBar, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_raw(obj.raw), pivot) }
-pub fn ProgressBar.get_offset_transform_pivot(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_pivot_ratio(obj: ProgressBar, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_raw(obj.raw), pivot) }
-pub fn ProgressBar.get_offset_transform_pivot_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_offset_transform_visual_only(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.is_offset_transform_visual_only(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_theme<A0: IsTheme>(obj: ProgressBar, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_raw(obj.raw), theme) }
-pub fn ProgressBar.get_theme(obj: ProgressBar) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_theme_type_variation(obj: ProgressBar, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_raw(obj.raw), theme_type) }
-pub fn ProgressBar.get_theme_type_variation(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.begin_bulk_theme_override(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.end_bulk_theme_override(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.add_theme_icon_override<A1: IsTexture2D>(obj: ProgressBar, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_raw(obj.raw), name, texture) }
-pub fn ProgressBar.add_theme_stylebox_override<A1: IsStyleBox>(obj: ProgressBar, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_raw(obj.raw), name, stylebox) }
-pub fn ProgressBar.add_theme_font_override<A1: IsFont>(obj: ProgressBar, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_raw(obj.raw), name, font) }
-pub fn ProgressBar.add_theme_font_size_override(obj: ProgressBar, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_raw(obj.raw), name, font_size) }
-pub fn ProgressBar.add_theme_color_override(obj: ProgressBar, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_raw(obj.raw), name, color) }
-pub fn ProgressBar.add_theme_constant_override(obj: ProgressBar, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_raw(obj.raw), name, constant) }
-pub fn ProgressBar.remove_theme_icon_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.remove_theme_stylebox_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.remove_theme_font_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.remove_theme_font_size_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.remove_theme_color_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.remove_theme_constant_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.get_theme_icon(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_stylebox(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_font(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_font_size(obj: ProgressBar, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_color(obj: ProgressBar, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_constant(obj: ProgressBar, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_icon_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_stylebox_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_font_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_font_size_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_color_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_constant_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.has_theme_icon(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_stylebox(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_font(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_font_size(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_color(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.has_theme_constant(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_raw(obj.raw), name, theme_type) }
-pub fn ProgressBar.get_theme_default_base_scale(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_theme_default_font(obj: ProgressBar) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_theme_default_font_size(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_parent_control(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_h_grow_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn ProgressBar.get_h_grow_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_v_grow_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_raw(obj.raw), direction) }
-pub fn ProgressBar.get_v_grow_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_tooltip_auto_translate_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_tooltip_auto_translate_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_tooltip_text(obj: ProgressBar, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_raw(obj.raw), hint) }
-pub fn ProgressBar.get_tooltip_text(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_tooltip(obj: ProgressBar, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_raw(obj.raw), at_position) }
-pub fn ProgressBar.set_translation_context(obj: ProgressBar, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_raw(obj.raw), context) }
-pub fn ProgressBar.get_translation_context(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_default_cursor_shape(obj: ProgressBar, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_raw(obj.raw), shape) }
-pub fn ProgressBar.get_default_cursor_shape(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_cursor_shape(obj: ProgressBar, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_raw(obj.raw), at_position) }
-pub fn ProgressBar.set_focus_neighbor(obj: ProgressBar, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_raw(obj.raw), side, neighbor) }
-pub fn ProgressBar.get_focus_neighbor(obj: ProgressBar, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_raw(obj.raw), side) }
-pub fn ProgressBar.set_focus_next(obj: ProgressBar, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_raw(obj.raw), next) }
-pub fn ProgressBar.get_focus_next(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_focus_previous(obj: ProgressBar, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_raw(obj.raw), previous) }
-pub fn ProgressBar.get_focus_previous(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.force_drag<A1: IsControl>(obj: ProgressBar, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_raw(obj.raw), data, preview) }
-pub fn ProgressBar.accessibility_drag(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.accessibility_drop(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_name(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_raw(obj.raw), name) }
-pub fn ProgressBar.get_accessibility_name(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_description(obj: ProgressBar, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_raw(obj.raw), description) }
-pub fn ProgressBar.get_accessibility_description(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_live(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_accessibility_live(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_controls_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn ProgressBar.get_accessibility_controls_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_described_by_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn ProgressBar.get_accessibility_described_by_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_labeled_by_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn ProgressBar.get_accessibility_labeled_by_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_accessibility_flow_to_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_raw(obj.raw), node_path) }
-pub fn ProgressBar.get_accessibility_flow_to_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_mouse_filter(obj: ProgressBar, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_raw(obj.raw), filter) }
-pub fn ProgressBar.get_mouse_filter(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.get_mouse_filter_with_override(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_mouse_behavior_recursive(obj: ProgressBar, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_raw(obj.raw), mouse_behavior_recursive) }
-pub fn ProgressBar.get_mouse_behavior_recursive(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_force_pass_scroll_events(obj: ProgressBar, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_raw(obj.raw), force_pass_scroll_events) }
-pub fn ProgressBar.is_force_pass_scroll_events(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_clip_contents(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_clipping_contents(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.grab_click_focus(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_drag_forwarding(obj: ProgressBar, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_raw(obj.raw), drag_func, can_drop_func, drop_func) }
-pub fn ProgressBar.set_drag_preview<A0: IsControl>(obj: ProgressBar, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_raw(obj.raw), control) }
-pub fn ProgressBar.is_drag_successful(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.warp_mouse(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_raw(obj.raw), position) }
-pub fn ProgressBar.set_shortcut_context<A0: IsNode>(obj: ProgressBar, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_raw(obj.raw), node) }
-pub fn ProgressBar.get_shortcut_context(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.update_maximum_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.update_minimum_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_layout_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_raw(obj.raw), direction) }
-pub fn ProgressBar.get_layout_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.is_layout_rtl(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_auto_translate(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_auto_translating(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_raw(obj.raw)) }
-pub fn ProgressBar.set_localize_numeral_system(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_localizing_numeral_system(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_raw(obj.raw)) }
+pub fn ProgressBar.accept_event(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accept_event(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_maximum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_combined_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_maximum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_minimum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_combined_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_minimum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_propagate_maximum_size(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_propagate_maximum_size(Control.from_id(obj.id), enable) }
+pub fn ProgressBar.is_propagating_maximum_size(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_propagating_maximum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_bound_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_bound_minimum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_anchors_preset(obj: ProgressBar, preset: i64, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_preset(Control.from_id(obj.id), preset, keep_offsets) }
+pub fn ProgressBar.set_offsets_preset(obj: ProgressBar, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn ProgressBar.set_anchors_and_offsets_preset(obj: ProgressBar, preset: i64, resize_mode: i64 = 0, margin: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchors_and_offsets_preset(Control.from_id(obj.id), preset, resize_mode, margin) }
+pub fn ProgressBar.set_anchor(obj: ProgressBar, side: i64, anchor: f64, keep_offset: bool = false, push_opposite_anchor: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor(Control.from_id(obj.id), side, anchor, keep_offset, push_opposite_anchor) }
+pub fn ProgressBar.get_anchor(obj: ProgressBar, side: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_anchor(Control.from_id(obj.id), side) }
+pub fn ProgressBar.set_offset(obj: ProgressBar, side: i64, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset(Control.from_id(obj.id), side, offset) }
+pub fn ProgressBar.get_offset(obj: ProgressBar, offset: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset(Control.from_id(obj.id), offset) }
+pub fn ProgressBar.set_anchor_and_offset(obj: ProgressBar, side: i64, anchor: f64, offset: f64, push_opposite_anchor: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_anchor_and_offset(Control.from_id(obj.id), side, anchor, offset, push_opposite_anchor) }
+pub fn ProgressBar.set_begin(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_begin(Control.from_id(obj.id), position) }
+pub fn ProgressBar.set_end(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_end(Control.from_id(obj.id), position) }
+pub fn ProgressBar.set_position(obj: ProgressBar, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn ProgressBar.set_size(obj: ProgressBar, size: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_size(Control.from_id(obj.id), size, keep_offsets) }
+pub fn ProgressBar.reset_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.reset_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_custom_maximum_size(obj: ProgressBar, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_maximum_size(Control.from_id(obj.id), size) }
+pub fn ProgressBar.set_custom_minimum_size(obj: ProgressBar, size: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_custom_minimum_size(Control.from_id(obj.id), size) }
+pub fn ProgressBar.set_global_position(obj: ProgressBar, position: Vector2, keep_offsets: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.set_global_position(Control.from_id(obj.id), position, keep_offsets) }
+pub fn ProgressBar.set_rotation(obj: ProgressBar, radians: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation(Control.from_id(obj.id), radians) }
+pub fn ProgressBar.set_rotation_degrees(obj: ProgressBar, degrees: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_rotation_degrees(Control.from_id(obj.id), degrees) }
+pub fn ProgressBar.set_scale(obj: ProgressBar, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_scale(Control.from_id(obj.id), scale) }
+pub fn ProgressBar.set_pivot_offset(obj: ProgressBar, pivot_offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset(Control.from_id(obj.id), pivot_offset) }
+pub fn ProgressBar.set_pivot_offset_ratio(obj: ProgressBar, ratio: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_pivot_offset_ratio(Control.from_id(obj.id), ratio) }
+pub fn ProgressBar.get_begin(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_begin(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_end(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_end(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_position(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_rotation(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_rotation_degrees(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rotation_degrees(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_scale(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_scale(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_pivot_offset(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_pivot_offset_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_pivot_offset_ratio(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_combined_pivot_offset(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_combined_pivot_offset(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_custom_maximum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_maximum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_custom_minimum_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_custom_minimum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_parent_area_size(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_area_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_global_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_position(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_screen_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_screen_position(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_rect(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_global_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_global_rect(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_focus_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_mode(Control.from_id(obj.id), mode) }
+pub fn ProgressBar.get_focus_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_focus_mode_with_override(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_mode_with_override(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_focus_behavior_recursive(obj: ProgressBar, focus_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_behavior_recursive(Control.from_id(obj.id), focus_behavior_recursive) }
+pub fn ProgressBar.get_focus_behavior_recursive(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_behavior_recursive(Control.from_id(obj.id)) }
+pub fn ProgressBar.has_focus(obj: ProgressBar, ignore_hidden_focus: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_focus(Control.from_id(obj.id), ignore_hidden_focus) }
+pub fn ProgressBar.grab_focus(obj: ProgressBar, hide_focus: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_focus(Control.from_id(obj.id), hide_focus) }
+pub fn ProgressBar.release_focus(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.release_focus(Control.from_id(obj.id)) }
+pub fn ProgressBar.find_prev_valid_focus(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_prev_valid_focus(Control.from_id(obj.id)) }
+pub fn ProgressBar.find_next_valid_focus(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_next_valid_focus(Control.from_id(obj.id)) }
+pub fn ProgressBar.find_valid_focus_neighbor(obj: ProgressBar, side: i64) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.find_valid_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn ProgressBar.set_h_size_flags(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_size_flags(Control.from_id(obj.id), flags) }
+pub fn ProgressBar.get_h_size_flags(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_size_flags(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_stretch_ratio(obj: ProgressBar, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_stretch_ratio(Control.from_id(obj.id), ratio) }
+pub fn ProgressBar.get_stretch_ratio(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_stretch_ratio(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_v_size_flags(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_size_flags(Control.from_id(obj.id), flags) }
+pub fn ProgressBar.get_v_size_flags(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_size_flags(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_enabled(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_enabled(Control.from_id(obj.id), enabled) }
+pub fn ProgressBar.is_offset_transform_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_enabled(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_position(obj: ProgressBar, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position(Control.from_id(obj.id), offset) }
+pub fn ProgressBar.get_offset_transform_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_position_ratio(obj: ProgressBar, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_position_ratio(Control.from_id(obj.id), offset) }
+pub fn ProgressBar.get_offset_transform_position_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_position_ratio(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_scale(obj: ProgressBar, scale: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_scale(Control.from_id(obj.id), scale) }
+pub fn ProgressBar.get_offset_transform_scale(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_scale(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_rotation(obj: ProgressBar, rotation: f64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_rotation(Control.from_id(obj.id), rotation) }
+pub fn ProgressBar.get_offset_transform_rotation(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_rotation(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_pivot(obj: ProgressBar, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot(Control.from_id(obj.id), pivot) }
+pub fn ProgressBar.get_offset_transform_pivot(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_pivot_ratio(obj: ProgressBar, pivot: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_pivot_ratio(Control.from_id(obj.id), pivot) }
+pub fn ProgressBar.get_offset_transform_pivot_ratio(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { Control.get_offset_transform_pivot_ratio(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_offset_transform_visual_only(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_offset_transform_visual_only(Control.from_id(obj.id), enabled) }
+pub fn ProgressBar.is_offset_transform_visual_only(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_offset_transform_visual_only(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_theme<A0: IsTheme>(obj: ProgressBar, theme: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme(Control.from_id(obj.id), theme) }
+pub fn ProgressBar.get_theme(obj: ProgressBar) -> Option<Ref<Theme>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_theme_type_variation(obj: ProgressBar, theme_type: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_theme_type_variation(Control.from_id(obj.id), theme_type) }
+pub fn ProgressBar.get_theme_type_variation(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_type_variation(Control.from_id(obj.id)) }
+pub fn ProgressBar.begin_bulk_theme_override(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.begin_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn ProgressBar.end_bulk_theme_override(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.end_bulk_theme_override(Control.from_id(obj.id)) }
+pub fn ProgressBar.add_theme_icon_override<A1: IsTexture2D>(obj: ProgressBar, name: str, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_icon_override(Control.from_id(obj.id), name, texture) }
+pub fn ProgressBar.add_theme_stylebox_override<A1: IsStyleBox>(obj: ProgressBar, name: str, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_stylebox_override(Control.from_id(obj.id), name, stylebox) }
+pub fn ProgressBar.add_theme_font_override<A1: IsFont>(obj: ProgressBar, name: str, font: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_override(Control.from_id(obj.id), name, font) }
+pub fn ProgressBar.add_theme_font_size_override(obj: ProgressBar, name: str, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_font_size_override(Control.from_id(obj.id), name, font_size) }
+pub fn ProgressBar.add_theme_color_override(obj: ProgressBar, name: str, color: Color) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_color_override(Control.from_id(obj.id), name, color) }
+pub fn ProgressBar.add_theme_constant_override(obj: ProgressBar, name: str, constant: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.add_theme_constant_override(Control.from_id(obj.id), name, constant) }
+pub fn ProgressBar.remove_theme_icon_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.remove_theme_stylebox_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.remove_theme_font_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.remove_theme_font_size_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.remove_theme_color_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_color_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.remove_theme_constant_override(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.remove_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.get_theme_icon(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_stylebox(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_font(obj: ProgressBar, name: str, theme_type: str = "") -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_font_size(obj: ProgressBar, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_color(obj: ProgressBar, name: str, theme_type: str = "") -> Color needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_constant(obj: ProgressBar, name: str, theme_type: str = "") -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_icon_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_stylebox_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_font_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_font_size_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_color_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_constant_override(obj: ProgressBar, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant_override(Control.from_id(obj.id), name) }
+pub fn ProgressBar.has_theme_icon(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_icon(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_stylebox(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_stylebox(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_font(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_font_size(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_font_size(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_color(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_color(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.has_theme_constant(obj: ProgressBar, name: str, theme_type: str = "") -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.has_theme_constant(Control.from_id(obj.id), name, theme_type) }
+pub fn ProgressBar.get_theme_default_base_scale(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_base_scale(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_theme_default_font(obj: ProgressBar) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_theme_default_font_size(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_theme_default_font_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_parent_control(obj: ProgressBar) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } { Control.get_parent_control(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_h_grow_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_h_grow_direction(Control.from_id(obj.id), direction) }
+pub fn ProgressBar.get_h_grow_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_h_grow_direction(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_v_grow_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_v_grow_direction(Control.from_id(obj.id), direction) }
+pub fn ProgressBar.get_v_grow_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_v_grow_direction(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_tooltip_auto_translate_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_auto_translate_mode(Control.from_id(obj.id), mode) }
+pub fn ProgressBar.get_tooltip_auto_translate_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_auto_translate_mode(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_tooltip_text(obj: ProgressBar, hint: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_tooltip_text(Control.from_id(obj.id), hint) }
+pub fn ProgressBar.get_tooltip_text(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip_text(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_tooltip(obj: ProgressBar, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_tooltip(Control.from_id(obj.id), at_position) }
+pub fn ProgressBar.set_translation_context(obj: ProgressBar, context: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_translation_context(Control.from_id(obj.id), context) }
+pub fn ProgressBar.get_translation_context(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_translation_context(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_default_cursor_shape(obj: ProgressBar, shape: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_default_cursor_shape(Control.from_id(obj.id), shape) }
+pub fn ProgressBar.get_default_cursor_shape(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_default_cursor_shape(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_cursor_shape(obj: ProgressBar, at_position: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_cursor_shape(Control.from_id(obj.id), at_position) }
+pub fn ProgressBar.set_focus_neighbor(obj: ProgressBar, side: i64, neighbor: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_neighbor(Control.from_id(obj.id), side, neighbor) }
+pub fn ProgressBar.get_focus_neighbor(obj: ProgressBar, side: i64) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_neighbor(Control.from_id(obj.id), side) }
+pub fn ProgressBar.set_focus_next(obj: ProgressBar, next: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_next(Control.from_id(obj.id), next) }
+pub fn ProgressBar.get_focus_next(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_next(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_focus_previous(obj: ProgressBar, previous: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_focus_previous(Control.from_id(obj.id), previous) }
+pub fn ProgressBar.get_focus_previous(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_focus_previous(Control.from_id(obj.id)) }
+pub fn ProgressBar.force_drag<A1: IsControl>(obj: ProgressBar, data: Variant, preview: A1) needs { gdblood_sys.GdExtensionDispatch } { Control.force_drag(Control.from_id(obj.id), data, preview) }
+pub fn ProgressBar.accessibility_drag(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drag(Control.from_id(obj.id)) }
+pub fn ProgressBar.accessibility_drop(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.accessibility_drop(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_name(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_name(Control.from_id(obj.id), name) }
+pub fn ProgressBar.get_accessibility_name(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_name(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_description(obj: ProgressBar, description: str) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_description(Control.from_id(obj.id), description) }
+pub fn ProgressBar.get_accessibility_description(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_description(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_live(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_live(Control.from_id(obj.id), mode) }
+pub fn ProgressBar.get_accessibility_live(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_live(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_controls_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_controls_nodes(Control.from_id(obj.id), node_path) }
+pub fn ProgressBar.get_accessibility_controls_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_controls_nodes(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_described_by_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_described_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn ProgressBar.get_accessibility_described_by_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_described_by_nodes(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_labeled_by_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_labeled_by_nodes(Control.from_id(obj.id), node_path) }
+pub fn ProgressBar.get_accessibility_labeled_by_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_labeled_by_nodes(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_accessibility_flow_to_nodes(obj: ProgressBar, node_path: Vec<str>) needs { gdblood_sys.GdExtensionDispatch } { Control.set_accessibility_flow_to_nodes(Control.from_id(obj.id), node_path) }
+pub fn ProgressBar.get_accessibility_flow_to_nodes(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Control.get_accessibility_flow_to_nodes(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_mouse_filter(obj: ProgressBar, filter: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_filter(Control.from_id(obj.id), filter) }
+pub fn ProgressBar.get_mouse_filter(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter(Control.from_id(obj.id)) }
+pub fn ProgressBar.get_mouse_filter_with_override(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_filter_with_override(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_mouse_behavior_recursive(obj: ProgressBar, mouse_behavior_recursive: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_mouse_behavior_recursive(Control.from_id(obj.id), mouse_behavior_recursive) }
+pub fn ProgressBar.get_mouse_behavior_recursive(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_mouse_behavior_recursive(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_force_pass_scroll_events(obj: ProgressBar, force_pass_scroll_events: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_force_pass_scroll_events(Control.from_id(obj.id), force_pass_scroll_events) }
+pub fn ProgressBar.is_force_pass_scroll_events(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_force_pass_scroll_events(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_clip_contents(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_clip_contents(Control.from_id(obj.id), enable) }
+pub fn ProgressBar.is_clipping_contents(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_clipping_contents(Control.from_id(obj.id)) }
+pub fn ProgressBar.grab_click_focus(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.grab_click_focus(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_drag_forwarding(obj: ProgressBar, drag_func: Callable, can_drop_func: Callable, drop_func: Callable) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_forwarding(Control.from_id(obj.id), drag_func, can_drop_func, drop_func) }
+pub fn ProgressBar.set_drag_preview<A0: IsControl>(obj: ProgressBar, control: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_drag_preview(Control.from_id(obj.id), control) }
+pub fn ProgressBar.is_drag_successful(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_drag_successful(Control.from_id(obj.id)) }
+pub fn ProgressBar.warp_mouse(obj: ProgressBar, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { Control.warp_mouse(Control.from_id(obj.id), position) }
+pub fn ProgressBar.set_shortcut_context<A0: IsNode>(obj: ProgressBar, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Control.set_shortcut_context(Control.from_id(obj.id), node) }
+pub fn ProgressBar.get_shortcut_context(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Control.get_shortcut_context(Control.from_id(obj.id)) }
+pub fn ProgressBar.update_maximum_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.update_maximum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.update_minimum_size(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Control.update_minimum_size(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_layout_direction(obj: ProgressBar, direction: i64) needs { gdblood_sys.GdExtensionDispatch } { Control.set_layout_direction(Control.from_id(obj.id), direction) }
+pub fn ProgressBar.get_layout_direction(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Control.get_layout_direction(Control.from_id(obj.id)) }
+pub fn ProgressBar.is_layout_rtl(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_layout_rtl(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_auto_translate(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_auto_translate(Control.from_id(obj.id), enable) }
+pub fn ProgressBar.is_auto_translating(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_auto_translating(Control.from_id(obj.id)) }
+pub fn ProgressBar.set_localize_numeral_system(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Control.set_localize_numeral_system(Control.from_id(obj.id), enable) }
+pub fn ProgressBar.is_localizing_numeral_system(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Control.is_localizing_numeral_system(Control.from_id(obj.id)) }
 
 // Inherited from CanvasItem.
-pub fn ProgressBar.get_canvas_item(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_visible(obj: ProgressBar, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_raw(obj.raw), visible) }
-pub fn ProgressBar.is_visible(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.is_visible_in_tree(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.show(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.hide(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.queue_redraw(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.move_to_front(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_as_top_level(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_set_as_top_level(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_light_mask(obj: ProgressBar, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_raw(obj.raw), light_mask) }
-pub fn ProgressBar.get_light_mask(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_modulate(obj: ProgressBar, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_raw(obj.raw), modulate) }
-pub fn ProgressBar.get_modulate(obj: ProgressBar) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_self_modulate(obj: ProgressBar, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_raw(obj.raw), self_modulate) }
-pub fn ProgressBar.get_self_modulate(obj: ProgressBar) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_z_index(obj: ProgressBar, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_raw(obj.raw), z_index) }
-pub fn ProgressBar.get_z_index(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_z_as_relative(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_z_relative(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_y_sort_enabled(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.is_y_sort_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_draw_behind_parent(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_draw_behind_parent_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.draw_line(obj: ProgressBar, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_raw(obj.raw), from, to, color, width, antialiased) }
-pub fn ProgressBar.draw_dashed_line(obj: ProgressBar, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_raw(obj.raw), from, to, color, width, dash, aligned, antialiased) }
-pub fn ProgressBar.draw_polyline(obj: ProgressBar, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn ProgressBar.draw_polyline_colors(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn ProgressBar.draw_ellipse_arc(obj: ProgressBar, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_raw(obj.raw), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn ProgressBar.draw_arc(obj: ProgressBar, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_raw(obj.raw), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
-pub fn ProgressBar.draw_multiline(obj: ProgressBar, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_raw(obj.raw), points, color, width, antialiased) }
-pub fn ProgressBar.draw_multiline_colors(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_raw(obj.raw), points, colors, width, antialiased) }
-pub fn ProgressBar.draw_rect(obj: ProgressBar, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_raw(obj.raw), rect, color, filled, width, antialiased) }
-pub fn ProgressBar.draw_circle(obj: ProgressBar, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_raw(obj.raw), position, radius, color, filled, width, antialiased) }
-pub fn ProgressBar.draw_ellipse(obj: ProgressBar, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_raw(obj.raw), position, major, minor, color, filled, width, antialiased) }
-pub fn ProgressBar.draw_texture<A0: IsTexture2D>(obj: ProgressBar, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_raw(obj.raw), texture, position, modulate) }
-pub fn ProgressBar.draw_texture_rect<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_raw(obj.raw), texture, rect, tile, modulate, transpose) }
-pub fn ProgressBar.draw_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, transpose, clip_uv) }
-pub fn ProgressBar.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
-pub fn ProgressBar.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_raw(obj.raw), texture, rect, src_rect, modulate) }
-pub fn ProgressBar.draw_style_box<A0: IsStyleBox>(obj: ProgressBar, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_raw(obj.raw), style_box, rect) }
-pub fn ProgressBar.draw_primitive(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn ProgressBar.draw_polygon(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_raw(obj.raw), points, colors, uvs, texture) }
-pub fn ProgressBar.draw_colored_polygon(obj: ProgressBar, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D.none()) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_raw(obj.raw), points, color, uvs, texture) }
-pub fn ProgressBar.draw_string<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn ProgressBar.draw_multiline_string<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn ProgressBar.draw_string_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn ProgressBar.draw_multiline_string_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_raw(obj.raw), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn ProgressBar.draw_char<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, modulate, oversampling) }
-pub fn ProgressBar.draw_char_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_raw(obj.raw), font, pos, char, font_size, size, modulate, oversampling) }
-pub fn ProgressBar.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: ProgressBar, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_raw(obj.raw), mesh, texture, transform, modulate) }
-pub fn ProgressBar.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: ProgressBar, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_raw(obj.raw), multimesh, texture) }
-pub fn ProgressBar.draw_set_transform(obj: ProgressBar, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_raw(obj.raw), position, rotation, scale) }
-pub fn ProgressBar.draw_set_transform_matrix(obj: ProgressBar, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_raw(obj.raw), xform) }
-pub fn ProgressBar.draw_animation_slice(obj: ProgressBar, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_raw(obj.raw), animation_length, slice_begin, slice_end, offset) }
-pub fn ProgressBar.draw_end_animation(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_global_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_global_transform_with_canvas(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_viewport_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_viewport_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_canvas_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_screen_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_local_mouse_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_global_mouse_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_canvas(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_canvas_layer_node(obj: ProgressBar) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.get_world_2d(obj: ProgressBar) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_material<A0: IsMaterial>(obj: ProgressBar, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_raw(obj.raw), material) }
-pub fn ProgressBar.get_material(obj: ProgressBar) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_instance_shader_parameter(obj: ProgressBar, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name, value) }
-pub fn ProgressBar.get_instance_shader_parameter(obj: ProgressBar, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_raw(obj.raw), name) }
-pub fn ProgressBar.set_use_parent_material(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.get_use_parent_material(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_notify_local_transform(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_local_transform_notification_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_notify_transform(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_transform_notification_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.force_update_transform(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.make_canvas_position_local(obj: ProgressBar, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_raw(obj.raw), viewport_point) }
-pub fn ProgressBar.make_input_local<A0: IsInputEvent>(obj: ProgressBar, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_raw(obj.raw), event) }
-pub fn ProgressBar.set_visibility_layer(obj: ProgressBar, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn ProgressBar.get_visibility_layer(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_visibility_layer_bit(obj: ProgressBar, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer, enabled) }
-pub fn ProgressBar.get_visibility_layer_bit(obj: ProgressBar, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_raw(obj.raw), r#layer) }
-pub fn ProgressBar.set_texture_filter(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_texture_filter(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_texture_repeat(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_texture_repeat(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_clip_children_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_clip_children_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_raw(obj.raw)) }
-pub fn ProgressBar.set_oversampling_with_scale(obj: ProgressBar, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_raw(obj.raw), enabled) }
-pub fn ProgressBar.get_oversampling_with_scale(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_raw(obj.raw)) }
+pub fn ProgressBar.get_canvas_item(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_visible(obj: ProgressBar, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
+pub fn ProgressBar.is_visible(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.is_visible_in_tree(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_visible_in_tree(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.show(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.show(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.hide(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.hide(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.queue_redraw(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.queue_redraw(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.move_to_front(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.move_to_front(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_as_top_level(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_as_top_level(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.is_set_as_top_level(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_set_as_top_level(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_light_mask(obj: ProgressBar, light_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_light_mask(CanvasItem.from_id(obj.id), light_mask) }
+pub fn ProgressBar.get_light_mask(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_light_mask(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_modulate(obj: ProgressBar, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_modulate(CanvasItem.from_id(obj.id), modulate) }
+pub fn ProgressBar.get_modulate(obj: ProgressBar) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_modulate(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_self_modulate(obj: ProgressBar, self_modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_self_modulate(CanvasItem.from_id(obj.id), self_modulate) }
+pub fn ProgressBar.get_self_modulate(obj: ProgressBar) -> Color needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_self_modulate(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_z_index(obj: ProgressBar, z_index: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_index(CanvasItem.from_id(obj.id), z_index) }
+pub fn ProgressBar.get_z_index(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_z_index(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_z_as_relative(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_z_as_relative(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.is_z_relative(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_z_relative(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_y_sort_enabled(obj: ProgressBar, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_y_sort_enabled(CanvasItem.from_id(obj.id), enabled) }
+pub fn ProgressBar.is_y_sort_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_y_sort_enabled(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_draw_behind_parent(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_draw_behind_parent(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.is_draw_behind_parent_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_draw_behind_parent_enabled(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.draw_line(obj: ProgressBar, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_line(CanvasItem.from_id(obj.id), from, to, color, width, antialiased) }
+pub fn ProgressBar.draw_dashed_line(obj: ProgressBar, from: Vector2, to: Vector2, color: Color, width: f64 = -1.0, dash: f64 = 2.0, aligned: bool = true, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_dashed_line(CanvasItem.from_id(obj.id), from, to, color, width, dash, aligned, antialiased) }
+pub fn ProgressBar.draw_polyline(obj: ProgressBar, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn ProgressBar.draw_polyline_colors(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polyline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn ProgressBar.draw_ellipse_arc(obj: ProgressBar, center: Vector2, major: f64, minor: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse_arc(CanvasItem.from_id(obj.id), center, major, minor, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn ProgressBar.draw_arc(obj: ProgressBar, center: Vector2, radius: f64, start_angle: f64, end_angle: f64, point_count: i64, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_arc(CanvasItem.from_id(obj.id), center, radius, start_angle, end_angle, point_count, color, width, antialiased) }
+pub fn ProgressBar.draw_multiline(obj: ProgressBar, points: Vec<Vector2>, color: Color, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline(CanvasItem.from_id(obj.id), points, color, width, antialiased) }
+pub fn ProgressBar.draw_multiline_colors(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_colors(CanvasItem.from_id(obj.id), points, colors, width, antialiased) }
+pub fn ProgressBar.draw_rect(obj: ProgressBar, rect: Rect2, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_rect(CanvasItem.from_id(obj.id), rect, color, filled, width, antialiased) }
+pub fn ProgressBar.draw_circle(obj: ProgressBar, position: Vector2, radius: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_circle(CanvasItem.from_id(obj.id), position, radius, color, filled, width, antialiased) }
+pub fn ProgressBar.draw_ellipse(obj: ProgressBar, position: Vector2, major: f64, minor: f64, color: Color, filled: bool = true, width: f64 = -1.0, antialiased: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_ellipse(CanvasItem.from_id(obj.id), position, major, minor, color, filled, width, antialiased) }
+pub fn ProgressBar.draw_texture<A0: IsTexture2D>(obj: ProgressBar, texture: A0, position: Vector2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture(CanvasItem.from_id(obj.id), texture, position, modulate) }
+pub fn ProgressBar.draw_texture_rect<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, tile: bool, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect(CanvasItem.from_id(obj.id), texture, rect, tile, modulate, transpose) }
+pub fn ProgressBar.draw_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, transpose: bool = false, clip_uv: bool = true) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, transpose, clip_uv) }
+pub fn ProgressBar.draw_msdf_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, outline: f64 = 0.0, pixel_range: f64 = 4.0, scale: f64 = 1.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_msdf_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate, outline, pixel_range, scale) }
+pub fn ProgressBar.draw_lcd_texture_rect_region<A0: IsTexture2D>(obj: ProgressBar, texture: A0, rect: Rect2, src_rect: Rect2, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_lcd_texture_rect_region(CanvasItem.from_id(obj.id), texture, rect, src_rect, modulate) }
+pub fn ProgressBar.draw_style_box<A0: IsStyleBox>(obj: ProgressBar, style_box: A0, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_style_box(CanvasItem.from_id(obj.id), style_box, rect) }
+pub fn ProgressBar.draw_primitive(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn ProgressBar.draw_polygon(obj: ProgressBar, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
+pub fn ProgressBar.draw_colored_polygon(obj: ProgressBar, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
+pub fn ProgressBar.draw_string<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn ProgressBar.draw_multiline_string<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn ProgressBar.draw_string_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn ProgressBar.draw_multiline_string_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn ProgressBar.draw_char<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
+pub fn ProgressBar.draw_char_outline<A0: IsFont>(obj: ProgressBar, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
+pub fn ProgressBar.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: ProgressBar, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
+pub fn ProgressBar.draw_multimesh<A0: IsMultiMesh, A1: IsTexture2D>(obj: ProgressBar, multimesh: A0, texture: A1) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_multimesh(CanvasItem.from_id(obj.id), multimesh, texture) }
+pub fn ProgressBar.draw_set_transform(obj: ProgressBar, position: Vector2, rotation: f64 = 0.0, scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform(CanvasItem.from_id(obj.id), position, rotation, scale) }
+pub fn ProgressBar.draw_set_transform_matrix(obj: ProgressBar, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_set_transform_matrix(CanvasItem.from_id(obj.id), xform) }
+pub fn ProgressBar.draw_animation_slice(obj: ProgressBar, animation_length: f64, slice_begin: f64, slice_end: f64, offset: f64 = 0.0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_animation_slice(CanvasItem.from_id(obj.id), animation_length, slice_begin, slice_end, offset) }
+pub fn ProgressBar.draw_end_animation(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.draw_end_animation(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_global_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_global_transform_with_canvas(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_transform_with_canvas(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_viewport_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_viewport_rect(obj: ProgressBar) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_viewport_rect(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_canvas_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_screen_transform(obj: ProgressBar) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_screen_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_local_mouse_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_local_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_global_mouse_position(obj: ProgressBar) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_global_mouse_position(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_canvas(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_canvas_layer_node(obj: ProgressBar) -> Option<CanvasLayer> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_canvas_layer_node(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.get_world_2d(obj: ProgressBar) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_world_2d(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_material<A0: IsMaterial>(obj: ProgressBar, material: A0) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_material(CanvasItem.from_id(obj.id), material) }
+pub fn ProgressBar.get_material(obj: ProgressBar) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_material(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_instance_shader_parameter(obj: ProgressBar, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_instance_shader_parameter(CanvasItem.from_id(obj.id), name, value) }
+pub fn ProgressBar.get_instance_shader_parameter(obj: ProgressBar, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_instance_shader_parameter(CanvasItem.from_id(obj.id), name) }
+pub fn ProgressBar.set_use_parent_material(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_use_parent_material(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.get_use_parent_material(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_use_parent_material(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_notify_local_transform(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_local_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.is_local_transform_notification_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_local_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_notify_transform(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_notify_transform(CanvasItem.from_id(obj.id), enable) }
+pub fn ProgressBar.is_transform_notification_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.is_transform_notification_enabled(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.force_update_transform(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.force_update_transform(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.make_canvas_position_local(obj: ProgressBar, viewport_point: Vector2) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_canvas_position_local(CanvasItem.from_id(obj.id), viewport_point) }
+pub fn ProgressBar.make_input_local<A0: IsInputEvent>(obj: ProgressBar, event: A0) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.make_input_local(CanvasItem.from_id(obj.id), event) }
+pub fn ProgressBar.set_visibility_layer(obj: ProgressBar, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer(CanvasItem.from_id(obj.id), r#layer) }
+pub fn ProgressBar.get_visibility_layer(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_visibility_layer_bit(obj: ProgressBar, r#layer: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
+pub fn ProgressBar.get_visibility_layer_bit(obj: ProgressBar, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
+pub fn ProgressBar.set_texture_filter(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn ProgressBar.get_texture_filter(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_texture_repeat(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn ProgressBar.get_texture_repeat(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_clip_children_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn ProgressBar.get_clip_children_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn ProgressBar.set_oversampling_with_scale(obj: ProgressBar, enabled: i64) needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn ProgressBar.get_oversampling_with_scale(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
-pub fn ProgressBar.add_sibling<A0: IsNode>(obj: ProgressBar, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn ProgressBar.set_name(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn ProgressBar.get_name(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.add_child<A0: IsNode>(obj: ProgressBar, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn ProgressBar.remove_child<A0: IsNode>(obj: ProgressBar, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn ProgressBar.reparent<A0: IsNode>(obj: ProgressBar, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn ProgressBar.get_child_count(obj: ProgressBar, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn ProgressBar.get_children(obj: ProgressBar, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn ProgressBar.get_child(obj: ProgressBar, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn ProgressBar.has_node(obj: ProgressBar, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn ProgressBar.get_node(obj: ProgressBar, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn ProgressBar.get_node_or_null(obj: ProgressBar, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn ProgressBar.get_parent(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.find_child(obj: ProgressBar, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn ProgressBar.find_children(obj: ProgressBar, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn ProgressBar.find_parent(obj: ProgressBar, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn ProgressBar.has_node_and_resource(obj: ProgressBar, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn ProgressBar.get_node_and_resource(obj: ProgressBar, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn ProgressBar.is_inside_tree(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_part_of_edited_scene(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_ancestor_of<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn ProgressBar.is_greater_than<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn ProgressBar.get_path(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_path_to<A0: IsNode>(obj: ProgressBar, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn ProgressBar.add_to_group(obj: ProgressBar, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn ProgressBar.remove_from_group(obj: ProgressBar, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn ProgressBar.is_in_group(obj: ProgressBar, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn ProgressBar.move_child<A0: IsNode>(obj: ProgressBar, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn ProgressBar.get_groups(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_owner<A0: IsNode>(obj: ProgressBar, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn ProgressBar.get_owner(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_index(obj: ProgressBar, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn ProgressBar.print_tree(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.print_tree_pretty(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_tree_string(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_tree_string_pretty(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_scene_file_path(obj: ProgressBar, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn ProgressBar.get_scene_file_path(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.propagate_notification(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn ProgressBar.propagate_call(obj: ProgressBar, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn ProgressBar.set_physics_process(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.get_physics_process_delta_time(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_physics_processing(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_process_delta_time(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.set_process_priority(obj: ProgressBar, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn ProgressBar.get_process_priority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_physics_process_priority(obj: ProgressBar, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn ProgressBar.get_physics_process_priority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_processing(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_processing_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_shortcut_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_processing_shortcut_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_unhandled_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_processing_unhandled_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_unhandled_key_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_processing_unhandled_key_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_process_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.can_process(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_thread_group(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_process_thread_group(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_thread_messages(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn ProgressBar.get_process_thread_messages(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_thread_group_order(obj: ProgressBar, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn ProgressBar.get_process_thread_group_order(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.queue_accessibility_update(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_accessibility_element(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_display_folded(obj: ProgressBar, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn ProgressBar.is_displayed_folded(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_process_internal(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_processing_internal(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_physics_process_internal(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_physics_processing_internal(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_physics_interpolation_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_physics_interpolation_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_physics_interpolated(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_physics_interpolated_and_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.reset_physics_interpolation(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_auto_translate_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn ProgressBar.get_auto_translate_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.can_auto_translate(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_translation_domain_inherited(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_window(obj: ProgressBar) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_last_exclusive_window(obj: ProgressBar) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_tree(obj: ProgressBar) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.create_tween(obj: ProgressBar) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.duplicate(obj: ProgressBar, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn ProgressBar.replace_by<A0: IsNode>(obj: ProgressBar, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn ProgressBar.set_scene_instance_load_placeholder(obj: ProgressBar, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn ProgressBar.get_scene_instance_load_placeholder(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_editable_instance<A0: IsNode>(obj: ProgressBar, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn ProgressBar.is_editable_instance<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn ProgressBar.get_viewport(obj: ProgressBar) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.queue_free(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.request_ready(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_node_ready(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_multiplayer_authority(obj: ProgressBar, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn ProgressBar.get_multiplayer_authority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.is_multiplayer_authority(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.get_multiplayer(obj: ProgressBar) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.rpc_config(obj: ProgressBar, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn ProgressBar.get_node_rpc_config(obj: ProgressBar) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_editor_description(obj: ProgressBar, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn ProgressBar.get_editor_description(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.set_unique_name_in_owner(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn ProgressBar.is_unique_name_in_owner(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.atr(obj: ProgressBar, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn ProgressBar.atr_n(obj: ProgressBar, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn ProgressBar.rpc(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn ProgressBar.rpc_id(obj: ProgressBar, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn ProgressBar.update_configuration_warnings(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn ProgressBar.call_deferred_thread_group(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn ProgressBar.set_deferred_thread_group(obj: ProgressBar, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn ProgressBar.notify_deferred_thread_group(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn ProgressBar.call_thread_safe(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn ProgressBar.set_thread_safe(obj: ProgressBar, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn ProgressBar.notify_thread_safe(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn ProgressBar.add_sibling<A0: IsNode>(obj: ProgressBar, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn ProgressBar.set_name(obj: ProgressBar, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn ProgressBar.get_name(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn ProgressBar.add_child<A0: IsNode>(obj: ProgressBar, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn ProgressBar.remove_child<A0: IsNode>(obj: ProgressBar, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn ProgressBar.reparent<A0: IsNode>(obj: ProgressBar, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn ProgressBar.get_child_count(obj: ProgressBar, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn ProgressBar.get_children(obj: ProgressBar, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn ProgressBar.get_child(obj: ProgressBar, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn ProgressBar.has_node(obj: ProgressBar, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn ProgressBar.get_node(obj: ProgressBar, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn ProgressBar.get_node_or_null(obj: ProgressBar, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn ProgressBar.get_parent(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn ProgressBar.find_child(obj: ProgressBar, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn ProgressBar.find_children(obj: ProgressBar, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn ProgressBar.find_parent(obj: ProgressBar, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn ProgressBar.has_node_and_resource(obj: ProgressBar, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn ProgressBar.get_node_and_resource(obj: ProgressBar, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn ProgressBar.is_inside_tree(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_part_of_edited_scene(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_ancestor_of<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn ProgressBar.is_greater_than<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn ProgressBar.get_path(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_path_to<A0: IsNode>(obj: ProgressBar, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn ProgressBar.add_to_group(obj: ProgressBar, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn ProgressBar.remove_from_group(obj: ProgressBar, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn ProgressBar.is_in_group(obj: ProgressBar, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn ProgressBar.move_child<A0: IsNode>(obj: ProgressBar, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn ProgressBar.get_groups(obj: ProgressBar) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_owner<A0: IsNode>(obj: ProgressBar, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn ProgressBar.get_owner(obj: ProgressBar) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_index(obj: ProgressBar, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn ProgressBar.print_tree(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn ProgressBar.print_tree_pretty(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_tree_string(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_tree_string_pretty(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_scene_file_path(obj: ProgressBar, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn ProgressBar.get_scene_file_path(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn ProgressBar.propagate_notification(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn ProgressBar.propagate_call(obj: ProgressBar, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn ProgressBar.set_physics_process(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.get_physics_process_delta_time(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_physics_processing(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_process_delta_time(obj: ProgressBar) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.set_process_priority(obj: ProgressBar, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn ProgressBar.get_process_priority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_physics_process_priority(obj: ProgressBar, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn ProgressBar.get_physics_process_priority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_processing(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_processing_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_shortcut_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_processing_shortcut_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_unhandled_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_processing_unhandled_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_unhandled_key_input(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_processing_unhandled_key_input(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn ProgressBar.get_process_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn ProgressBar.can_process(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_thread_group(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn ProgressBar.get_process_thread_group(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_thread_messages(obj: ProgressBar, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn ProgressBar.get_process_thread_messages(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_thread_group_order(obj: ProgressBar, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn ProgressBar.get_process_thread_group_order(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn ProgressBar.queue_accessibility_update(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_accessibility_element(obj: ProgressBar) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_display_folded(obj: ProgressBar, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn ProgressBar.is_displayed_folded(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_process_internal(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_processing_internal(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_physics_process_internal(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_physics_processing_internal(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_physics_interpolation_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn ProgressBar.get_physics_interpolation_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_physics_interpolated(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_physics_interpolated_and_enabled(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn ProgressBar.reset_physics_interpolation(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_auto_translate_mode(obj: ProgressBar, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn ProgressBar.get_auto_translate_mode(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn ProgressBar.can_auto_translate(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_translation_domain_inherited(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_window(obj: ProgressBar) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_last_exclusive_window(obj: ProgressBar) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_tree(obj: ProgressBar) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn ProgressBar.create_tween(obj: ProgressBar) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn ProgressBar.duplicate(obj: ProgressBar, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn ProgressBar.replace_by<A0: IsNode>(obj: ProgressBar, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn ProgressBar.set_scene_instance_load_placeholder(obj: ProgressBar, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn ProgressBar.get_scene_instance_load_placeholder(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_editable_instance<A0: IsNode>(obj: ProgressBar, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn ProgressBar.is_editable_instance<A0: IsNode>(obj: ProgressBar, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn ProgressBar.get_viewport(obj: ProgressBar) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn ProgressBar.queue_free(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn ProgressBar.request_ready(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_node_ready(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_multiplayer_authority(obj: ProgressBar, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn ProgressBar.get_multiplayer_authority(obj: ProgressBar) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn ProgressBar.is_multiplayer_authority(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn ProgressBar.get_multiplayer(obj: ProgressBar) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn ProgressBar.rpc_config(obj: ProgressBar, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn ProgressBar.get_node_rpc_config(obj: ProgressBar) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_editor_description(obj: ProgressBar, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn ProgressBar.get_editor_description(obj: ProgressBar) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn ProgressBar.set_unique_name_in_owner(obj: ProgressBar, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn ProgressBar.is_unique_name_in_owner(obj: ProgressBar) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn ProgressBar.atr(obj: ProgressBar, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn ProgressBar.atr_n(obj: ProgressBar, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn ProgressBar.rpc(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn ProgressBar.rpc_id(obj: ProgressBar, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn ProgressBar.update_configuration_warnings(obj: ProgressBar) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn ProgressBar.call_deferred_thread_group(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn ProgressBar.set_deferred_thread_group(obj: ProgressBar, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn ProgressBar.notify_deferred_thread_group(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn ProgressBar.call_thread_safe(obj: ProgressBar, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn ProgressBar.set_thread_safe(obj: ProgressBar, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn ProgressBar.notify_thread_safe(obj: ProgressBar, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

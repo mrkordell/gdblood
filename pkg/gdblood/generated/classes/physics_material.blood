@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `PhysicsMaterial` (inherits `Resource`).
 @derive(Copy)
 pub struct PhysicsMaterial {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_PHYSICS_MATERIAL: str = "PhysicsMaterial"
 
-pub fn PhysicsMaterial.from_raw(raw: std.ffi.MutPtr<u8>) -> PhysicsMaterial { PhysicsMaterial { raw } }
+pub fn PhysicsMaterial.from_id(id: u64) -> PhysicsMaterial { PhysicsMaterial { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn PhysicsMaterial.none() -> PhysicsMaterial { PhysicsMaterial { raw: std.ffi.MutPtr.null() } }
-pub fn PhysicsMaterial.is_null(obj: PhysicsMaterial) -> bool { obj.raw.is_null() }
-pub fn PhysicsMaterial.as_gd(obj: PhysicsMaterial) -> Gd<PhysicsMaterial> { Gd.from_raw(obj.raw) }
-pub fn PhysicsMaterial.from_gd(handle: Gd<PhysicsMaterial>) -> PhysicsMaterial { PhysicsMaterial { raw: handle.raw } }
+pub fn PhysicsMaterial.none() -> PhysicsMaterial { PhysicsMaterial { id: 0 } }
+pub fn PhysicsMaterial.is_null(obj: PhysicsMaterial) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn PhysicsMaterial.is_alive(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn PhysicsMaterial.as_gd(obj: PhysicsMaterial) -> Gd<PhysicsMaterial> { Gd.from_id(obj.id) }
+pub fn PhysicsMaterial.from_gd(handle: Gd<PhysicsMaterial>) -> PhysicsMaterial { PhysicsMaterial { id: handle.id } }
 pub fn PhysicsMaterial.new() -> Ref<PhysicsMaterial> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("PhysicsMaterial")
-    adopt_ref(PhysicsMaterial.from_raw(_raw), _raw)
+    let _id = construct_id("PhysicsMaterial")
+    adopt_ref(PhysicsMaterial.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn PhysicsMaterial.retain(obj: PhysicsMaterial) -> Ref<PhysicsMaterial> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PhysicsMaterial` if it is one.
 pub fn PhysicsMaterial.downcast(obj: Object) -> Option<PhysicsMaterial> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("PhysicsMaterial") { .Some(PhysicsMaterial { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("PhysicsMaterial") { .Some(PhysicsMaterial { id: obj.id }) } else { .None }
 }
-pub fn PhysicsMaterial.as_resource(obj: PhysicsMaterial) -> Resource { Resource { raw: obj.raw } }
-pub fn PhysicsMaterial.as_ref_counted(obj: PhysicsMaterial) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn PhysicsMaterial.as_object(obj: PhysicsMaterial) -> Object { Object { raw: obj.raw } }
+pub fn PhysicsMaterial.as_resource(obj: PhysicsMaterial) -> Resource { Resource { id: obj.id } }
+pub fn PhysicsMaterial.as_ref_counted(obj: PhysicsMaterial) -> RefCounted { RefCounted { id: obj.id } }
+pub fn PhysicsMaterial.as_object(obj: PhysicsMaterial) -> Object { Object { id: obj.id } }
 
 /// `PhysicsMaterial`, or a class that extends it.
 pub trait IsPhysicsMaterial { fn to_physics_material(x: Self) -> PhysicsMaterial }
@@ -42,72 +47,72 @@ impl IsObject for PhysicsMaterial { fn to_object(x: PhysicsMaterial) -> Object {
 impl GodotType for PhysicsMaterial {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "PhysicsMaterial" }
-    fn to_variant(x: PhysicsMaterial) -> Variant { .Object(PhysicsMaterial.as_object(x)) }
+    fn to_variant(move x: PhysicsMaterial) -> Variant { .Object(PhysicsMaterial.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PhysicsMaterial> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PhysicsMaterial.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PhysicsMaterial.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn PhysicsMaterial.set_friction(obj: PhysicsMaterial, friction: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("set_friction").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), friction)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, friction)
 }
 pub fn PhysicsMaterial.get_friction(obj: PhysicsMaterial) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("get_friction").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn PhysicsMaterial.set_rough(obj: PhysicsMaterial, rough: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("set_rough").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if rough { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if rough { 1 } else { 0 })
 }
 pub fn PhysicsMaterial.is_rough(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("is_rough").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn PhysicsMaterial.set_bounce(obj: PhysicsMaterial, bounce: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("set_bounce").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), bounce)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bounce)
 }
 pub fn PhysicsMaterial.get_bounce(obj: PhysicsMaterial) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("get_bounce").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn PhysicsMaterial.set_absorbent(obj: PhysicsMaterial, absorbent: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("set_absorbent").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if absorbent { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if absorbent { 1 } else { 0 })
 }
 pub fn PhysicsMaterial.is_absorbent(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsMaterial").view_of(), std.bytes.of_str("is_absorbent").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn PhysicsMaterial.on_changed<T: Class + std.Storable + std.Portable>(obj: PhysicsMaterial, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(PhysicsMaterial.as_object(obj), "PhysicsMaterial", "changed", me, handler.name, flags) }
 pub fn PhysicsMaterial.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: PhysicsMaterial, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(PhysicsMaterial.as_object(obj), "PhysicsMaterial", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn PhysicsMaterial.set_path(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn PhysicsMaterial.take_over_path(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn PhysicsMaterial.get_path(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.set_path_cache(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn PhysicsMaterial.set_name(obj: PhysicsMaterial, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn PhysicsMaterial.get_name(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.get_rid(obj: PhysicsMaterial) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.set_local_to_scene(obj: PhysicsMaterial, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn PhysicsMaterial.is_local_to_scene(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.get_local_scene(obj: PhysicsMaterial) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.setup_local_to_scene(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.reset_state(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.set_id_for_path(obj: PhysicsMaterial, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn PhysicsMaterial.get_id_for_path(obj: PhysicsMaterial, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn PhysicsMaterial.is_built_in(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.set_scene_unique_id(obj: PhysicsMaterial, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn PhysicsMaterial.get_scene_unique_id(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.emit_changed(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.duplicate(obj: PhysicsMaterial, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn PhysicsMaterial.duplicate_deep(obj: PhysicsMaterial, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn PhysicsMaterial.copy_from_resource<A0: IsResource>(obj: PhysicsMaterial, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn PhysicsMaterial.set_path(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn PhysicsMaterial.take_over_path(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn PhysicsMaterial.get_path(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.set_path_cache(obj: PhysicsMaterial, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn PhysicsMaterial.set_name(obj: PhysicsMaterial, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn PhysicsMaterial.get_name(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.get_rid(obj: PhysicsMaterial) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.set_local_to_scene(obj: PhysicsMaterial, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn PhysicsMaterial.is_local_to_scene(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.get_local_scene(obj: PhysicsMaterial) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.setup_local_to_scene(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.reset_state(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.set_id_for_path(obj: PhysicsMaterial, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn PhysicsMaterial.get_id_for_path(obj: PhysicsMaterial, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn PhysicsMaterial.is_built_in(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.set_scene_unique_id(obj: PhysicsMaterial, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn PhysicsMaterial.get_scene_unique_id(obj: PhysicsMaterial) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.emit_changed(obj: PhysicsMaterial) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn PhysicsMaterial.duplicate(obj: PhysicsMaterial, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn PhysicsMaterial.duplicate_deep(obj: PhysicsMaterial, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn PhysicsMaterial.copy_from_resource<A0: IsResource>(obj: PhysicsMaterial, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn PhysicsMaterial.init_ref(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.reference(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.unreference(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn PhysicsMaterial.get_reference_count(obj: PhysicsMaterial) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn PhysicsMaterial.init_ref(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PhysicsMaterial.reference(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PhysicsMaterial.unreference(obj: PhysicsMaterial) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PhysicsMaterial.get_reference_count(obj: PhysicsMaterial) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,33 +6,38 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SkeletonModification2D` (inherits `Resource`).
 @derive(Copy)
 pub struct SkeletonModification2D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SKELETON_MODIFICATION2D: str = "SkeletonModification2D"
 
-pub fn SkeletonModification2D.from_raw(raw: std.ffi.MutPtr<u8>) -> SkeletonModification2D { SkeletonModification2D { raw } }
+pub fn SkeletonModification2D.from_id(id: u64) -> SkeletonModification2D { SkeletonModification2D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SkeletonModification2D.none() -> SkeletonModification2D { SkeletonModification2D { raw: std.ffi.MutPtr.null() } }
-pub fn SkeletonModification2D.is_null(obj: SkeletonModification2D) -> bool { obj.raw.is_null() }
-pub fn SkeletonModification2D.as_gd(obj: SkeletonModification2D) -> Gd<SkeletonModification2D> { Gd.from_raw(obj.raw) }
-pub fn SkeletonModification2D.from_gd(handle: Gd<SkeletonModification2D>) -> SkeletonModification2D { SkeletonModification2D { raw: handle.raw } }
+pub fn SkeletonModification2D.none() -> SkeletonModification2D { SkeletonModification2D { id: 0 } }
+pub fn SkeletonModification2D.is_null(obj: SkeletonModification2D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SkeletonModification2D.is_alive(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SkeletonModification2D.as_gd(obj: SkeletonModification2D) -> Gd<SkeletonModification2D> { Gd.from_id(obj.id) }
+pub fn SkeletonModification2D.from_gd(handle: Gd<SkeletonModification2D>) -> SkeletonModification2D { SkeletonModification2D { id: handle.id } }
 pub fn SkeletonModification2D.new() -> Ref<SkeletonModification2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("SkeletonModification2D")
-    adopt_ref(SkeletonModification2D.from_raw(_raw), _raw)
+    let _id = construct_id("SkeletonModification2D")
+    adopt_ref(SkeletonModification2D.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SkeletonModification2D.retain(obj: SkeletonModification2D) -> Ref<SkeletonModification2D> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SkeletonModification2D` if it is one.
 pub fn SkeletonModification2D.downcast(obj: Object) -> Option<SkeletonModification2D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SkeletonModification2D") { .Some(SkeletonModification2D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SkeletonModification2D") { .Some(SkeletonModification2D { id: obj.id }) } else { .None }
 }
-pub fn SkeletonModification2D.as_resource(obj: SkeletonModification2D) -> Resource { Resource { raw: obj.raw } }
-pub fn SkeletonModification2D.as_ref_counted(obj: SkeletonModification2D) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SkeletonModification2D.as_object(obj: SkeletonModification2D) -> Object { Object { raw: obj.raw } }
+pub fn SkeletonModification2D.as_resource(obj: SkeletonModification2D) -> Resource { Resource { id: obj.id } }
+pub fn SkeletonModification2D.as_ref_counted(obj: SkeletonModification2D) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SkeletonModification2D.as_object(obj: SkeletonModification2D) -> Object { Object { id: obj.id } }
 
 /// `SkeletonModification2D`, or a class that extends it.
 pub trait IsSkeletonModification2D { fn to_skeleton_modification2d(x: Self) -> SkeletonModification2D }
@@ -42,9 +47,9 @@ impl IsObject for SkeletonModification2D { fn to_object(x: SkeletonModification2
 impl GodotType for SkeletonModification2D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SkeletonModification2D" }
-    fn to_variant(x: SkeletonModification2D) -> Variant { .Object(SkeletonModification2D.as_object(x)) }
+    fn to_variant(move x: SkeletonModification2D) -> Variant { .Object(SkeletonModification2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SkeletonModification2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkeletonModification2D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkeletonModification2D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -53,38 +58,36 @@ pub const VIRTUAL_HASH_SKELETON_MODIFICATION2D_SETUP_MODIFICATION: u32 = 3907307
 pub const VIRTUAL_HASH_SKELETON_MODIFICATION2D_DRAW_EDITOR_GIZMO: u32 = 3218959716
 pub fn SkeletonModification2D.set_enabled(obj: SkeletonModification2D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("set_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn SkeletonModification2D.get_enabled(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("get_enabled").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SkeletonModification2D.get_modification_stack(obj: SkeletonModification2D) -> Option<Ref<SkeletonModificationStack2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("get_modification_stack").view_of(), 2137761694)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(SkeletonModificationStack2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(SkeletonModificationStack2D.from_id(_id), _id)) }
 }
 pub fn SkeletonModification2D.set_is_setup(obj: SkeletonModification2D, is_setup: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("set_is_setup").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if is_setup { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if is_setup { 1 } else { 0 })
 }
 pub fn SkeletonModification2D.get_is_setup(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("get_is_setup").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SkeletonModification2D.set_execution_mode(obj: SkeletonModification2D, execution_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("set_execution_mode").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), execution_mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, execution_mode)
 }
 pub fn SkeletonModification2D.get_execution_mode(obj: SkeletonModification2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("get_execution_mode").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn SkeletonModification2D.clamp_angle(obj: SkeletonModification2D, angle: f64, min: f64, max: f64, invert: bool) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("clamp_angle").view_of(), 1229502682)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(angle)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max)
@@ -93,43 +96,43 @@ pub fn SkeletonModification2D.clamp_angle(obj: SkeletonModification2D, angle: f6
 }
 pub fn SkeletonModification2D.set_editor_draw_gizmo(obj: SkeletonModification2D, draw_gizmo: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("set_editor_draw_gizmo").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if draw_gizmo { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if draw_gizmo { 1 } else { 0 })
 }
 pub fn SkeletonModification2D.get_editor_draw_gizmo(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkeletonModification2D").view_of(), std.bytes.of_str("get_editor_draw_gizmo").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SkeletonModification2D.on_changed<T: Class + std.Storable + std.Portable>(obj: SkeletonModification2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SkeletonModification2D.as_object(obj), "SkeletonModification2D", "changed", me, handler.name, flags) }
 pub fn SkeletonModification2D.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: SkeletonModification2D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(SkeletonModification2D.as_object(obj), "SkeletonModification2D", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn SkeletonModification2D.set_path(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn SkeletonModification2D.take_over_path(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn SkeletonModification2D.get_path(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.set_path_cache(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn SkeletonModification2D.set_name(obj: SkeletonModification2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn SkeletonModification2D.get_name(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.get_rid(obj: SkeletonModification2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.set_local_to_scene(obj: SkeletonModification2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn SkeletonModification2D.is_local_to_scene(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.get_local_scene(obj: SkeletonModification2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.setup_local_to_scene(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.reset_state(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.set_id_for_path(obj: SkeletonModification2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn SkeletonModification2D.get_id_for_path(obj: SkeletonModification2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn SkeletonModification2D.is_built_in(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.set_scene_unique_id(obj: SkeletonModification2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn SkeletonModification2D.get_scene_unique_id(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.emit_changed(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.duplicate(obj: SkeletonModification2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn SkeletonModification2D.duplicate_deep(obj: SkeletonModification2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn SkeletonModification2D.copy_from_resource<A0: IsResource>(obj: SkeletonModification2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn SkeletonModification2D.set_path(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn SkeletonModification2D.take_over_path(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn SkeletonModification2D.get_path(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.set_path_cache(obj: SkeletonModification2D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn SkeletonModification2D.set_name(obj: SkeletonModification2D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn SkeletonModification2D.get_name(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.get_rid(obj: SkeletonModification2D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.set_local_to_scene(obj: SkeletonModification2D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn SkeletonModification2D.is_local_to_scene(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.get_local_scene(obj: SkeletonModification2D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.setup_local_to_scene(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.reset_state(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.set_id_for_path(obj: SkeletonModification2D, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn SkeletonModification2D.get_id_for_path(obj: SkeletonModification2D, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn SkeletonModification2D.is_built_in(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.set_scene_unique_id(obj: SkeletonModification2D, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn SkeletonModification2D.get_scene_unique_id(obj: SkeletonModification2D) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.emit_changed(obj: SkeletonModification2D) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn SkeletonModification2D.duplicate(obj: SkeletonModification2D, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn SkeletonModification2D.duplicate_deep(obj: SkeletonModification2D, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn SkeletonModification2D.copy_from_resource<A0: IsResource>(obj: SkeletonModification2D, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn SkeletonModification2D.init_ref(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.reference(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.unreference(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SkeletonModification2D.get_reference_count(obj: SkeletonModification2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SkeletonModification2D.init_ref(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SkeletonModification2D.reference(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SkeletonModification2D.unreference(obj: SkeletonModification2D) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SkeletonModification2D.get_reference_count(obj: SkeletonModification2D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `SkeletonModification2D._execute(delta)`.
 @inline(always)
@@ -139,7 +142,7 @@ pub fn Members.skeleton_modification2d_execute<T: Class + std.Storable + std.Por
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
-        body(Instance { handle: m.instance }, _a0)
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "SkeletonModification2D", "_execute", VIRTUAL_HASH_SKELETON_MODIFICATION2D_EXECUTE)
 }
@@ -151,8 +154,8 @@ pub fn Members.skeleton_modification2d_setup_modification<T: Class + std.Storabl
     body: |Instance<T>, SkeletonModificationStack2D| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _a0 = SkeletonModificationStack2D.from_raw(frame_object_raw(0))
-        body(Instance { handle: m.instance }, _a0)
+        let _a0 = SkeletonModificationStack2D.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
+        body(running_instance(m.instance), _a0)
     }
     match_virtual(mut m, "SkeletonModification2D", "_setup_modification", VIRTUAL_HASH_SKELETON_MODIFICATION2D_SETUP_MODIFICATION)
 }
@@ -164,7 +167,7 @@ pub fn Members.skeleton_modification2d_draw_editor_gizmo<T: Class + std.Storable
     body: |Instance<T>| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
-        body(Instance { handle: m.instance })
+        body(running_instance(m.instance))
     }
     match_virtual(mut m, "SkeletonModification2D", "_draw_editor_gizmo", VIRTUAL_HASH_SKELETON_MODIFICATION2D_DRAW_EDITOR_GIZMO)
 }

@@ -6,55 +6,60 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `RefCounted` (inherits `Object`).
 @derive(Copy)
 pub struct RefCounted {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_REF_COUNTED: str = "RefCounted"
 
-pub fn RefCounted.from_raw(raw: std.ffi.MutPtr<u8>) -> RefCounted { RefCounted { raw } }
+pub fn RefCounted.from_id(id: u64) -> RefCounted { RefCounted { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn RefCounted.none() -> RefCounted { RefCounted { raw: std.ffi.MutPtr.null() } }
-pub fn RefCounted.is_null(obj: RefCounted) -> bool { obj.raw.is_null() }
-pub fn RefCounted.as_gd(obj: RefCounted) -> Gd<RefCounted> { Gd.from_raw(obj.raw) }
-pub fn RefCounted.from_gd(handle: Gd<RefCounted>) -> RefCounted { RefCounted { raw: handle.raw } }
+pub fn RefCounted.none() -> RefCounted { RefCounted { id: 0 } }
+pub fn RefCounted.is_null(obj: RefCounted) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn RefCounted.is_alive(obj: RefCounted) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn RefCounted.as_gd(obj: RefCounted) -> Gd<RefCounted> { Gd.from_id(obj.id) }
+pub fn RefCounted.from_gd(handle: Gd<RefCounted>) -> RefCounted { RefCounted { id: handle.id } }
 pub fn RefCounted.new() -> Ref<RefCounted> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("RefCounted")
-    adopt_ref(RefCounted.from_raw(_raw), _raw)
+    let _id = construct_id("RefCounted")
+    adopt_ref(RefCounted.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn RefCounted.retain(obj: RefCounted) -> Ref<RefCounted> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `RefCounted` if it is one.
 pub fn RefCounted.downcast(obj: Object) -> Option<RefCounted> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("RefCounted") { .Some(RefCounted { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("RefCounted") { .Some(RefCounted { id: obj.id }) } else { .None }
 }
-pub fn RefCounted.as_object(obj: RefCounted) -> Object { Object { raw: obj.raw } }
+pub fn RefCounted.as_object(obj: RefCounted) -> Object { Object { id: obj.id } }
 
 impl IsObject for RefCounted { fn to_object(x: RefCounted) -> Object { RefCounted.as_object(x) } }
 impl GodotType for RefCounted {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "RefCounted" }
-    fn to_variant(x: RefCounted) -> Variant { .Object(RefCounted.as_object(x)) }
+    fn to_variant(move x: RefCounted) -> Variant { .Object(RefCounted.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RefCounted> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RefCounted.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RefCounted.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn RefCounted.init_ref(obj: RefCounted) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RefCounted").view_of(), std.bytes.of_str("init_ref").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn RefCounted.reference(obj: RefCounted) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RefCounted").view_of(), std.bytes.of_str("reference").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn RefCounted.unreference(obj: RefCounted) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RefCounted").view_of(), std.bytes.of_str("unreference").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn RefCounted.get_reference_count(obj: RefCounted) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RefCounted").view_of(), std.bytes.of_str("get_reference_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }

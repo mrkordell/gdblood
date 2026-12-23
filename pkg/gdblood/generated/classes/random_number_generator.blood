@@ -6,102 +6,107 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `RandomNumberGenerator` (inherits `RefCounted`).
 @derive(Copy)
 pub struct RandomNumberGenerator {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_RANDOM_NUMBER_GENERATOR: str = "RandomNumberGenerator"
 
-pub fn RandomNumberGenerator.from_raw(raw: std.ffi.MutPtr<u8>) -> RandomNumberGenerator { RandomNumberGenerator { raw } }
+pub fn RandomNumberGenerator.from_id(id: u64) -> RandomNumberGenerator { RandomNumberGenerator { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn RandomNumberGenerator.none() -> RandomNumberGenerator { RandomNumberGenerator { raw: std.ffi.MutPtr.null() } }
-pub fn RandomNumberGenerator.is_null(obj: RandomNumberGenerator) -> bool { obj.raw.is_null() }
-pub fn RandomNumberGenerator.as_gd(obj: RandomNumberGenerator) -> Gd<RandomNumberGenerator> { Gd.from_raw(obj.raw) }
-pub fn RandomNumberGenerator.from_gd(handle: Gd<RandomNumberGenerator>) -> RandomNumberGenerator { RandomNumberGenerator { raw: handle.raw } }
+pub fn RandomNumberGenerator.none() -> RandomNumberGenerator { RandomNumberGenerator { id: 0 } }
+pub fn RandomNumberGenerator.is_null(obj: RandomNumberGenerator) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn RandomNumberGenerator.is_alive(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn RandomNumberGenerator.as_gd(obj: RandomNumberGenerator) -> Gd<RandomNumberGenerator> { Gd.from_id(obj.id) }
+pub fn RandomNumberGenerator.from_gd(handle: Gd<RandomNumberGenerator>) -> RandomNumberGenerator { RandomNumberGenerator { id: handle.id } }
 pub fn RandomNumberGenerator.new() -> Ref<RandomNumberGenerator> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("RandomNumberGenerator")
-    adopt_ref(RandomNumberGenerator.from_raw(_raw), _raw)
+    let _id = construct_id("RandomNumberGenerator")
+    adopt_ref(RandomNumberGenerator.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn RandomNumberGenerator.retain(obj: RandomNumberGenerator) -> Ref<RandomNumberGenerator> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `RandomNumberGenerator` if it is one.
 pub fn RandomNumberGenerator.downcast(obj: Object) -> Option<RandomNumberGenerator> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("RandomNumberGenerator") { .Some(RandomNumberGenerator { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("RandomNumberGenerator") { .Some(RandomNumberGenerator { id: obj.id }) } else { .None }
 }
-pub fn RandomNumberGenerator.as_ref_counted(obj: RandomNumberGenerator) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn RandomNumberGenerator.as_object(obj: RandomNumberGenerator) -> Object { Object { raw: obj.raw } }
+pub fn RandomNumberGenerator.as_ref_counted(obj: RandomNumberGenerator) -> RefCounted { RefCounted { id: obj.id } }
+pub fn RandomNumberGenerator.as_object(obj: RandomNumberGenerator) -> Object { Object { id: obj.id } }
 
 impl IsObject for RandomNumberGenerator { fn to_object(x: RandomNumberGenerator) -> Object { RandomNumberGenerator.as_object(x) } }
 impl GodotType for RandomNumberGenerator {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "RandomNumberGenerator" }
-    fn to_variant(x: RandomNumberGenerator) -> Variant { .Object(RandomNumberGenerator.as_object(x)) }
+    fn to_variant(move x: RandomNumberGenerator) -> Variant { .Object(RandomNumberGenerator.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RandomNumberGenerator> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RandomNumberGenerator.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RandomNumberGenerator.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn RandomNumberGenerator.set_seed(obj: RandomNumberGenerator, seed: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("set_seed").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), seed)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, seed)
 }
 pub fn RandomNumberGenerator.get_seed(obj: RandomNumberGenerator) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("get_seed").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RandomNumberGenerator.set_state(obj: RandomNumberGenerator, state: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("set_state").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, state)
 }
 pub fn RandomNumberGenerator.get_state(obj: RandomNumberGenerator) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("get_state").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RandomNumberGenerator.randi(obj: RandomNumberGenerator) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randi").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn RandomNumberGenerator.randf(obj: RandomNumberGenerator) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randf").view_of(), 191475506)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn RandomNumberGenerator.randfn(obj: RandomNumberGenerator, mean: f64 = 0.0, deviation: f64 = 1.0) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randfn").view_of(), 837325100)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(mean)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(deviation)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn RandomNumberGenerator.randf_range(obj: RandomNumberGenerator, from: f64, to: f64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randf_range").view_of(), 4269894367)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(from)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(to)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
 pub fn RandomNumberGenerator.randi_range(obj: RandomNumberGenerator, from: i64, to: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randi_range").view_of(), 50157827)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(from)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(to)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RandomNumberGenerator.rand_weighted(obj: RandomNumberGenerator, weights: Vec<f32>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("rand_weighted").view_of(), 4189642986)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     push_value_packed_float32_array(weights)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(32)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn RandomNumberGenerator.randomize(obj: RandomNumberGenerator) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("RandomNumberGenerator").view_of(), std.bytes.of_str("randomize").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 
 // Inherited from RefCounted.
-pub fn RandomNumberGenerator.init_ref(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn RandomNumberGenerator.reference(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn RandomNumberGenerator.unreference(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn RandomNumberGenerator.get_reference_count(obj: RandomNumberGenerator) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn RandomNumberGenerator.init_ref(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn RandomNumberGenerator.reference(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn RandomNumberGenerator.unreference(obj: RandomNumberGenerator) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn RandomNumberGenerator.get_reference_count(obj: RandomNumberGenerator) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

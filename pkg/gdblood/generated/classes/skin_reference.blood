@@ -6,54 +6,57 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SkinReference` (inherits `RefCounted`).
 @derive(Copy)
 pub struct SkinReference {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SKIN_REFERENCE: str = "SkinReference"
 
-pub fn SkinReference.from_raw(raw: std.ffi.MutPtr<u8>) -> SkinReference { SkinReference { raw } }
+pub fn SkinReference.from_id(id: u64) -> SkinReference { SkinReference { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SkinReference.none() -> SkinReference { SkinReference { raw: std.ffi.MutPtr.null() } }
-pub fn SkinReference.is_null(obj: SkinReference) -> bool { obj.raw.is_null() }
-pub fn SkinReference.as_gd(obj: SkinReference) -> Gd<SkinReference> { Gd.from_raw(obj.raw) }
-pub fn SkinReference.from_gd(handle: Gd<SkinReference>) -> SkinReference { SkinReference { raw: handle.raw } }
+pub fn SkinReference.none() -> SkinReference { SkinReference { id: 0 } }
+pub fn SkinReference.is_null(obj: SkinReference) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SkinReference.is_alive(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SkinReference.as_gd(obj: SkinReference) -> Gd<SkinReference> { Gd.from_id(obj.id) }
+pub fn SkinReference.from_gd(handle: Gd<SkinReference>) -> SkinReference { SkinReference { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SkinReference.retain(obj: SkinReference) -> Ref<SkinReference> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SkinReference` if it is one.
 pub fn SkinReference.downcast(obj: Object) -> Option<SkinReference> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SkinReference") { .Some(SkinReference { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SkinReference") { .Some(SkinReference { id: obj.id }) } else { .None }
 }
-pub fn SkinReference.as_ref_counted(obj: SkinReference) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SkinReference.as_object(obj: SkinReference) -> Object { Object { raw: obj.raw } }
+pub fn SkinReference.as_ref_counted(obj: SkinReference) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SkinReference.as_object(obj: SkinReference) -> Object { Object { id: obj.id } }
 
 impl IsObject for SkinReference { fn to_object(x: SkinReference) -> Object { SkinReference.as_object(x) } }
 impl GodotType for SkinReference {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SkinReference" }
-    fn to_variant(x: SkinReference) -> Variant { .Object(SkinReference.as_object(x)) }
+    fn to_variant(move x: SkinReference) -> Variant { .Object(SkinReference.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SkinReference> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkinReference.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SkinReference.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn SkinReference.get_skeleton(obj: SkinReference) -> RID needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkinReference").view_of(), std.bytes.of_str("get_skeleton").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
 }
 pub fn SkinReference.get_skin(obj: SkinReference) -> Option<Ref<Skin>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SkinReference").view_of(), std.bytes.of_str("get_skin").view_of(), 2074563878)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Skin.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Skin.from_id(_id), _id)) }
 }
 
 // Inherited from RefCounted.
-pub fn SkinReference.init_ref(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SkinReference.reference(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SkinReference.unreference(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SkinReference.get_reference_count(obj: SkinReference) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SkinReference.init_ref(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SkinReference.reference(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SkinReference.unreference(obj: SkinReference) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SkinReference.get_reference_count(obj: SkinReference) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

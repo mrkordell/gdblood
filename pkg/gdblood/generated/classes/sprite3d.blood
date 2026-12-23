@@ -6,39 +6,44 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `Sprite3D` (inherits `SpriteBase3D`).
 @derive(Copy)
 pub struct Sprite3D {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SPRITE3D: str = "Sprite3D"
 
-pub fn Sprite3D.from_raw(raw: std.ffi.MutPtr<u8>) -> Sprite3D { Sprite3D { raw } }
+pub fn Sprite3D.from_id(id: u64) -> Sprite3D { Sprite3D { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn Sprite3D.none() -> Sprite3D { Sprite3D { raw: std.ffi.MutPtr.null() } }
-pub fn Sprite3D.is_null(obj: Sprite3D) -> bool { obj.raw.is_null() }
-pub fn Sprite3D.as_gd(obj: Sprite3D) -> Gd<Sprite3D> { Gd.from_raw(obj.raw) }
-pub fn Sprite3D.from_gd(handle: Gd<Sprite3D>) -> Sprite3D { Sprite3D { raw: handle.raw } }
+pub fn Sprite3D.none() -> Sprite3D { Sprite3D { id: 0 } }
+pub fn Sprite3D.is_null(obj: Sprite3D) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn Sprite3D.is_alive(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn Sprite3D.as_gd(obj: Sprite3D) -> Gd<Sprite3D> { Gd.from_id(obj.id) }
+pub fn Sprite3D.from_gd(handle: Gd<Sprite3D>) -> Sprite3D { Sprite3D { id: handle.id } }
 pub fn Sprite3D.new() -> Sprite3D needs { gdblood_sys.GdExtensionDispatch } {
-    Sprite3D.from_raw(construct_raw("Sprite3D"))
+    Sprite3D.from_id(construct_id("Sprite3D"))
 }
 /// Returns the object as `Sprite3D` if it is one.
 pub fn Sprite3D.downcast(obj: Object) -> Option<Sprite3D> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("Sprite3D") { .Some(Sprite3D { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("Sprite3D") { .Some(Sprite3D { id: obj.id }) } else { .None }
 }
-pub fn Sprite3D.as_sprite_base3d(obj: Sprite3D) -> SpriteBase3D { SpriteBase3D { raw: obj.raw } }
-pub fn Sprite3D.as_geometry_instance3d(obj: Sprite3D) -> GeometryInstance3D { GeometryInstance3D { raw: obj.raw } }
-pub fn Sprite3D.as_visual_instance3d(obj: Sprite3D) -> VisualInstance3D { VisualInstance3D { raw: obj.raw } }
-pub fn Sprite3D.as_node3d(obj: Sprite3D) -> Node3D { Node3D { raw: obj.raw } }
-pub fn Sprite3D.as_node(obj: Sprite3D) -> Node { Node { raw: obj.raw } }
-pub fn Sprite3D.as_object(obj: Sprite3D) -> Object { Object { raw: obj.raw } }
+pub fn Sprite3D.as_sprite_base3d(obj: Sprite3D) -> SpriteBase3D { SpriteBase3D { id: obj.id } }
+pub fn Sprite3D.as_geometry_instance3d(obj: Sprite3D) -> GeometryInstance3D { GeometryInstance3D { id: obj.id } }
+pub fn Sprite3D.as_visual_instance3d(obj: Sprite3D) -> VisualInstance3D { VisualInstance3D { id: obj.id } }
+pub fn Sprite3D.as_node3d(obj: Sprite3D) -> Node3D { Node3D { id: obj.id } }
+pub fn Sprite3D.as_node(obj: Sprite3D) -> Node { Node { id: obj.id } }
+pub fn Sprite3D.as_object(obj: Sprite3D) -> Object { Object { id: obj.id } }
 
 impl IsNode for Sprite3D { fn to_node(x: Sprite3D) -> Node { Sprite3D.as_node(x) } }
 impl IsObject for Sprite3D { fn to_object(x: Sprite3D) -> Object { Sprite3D.as_object(x) } }
 impl GodotType for Sprite3D {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "Sprite3D" }
-    fn to_variant(x: Sprite3D) -> Variant { .Object(Sprite3D.as_object(x)) }
+    fn to_variant(move x: Sprite3D) -> Variant { .Object(Sprite3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Sprite3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Sprite3D.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Sprite3D.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,72 +52,70 @@ pub const SIGNAL_SPRITE3D_TEXTURE_CHANGED: str = "texture_changed"
 pub fn Sprite3D.set_texture<A0: IsTexture2D>(obj: Sprite3D, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _texture = IsTexture2D.to_texture2d(texture)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_texture.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
 }
 pub fn Sprite3D.get_texture(obj: Sprite3D) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_texture").view_of(), 3635182373)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(Texture2D.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 pub fn Sprite3D.set_region_enabled(obj: Sprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_region_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 pub fn Sprite3D.is_region_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("is_region_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn Sprite3D.set_region_rect(obj: Sprite3D, rect: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_region_rect").view_of(), 2046264180)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_rect2(rect)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Sprite3D.get_region_rect(obj: Sprite3D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_region_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_rect2()
 }
 pub fn Sprite3D.set_frame(obj: Sprite3D, frame: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_frame").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), frame)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, frame)
 }
 pub fn Sprite3D.get_frame(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_frame").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Sprite3D.set_frame_coords(obj: Sprite3D, coords: Vector2i) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_frame_coords").view_of(), 1130785943)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     stage_vector2i(coords)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn Sprite3D.get_frame_coords(obj: Sprite3D) -> Vector2i needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_frame_coords").view_of(), 3690982128)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2i()
 }
 pub fn Sprite3D.set_vframes(obj: Sprite3D, vframes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_vframes").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), vframes)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, vframes)
 }
 pub fn Sprite3D.get_vframes(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_vframes").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn Sprite3D.set_hframes(obj: Sprite3D, hframes: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("set_hframes").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), hframes)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, hframes)
 }
 pub fn Sprite3D.get_hframes(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Sprite3D").view_of(), std.bytes.of_str("get_hframes").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 /// Runs `handler` of `me` on every `frame_changed()`.
 pub fn Sprite3D.on_frame_changed<T: Class + std.Storable + std.Portable>(obj: Sprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Sprite3D.as_object(obj), "Sprite3D", "frame_changed", me, handler.name, flags) }
@@ -132,281 +135,281 @@ pub fn Sprite3D.on_editor_description_changed<T: Class + std.Storable + std.Port
 pub fn Sprite3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Sprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(Sprite3D.as_object(obj), "Sprite3D", "editor_state_changed", me, handler.name, flags) }
 
 // Inherited from SpriteBase3D.
-pub fn Sprite3D.set_centered(obj: Sprite3D, centered: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_centered(SpriteBase3D.from_raw(obj.raw), centered) }
-pub fn Sprite3D.is_centered(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_centered(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_offset(obj: Sprite3D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_offset(SpriteBase3D.from_raw(obj.raw), offset) }
-pub fn Sprite3D.get_offset(obj: Sprite3D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_offset(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_flip_h(obj: Sprite3D, flip_h: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_h(SpriteBase3D.from_raw(obj.raw), flip_h) }
-pub fn Sprite3D.is_flipped_h(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_h(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_flip_v(obj: Sprite3D, flip_v: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_v(SpriteBase3D.from_raw(obj.raw), flip_v) }
-pub fn Sprite3D.is_flipped_v(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_v(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_modulate(obj: Sprite3D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_modulate(SpriteBase3D.from_raw(obj.raw), modulate) }
-pub fn Sprite3D.get_modulate(obj: Sprite3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_modulate(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_render_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_render_priority(SpriteBase3D.from_raw(obj.raw), priority) }
-pub fn Sprite3D.get_render_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_render_priority(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_pixel_size(obj: Sprite3D, pixel_size: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_pixel_size(SpriteBase3D.from_raw(obj.raw), pixel_size) }
-pub fn Sprite3D.get_pixel_size(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_pixel_size(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_axis(obj: Sprite3D, axis: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_axis(SpriteBase3D.from_raw(obj.raw), axis) }
-pub fn Sprite3D.get_axis(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_axis(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_draw_flag(obj: Sprite3D, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_draw_flag(SpriteBase3D.from_raw(obj.raw), flag, enabled) }
-pub fn Sprite3D.get_draw_flag(obj: Sprite3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_draw_flag(SpriteBase3D.from_raw(obj.raw), flag) }
-pub fn Sprite3D.set_alpha_cut_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_cut_mode(SpriteBase3D.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_alpha_cut_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_cut_mode(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_alpha_scissor_threshold(obj: Sprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_scissor_threshold(SpriteBase3D.from_raw(obj.raw), threshold) }
-pub fn Sprite3D.get_alpha_scissor_threshold(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_scissor_threshold(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_alpha_hash_scale(obj: Sprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_hash_scale(SpriteBase3D.from_raw(obj.raw), threshold) }
-pub fn Sprite3D.get_alpha_hash_scale(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_hash_scale(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_alpha_antialiasing(obj: Sprite3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing(SpriteBase3D.from_raw(obj.raw), alpha_aa) }
-pub fn Sprite3D.get_alpha_antialiasing(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_alpha_antialiasing_edge(obj: Sprite3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing_edge(SpriteBase3D.from_raw(obj.raw), edge) }
-pub fn Sprite3D.get_alpha_antialiasing_edge(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing_edge(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_billboard_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_billboard_mode(SpriteBase3D.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_billboard_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_billboard_mode(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_texture_filter(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_texture_filter(SpriteBase3D.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_texture_filter(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_texture_filter(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_item_rect(obj: Sprite3D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_item_rect(SpriteBase3D.from_raw(obj.raw)) }
-pub fn Sprite3D.generate_triangle_mesh(obj: Sprite3D) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.generate_triangle_mesh(SpriteBase3D.from_raw(obj.raw)) }
+pub fn Sprite3D.set_centered(obj: Sprite3D, centered: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_centered(SpriteBase3D.from_id(obj.id), centered) }
+pub fn Sprite3D.is_centered(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_centered(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_offset(obj: Sprite3D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_offset(SpriteBase3D.from_id(obj.id), offset) }
+pub fn Sprite3D.get_offset(obj: Sprite3D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_offset(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_flip_h(obj: Sprite3D, flip_h: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_h(SpriteBase3D.from_id(obj.id), flip_h) }
+pub fn Sprite3D.is_flipped_h(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_h(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_flip_v(obj: Sprite3D, flip_v: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_v(SpriteBase3D.from_id(obj.id), flip_v) }
+pub fn Sprite3D.is_flipped_v(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_v(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_modulate(obj: Sprite3D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_modulate(SpriteBase3D.from_id(obj.id), modulate) }
+pub fn Sprite3D.get_modulate(obj: Sprite3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_modulate(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_render_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_render_priority(SpriteBase3D.from_id(obj.id), priority) }
+pub fn Sprite3D.get_render_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_render_priority(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_pixel_size(obj: Sprite3D, pixel_size: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_pixel_size(SpriteBase3D.from_id(obj.id), pixel_size) }
+pub fn Sprite3D.get_pixel_size(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_pixel_size(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_axis(obj: Sprite3D, axis: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_axis(SpriteBase3D.from_id(obj.id), axis) }
+pub fn Sprite3D.get_axis(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_axis(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_draw_flag(obj: Sprite3D, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_draw_flag(SpriteBase3D.from_id(obj.id), flag, enabled) }
+pub fn Sprite3D.get_draw_flag(obj: Sprite3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_draw_flag(SpriteBase3D.from_id(obj.id), flag) }
+pub fn Sprite3D.set_alpha_cut_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_cut_mode(SpriteBase3D.from_id(obj.id), mode) }
+pub fn Sprite3D.get_alpha_cut_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_cut_mode(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_alpha_scissor_threshold(obj: Sprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id), threshold) }
+pub fn Sprite3D.get_alpha_scissor_threshold(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_alpha_hash_scale(obj: Sprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_hash_scale(SpriteBase3D.from_id(obj.id), threshold) }
+pub fn Sprite3D.get_alpha_hash_scale(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_hash_scale(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_alpha_antialiasing(obj: Sprite3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing(SpriteBase3D.from_id(obj.id), alpha_aa) }
+pub fn Sprite3D.get_alpha_antialiasing(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_alpha_antialiasing_edge(obj: Sprite3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id), edge) }
+pub fn Sprite3D.get_alpha_antialiasing_edge(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_billboard_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_billboard_mode(SpriteBase3D.from_id(obj.id), mode) }
+pub fn Sprite3D.get_billboard_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_billboard_mode(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.set_texture_filter(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_texture_filter(SpriteBase3D.from_id(obj.id), mode) }
+pub fn Sprite3D.get_texture_filter(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_texture_filter(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.get_item_rect(obj: Sprite3D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_item_rect(SpriteBase3D.from_id(obj.id)) }
+pub fn Sprite3D.generate_triangle_mesh(obj: Sprite3D) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.generate_triangle_mesh(SpriteBase3D.from_id(obj.id)) }
 
 // Inherited from GeometryInstance3D.
-pub fn Sprite3D.set_material_override<A0: IsMaterial>(obj: Sprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_raw(obj.raw), material) }
-pub fn Sprite3D.get_material_override(obj: Sprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_material_overlay<A0: IsMaterial>(obj: Sprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_raw(obj.raw), material) }
-pub fn Sprite3D.get_material_overlay(obj: Sprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_cast_shadows_setting(obj: Sprite3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_raw(obj.raw), shadow_casting_setting) }
-pub fn Sprite3D.get_cast_shadows_setting(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_lod_bias(obj: Sprite3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_raw(obj.raw), bias) }
-pub fn Sprite3D.get_lod_bias(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_transparency(obj: Sprite3D, transparency: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_raw(obj.raw), transparency) }
-pub fn Sprite3D.get_transparency(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_range_end_margin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn Sprite3D.get_visibility_range_end_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_range_end(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn Sprite3D.get_visibility_range_end(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_range_begin_margin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn Sprite3D.get_visibility_range_begin_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_range_begin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_raw(obj.raw), distance) }
-pub fn Sprite3D.get_visibility_range_begin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_range_fade_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_visibility_range_fade_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_instance_shader_parameter(obj: Sprite3D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_raw(obj.raw), name, value) }
-pub fn Sprite3D.get_instance_shader_parameter(obj: Sprite3D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_raw(obj.raw), name) }
-pub fn Sprite3D.set_extra_cull_margin(obj: Sprite3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_raw(obj.raw), margin) }
-pub fn Sprite3D.get_extra_cull_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_lightmap_texel_scale(obj: Sprite3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_raw(obj.raw), scale) }
-pub fn Sprite3D.get_lightmap_texel_scale(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_lightmap_scale(obj: Sprite3D, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_raw(obj.raw), scale) }
-pub fn Sprite3D.get_lightmap_scale(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_gi_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_gi_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_ignore_occlusion_culling(obj: Sprite3D, ignore_culling: bool) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_raw(obj.raw), ignore_culling) }
-pub fn Sprite3D.is_ignoring_occlusion_culling(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_custom_aabb(obj: Sprite3D, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_raw(obj.raw), aabb) }
-pub fn Sprite3D.get_custom_aabb(obj: Sprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_raw(obj.raw)) }
+pub fn Sprite3D.set_material_override<A0: IsMaterial>(obj: Sprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_id(obj.id), material) }
+pub fn Sprite3D.get_material_override(obj: Sprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_material_overlay<A0: IsMaterial>(obj: Sprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_id(obj.id), material) }
+pub fn Sprite3D.get_material_overlay(obj: Sprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_cast_shadows_setting(obj: Sprite3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_id(obj.id), shadow_casting_setting) }
+pub fn Sprite3D.get_cast_shadows_setting(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_lod_bias(obj: Sprite3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_id(obj.id), bias) }
+pub fn Sprite3D.get_lod_bias(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_transparency(obj: Sprite3D, transparency: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_id(obj.id), transparency) }
+pub fn Sprite3D.get_transparency(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_range_end_margin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn Sprite3D.get_visibility_range_end_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_range_end(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn Sprite3D.get_visibility_range_end(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_range_begin_margin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn Sprite3D.get_visibility_range_begin_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_range_begin(obj: Sprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn Sprite3D.get_visibility_range_begin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_range_fade_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn Sprite3D.get_visibility_range_fade_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_instance_shader_parameter(obj: Sprite3D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name, value) }
+pub fn Sprite3D.get_instance_shader_parameter(obj: Sprite3D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name) }
+pub fn Sprite3D.set_extra_cull_margin(obj: Sprite3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_id(obj.id), margin) }
+pub fn Sprite3D.get_extra_cull_margin(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_lightmap_texel_scale(obj: Sprite3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn Sprite3D.get_lightmap_texel_scale(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_lightmap_scale(obj: Sprite3D, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn Sprite3D.get_lightmap_scale(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_gi_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn Sprite3D.get_gi_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_ignore_occlusion_culling(obj: Sprite3D, ignore_culling: bool) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_id(obj.id), ignore_culling) }
+pub fn Sprite3D.is_ignoring_occlusion_culling(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_custom_aabb(obj: Sprite3D, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_id(obj.id), aabb) }
+pub fn Sprite3D.get_custom_aabb(obj: Sprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_id(obj.id)) }
 
 // Inherited from VisualInstance3D.
-pub fn Sprite3D.set_base(obj: Sprite3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_raw(obj.raw), base) }
-pub fn Sprite3D.get_base(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_instance(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_layer_mask(obj: Sprite3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_raw(obj.raw), mask) }
-pub fn Sprite3D.get_layer_mask(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_layer_mask_value(obj: Sprite3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number, value) }
-pub fn Sprite3D.get_layer_mask_value(obj: Sprite3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_raw(obj.raw), layer_number) }
-pub fn Sprite3D.set_sorting_offset(obj: Sprite3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_raw(obj.raw), offset) }
-pub fn Sprite3D.get_sorting_offset(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_sorting_use_aabb_center(obj: Sprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw), enabled) }
-pub fn Sprite3D.is_sorting_use_aabb_center(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_aabb(obj: Sprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_raw(obj.raw)) }
+pub fn Sprite3D.set_base(obj: Sprite3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn Sprite3D.get_base(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.get_instance(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_layer_mask(obj: Sprite3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn Sprite3D.get_layer_mask(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_layer_mask_value(obj: Sprite3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn Sprite3D.get_layer_mask_value(obj: Sprite3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn Sprite3D.set_sorting_offset(obj: Sprite3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn Sprite3D.get_sorting_offset(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.set_sorting_use_aabb_center(obj: Sprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn Sprite3D.is_sorting_use_aabb_center(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn Sprite3D.get_aabb(obj: Sprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn Sprite3D.set_transform(obj: Sprite3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_raw(obj.raw), local) }
-pub fn Sprite3D.get_transform(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_position(obj: Sprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_raw(obj.raw), position) }
-pub fn Sprite3D.get_position(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_rotation(obj: Sprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn Sprite3D.get_rotation(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_rotation_degrees(obj: Sprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn Sprite3D.get_rotation_degrees(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_rotation_order(obj: Sprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_raw(obj.raw), order) }
-pub fn Sprite3D.get_rotation_order(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_rotation_edit_mode(obj: Sprite3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_raw(obj.raw), edit_mode) }
-pub fn Sprite3D.get_rotation_edit_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_scale(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn Sprite3D.get_scale(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_quaternion(obj: Sprite3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_raw(obj.raw), quaternion) }
-pub fn Sprite3D.get_quaternion(obj: Sprite3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_basis(obj: Sprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn Sprite3D.get_basis(obj: Sprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_global_transform(obj: Sprite3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_raw(obj.raw), global) }
-pub fn Sprite3D.get_global_transform(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_global_transform_interpolated(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_global_position(obj: Sprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_raw(obj.raw), position) }
-pub fn Sprite3D.get_global_position(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_global_basis(obj: Sprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_raw(obj.raw), basis) }
-pub fn Sprite3D.get_global_basis(obj: Sprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_global_rotation(obj: Sprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_raw(obj.raw), euler_radians) }
-pub fn Sprite3D.get_global_rotation(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_global_rotation_degrees(obj: Sprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_raw(obj.raw), euler_degrees) }
-pub fn Sprite3D.get_global_rotation_degrees(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_parent_node_3d(obj: Sprite3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_ignore_transform_notification(obj: Sprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_raw(obj.raw), enabled) }
-pub fn Sprite3D.set_as_top_level(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_set_as_top_level(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_disable_scale(obj: Sprite3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_raw(obj.raw), disable) }
-pub fn Sprite3D.is_scale_disabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.get_world_3d(obj: Sprite3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.force_update_transform(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visibility_parent(obj: Sprite3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_raw(obj.raw), path) }
-pub fn Sprite3D.get_visibility_parent(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.update_gizmos(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.add_gizmo<A0: IsNode3DGizmo>(obj: Sprite3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_raw(obj.raw), gizmo) }
-pub fn Sprite3D.get_gizmos(obj: Sprite3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.clear_gizmos(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: Sprite3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_raw(obj.raw), gizmo, id, transform) }
-pub fn Sprite3D.clear_subgizmo_selection(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_visible(obj: Sprite3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_raw(obj.raw), visible) }
-pub fn Sprite3D.is_visible(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.is_visible_in_tree(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.show(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.hide(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_notify_local_transform(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_local_transform_notification_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_notify_transform(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_transform_notification_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.rotate(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Sprite3D.global_rotate(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Sprite3D.global_scale(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_raw(obj.raw), scale) }
-pub fn Sprite3D.global_translate(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_raw(obj.raw), offset) }
-pub fn Sprite3D.rotate_object_local(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_raw(obj.raw), axis, angle) }
-pub fn Sprite3D.scale_object_local(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_raw(obj.raw), scale) }
-pub fn Sprite3D.translate_object_local(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_raw(obj.raw), offset) }
-pub fn Sprite3D.rotate_x(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_raw(obj.raw), angle) }
-pub fn Sprite3D.rotate_y(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_raw(obj.raw), angle) }
-pub fn Sprite3D.rotate_z(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_raw(obj.raw), angle) }
-pub fn Sprite3D.translate(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_raw(obj.raw), offset) }
-pub fn Sprite3D.orthonormalize(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.set_identity(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_raw(obj.raw)) }
-pub fn Sprite3D.look_at(obj: Sprite3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_raw(obj.raw), target, up, use_model_front) }
-pub fn Sprite3D.look_at_from_position(obj: Sprite3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_raw(obj.raw), position, target, up, use_model_front) }
-pub fn Sprite3D.to_local(obj: Sprite3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_raw(obj.raw), global_point) }
-pub fn Sprite3D.to_global(obj: Sprite3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_raw(obj.raw), local_point) }
+pub fn Sprite3D.set_transform(obj: Sprite3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn Sprite3D.get_transform(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_position(obj: Sprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn Sprite3D.get_position(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_rotation(obj: Sprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn Sprite3D.get_rotation(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_rotation_degrees(obj: Sprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn Sprite3D.get_rotation_degrees(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_rotation_order(obj: Sprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn Sprite3D.get_rotation_order(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_rotation_edit_mode(obj: Sprite3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn Sprite3D.get_rotation_edit_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_scale(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn Sprite3D.get_scale(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_quaternion(obj: Sprite3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn Sprite3D.get_quaternion(obj: Sprite3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_basis(obj: Sprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn Sprite3D.get_basis(obj: Sprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_global_transform(obj: Sprite3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn Sprite3D.get_global_transform(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.get_global_transform_interpolated(obj: Sprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_global_position(obj: Sprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn Sprite3D.get_global_position(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_global_basis(obj: Sprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn Sprite3D.get_global_basis(obj: Sprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_global_rotation(obj: Sprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn Sprite3D.get_global_rotation(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_global_rotation_degrees(obj: Sprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn Sprite3D.get_global_rotation_degrees(obj: Sprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.get_parent_node_3d(obj: Sprite3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_ignore_transform_notification(obj: Sprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn Sprite3D.set_as_top_level(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn Sprite3D.is_set_as_top_level(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_disable_scale(obj: Sprite3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn Sprite3D.is_scale_disabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.get_world_3d(obj: Sprite3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.force_update_transform(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visibility_parent(obj: Sprite3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn Sprite3D.get_visibility_parent(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.update_gizmos(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.add_gizmo<A0: IsNode3DGizmo>(obj: Sprite3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn Sprite3D.get_gizmos(obj: Sprite3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.clear_gizmos(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: Sprite3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn Sprite3D.clear_subgizmo_selection(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_visible(obj: Sprite3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn Sprite3D.is_visible(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.is_visible_in_tree(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.show(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.hide(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_notify_local_transform(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn Sprite3D.is_local_transform_notification_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_notify_transform(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn Sprite3D.is_transform_notification_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.rotate(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn Sprite3D.global_rotate(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn Sprite3D.global_scale(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn Sprite3D.global_translate(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn Sprite3D.rotate_object_local(obj: Sprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn Sprite3D.scale_object_local(obj: Sprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn Sprite3D.translate_object_local(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn Sprite3D.rotate_x(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn Sprite3D.rotate_y(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn Sprite3D.rotate_z(obj: Sprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn Sprite3D.translate(obj: Sprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn Sprite3D.orthonormalize(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.set_identity(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn Sprite3D.look_at(obj: Sprite3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn Sprite3D.look_at_from_position(obj: Sprite3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn Sprite3D.to_local(obj: Sprite3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn Sprite3D.to_global(obj: Sprite3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn Sprite3D.add_sibling<A0: IsNode>(obj: Sprite3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_raw(obj.raw), sibling, force_readable_name) }
-pub fn Sprite3D.set_name(obj: Sprite3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_raw(obj.raw), name) }
-pub fn Sprite3D.get_name(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.add_child<A0: IsNode>(obj: Sprite3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_raw(obj.raw), node, force_readable_name, internal) }
-pub fn Sprite3D.remove_child<A0: IsNode>(obj: Sprite3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_raw(obj.raw), node) }
-pub fn Sprite3D.reparent<A0: IsNode>(obj: Sprite3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_raw(obj.raw), new_parent, keep_global_transform) }
-pub fn Sprite3D.get_child_count(obj: Sprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_raw(obj.raw), include_internal) }
-pub fn Sprite3D.get_children(obj: Sprite3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_raw(obj.raw), include_internal) }
-pub fn Sprite3D.get_child(obj: Sprite3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_raw(obj.raw), idx, include_internal) }
-pub fn Sprite3D.has_node(obj: Sprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_raw(obj.raw), path) }
-pub fn Sprite3D.get_node(obj: Sprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_raw(obj.raw), path) }
-pub fn Sprite3D.get_node_or_null(obj: Sprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_raw(obj.raw), path) }
-pub fn Sprite3D.get_parent(obj: Sprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.find_child(obj: Sprite3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_raw(obj.raw), pattern, recursive, owned) }
-pub fn Sprite3D.find_children(obj: Sprite3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_raw(obj.raw), pattern, r#type, recursive, owned) }
-pub fn Sprite3D.find_parent(obj: Sprite3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_raw(obj.raw), pattern) }
-pub fn Sprite3D.has_node_and_resource(obj: Sprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Sprite3D.get_node_and_resource(obj: Sprite3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_raw(obj.raw), path) }
-pub fn Sprite3D.is_inside_tree(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_part_of_edited_scene(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_ancestor_of<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_raw(obj.raw), node) }
-pub fn Sprite3D.is_greater_than<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_raw(obj.raw), node) }
-pub fn Sprite3D.get_path(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_path_to<A0: IsNode>(obj: Sprite3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_raw(obj.raw), node, use_unique_path) }
-pub fn Sprite3D.add_to_group(obj: Sprite3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_raw(obj.raw), group, persistent) }
-pub fn Sprite3D.remove_from_group(obj: Sprite3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_raw(obj.raw), group) }
-pub fn Sprite3D.is_in_group(obj: Sprite3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_raw(obj.raw), group) }
-pub fn Sprite3D.move_child<A0: IsNode>(obj: Sprite3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_raw(obj.raw), child_node, to_index) }
-pub fn Sprite3D.get_groups(obj: Sprite3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_owner<A0: IsNode>(obj: Sprite3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_raw(obj.raw), owner) }
-pub fn Sprite3D.get_owner(obj: Sprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_index(obj: Sprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_raw(obj.raw), include_internal) }
-pub fn Sprite3D.print_tree(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.print_tree_pretty(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_tree_string(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_tree_string_pretty(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_scene_file_path(obj: Sprite3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_raw(obj.raw), scene_file_path) }
-pub fn Sprite3D.get_scene_file_path(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.propagate_notification(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_raw(obj.raw), what) }
-pub fn Sprite3D.propagate_call(obj: Sprite3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_raw(obj.raw), method, args, parent_first) }
-pub fn Sprite3D.set_physics_process(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.get_physics_process_delta_time(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_physics_processing(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_process_delta_time(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.set_process_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Sprite3D.get_process_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_physics_process_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_raw(obj.raw), priority) }
-pub fn Sprite3D.get_physics_process_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_processing(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_processing_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_shortcut_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_processing_shortcut_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_unhandled_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_processing_unhandled_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_unhandled_key_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_processing_unhandled_key_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_process_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.can_process(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_thread_group(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_process_thread_group(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_thread_messages(obj: Sprite3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_raw(obj.raw), flags) }
-pub fn Sprite3D.get_process_thread_messages(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_thread_group_order(obj: Sprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_raw(obj.raw), order) }
-pub fn Sprite3D.get_process_thread_group_order(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.queue_accessibility_update(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_accessibility_element(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_display_folded(obj: Sprite3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_raw(obj.raw), fold) }
-pub fn Sprite3D.is_displayed_folded(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_process_internal(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_processing_internal(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_physics_process_internal(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_physics_processing_internal(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_physics_interpolation_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_physics_interpolation_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_physics_interpolated(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_physics_interpolated_and_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.reset_physics_interpolation(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_auto_translate_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_raw(obj.raw), mode) }
-pub fn Sprite3D.get_auto_translate_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.can_auto_translate(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_translation_domain_inherited(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_window(obj: Sprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_last_exclusive_window(obj: Sprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_tree(obj: Sprite3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.create_tween(obj: Sprite3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.duplicate(obj: Sprite3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_raw(obj.raw), flags) }
-pub fn Sprite3D.replace_by<A0: IsNode>(obj: Sprite3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_raw(obj.raw), node, keep_groups) }
-pub fn Sprite3D.set_scene_instance_load_placeholder(obj: Sprite3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_raw(obj.raw), load_placeholder) }
-pub fn Sprite3D.get_scene_instance_load_placeholder(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_editable_instance<A0: IsNode>(obj: Sprite3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_raw(obj.raw), node, is_editable) }
-pub fn Sprite3D.is_editable_instance<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_raw(obj.raw), node) }
-pub fn Sprite3D.get_viewport(obj: Sprite3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.queue_free(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.request_ready(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_node_ready(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_multiplayer_authority(obj: Sprite3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_raw(obj.raw), id, recursive) }
-pub fn Sprite3D.get_multiplayer_authority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.is_multiplayer_authority(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.get_multiplayer(obj: Sprite3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.rpc_config(obj: Sprite3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_raw(obj.raw), method, config) }
-pub fn Sprite3D.get_node_rpc_config(obj: Sprite3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_editor_description(obj: Sprite3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_raw(obj.raw), editor_description) }
-pub fn Sprite3D.get_editor_description(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.set_unique_name_in_owner(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_raw(obj.raw), enable) }
-pub fn Sprite3D.is_unique_name_in_owner(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.atr(obj: Sprite3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_raw(obj.raw), message, context) }
-pub fn Sprite3D.atr_n(obj: Sprite3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_raw(obj.raw), message, plural_message, n, context) }
-pub fn Sprite3D.rpc(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_raw(obj.raw), method, varargs) }
-pub fn Sprite3D.rpc_id(obj: Sprite3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_raw(obj.raw), peer_id, method, varargs) }
-pub fn Sprite3D.update_configuration_warnings(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_raw(obj.raw)) }
-pub fn Sprite3D.call_deferred_thread_group(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_raw(obj.raw), method, varargs) }
-pub fn Sprite3D.set_deferred_thread_group(obj: Sprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_raw(obj.raw), property, value) }
-pub fn Sprite3D.notify_deferred_thread_group(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_raw(obj.raw), what) }
-pub fn Sprite3D.call_thread_safe(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_raw(obj.raw), method, varargs) }
-pub fn Sprite3D.set_thread_safe(obj: Sprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_raw(obj.raw), property, value) }
-pub fn Sprite3D.notify_thread_safe(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_raw(obj.raw), what) }
+pub fn Sprite3D.add_sibling<A0: IsNode>(obj: Sprite3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Sprite3D.set_name(obj: Sprite3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Sprite3D.get_name(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Sprite3D.add_child<A0: IsNode>(obj: Sprite3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Sprite3D.remove_child<A0: IsNode>(obj: Sprite3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Sprite3D.reparent<A0: IsNode>(obj: Sprite3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Sprite3D.get_child_count(obj: Sprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Sprite3D.get_children(obj: Sprite3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Sprite3D.get_child(obj: Sprite3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Sprite3D.has_node(obj: Sprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Sprite3D.get_node(obj: Sprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Sprite3D.get_node_or_null(obj: Sprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Sprite3D.get_parent(obj: Sprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Sprite3D.find_child(obj: Sprite3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Sprite3D.find_children(obj: Sprite3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Sprite3D.find_parent(obj: Sprite3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Sprite3D.has_node_and_resource(obj: Sprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Sprite3D.get_node_and_resource(obj: Sprite3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Sprite3D.is_inside_tree(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_part_of_edited_scene(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_ancestor_of<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Sprite3D.is_greater_than<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Sprite3D.get_path(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_path_to<A0: IsNode>(obj: Sprite3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Sprite3D.add_to_group(obj: Sprite3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Sprite3D.remove_from_group(obj: Sprite3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Sprite3D.is_in_group(obj: Sprite3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Sprite3D.move_child<A0: IsNode>(obj: Sprite3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Sprite3D.get_groups(obj: Sprite3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_owner<A0: IsNode>(obj: Sprite3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Sprite3D.get_owner(obj: Sprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_index(obj: Sprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Sprite3D.print_tree(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Sprite3D.print_tree_pretty(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_tree_string(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_tree_string_pretty(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_scene_file_path(obj: Sprite3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Sprite3D.get_scene_file_path(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Sprite3D.propagate_notification(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Sprite3D.propagate_call(obj: Sprite3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Sprite3D.set_physics_process(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.get_physics_process_delta_time(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_physics_processing(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_process_delta_time(obj: Sprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.set_process_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Sprite3D.get_process_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_physics_process_priority(obj: Sprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Sprite3D.get_physics_process_priority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_processing(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_processing_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_shortcut_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_processing_shortcut_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_unhandled_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_processing_unhandled_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_unhandled_key_input(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_processing_unhandled_key_input(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Sprite3D.get_process_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Sprite3D.can_process(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_thread_group(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Sprite3D.get_process_thread_group(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_thread_messages(obj: Sprite3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Sprite3D.get_process_thread_messages(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_thread_group_order(obj: Sprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Sprite3D.get_process_thread_group_order(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Sprite3D.queue_accessibility_update(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_accessibility_element(obj: Sprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_display_folded(obj: Sprite3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Sprite3D.is_displayed_folded(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_process_internal(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_processing_internal(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_physics_process_internal(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_physics_processing_internal(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_physics_interpolation_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Sprite3D.get_physics_interpolation_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_physics_interpolated(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_physics_interpolated_and_enabled(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Sprite3D.reset_physics_interpolation(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_auto_translate_mode(obj: Sprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Sprite3D.get_auto_translate_mode(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Sprite3D.can_auto_translate(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_translation_domain_inherited(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_window(obj: Sprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_last_exclusive_window(obj: Sprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_tree(obj: Sprite3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Sprite3D.create_tween(obj: Sprite3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Sprite3D.duplicate(obj: Sprite3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Sprite3D.replace_by<A0: IsNode>(obj: Sprite3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Sprite3D.set_scene_instance_load_placeholder(obj: Sprite3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Sprite3D.get_scene_instance_load_placeholder(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_editable_instance<A0: IsNode>(obj: Sprite3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Sprite3D.is_editable_instance<A0: IsNode>(obj: Sprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Sprite3D.get_viewport(obj: Sprite3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Sprite3D.queue_free(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Sprite3D.request_ready(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_node_ready(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_multiplayer_authority(obj: Sprite3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Sprite3D.get_multiplayer_authority(obj: Sprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Sprite3D.is_multiplayer_authority(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Sprite3D.get_multiplayer(obj: Sprite3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Sprite3D.rpc_config(obj: Sprite3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Sprite3D.get_node_rpc_config(obj: Sprite3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_editor_description(obj: Sprite3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Sprite3D.get_editor_description(obj: Sprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Sprite3D.set_unique_name_in_owner(obj: Sprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Sprite3D.is_unique_name_in_owner(obj: Sprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Sprite3D.atr(obj: Sprite3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Sprite3D.atr_n(obj: Sprite3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Sprite3D.rpc(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Sprite3D.rpc_id(obj: Sprite3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Sprite3D.update_configuration_warnings(obj: Sprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Sprite3D.call_deferred_thread_group(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Sprite3D.set_deferred_thread_group(obj: Sprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Sprite3D.notify_deferred_thread_group(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Sprite3D.call_thread_safe(obj: Sprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Sprite3D.set_thread_safe(obj: Sprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Sprite3D.notify_thread_safe(obj: Sprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }

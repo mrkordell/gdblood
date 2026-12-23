@@ -6,42 +6,47 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `GDExtension` (inherits `Resource`).
 @derive(Copy)
 pub struct GDExtension {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_GDEXTENSION: str = "GDExtension"
 
-pub fn GDExtension.from_raw(raw: std.ffi.MutPtr<u8>) -> GDExtension { GDExtension { raw } }
+pub fn GDExtension.from_id(id: u64) -> GDExtension { GDExtension { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn GDExtension.none() -> GDExtension { GDExtension { raw: std.ffi.MutPtr.null() } }
-pub fn GDExtension.is_null(obj: GDExtension) -> bool { obj.raw.is_null() }
-pub fn GDExtension.as_gd(obj: GDExtension) -> Gd<GDExtension> { Gd.from_raw(obj.raw) }
-pub fn GDExtension.from_gd(handle: Gd<GDExtension>) -> GDExtension { GDExtension { raw: handle.raw } }
+pub fn GDExtension.none() -> GDExtension { GDExtension { id: 0 } }
+pub fn GDExtension.is_null(obj: GDExtension) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn GDExtension.is_alive(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn GDExtension.as_gd(obj: GDExtension) -> Gd<GDExtension> { Gd.from_id(obj.id) }
+pub fn GDExtension.from_gd(handle: Gd<GDExtension>) -> GDExtension { GDExtension { id: handle.id } }
 pub fn GDExtension.new() -> Ref<GDExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("GDExtension")
-    adopt_ref(GDExtension.from_raw(_raw), _raw)
+    let _id = construct_id("GDExtension")
+    adopt_ref(GDExtension.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn GDExtension.retain(obj: GDExtension) -> Ref<GDExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `GDExtension` if it is one.
 pub fn GDExtension.downcast(obj: Object) -> Option<GDExtension> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("GDExtension") { .Some(GDExtension { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("GDExtension") { .Some(GDExtension { id: obj.id }) } else { .None }
 }
-pub fn GDExtension.as_resource(obj: GDExtension) -> Resource { Resource { raw: obj.raw } }
-pub fn GDExtension.as_ref_counted(obj: GDExtension) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn GDExtension.as_object(obj: GDExtension) -> Object { Object { raw: obj.raw } }
+pub fn GDExtension.as_resource(obj: GDExtension) -> Resource { Resource { id: obj.id } }
+pub fn GDExtension.as_ref_counted(obj: GDExtension) -> RefCounted { RefCounted { id: obj.id } }
+pub fn GDExtension.as_object(obj: GDExtension) -> Object { Object { id: obj.id } }
 
 impl IsResource for GDExtension { fn to_resource(x: GDExtension) -> Resource { GDExtension.as_resource(x) } }
 impl IsObject for GDExtension { fn to_object(x: GDExtension) -> Object { GDExtension.as_object(x) } }
 impl GodotType for GDExtension {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "GDExtension" }
-    fn to_variant(x: GDExtension) -> Variant { .Object(GDExtension.as_object(x)) }
+    fn to_variant(move x: GDExtension) -> Variant { .Object(GDExtension.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GDExtension> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GDExtension.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GDExtension.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -51,40 +56,40 @@ pub const GDEXTENSION_INITIALIZATION_LEVEL_SCENE: i64 = 2
 pub const GDEXTENSION_INITIALIZATION_LEVEL_EDITOR: i64 = 3
 pub fn GDExtension.is_library_open(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtension").view_of(), std.bytes.of_str("is_library_open").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn GDExtension.get_minimum_library_initialization_level(obj: GDExtension) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("GDExtension").view_of(), std.bytes.of_str("get_minimum_library_initialization_level").view_of(), 964858755)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn GDExtension.on_changed<T: Class + std.Storable + std.Portable>(obj: GDExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GDExtension.as_object(obj), "GDExtension", "changed", me, handler.name, flags) }
 pub fn GDExtension.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: GDExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(GDExtension.as_object(obj), "GDExtension", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from Resource.
-pub fn GDExtension.set_path(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn GDExtension.take_over_path(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn GDExtension.get_path(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.set_path_cache(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn GDExtension.set_name(obj: GDExtension, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn GDExtension.get_name(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.get_rid(obj: GDExtension) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.set_local_to_scene(obj: GDExtension, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn GDExtension.is_local_to_scene(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.get_local_scene(obj: GDExtension) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.setup_local_to_scene(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.reset_state(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.set_id_for_path(obj: GDExtension, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn GDExtension.get_id_for_path(obj: GDExtension, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn GDExtension.is_built_in(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.set_scene_unique_id(obj: GDExtension, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn GDExtension.get_scene_unique_id(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.emit_changed(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn GDExtension.duplicate(obj: GDExtension, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn GDExtension.duplicate_deep(obj: GDExtension, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn GDExtension.copy_from_resource<A0: IsResource>(obj: GDExtension, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn GDExtension.set_path(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn GDExtension.take_over_path(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn GDExtension.get_path(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn GDExtension.set_path_cache(obj: GDExtension, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn GDExtension.set_name(obj: GDExtension, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn GDExtension.get_name(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn GDExtension.get_rid(obj: GDExtension) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn GDExtension.set_local_to_scene(obj: GDExtension, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn GDExtension.is_local_to_scene(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GDExtension.get_local_scene(obj: GDExtension) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn GDExtension.setup_local_to_scene(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn GDExtension.reset_state(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn GDExtension.set_id_for_path(obj: GDExtension, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn GDExtension.get_id_for_path(obj: GDExtension, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn GDExtension.is_built_in(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn GDExtension.set_scene_unique_id(obj: GDExtension, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn GDExtension.get_scene_unique_id(obj: GDExtension) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn GDExtension.emit_changed(obj: GDExtension) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn GDExtension.duplicate(obj: GDExtension, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn GDExtension.duplicate_deep(obj: GDExtension, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn GDExtension.copy_from_resource<A0: IsResource>(obj: GDExtension, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn GDExtension.init_ref(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn GDExtension.reference(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn GDExtension.unreference(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn GDExtension.get_reference_count(obj: GDExtension) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn GDExtension.init_ref(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn GDExtension.reference(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn GDExtension.unreference(obj: GDExtension) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn GDExtension.get_reference_count(obj: GDExtension) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

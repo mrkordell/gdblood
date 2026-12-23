@@ -6,40 +6,45 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `AudioEffectInstance` (inherits `RefCounted`).
 @derive(Copy)
 pub struct AudioEffectInstance {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_AUDIO_EFFECT_INSTANCE: str = "AudioEffectInstance"
 
-pub fn AudioEffectInstance.from_raw(raw: std.ffi.MutPtr<u8>) -> AudioEffectInstance { AudioEffectInstance { raw } }
+pub fn AudioEffectInstance.from_id(id: u64) -> AudioEffectInstance { AudioEffectInstance { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn AudioEffectInstance.none() -> AudioEffectInstance { AudioEffectInstance { raw: std.ffi.MutPtr.null() } }
-pub fn AudioEffectInstance.is_null(obj: AudioEffectInstance) -> bool { obj.raw.is_null() }
-pub fn AudioEffectInstance.as_gd(obj: AudioEffectInstance) -> Gd<AudioEffectInstance> { Gd.from_raw(obj.raw) }
-pub fn AudioEffectInstance.from_gd(handle: Gd<AudioEffectInstance>) -> AudioEffectInstance { AudioEffectInstance { raw: handle.raw } }
+pub fn AudioEffectInstance.none() -> AudioEffectInstance { AudioEffectInstance { id: 0 } }
+pub fn AudioEffectInstance.is_null(obj: AudioEffectInstance) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn AudioEffectInstance.is_alive(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn AudioEffectInstance.as_gd(obj: AudioEffectInstance) -> Gd<AudioEffectInstance> { Gd.from_id(obj.id) }
+pub fn AudioEffectInstance.from_gd(handle: Gd<AudioEffectInstance>) -> AudioEffectInstance { AudioEffectInstance { id: handle.id } }
 pub fn AudioEffectInstance.new() -> Ref<AudioEffectInstance> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("AudioEffectInstance")
-    adopt_ref(AudioEffectInstance.from_raw(_raw), _raw)
+    let _id = construct_id("AudioEffectInstance")
+    adopt_ref(AudioEffectInstance.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn AudioEffectInstance.retain(obj: AudioEffectInstance) -> Ref<AudioEffectInstance> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `AudioEffectInstance` if it is one.
 pub fn AudioEffectInstance.downcast(obj: Object) -> Option<AudioEffectInstance> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("AudioEffectInstance") { .Some(AudioEffectInstance { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("AudioEffectInstance") { .Some(AudioEffectInstance { id: obj.id }) } else { .None }
 }
-pub fn AudioEffectInstance.as_ref_counted(obj: AudioEffectInstance) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn AudioEffectInstance.as_object(obj: AudioEffectInstance) -> Object { Object { raw: obj.raw } }
+pub fn AudioEffectInstance.as_ref_counted(obj: AudioEffectInstance) -> RefCounted { RefCounted { id: obj.id } }
+pub fn AudioEffectInstance.as_object(obj: AudioEffectInstance) -> Object { Object { id: obj.id } }
 
 impl IsObject for AudioEffectInstance { fn to_object(x: AudioEffectInstance) -> Object { AudioEffectInstance.as_object(x) } }
 impl GodotType for AudioEffectInstance {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "AudioEffectInstance" }
-    fn to_variant(x: AudioEffectInstance) -> Variant { .Object(AudioEffectInstance.as_object(x)) }
+    fn to_variant(move x: AudioEffectInstance) -> Variant { .Object(AudioEffectInstance.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AudioEffectInstance> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioEffectInstance.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AudioEffectInstance.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -47,10 +52,10 @@ pub const VIRTUAL_HASH_AUDIO_EFFECT_INSTANCE_PROCESS: u32 = 1649997291
 pub const VIRTUAL_HASH_AUDIO_EFFECT_INSTANCE_PROCESS_SILENCE: u32 = 36873697
 
 // Inherited from RefCounted.
-pub fn AudioEffectInstance.init_ref(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn AudioEffectInstance.reference(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn AudioEffectInstance.unreference(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn AudioEffectInstance.get_reference_count(obj: AudioEffectInstance) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn AudioEffectInstance.init_ref(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn AudioEffectInstance.reference(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn AudioEffectInstance.unreference(obj: AudioEffectInstance) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn AudioEffectInstance.get_reference_count(obj: AudioEffectInstance) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 // not bound: AudioEffectInstance._process uses a raw C pointer
 
@@ -61,7 +66,7 @@ pub fn Members.audio_effect_instance_process_silence<T: Class + std.Storable + s
     body: |Instance<T>| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(Instance { handle: m.instance }) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
     }
     match_virtual(mut m, "AudioEffectInstance", "_process_silence", VIRTUAL_HASH_AUDIO_EFFECT_INSTANCE_PROCESS_SILENCE)
 }

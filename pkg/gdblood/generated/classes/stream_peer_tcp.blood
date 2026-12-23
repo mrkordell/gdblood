@@ -6,123 +6,128 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `StreamPeerTCP` (inherits `StreamPeerSocket`).
 @derive(Copy)
 pub struct StreamPeerTCP {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_STREAM_PEER_TCP: str = "StreamPeerTCP"
 
-pub fn StreamPeerTCP.from_raw(raw: std.ffi.MutPtr<u8>) -> StreamPeerTCP { StreamPeerTCP { raw } }
+pub fn StreamPeerTCP.from_id(id: u64) -> StreamPeerTCP { StreamPeerTCP { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn StreamPeerTCP.none() -> StreamPeerTCP { StreamPeerTCP { raw: std.ffi.MutPtr.null() } }
-pub fn StreamPeerTCP.is_null(obj: StreamPeerTCP) -> bool { obj.raw.is_null() }
-pub fn StreamPeerTCP.as_gd(obj: StreamPeerTCP) -> Gd<StreamPeerTCP> { Gd.from_raw(obj.raw) }
-pub fn StreamPeerTCP.from_gd(handle: Gd<StreamPeerTCP>) -> StreamPeerTCP { StreamPeerTCP { raw: handle.raw } }
+pub fn StreamPeerTCP.none() -> StreamPeerTCP { StreamPeerTCP { id: 0 } }
+pub fn StreamPeerTCP.is_null(obj: StreamPeerTCP) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn StreamPeerTCP.is_alive(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn StreamPeerTCP.as_gd(obj: StreamPeerTCP) -> Gd<StreamPeerTCP> { Gd.from_id(obj.id) }
+pub fn StreamPeerTCP.from_gd(handle: Gd<StreamPeerTCP>) -> StreamPeerTCP { StreamPeerTCP { id: handle.id } }
 pub fn StreamPeerTCP.new() -> Ref<StreamPeerTCP> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("StreamPeerTCP")
-    adopt_ref(StreamPeerTCP.from_raw(_raw), _raw)
+    let _id = construct_id("StreamPeerTCP")
+    adopt_ref(StreamPeerTCP.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn StreamPeerTCP.retain(obj: StreamPeerTCP) -> Ref<StreamPeerTCP> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `StreamPeerTCP` if it is one.
 pub fn StreamPeerTCP.downcast(obj: Object) -> Option<StreamPeerTCP> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("StreamPeerTCP") { .Some(StreamPeerTCP { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("StreamPeerTCP") { .Some(StreamPeerTCP { id: obj.id }) } else { .None }
 }
-pub fn StreamPeerTCP.as_stream_peer_socket(obj: StreamPeerTCP) -> StreamPeerSocket { StreamPeerSocket { raw: obj.raw } }
-pub fn StreamPeerTCP.as_stream_peer(obj: StreamPeerTCP) -> StreamPeer { StreamPeer { raw: obj.raw } }
-pub fn StreamPeerTCP.as_ref_counted(obj: StreamPeerTCP) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn StreamPeerTCP.as_object(obj: StreamPeerTCP) -> Object { Object { raw: obj.raw } }
+pub fn StreamPeerTCP.as_stream_peer_socket(obj: StreamPeerTCP) -> StreamPeerSocket { StreamPeerSocket { id: obj.id } }
+pub fn StreamPeerTCP.as_stream_peer(obj: StreamPeerTCP) -> StreamPeer { StreamPeer { id: obj.id } }
+pub fn StreamPeerTCP.as_ref_counted(obj: StreamPeerTCP) -> RefCounted { RefCounted { id: obj.id } }
+pub fn StreamPeerTCP.as_object(obj: StreamPeerTCP) -> Object { Object { id: obj.id } }
 
 impl IsStreamPeer for StreamPeerTCP { fn to_stream_peer(x: StreamPeerTCP) -> StreamPeer { StreamPeerTCP.as_stream_peer(x) } }
 impl IsObject for StreamPeerTCP { fn to_object(x: StreamPeerTCP) -> Object { StreamPeerTCP.as_object(x) } }
 impl GodotType for StreamPeerTCP {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "StreamPeerTCP" }
-    fn to_variant(x: StreamPeerTCP) -> Variant { .Object(StreamPeerTCP.as_object(x)) }
+    fn to_variant(move x: StreamPeerTCP) -> Variant { .Object(StreamPeerTCP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<StreamPeerTCP> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeerTCP.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(StreamPeerTCP.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn StreamPeerTCP.bind(obj: StreamPeerTCP, port: i64, host: str = "*") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("bind").view_of(), 3167955072)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn StreamPeerTCP.connect_to_host(obj: StreamPeerTCP, host: str, port: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("connect_to_host").view_of(), 993915709)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(host).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn StreamPeerTCP.get_connected_host(obj: StreamPeerTCP) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("get_connected_host").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn StreamPeerTCP.get_connected_port(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("get_connected_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeerTCP.get_local_port(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("get_local_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn StreamPeerTCP.set_no_delay(obj: StreamPeerTCP, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("StreamPeerTCP").view_of(), std.bytes.of_str("set_no_delay").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if enabled { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
 }
 
 // Inherited from StreamPeerSocket.
-pub fn StreamPeerTCP.poll(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.poll(StreamPeerSocket.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_status(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.get_status(StreamPeerSocket.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.disconnect_from_host(obj: StreamPeerTCP) needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.disconnect_from_host(StreamPeerSocket.from_raw(obj.raw)) }
+pub fn StreamPeerTCP.poll(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.poll(StreamPeerSocket.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_status(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.get_status(StreamPeerSocket.from_id(obj.id)) }
+pub fn StreamPeerTCP.disconnect_from_host(obj: StreamPeerTCP) needs { gdblood_sys.GdExtensionDispatch } { StreamPeerSocket.disconnect_from_host(StreamPeerSocket.from_id(obj.id)) }
 
 // Inherited from StreamPeer.
-pub fn StreamPeerTCP.put_data(obj: StreamPeerTCP, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_data(StreamPeer.from_raw(obj.raw), data) }
-pub fn StreamPeerTCP.put_partial_data(obj: StreamPeerTCP, data: Vec<u8>) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_partial_data(StreamPeer.from_raw(obj.raw), data) }
-pub fn StreamPeerTCP.get_data(obj: StreamPeerTCP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_data(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerTCP.get_partial_data(obj: StreamPeerTCP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_partial_data(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerTCP.get_available_bytes(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_available_bytes(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.set_big_endian(obj: StreamPeerTCP, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.set_big_endian(StreamPeer.from_raw(obj.raw), enable) }
-pub fn StreamPeerTCP.is_big_endian_enabled(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.is_big_endian_enabled(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.put_8(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_8(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_u8(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u8(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_16(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_16(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_u16(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u16(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_32(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_32(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_u32(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u32(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_64(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_64(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_u64(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u64(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_half(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_half(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_float(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_float(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_double(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_double(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_string(obj: StreamPeerTCP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_string(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_utf8_string(obj: StreamPeerTCP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_utf8_string(StreamPeer.from_raw(obj.raw), value) }
-pub fn StreamPeerTCP.put_var(obj: StreamPeerTCP, value: Variant, full_objects: bool = false) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_var(StreamPeer.from_raw(obj.raw), value, full_objects) }
-pub fn StreamPeerTCP.get_8(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_8(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_u8(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u8(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_16(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_16(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_u16(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u16(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_32(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_32(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_u32(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u32(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_64(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_64(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_u64(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u64(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_half(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_half(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_float(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_float(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_double(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_double(StreamPeer.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_string(obj: StreamPeerTCP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_string(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerTCP.get_utf8_string(obj: StreamPeerTCP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_utf8_string(StreamPeer.from_raw(obj.raw), bytes) }
-pub fn StreamPeerTCP.get_var(obj: StreamPeerTCP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_var(StreamPeer.from_raw(obj.raw), allow_objects) }
+pub fn StreamPeerTCP.put_data(obj: StreamPeerTCP, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_data(StreamPeer.from_id(obj.id), data) }
+pub fn StreamPeerTCP.put_partial_data(obj: StreamPeerTCP, data: Vec<u8>) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_partial_data(StreamPeer.from_id(obj.id), data) }
+pub fn StreamPeerTCP.get_data(obj: StreamPeerTCP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_data(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerTCP.get_partial_data(obj: StreamPeerTCP, bytes: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_partial_data(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerTCP.get_available_bytes(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_available_bytes(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.set_big_endian(obj: StreamPeerTCP, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.set_big_endian(StreamPeer.from_id(obj.id), enable) }
+pub fn StreamPeerTCP.is_big_endian_enabled(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.is_big_endian_enabled(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.put_8(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_8(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_u8(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u8(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_16(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_16(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_u16(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u16(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_32(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_32(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_u32(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u32(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_64(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_64(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_u64(obj: StreamPeerTCP, value: i64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_u64(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_half(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_half(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_float(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_float(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_double(obj: StreamPeerTCP, value: f64) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_double(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_string(obj: StreamPeerTCP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_string(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_utf8_string(obj: StreamPeerTCP, value: str) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_utf8_string(StreamPeer.from_id(obj.id), value) }
+pub fn StreamPeerTCP.put_var(obj: StreamPeerTCP, value: Variant, full_objects: bool = false) needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.put_var(StreamPeer.from_id(obj.id), value, full_objects) }
+pub fn StreamPeerTCP.get_8(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_8(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_u8(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u8(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_16(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_16(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_u16(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u16(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_32(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_32(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_u32(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u32(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_64(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_64(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_u64(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_u64(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_half(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_half(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_float(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_float(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_double(obj: StreamPeerTCP) -> f64 needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_double(StreamPeer.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_string(obj: StreamPeerTCP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_string(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerTCP.get_utf8_string(obj: StreamPeerTCP, bytes: i64 = -1) -> str needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_utf8_string(StreamPeer.from_id(obj.id), bytes) }
+pub fn StreamPeerTCP.get_var(obj: StreamPeerTCP, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { StreamPeer.get_var(StreamPeer.from_id(obj.id), allow_objects) }
 
 // Inherited from RefCounted.
-pub fn StreamPeerTCP.init_ref(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.reference(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.unreference(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn StreamPeerTCP.get_reference_count(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn StreamPeerTCP.init_ref(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerTCP.reference(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerTCP.unreference(obj: StreamPeerTCP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn StreamPeerTCP.get_reference_count(obj: StreamPeerTCP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

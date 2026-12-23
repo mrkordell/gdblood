@@ -6,37 +6,42 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `InputEventMouseMotion` (inherits `InputEventMouse`).
 @derive(Copy)
 pub struct InputEventMouseMotion {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_INPUT_EVENT_MOUSE_MOTION: str = "InputEventMouseMotion"
 
-pub fn InputEventMouseMotion.from_raw(raw: std.ffi.MutPtr<u8>) -> InputEventMouseMotion { InputEventMouseMotion { raw } }
+pub fn InputEventMouseMotion.from_id(id: u64) -> InputEventMouseMotion { InputEventMouseMotion { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn InputEventMouseMotion.none() -> InputEventMouseMotion { InputEventMouseMotion { raw: std.ffi.MutPtr.null() } }
-pub fn InputEventMouseMotion.is_null(obj: InputEventMouseMotion) -> bool { obj.raw.is_null() }
-pub fn InputEventMouseMotion.as_gd(obj: InputEventMouseMotion) -> Gd<InputEventMouseMotion> { Gd.from_raw(obj.raw) }
-pub fn InputEventMouseMotion.from_gd(handle: Gd<InputEventMouseMotion>) -> InputEventMouseMotion { InputEventMouseMotion { raw: handle.raw } }
+pub fn InputEventMouseMotion.none() -> InputEventMouseMotion { InputEventMouseMotion { id: 0 } }
+pub fn InputEventMouseMotion.is_null(obj: InputEventMouseMotion) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn InputEventMouseMotion.is_alive(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn InputEventMouseMotion.as_gd(obj: InputEventMouseMotion) -> Gd<InputEventMouseMotion> { Gd.from_id(obj.id) }
+pub fn InputEventMouseMotion.from_gd(handle: Gd<InputEventMouseMotion>) -> InputEventMouseMotion { InputEventMouseMotion { id: handle.id } }
 pub fn InputEventMouseMotion.new() -> Ref<InputEventMouseMotion> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("InputEventMouseMotion")
-    adopt_ref(InputEventMouseMotion.from_raw(_raw), _raw)
+    let _id = construct_id("InputEventMouseMotion")
+    adopt_ref(InputEventMouseMotion.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn InputEventMouseMotion.retain(obj: InputEventMouseMotion) -> Ref<InputEventMouseMotion> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `InputEventMouseMotion` if it is one.
 pub fn InputEventMouseMotion.downcast(obj: Object) -> Option<InputEventMouseMotion> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("InputEventMouseMotion") { .Some(InputEventMouseMotion { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("InputEventMouseMotion") { .Some(InputEventMouseMotion { id: obj.id }) } else { .None }
 }
-pub fn InputEventMouseMotion.as_input_event_mouse(obj: InputEventMouseMotion) -> InputEventMouse { InputEventMouse { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_input_event_with_modifiers(obj: InputEventMouseMotion) -> InputEventWithModifiers { InputEventWithModifiers { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_input_event_from_window(obj: InputEventMouseMotion) -> InputEventFromWindow { InputEventFromWindow { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_input_event(obj: InputEventMouseMotion) -> InputEvent { InputEvent { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_resource(obj: InputEventMouseMotion) -> Resource { Resource { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_ref_counted(obj: InputEventMouseMotion) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn InputEventMouseMotion.as_object(obj: InputEventMouseMotion) -> Object { Object { raw: obj.raw } }
+pub fn InputEventMouseMotion.as_input_event_mouse(obj: InputEventMouseMotion) -> InputEventMouse { InputEventMouse { id: obj.id } }
+pub fn InputEventMouseMotion.as_input_event_with_modifiers(obj: InputEventMouseMotion) -> InputEventWithModifiers { InputEventWithModifiers { id: obj.id } }
+pub fn InputEventMouseMotion.as_input_event_from_window(obj: InputEventMouseMotion) -> InputEventFromWindow { InputEventFromWindow { id: obj.id } }
+pub fn InputEventMouseMotion.as_input_event(obj: InputEventMouseMotion) -> InputEvent { InputEvent { id: obj.id } }
+pub fn InputEventMouseMotion.as_resource(obj: InputEventMouseMotion) -> Resource { Resource { id: obj.id } }
+pub fn InputEventMouseMotion.as_ref_counted(obj: InputEventMouseMotion) -> RefCounted { RefCounted { id: obj.id } }
+pub fn InputEventMouseMotion.as_object(obj: InputEventMouseMotion) -> Object { Object { id: obj.id } }
 
 impl IsInputEvent for InputEventMouseMotion { fn to_input_event(x: InputEventMouseMotion) -> InputEvent { InputEventMouseMotion.as_input_event(x) } }
 impl IsResource for InputEventMouseMotion { fn to_resource(x: InputEventMouseMotion) -> Resource { InputEventMouseMotion.as_resource(x) } }
@@ -44,75 +49,75 @@ impl IsObject for InputEventMouseMotion { fn to_object(x: InputEventMouseMotion)
 impl GodotType for InputEventMouseMotion {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "InputEventMouseMotion" }
-    fn to_variant(x: InputEventMouseMotion) -> Variant { .Object(InputEventMouseMotion.as_object(x)) }
+    fn to_variant(move x: InputEventMouseMotion) -> Variant { .Object(InputEventMouseMotion.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<InputEventMouseMotion> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(InputEventMouseMotion.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(InputEventMouseMotion.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn InputEventMouseMotion.set_tilt(obj: InputEventMouseMotion, tilt: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_tilt").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), tilt.x, tilt.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, tilt.x, tilt.y)
 }
 pub fn InputEventMouseMotion.get_tilt(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_tilt").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn InputEventMouseMotion.set_pressure(obj: InputEventMouseMotion, pressure: f64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_pressure").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, optional_pointer(obj.raw), pressure)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, pressure)
 }
 pub fn InputEventMouseMotion.get_pressure(obj: InputEventMouseMotion) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_pressure").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
 }
 pub fn InputEventMouseMotion.set_pen_inverted(obj: InputEventMouseMotion, pen_inverted: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_pen_inverted").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if pen_inverted { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if pen_inverted { 1 } else { 0 })
 }
 pub fn InputEventMouseMotion.get_pen_inverted(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_pen_inverted").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn InputEventMouseMotion.set_relative(obj: InputEventMouseMotion, relative: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_relative").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), relative.x, relative.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, relative.x, relative.y)
 }
 pub fn InputEventMouseMotion.get_relative(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_relative").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn InputEventMouseMotion.set_screen_relative(obj: InputEventMouseMotion, relative: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_screen_relative").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), relative.x, relative.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, relative.x, relative.y)
 }
 pub fn InputEventMouseMotion.get_screen_relative(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_screen_relative").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn InputEventMouseMotion.set_velocity(obj: InputEventMouseMotion, velocity: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_velocity").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), velocity.x, velocity.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, velocity.x, velocity.y)
 }
 pub fn InputEventMouseMotion.get_velocity(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_velocity").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
 pub fn InputEventMouseMotion.set_screen_velocity(obj: InputEventMouseMotion, velocity: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("set_screen_velocity").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, optional_pointer(obj.raw), velocity.x, velocity.y)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, velocity.x, velocity.y)
 }
 pub fn InputEventMouseMotion.get_screen_velocity(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("InputEventMouseMotion").view_of(), std.bytes.of_str("get_screen_velocity").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_vector2()
 }
@@ -120,73 +125,73 @@ pub fn InputEventMouseMotion.on_changed<T: Class + std.Storable + std.Portable>(
 pub fn InputEventMouseMotion.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: InputEventMouseMotion, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T>(InputEventMouseMotion.as_object(obj), "InputEventMouseMotion", "setup_local_to_scene_requested", me, handler.name, flags) }
 
 // Inherited from InputEventMouse.
-pub fn InputEventMouseMotion.set_button_mask(obj: InputEventMouseMotion, button_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_button_mask(InputEventMouse.from_raw(obj.raw), button_mask) }
-pub fn InputEventMouseMotion.get_button_mask(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_button_mask(InputEventMouse.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_position(obj: InputEventMouseMotion, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_position(InputEventMouse.from_raw(obj.raw), position) }
-pub fn InputEventMouseMotion.get_position(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_position(InputEventMouse.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_global_position(obj: InputEventMouseMotion, global_position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_global_position(InputEventMouse.from_raw(obj.raw), global_position) }
-pub fn InputEventMouseMotion.get_global_position(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_global_position(InputEventMouse.from_raw(obj.raw)) }
+pub fn InputEventMouseMotion.set_button_mask(obj: InputEventMouseMotion, button_mask: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_button_mask(InputEventMouse.from_id(obj.id), button_mask) }
+pub fn InputEventMouseMotion.get_button_mask(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_button_mask(InputEventMouse.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_position(obj: InputEventMouseMotion, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_position(InputEventMouse.from_id(obj.id), position) }
+pub fn InputEventMouseMotion.get_position(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_position(InputEventMouse.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_global_position(obj: InputEventMouseMotion, global_position: Vector2) needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.set_global_position(InputEventMouse.from_id(obj.id), global_position) }
+pub fn InputEventMouseMotion.get_global_position(obj: InputEventMouseMotion) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { InputEventMouse.get_global_position(InputEventMouse.from_id(obj.id)) }
 
 // Inherited from InputEventWithModifiers.
-pub fn InputEventMouseMotion.set_command_or_control_autoremap(obj: InputEventMouseMotion, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_command_or_control_autoremap(InputEventWithModifiers.from_raw(obj.raw), enable) }
-pub fn InputEventMouseMotion.is_command_or_control_autoremap(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_command_or_control_autoremap(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_command_or_control_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_command_or_control_pressed(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_alt_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_alt_pressed(InputEventWithModifiers.from_raw(obj.raw), pressed) }
-pub fn InputEventMouseMotion.is_alt_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_alt_pressed(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_shift_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_shift_pressed(InputEventWithModifiers.from_raw(obj.raw), pressed) }
-pub fn InputEventMouseMotion.is_shift_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_shift_pressed(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_ctrl_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_ctrl_pressed(InputEventWithModifiers.from_raw(obj.raw), pressed) }
-pub fn InputEventMouseMotion.is_ctrl_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_ctrl_pressed(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_meta_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_meta_pressed(InputEventWithModifiers.from_raw(obj.raw), pressed) }
-pub fn InputEventMouseMotion.is_meta_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_meta_pressed(InputEventWithModifiers.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.get_modifiers_mask(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.get_modifiers_mask(InputEventWithModifiers.from_raw(obj.raw)) }
+pub fn InputEventMouseMotion.set_command_or_control_autoremap(obj: InputEventMouseMotion, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_command_or_control_autoremap(InputEventWithModifiers.from_id(obj.id), enable) }
+pub fn InputEventMouseMotion.is_command_or_control_autoremap(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_command_or_control_autoremap(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_command_or_control_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_command_or_control_pressed(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_alt_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_alt_pressed(InputEventWithModifiers.from_id(obj.id), pressed) }
+pub fn InputEventMouseMotion.is_alt_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_alt_pressed(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_shift_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_shift_pressed(InputEventWithModifiers.from_id(obj.id), pressed) }
+pub fn InputEventMouseMotion.is_shift_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_shift_pressed(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_ctrl_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_ctrl_pressed(InputEventWithModifiers.from_id(obj.id), pressed) }
+pub fn InputEventMouseMotion.is_ctrl_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_ctrl_pressed(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_meta_pressed(obj: InputEventMouseMotion, pressed: bool) needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.set_meta_pressed(InputEventWithModifiers.from_id(obj.id), pressed) }
+pub fn InputEventMouseMotion.is_meta_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.is_meta_pressed(InputEventWithModifiers.from_id(obj.id)) }
+pub fn InputEventMouseMotion.get_modifiers_mask(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventWithModifiers.get_modifiers_mask(InputEventWithModifiers.from_id(obj.id)) }
 
 // Inherited from InputEventFromWindow.
-pub fn InputEventMouseMotion.set_window_id(obj: InputEventMouseMotion, id: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEventFromWindow.set_window_id(InputEventFromWindow.from_raw(obj.raw), id) }
-pub fn InputEventMouseMotion.get_window_id(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventFromWindow.get_window_id(InputEventFromWindow.from_raw(obj.raw)) }
+pub fn InputEventMouseMotion.set_window_id(obj: InputEventMouseMotion, id: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEventFromWindow.set_window_id(InputEventFromWindow.from_id(obj.id), id) }
+pub fn InputEventMouseMotion.get_window_id(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEventFromWindow.get_window_id(InputEventFromWindow.from_id(obj.id)) }
 
 // Inherited from InputEvent.
-pub fn InputEventMouseMotion.set_device(obj: InputEventMouseMotion, device: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEvent.set_device(InputEvent.from_raw(obj.raw), device) }
-pub fn InputEventMouseMotion.get_device(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_device(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_action(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventMouseMotion.is_action_pressed(obj: InputEventMouseMotion, action: str, allow_echo: bool = false, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_pressed(InputEvent.from_raw(obj.raw), action, allow_echo, exact_match) }
-pub fn InputEventMouseMotion.is_action_released(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_released(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventMouseMotion.get_action_strength(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_action_strength(InputEvent.from_raw(obj.raw), action, exact_match) }
-pub fn InputEventMouseMotion.is_canceled(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_canceled(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_pressed(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_released(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_released(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_echo(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_echo(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.as_text(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { InputEvent.as_text(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.is_match<A0: IsInputEvent>(obj: InputEventMouseMotion, event: A0, exact_match: bool = true) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_match(InputEvent.from_raw(obj.raw), event, exact_match) }
-pub fn InputEventMouseMotion.is_action_type(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_type(InputEvent.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.accumulate<A0: IsInputEvent>(obj: InputEventMouseMotion, with_event: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.accumulate(InputEvent.from_raw(obj.raw), with_event) }
-pub fn InputEventMouseMotion.xformed_by(obj: InputEventMouseMotion, xform: Transform2D, local_ofs: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { InputEvent.xformed_by(InputEvent.from_raw(obj.raw), xform, local_ofs) }
+pub fn InputEventMouseMotion.set_device(obj: InputEventMouseMotion, device: i64) needs { gdblood_sys.GdExtensionDispatch } { InputEvent.set_device(InputEvent.from_id(obj.id), device) }
+pub fn InputEventMouseMotion.get_device(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_device(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_action(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventMouseMotion.is_action_pressed(obj: InputEventMouseMotion, action: str, allow_echo: bool = false, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_pressed(InputEvent.from_id(obj.id), action, allow_echo, exact_match) }
+pub fn InputEventMouseMotion.is_action_released(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_released(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventMouseMotion.get_action_strength(obj: InputEventMouseMotion, action: str, exact_match: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } { InputEvent.get_action_strength(InputEvent.from_id(obj.id), action, exact_match) }
+pub fn InputEventMouseMotion.is_canceled(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_canceled(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_pressed(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_pressed(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_released(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_released(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_echo(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_echo(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.as_text(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { InputEvent.as_text(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.is_match<A0: IsInputEvent>(obj: InputEventMouseMotion, event: A0, exact_match: bool = true) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_match(InputEvent.from_id(obj.id), event, exact_match) }
+pub fn InputEventMouseMotion.is_action_type(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.is_action_type(InputEvent.from_id(obj.id)) }
+pub fn InputEventMouseMotion.accumulate<A0: IsInputEvent>(obj: InputEventMouseMotion, with_event: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { InputEvent.accumulate(InputEvent.from_id(obj.id), with_event) }
+pub fn InputEventMouseMotion.xformed_by(obj: InputEventMouseMotion, xform: Transform2D, local_ofs: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> Option<Ref<InputEvent>> needs { gdblood_sys.GdExtensionDispatch } { InputEvent.xformed_by(InputEvent.from_id(obj.id), xform, local_ofs) }
 
 // Inherited from Resource.
-pub fn InputEventMouseMotion.set_path(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventMouseMotion.take_over_path(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventMouseMotion.get_path(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_path_cache(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_raw(obj.raw), path) }
-pub fn InputEventMouseMotion.set_name(obj: InputEventMouseMotion, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_raw(obj.raw), name) }
-pub fn InputEventMouseMotion.get_name(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.get_rid(obj: InputEventMouseMotion) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_local_to_scene(obj: InputEventMouseMotion, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_raw(obj.raw), enable) }
-pub fn InputEventMouseMotion.is_local_to_scene(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.get_local_scene(obj: InputEventMouseMotion) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.setup_local_to_scene(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.reset_state(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_id_for_path(obj: InputEventMouseMotion, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_raw(obj.raw), path, id) }
-pub fn InputEventMouseMotion.get_id_for_path(obj: InputEventMouseMotion, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_raw(obj.raw), path) }
-pub fn InputEventMouseMotion.is_built_in(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.set_scene_unique_id(obj: InputEventMouseMotion, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_raw(obj.raw), id) }
-pub fn InputEventMouseMotion.get_scene_unique_id(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.emit_changed(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.duplicate(obj: InputEventMouseMotion, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_raw(obj.raw), deep) }
-pub fn InputEventMouseMotion.duplicate_deep(obj: InputEventMouseMotion, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_raw(obj.raw), deep_subresources_mode) }
-pub fn InputEventMouseMotion.copy_from_resource<A0: IsResource>(obj: InputEventMouseMotion, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_raw(obj.raw), resource) }
+pub fn InputEventMouseMotion.set_path(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn InputEventMouseMotion.take_over_path(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn InputEventMouseMotion.get_path(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_path_cache(obj: InputEventMouseMotion, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn InputEventMouseMotion.set_name(obj: InputEventMouseMotion, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn InputEventMouseMotion.get_name(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.get_rid(obj: InputEventMouseMotion) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_local_to_scene(obj: InputEventMouseMotion, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn InputEventMouseMotion.is_local_to_scene(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.get_local_scene(obj: InputEventMouseMotion) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.setup_local_to_scene(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.reset_state(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_id_for_path(obj: InputEventMouseMotion, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn InputEventMouseMotion.get_id_for_path(obj: InputEventMouseMotion, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn InputEventMouseMotion.is_built_in(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.set_scene_unique_id(obj: InputEventMouseMotion, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn InputEventMouseMotion.get_scene_unique_id(obj: InputEventMouseMotion) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.emit_changed(obj: InputEventMouseMotion) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn InputEventMouseMotion.duplicate(obj: InputEventMouseMotion, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn InputEventMouseMotion.duplicate_deep(obj: InputEventMouseMotion, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn InputEventMouseMotion.copy_from_resource<A0: IsResource>(obj: InputEventMouseMotion, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn InputEventMouseMotion.init_ref(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.reference(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.unreference(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn InputEventMouseMotion.get_reference_count(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn InputEventMouseMotion.init_ref(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn InputEventMouseMotion.reference(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn InputEventMouseMotion.unreference(obj: InputEventMouseMotion) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn InputEventMouseMotion.get_reference_count(obj: InputEventMouseMotion) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

@@ -6,61 +6,64 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `SocketServer` (inherits `RefCounted`).
 @derive(Copy)
 pub struct SocketServer {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_SOCKET_SERVER: str = "SocketServer"
 
-pub fn SocketServer.from_raw(raw: std.ffi.MutPtr<u8>) -> SocketServer { SocketServer { raw } }
+pub fn SocketServer.from_id(id: u64) -> SocketServer { SocketServer { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn SocketServer.none() -> SocketServer { SocketServer { raw: std.ffi.MutPtr.null() } }
-pub fn SocketServer.is_null(obj: SocketServer) -> bool { obj.raw.is_null() }
-pub fn SocketServer.as_gd(obj: SocketServer) -> Gd<SocketServer> { Gd.from_raw(obj.raw) }
-pub fn SocketServer.from_gd(handle: Gd<SocketServer>) -> SocketServer { SocketServer { raw: handle.raw } }
+pub fn SocketServer.none() -> SocketServer { SocketServer { id: 0 } }
+pub fn SocketServer.is_null(obj: SocketServer) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn SocketServer.is_alive(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn SocketServer.as_gd(obj: SocketServer) -> Gd<SocketServer> { Gd.from_id(obj.id) }
+pub fn SocketServer.from_gd(handle: Gd<SocketServer>) -> SocketServer { SocketServer { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn SocketServer.retain(obj: SocketServer) -> Ref<SocketServer> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `SocketServer` if it is one.
 pub fn SocketServer.downcast(obj: Object) -> Option<SocketServer> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("SocketServer") { .Some(SocketServer { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("SocketServer") { .Some(SocketServer { id: obj.id }) } else { .None }
 }
-pub fn SocketServer.as_ref_counted(obj: SocketServer) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn SocketServer.as_object(obj: SocketServer) -> Object { Object { raw: obj.raw } }
+pub fn SocketServer.as_ref_counted(obj: SocketServer) -> RefCounted { RefCounted { id: obj.id } }
+pub fn SocketServer.as_object(obj: SocketServer) -> Object { Object { id: obj.id } }
 
 impl IsObject for SocketServer { fn to_object(x: SocketServer) -> Object { SocketServer.as_object(x) } }
 impl GodotType for SocketServer {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "SocketServer" }
-    fn to_variant(x: SocketServer) -> Variant { .Object(SocketServer.as_object(x)) }
+    fn to_variant(move x: SocketServer) -> Variant { .Object(SocketServer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<SocketServer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SocketServer.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(SocketServer.from_id(_x.id)) } else { .None }
     }
 }
 
 pub fn SocketServer.is_connection_available(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SocketServer").view_of(), std.bytes.of_str("is_connection_available").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SocketServer.is_listening(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SocketServer").view_of(), std.bytes.of_str("is_listening").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 pub fn SocketServer.stop(obj: SocketServer) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SocketServer").view_of(), std.bytes.of_str("stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn SocketServer.take_socket_connection(obj: SocketServer) -> Option<Ref<StreamPeerSocket>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("SocketServer").view_of(), std.bytes.of_str("take_socket_connection").view_of(), 1883962599)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(StreamPeerSocket.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(StreamPeerSocket.from_id(_id), _id)) }
 }
 
 // Inherited from RefCounted.
-pub fn SocketServer.init_ref(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn SocketServer.reference(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn SocketServer.unreference(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn SocketServer.get_reference_count(obj: SocketServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn SocketServer.init_ref(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn SocketServer.reference(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn SocketServer.unreference(obj: SocketServer) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn SocketServer.get_reference_count(obj: SocketServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

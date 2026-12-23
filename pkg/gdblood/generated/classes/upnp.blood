@@ -6,40 +6,45 @@ namespace gdblood
 /// Typed handle wrapper for Godot class `UPNP` (inherits `RefCounted`).
 @derive(Copy)
 pub struct UPNP {
-    pub raw: std.ffi.MutPtr<u8>
+    /// Godot's instance id, 0 for null.
+    pub id: u64
 }
 
 pub const CLASS_NAME_UPNP: str = "UPNP"
 
-pub fn UPNP.from_raw(raw: std.ffi.MutPtr<u8>) -> UPNP { UPNP { raw } }
+pub fn UPNP.from_id(id: u64) -> UPNP { UPNP { id } }
 /// The null handle, for a parameter where Godot accepts no object.
-pub fn UPNP.none() -> UPNP { UPNP { raw: std.ffi.MutPtr.null() } }
-pub fn UPNP.is_null(obj: UPNP) -> bool { obj.raw.is_null() }
-pub fn UPNP.as_gd(obj: UPNP) -> Gd<UPNP> { Gd.from_raw(obj.raw) }
-pub fn UPNP.from_gd(handle: Gd<UPNP>) -> UPNP { UPNP { raw: handle.raw } }
+pub fn UPNP.none() -> UPNP { UPNP { id: 0 } }
+pub fn UPNP.is_null(obj: UPNP) -> bool { obj.id == 0 }
+/// Whether the object still exists: false for null and for an object that has been freed.
+pub fn UPNP.is_alive(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+    gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
+}
+pub fn UPNP.as_gd(obj: UPNP) -> Gd<UPNP> { Gd.from_id(obj.id) }
+pub fn UPNP.from_gd(handle: Gd<UPNP>) -> UPNP { UPNP { id: handle.id } }
 pub fn UPNP.new() -> Ref<UPNP> needs { gdblood_sys.GdExtensionDispatch } {
-    let _raw = construct_raw("UPNP")
-    adopt_ref(UPNP.from_raw(_raw), _raw)
+    let _id = construct_id("UPNP")
+    adopt_ref(UPNP.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
 pub fn UPNP.retain(obj: UPNP) -> Ref<UPNP> needs { gdblood_sys.GdExtensionDispatch } {
-    retain_refcounted(obj.raw)
-    adopt_ref(obj, obj.raw)
+    retain_refcounted(obj.id)
+    adopt_ref(obj, obj.id)
 }
 /// Returns the object as `UPNP` if it is one.
 pub fn UPNP.downcast(obj: Object) -> Option<UPNP> needs { gdblood_sys.GdExtensionDispatch } {
-    if !obj.is_null() && obj.is_class("UPNP") { .Some(UPNP { raw: obj.raw }) } else { .None }
+    if !obj.is_null() && obj.is_class("UPNP") { .Some(UPNP { id: obj.id }) } else { .None }
 }
-pub fn UPNP.as_ref_counted(obj: UPNP) -> RefCounted { RefCounted { raw: obj.raw } }
-pub fn UPNP.as_object(obj: UPNP) -> Object { Object { raw: obj.raw } }
+pub fn UPNP.as_ref_counted(obj: UPNP) -> RefCounted { RefCounted { id: obj.id } }
+pub fn UPNP.as_object(obj: UPNP) -> Object { Object { id: obj.id } }
 
 impl IsObject for UPNP { fn to_object(x: UPNP) -> Object { UPNP.as_object(x) } }
 impl GodotType for UPNP {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn object_class() -> str { "UPNP" }
-    fn to_variant(x: UPNP) -> Variant { .Object(UPNP.as_object(x)) }
+    fn to_variant(move x: UPNP) -> Variant { .Object(UPNP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<UPNP> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UPNP.from_raw(_x.raw)) } else { .None }
+        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(UPNP.from_id(_x.id)) } else { .None }
     }
 }
 
@@ -74,48 +79,44 @@ pub const UPNP_UPNP_RESULT_NO_DEVICES: i64 = 27
 pub const UPNP_UPNP_RESULT_UNKNOWN_ERROR: i64 = 28
 pub fn UPNP.get_device_count(obj: UPNP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("get_device_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UPNP.get_device(obj: UPNP, index: i64) -> Option<Ref<UPNPDevice>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("get_device").view_of(), 2193290270)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj() {
-        .Some(_raw) => .Some(adopt_ref(UPNPDevice.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(UPNPDevice.from_id(_id), _id)) }
 }
 pub fn UPNP.add_device<A0: IsUPNPDevice>(obj: UPNP, device: A0) needs { gdblood_sys.GdExtensionDispatch } {
     let _device = IsUPNPDevice.to_upnpdevice(device)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("add_device").view_of(), 986715920)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, optional_pointer(obj.raw), optional_pointer(_device.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _device.id)
 }
 pub fn UPNP.set_device<A1: IsUPNPDevice>(obj: UPNP, index: i64, device: A1) needs { gdblood_sys.GdExtensionDispatch } {
     let _device = IsUPNPDevice.to_upnpdevice(device)
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("set_device").view_of(), 3015133723)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(optional_pointer(_device.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_device.id)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn UPNP.remove_device(obj: UPNP, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("remove_device").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
 }
 pub fn UPNP.clear_devices(obj: UPNP) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("clear_devices").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
 }
 pub fn UPNP.get_gateway(obj: UPNP) -> Option<Ref<UPNPDevice>> needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("get_gateway").view_of(), 2276800779)
-    match gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, optional_pointer(obj.raw)) {
-        .Some(_raw) => .Some(adopt_ref(UPNPDevice.from_raw(_raw), _raw))
-        .None => .None
-    }
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+    if _id == 0 { .None } else { .Some(adopt_ref(UPNPDevice.from_id(_id), _id)) }
 }
 pub fn UPNP.discover(obj: UPNP, timeout: i64 = 2000, ttl: i64 = 2, device_filter: str = "InternetGatewayDevice") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("discover").view_of(), 1575334765)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(timeout)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ttl)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(device_filter).view_of())
@@ -123,13 +124,13 @@ pub fn UPNP.discover(obj: UPNP, timeout: i64 = 2000, ttl: i64 = 2, device_filter
 }
 pub fn UPNP.query_external_address(obj: UPNP) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("query_external_address").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn UPNP.add_port_mapping(obj: UPNP, port: i64, port_internal: i64 = 0, desc: str = "", proto: str = "UDP", duration: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("add_port_mapping").view_of(), 818314583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port_internal)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(desc).view_of())
@@ -139,42 +140,42 @@ pub fn UPNP.add_port_mapping(obj: UPNP, port: i64, port_internal: i64 = 0, desc:
 }
 pub fn UPNP.delete_port_mapping(obj: UPNP, port: i64, proto: str = "UDP") -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("delete_port_mapping").view_of(), 3444187325)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(port)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(proto).view_of())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn UPNP.set_discover_multicast_if(obj: UPNP, m_if: str) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("set_discover_multicast_if").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(m_if).view_of())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn UPNP.get_discover_multicast_if(obj: UPNP) -> str needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("get_discover_multicast_if").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn UPNP.set_discover_local_port(obj: UPNP, port: i64) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("set_discover_local_port").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, optional_pointer(obj.raw), port)
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, port)
 }
 pub fn UPNP.get_discover_local_port(obj: UPNP) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("get_discover_local_port").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, optional_pointer(obj.raw))
+    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
 }
 pub fn UPNP.set_discover_ipv6(obj: UPNP, ipv6: bool) needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("set_discover_ipv6").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, optional_pointer(obj.raw), if ipv6 { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if ipv6 { 1 } else { 0 })
 }
 pub fn UPNP.is_discover_ipv6(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } {
     let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("UPNP").view_of(), std.bytes.of_str("is_discover_ipv6").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, optional_pointer(obj.raw)) != 0
+    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
 }
 
 // Inherited from RefCounted.
-pub fn UPNP.init_ref(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_raw(obj.raw)) }
-pub fn UPNP.reference(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_raw(obj.raw)) }
-pub fn UPNP.unreference(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_raw(obj.raw)) }
-pub fn UPNP.get_reference_count(obj: UPNP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_raw(obj.raw)) }
+pub fn UPNP.init_ref(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn UPNP.reference(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn UPNP.unreference(obj: UPNP) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn UPNP.get_reference_count(obj: UPNP) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
