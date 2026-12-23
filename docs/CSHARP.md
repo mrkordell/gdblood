@@ -49,7 +49,7 @@ Medians on a busy Ryzen 7 7700, rounded. Compare them with each other; do not re
 | C# to C#, not inlined | 1 ns | 1 ns |
 | C# to Blood, direct | 13 ns | 13 ns |
 | C# to an engine method | 35 ns | 11 ns |
-| C# to Blood through Godot, `Get` | 200 ns | 140 ns |
+| C# to Blood through Godot, `Get` | 240 ns | 140 ns |
 | C# to Blood through Godot, `Call` with two arguments | 520 ns | 230 ns |
 | the same with an uncached name | 1,900 ns | 1,600 ns |
 | 40 rows of 6 numbers, one direct call | 0.11 µs | 0.15 µs |
@@ -59,8 +59,8 @@ Medians on a busy Ryzen 7 7700, rounded. Compare them with each other; do not re
 | 2,000 rows, one direct call | 5 µs | 5 µs |
 | 2,000 rows, one Godot call per number | 6,600 µs | 2,900 µs |
 
-From GDScript in the editor build, a typed call of the same method took about 110 ns and an
-untyped one 160 ns.
+From GDScript in the editor build, a typed call of the same method took about 170 ns and an
+untyped one 200 ns.
 
 Use Godot calls for actions, properties and signals, where there are a few per frame. Hand over
 tables and simulation results in one direct call.
