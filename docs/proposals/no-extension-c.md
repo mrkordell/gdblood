@@ -140,6 +140,11 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   class that extends `Control`.
 - **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An
   object that frees itself inside `edit` misses the last one, with an error.
+- **Objects kept in the state are plain pointers.** An `Object`, a node handle or a `Variant` in a
+  field, exported or not, does not keep a resource alive, and does not notice when a node is freed.
+  Calling a freed one can crash Godot. Forget a node's handle when the node goes. To own a resource,
+  call `retain_refcounted`, and `release_refcounted` in `OBJECT_NOTIFICATION_PREDELETE`; an object that
+  misses that notification leaks it. A method cannot return a resource nobody else holds.
 - One Blood class cannot yet extend another. GDScript can extend a Blood class.
 
 ## Cost
