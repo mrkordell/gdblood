@@ -136,4 +136,5 @@ file and line. A call on a null or freed object names both methods, but not the 
 has no way to ask for the line of a caller.
 
 A class missing from `extension.blood` compiles, because Blood cannot list the classes of a package.
-`Instance.new` then says which line to add. In a scene, Godot reports that it cannot create the node.
+`Instance.new` then says which line to add. For a node in a scene, Godot logs "Cannot get class" and puts
+a plain node in its place.
