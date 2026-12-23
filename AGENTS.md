@@ -1,7 +1,7 @@
 # Agent and Contributor Guide
 
 `gdblood` is a highly experimental proof-of-concept binding connecting the Blood
-language (`0.0.19`+) to Godot `4.8` via GDExtension.
+language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 
 ## Repository map
 
@@ -15,10 +15,13 @@ language (`0.0.19`+) to Godot `4.8` via GDExtension.
 - `pkg/gdblood/` — Runtime wrappers (`Gd<T>`, `InstanceSlotTable<T>`,
   `Variant` helpers, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
-- `examples/hello_gdblood/` — Runnable Godot 4.8 GDExtension defining
+- `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and headless verifier `godot_project/main_verifier.gd`.
+- `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
+  `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
 - `third_party/godot/4.8-stable/` — Unmodified dumps from Godot
-  `4.8.stable.official.6b1d9928d`.
+  `4.8.stable.official.6b1d9928d`, used only for forward-compatibility checks
+  (see "Supported Godot versions" in `docs/CODEGEN.md`).
 - `scripts/check_invariants.py` — Automated repository invariant checker (including callback typedef parity).
 - `scripts/verify.sh` — Full local verification gate script.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
@@ -30,16 +33,19 @@ language (`0.0.19`+) to Godot `4.8` via GDExtension.
 2. Never edit files in `pkg/gdblood/generated/` by hand. Change
    `pkg/gdblood_codegen/` and re-run `blood run gdblood_codegen.main`.
 3. Keep `pkg/gdblood_sys/godot_headers/gdextension_interface.h` byte-identical
-   to `third_party/godot/4.8-stable/gdextension_interface.h`.
+   to `third_party/godot/4.7-stable/gdextension_interface.h`.
 4. Do not add `std.Unsafe` to `pkg/gdblood/` or `examples/`.
 5. Do not add `godot-cpp` or C++ sources.
 6. Run the full verification gate before committing (`./scripts/verify.sh`):
    - `python3 scripts/check_invariants.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
-   - `blood run gdblood_codegen.main -- --check third_party/godot/4.8-stable/extension_api.json pkg/gdblood/generated`
+   - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
+   - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
+     of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
+     scratch directory
    - `blood check && blood lint && blood test`
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`
-   - Godot 4.8 headless import & scene run (when Godot 4.8 is installed).
+   - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
 7. Keep GitCafe (`origin`, `git.cafe`) as the primary remote and GitHub
    (`github`, `github.com/Den1zzDev/gdblood`) as the mirror.

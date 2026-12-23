@@ -9,13 +9,13 @@ manifest, FFI, and ownership rules.
 hello_gdblood (extension / game code)
         │
         ▼
-gdblood (typed handles, registration helpers, generated Godot 4.8 bindings)
+gdblood (typed handles, registration helpers, generated Godot 4.7+ bindings)
         │
         ▼
 gdblood_sys (extern service GdExtensionDispatch + gdextension_dispatch.c)
         │
         ▼
-Godot 4.8 C ABI (gdextension_interface.h / GDExtensionClassCreationInfo6)
+Godot 4.7+ C ABI (gdextension_interface.h / GDExtensionClassCreationInfo6)
 ```
 
 ### Why `gdblood_sys` keeps a small C11 dispatch file
@@ -39,9 +39,9 @@ In Blood `0.0.19`:
    `provide { std.Unsafe }` outside `std`/compiler roots.
 5. Blood package manifests restrict `include_dirs` to files inside the
    declaring package directory, so `pkg/gdblood_sys/godot_headers/` carries a
-   verbatim copy of `third_party/godot/4.8-stable/gdextension_interface.h`.
+   verbatim copy of `third_party/godot/4.7-stable/gdextension_interface.h`.
 
-Pure-Blood `@repr(C)` mirrors of Godot 4.8's core ABI structs live in
+Pure-Blood `@repr(C)` mirrors of Godot's core ABI structs live in
 `pkg/gdblood_sys/gdextension_abi.blood` (`GdExtensionCallError`,
 `GdExtensionInstanceBindingCallbacks`, `GdExtensionPropertyInfo`,
 `GdExtensionClassCreationInfo6`, `GdExtensionClassMethodInfo`,

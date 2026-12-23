@@ -19,4 +19,4 @@ Please check one:
 - [ ] `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o` passes
 - [ ] `blood check && blood lint && blood test` passes
 - [ ] `blood build hello_gdblood --emit cdylib` succeeds
-- [ ] Godot 4.8 headless import & `main_verifier.gd` pass (if runtime/ABI/example changed)
+- [ ] Headless import & `main_verifier.gd` pass on Godot 4.7 and 4.8 (if runtime/ABI/example changed)

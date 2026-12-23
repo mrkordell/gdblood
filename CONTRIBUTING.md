@@ -31,7 +31,7 @@ The only requirement is honesty:
 - **Blood** `0.0.19`+ (with precompiled `std-store`)
 - **Clang** 16+ (tested with `clang 23.1.7`)
 - **Python 3** for `scripts/check_invariants.py`
-- **Godot** `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
+- **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
 
 ### Regenerating bindings
 
@@ -40,7 +40,7 @@ Never hand-edit files in `pkg/gdblood/generated/`. To expand coverage, edit
 `pkg/gdblood_codegen/blood_binding_emitter.blood` and re-run codegen:
 
 ```sh
-blood run gdblood_codegen.main -- third_party/godot/4.8-stable/extension_api.json pkg/gdblood/generated
+blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 ```
 
 ## Checks to run before opening a PR
@@ -63,10 +63,14 @@ blood build hello_gdblood \
   --emit-header examples/hello_gdblood/godot_project/bin/hello_gdblood.h \
   -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
 
-GODOT=/path/to/Godot_v4.8-stable_linux.x86_64
+# Repeat with a Godot 4.8 binary.
+GODOT=/path/to/Godot_v4.7-stable_linux.x86_64
 "$GODOT" --headless --import --path examples/hello_gdblood/godot_project
 "$GODOT" --headless --path examples/hello_gdblood/godot_project --quit-after 30
 ```
+
+`GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh` runs all of
+this, plus the C and codegen checks against both Godot versions.
 
 ## Project boundaries to protect
 
@@ -77,7 +81,7 @@ GODOT=/path/to/Godot_v4.8-stable_linux.x86_64
    buffers, and callback address forwarding.
 2. **Keep `gdextension_interface.h` in sync.**
    `pkg/gdblood_sys/godot_headers/gdextension_interface.h` must stay
-   byte-identical to `third_party/godot/4.8-stable/gdextension_interface.h`.
+   byte-identical to `third_party/godot/4.7-stable/gdextension_interface.h`.
    `scripts/check_invariants.py` enforces this.
 3. **No `std.Unsafe` in extension or runtime Blood code.** Keep raw memory
    reads/writes isolated inside the alignment-safe `memcpy` slot accessors in
