@@ -94,15 +94,11 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
 
-    // Hashing the type is most of the cost of opening a box, so the key is worked out once, here.
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
-    let key_struct = std.meta.declared_use(s, "std.hot.BoxKey")?
-    let key_type = std.meta.push_ty(mut b, .Named { def: key_struct, args: [class_type] })
-    let key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
-    let box_key = std.meta.push_expr(mut b, .Def { target: std.meta.emitted_def(0) })
-    std.meta.items(b, [
-        .Const { name: "${std.meta.def_info(s, s.target).name}_BOX_KEY", ty: key_type, value: key }
-        .Impl { trait_def: s.trait_def, self_type: class_type, fns: [
+    let box_key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
+    // One `impl` and nothing beside it: after a derive that writes named items, Blood 0.0.19 reads
+    // the whole workspace again whenever the file changes.
+    std.meta.emit(b, [
         member("class_name", class_name)
         member("box_key", box_key)
         member("base_name", base_name)
@@ -112,7 +108,6 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("property_type", property_type)
         member("get_property", get_property)
         member("set_property", set_property)
-        ] }
     ])
 }
 
