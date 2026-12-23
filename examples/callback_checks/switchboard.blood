@@ -104,6 +104,14 @@ pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.
         }
     }
     m.method0("connect_unlisted") { me => me.read() { s => s.button }.on_pressed(me, NEVER_LISTED) }
+    m.method0("connect_freed") { me => {
+        let gone = gdblood.Instance.new<Switchboard>()
+        gdblood.destroy_object(gone.object)
+        me.read() { s => s.button }.on_pressed(gone, PRESSED)
+    } }
+    m.method0("connect_pressed_once") { me =>
+        me.read() { s => s.button }.on_pressed(me, PRESSED, gdblood.OBJECT_CONNECT_ONE_SHOT)
+    }
     m.method0("connect_misspelled") { me => {
         let button = me.read() { s => s.button }.as_object()
         button.connect("pressed", gdblood.Callable.new(me.object, "presed"))

@@ -62,6 +62,8 @@ pub fn Object.connect(obj: Object, signal: str, callable: Callable, flags: i64 =
 
 priv fn has_handler(object: Object, class_name: str, method: str, purpose: str) -> bool needs { Godot } {
     if object.has_method(method) { return true }
+    // `has_method` has reported a null or freed object; the class may well list the method.
+    if !object.is_alive() { return false }
     print_error(
         "cannot $purpose: `$class_name` has no method `$method`. List it in the members of the class.",
         "$class_name.$method",

@@ -525,6 +525,13 @@ func _check_switchboard() -> void:
 	board.get_node("Table").button_clicked.emit(item, 1, 7, MOUSE_BUTTON_RIGHT)
 	_expect_noted(board, ["pressed", "typed abc", "cell Ada 7 2"])
 
+	var press: Button = board.get_node("Press")
+	press.pressed.disconnect(board.pressed)
+	board.connect_pressed_once()
+	press.pressed.emit()
+	press.pressed.emit()
+	_expect_noted(board, ["pressed"])
+
 	# The board calls the lamp, which calls the board and then emits a signal the board handles.
 	_expect(board.toggle_lamp() == 1, "toggle_lamp did not return the lamp's count")
 	_expect_noted(board, ["called 1", "signal true 1 0.5 lamp 2.0 Lamp"])
@@ -558,6 +565,8 @@ func _check_switchboard() -> void:
 
 	after.connect_unlisted()
 	_expect_errors(["cannot connect it to `Button.pressed`: `Switchboard` has no method `never_listed`"], "connecting an unlisted handler")
+	after.connect_freed()
+	_expect_errors(["`Object.has_method` called on a freed object"], "connecting a handler of a freed object")
 	_expect(after.connect_misspelled() == ERR_METHOD_NOT_FOUND, "a misspelled method was connected")
 	_expect_errors(["cannot connect it to `Button.pressed`: `Switchboard` has no method `presed`"], "connecting a misspelled method")
 
