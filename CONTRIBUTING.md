@@ -72,8 +72,7 @@ blood build hello_gdblood \
 # Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the
 # editor help cache of another 4.7 build, which also crashes Godot on exit.
 GODOT=/path/to/Godot_v4.7-stable_linux.x86_64
-export XDG_CACHE_HOME="$(mktemp -d)"
-"$GODOT" --headless --import --path examples/hello_gdblood/godot_project
+XDG_CACHE_HOME="$(mktemp -d)" "$GODOT" --headless --import --path examples/hello_gdblood/godot_project
 "$GODOT" --headless --path examples/hello_gdblood/godot_project --quit-after 30
 ```
 
