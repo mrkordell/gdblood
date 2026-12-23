@@ -71,6 +71,11 @@ if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
   for godot in "${godot_binaries[@]}"; do
     echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
+    # Builds with the same minor version share one editor help cache, and an import that
+    # finds another build's cache can crash on exit, with or without an extension
+    # (godotengine/godot#126531). So each binary starts with an empty cache of its own.
+    XDG_CACHE_HOME="$(mktemp -d "$codegen_out/godot_cache.XXXXXX")"
+    export XDG_CACHE_HOME
     for example in "${examples[@]}"; do
       "$godot" --headless --import --path "examples/$example/godot_project"
       # The limit only matters when a scene fails to quit by itself.
