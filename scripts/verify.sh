@@ -77,6 +77,7 @@ if [[ -n "${GODOT:-}" ]]; then
       "$godot" --headless --path "examples/$example/godot_project" --quit-after 100000
     done
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
+    "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

@@ -96,6 +96,7 @@ func _ready() -> void:
 	await _check_resources()
 	_check_missing_objects()
 	_check_switchboard()
+	await _check_row_handlers()
 	_check_freed_nodes()
 	_check_kept_resources()
 	_check_exported_objects()
@@ -307,6 +308,130 @@ func _check_missing_objects() -> void:
 
 
 # A crash here means that a handle reached a freed object.
+func _expect_heard(list: RowList, wanted: Array[String], during: String) -> void:
+	var heard: PackedStringArray = list.take_heard()
+	_expect(heard == PackedStringArray(wanted), "%s: heard %s, not %s" % [during, heard, wanted])
+
+
+# A handler that is given a value when it is connected gets that value with every signal.
+func _check_row_handlers() -> void:
+	var list := RowList.new()
+	add_child(list)
+
+	# Each handler builds the whole list again, so the rows are looked up every time.
+	list.fill(3)
+	list.get_child(1).get_child(3).pressed.emit()
+	list.get_child(2).get_child(1).pressed.emit()
+	list.get_child(0).get_child(2).pressed.emit()
+	list.get_child(0).get_child(0).text_submitted.emit("Ada")
+	_expect_heard(list, ["cut 10", "move 10 up", "move 0 down", "renamed 10 Ada"], "rows")
+	await get_tree().process_frame
+	_expect(list.get_child_count() == 3, "the list has %d rows" % list.get_child_count())
+
+	# The same handler with another value on each button, and one of them taken off.
+	var buttons: Array[Button] = []
+	for row in 3:
+		var button := Button.new()
+		buttons.append(button)
+		list.connect_row(button, row)
+	list.disconnect_row(buttons[1])
+	for button in buttons:
+		button.pressed.emit()
+	_expect_heard(list, ["cut 0", "cut 2"], "one handler on three buttons, less one")
+	list.disconnect_row(buttons[1])
+	_expect_errors(["nonexistent"], "disconnecting twice")
+
+	# Godot has one connection for each method of an object, so a second value has to be refused.
+	list.connect_row(buttons[0], 5)
+	_expect_errors(["`Button.pressed` of this object is already connected"], "a second value on one button")
+	list.connect_row_flags(buttons[0], 5, CONNECT_REFERENCE_COUNTED)
+	_expect_errors(["`Button.pressed` of this object is already connected"], "a second value, reference counted")
+	buttons[0].pressed.emit()
+	_expect_heard(list, ["cut 0"], "a second value on one button")
+	list.disconnect_row(buttons[0])
+	list.connect_row(buttons[0], 5)
+	buttons[0].pressed.emit()
+	_expect_heard(list, ["cut 5"], "another value after disconnecting")
+
+	list.connect_row_flags(buttons[1], 6, CONNECT_ONE_SHOT)
+	buttons[1].pressed.emit()
+	buttons[1].pressed.emit()
+	_expect_heard(list, ["cut 6"], "a one-shot connection")
+	list.connect_row_flags(buttons[1], 7, CONNECT_DEFERRED)
+	buttons[1].pressed.emit()
+	_expect_heard(list, [], "a deferred connection, before the frame ends")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_expect_heard(list, ["cut 7"], "a deferred connection")
+
+	# A struct, both values of a Blood signal, and a handler as a callable.
+	var cell_button := Button.new()
+	list.connect_cell(cell_button, 4)
+	cell_button.pressed.emit()
+	list.connect_chosen(8)
+	list.choose("Bo")
+	(list.cut_callable(9) as Callable).call()
+	_expect_heard(list, ["cell 4 2 0.5", "chosen Bo 8", "chosen Bo 9 true", "cut 9"], "other values")
+	_expect(list.make_cell(3) == [3, 1, 0.25] and list.cell_row([6, 1, 0.0]) == 6, "a struct as an array")
+	_expect_errors([], "handlers with values")
+	var untyped: Variant = list
+	for wrong in [[6, 1], [6, "1", 0.0], [6, 1 << 40, 0.0]]:
+		untyped.callv("cell_row", [wrong])
+		_expect(_log.take().size() == 1, "%s was taken for a cell" % [wrong])
+
+	# The connection owns one reference to a resource, for as long as it lasts.
+	var style := StyleBoxEmpty.new()
+	style.content_margin_left = 2.0
+	var counts: Array[int] = [style.get_reference_count()]
+	list.connect_style(cell_button, style)
+	counts.append(style.get_reference_count())
+	cell_button.pressed.emit()
+	counts.append(style.get_reference_count())
+	list.disconnect_style(cell_button)
+	counts.append(style.get_reference_count())
+	list.connect_style(cell_button, style)
+	cell_button.free()
+	counts.append(style.get_reference_count())
+	_expect(counts == [1, 2, 2, 1, 1], "references to a style held by a connection: %s" % [counts])
+	var own_style: int = list.connect_own_style(buttons[2])
+	_expect(is_instance_id_valid(own_style), "a style that only a connection holds was freed")
+	buttons[2].pressed.emit()
+	list.disconnect_style(buttons[2])
+	_expect(not is_instance_id_valid(own_style), "disconnecting did not free the style")
+	_expect_heard(list, ["cell 4 2 0.5", "styled 7 2.0", "cut 2", "styled 8 3.0"], "a style held by a connection")
+
+	# A node is not owned. Once it is gone the handler gets null in its place.
+	var target := Node2D.new()
+	var pointer := Button.new()
+	list.connect_target(pointer, target)
+	pointer.pressed.emit()
+	target.free()
+	pointer.pressed.emit()
+	pointer.pressed.disconnect(list.pointed)
+	list.connect_target(pointer, null)
+	pointer.pressed.emit()
+	_expect_heard(list, ["pointed false true", "pointed true false", "pointed true false"], "a node held by a connection")
+	_expect_errors([], "a node held by a connection")
+
+	_expect(list.make_unlisted(), "an unlisted class was constructed")
+	_expect_errors(["Unlisted", "Add `ext.class(Unlisted.members)`"], "constructing a class that is not listed")
+
+	# A freed receiver takes its connections and what they hold with it.
+	var gone := RowList.new()
+	var kept := Button.new()
+	gone.connect_style(kept, style)
+	_expect(style.get_reference_count() == 2, "the connection does not hold the style")
+	gone.free()
+	_expect(style.get_reference_count() == 1 and kept.pressed.get_connections().is_empty(),
+			"a freed receiver left its connection")
+	kept.pressed.emit()
+	_expect_errors([], "a signal after its receiver was freed")
+	for button: Button in buttons + [pointer, kept]:
+		button.free()
+	list.free()
+	_expect_errors([], "freeing the row list")
+
+
 func _check_freed_nodes() -> void:
 	var keeper := Keeper.new()
 	var other := Node2D.new()
