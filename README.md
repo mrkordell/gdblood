@@ -58,6 +58,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 - [Extensions written only in Blood](docs/proposals/no-extension-c.md): how game classes are written, and the rules they follow
 - [Using a Blood extension from C#](docs/CSHARP.md): what works, what does not, and what each call costs
 - [Code Generation](docs/CODEGEN.md): `extension_api.json` schema coverage, allowlist policy, generated files, and supported Godot versions
+- [Platforms](docs/PLATFORMS.md): what works on Linux, Windows and macOS, and how to build a Linux library that loads on Steam
 - [Contributing](CONTRIBUTING.md): local checks, repository boundaries, and pull request workflow
 - [Security](SECURITY.md): reporting vulnerabilities and the C-ABI boundary model
 - [Agent Guide](AGENTS.md): concise repository map and invariants
@@ -72,7 +73,7 @@ GDBLOOD_VERIFY_PASS: spin_speed=10.0 bursts=1 elapsed=0.0182 rotation=0.1822
 - **Tiny C shim still required on Blood `0.0.19`:** Unlike `godot-rust`'s pure-Rust `godot-ffi`, Blood `0.0.19` cannot call runtime-loaded function pointers inside `@export` (`@indirect` / `CFn<F>`), take C callback addresses of `@export`/`@c_fn` symbols, hold mutable global/TLS runtime tables, emit dependency `@export`s into downstream `cdylib`s, or `provide { std.Unsafe }` from plain library functions. See [Architecture](docs/ARCHITECTURE.md) for the exact breakdown.
 - **One copied entry file per extension:** Because dependency `@export`s are not emitted, each extension carries a copy of `gdblood_entry.blood` with its own namespace. Extensions need no C.
 - **First headless import can crash Godot:** Without a `.godot/` folder, `godot --headless --import` segfaults on exit for any GDExtension that registers an exposed class ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645); seen on `4.7.2` and `4.8`). Write the extension's `res://` path to `.godot/extension_list.cfg` before that import, as `scripts/verify.sh` does.
-- **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI).
+- **Platform tested:** Linux `x86_64` (`float_64` single-precision ABI). Libraries for players need an extra build step, and Windows and macOS are not ready: see [Platforms](docs/PLATFORMS.md).
 
 ## Transparency about AI
 

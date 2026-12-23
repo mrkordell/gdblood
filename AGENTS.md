@@ -30,6 +30,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   (see "Supported Godot versions" in `docs/CODEGEN.md`).
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/verify.sh` — Full local verification gate script.
+- `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
 ## Rules
