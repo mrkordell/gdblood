@@ -2629,7 +2629,15 @@ static void gdblood_blood_ptrcall(
     frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // The caller checked the count against the signature.
     frame.typed = 1;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    int64_t class_id = instance->class_id;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, member);
+    // A typed call cannot return an error, so Godot would carry on with the zero result.
+    if (frame.error != GDEXTENSION_CALL_OK && g_rt.print_error) {
+        char text[96];
+        snprintf(text, sizeof(text), "argument %d does not fit the method's type, so the method did not run",
+            (int)g_call_error_argument + 1);
+        g_rt.print_error(text, g_classes[class_id].name, "gdblood", 0, 0);
+    }
 }
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization) {
