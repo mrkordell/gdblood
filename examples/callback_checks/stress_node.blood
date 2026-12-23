@@ -27,6 +27,36 @@ pub fn StressNode.members(mut m: gdblood.Members<StressNode>) needs { gdblood.Go
     m.method1("number_at", "index") { me, index: i64 => me.read() { s => s.numbers[index.to_u64()] } }
     m.method0("bump") { me => me.edit() { mut s => s.ticks += 1; s.ticks } }
     m.method0("trap_in_edit") { me => me.edit() { mut s => s.ticks += 1; s.numbers[1000000] } }
+    m.method0("trap_in_edit_in_place") { me => me.edit_in_place() { mut s =>
+        s.ticks += 1
+        s.text = "a third string that is long enough for the heap"
+        s.numbers.push(1)
+        s.numbers[1000000]
+    } }
+    m.method0("trap_in_read") { me => me.read() { s => s.numbers[s.numbers.len()] } }
+    m.method0("get_text") { me => me.read() { s => s.text.clone() } }
+    // Two objects are being edited when the trap comes, and one was already done.
+    m.method1("trap_in_nested_edits", "other") { me, other: gdblood.Object => {
+        let other = gdblood.Instance.downcast<StressNode>(other) ?? me
+        other.edit() { mut s => s.ticks += 100 }
+        me.edit() { mut s =>
+            s.ticks += 1000
+            other.edit_in_place() { mut o => o.ticks += 1000; o.numbers[1000000] }
+        }
+    } }
+    // Another object's method traps while this one is being edited. Only its own edit is lost.
+    m.method1("edit_around", "other") { me, other: gdblood.Object => me.edit() { mut s =>
+        s.ticks += 1
+        other.call("trap_in_edit").release()
+        s.ticks += 1
+        s.ticks
+    } }
+    // `read` sees the state as it was when it began, whatever the engine calls do to it.
+    m.method1("poke_in_read", "other") { me, other: gdblood.Object => me.read() { s =>
+        let before = s.ticks
+        other.notification(NOTIFICATION_POKED)
+        s.ticks == before && me.read() { now => now.ticks } == before + 1
+    } }
     m.method0("trap_outside") { me => {
         let empty: Vec<i64> = []
         empty[me.read() { s => s.numbers.len() }]
@@ -40,6 +70,10 @@ pub fn StressNode.members(mut m: gdblood.Members<StressNode>) needs { gdblood.Go
     m.method0("free_self_in_edit") { me => me.edit() { mut s =>
         gdblood.destroy_object(s.node.as_object())
         s.text = "another string that is long enough for the heap"
+        s.numbers.len().to_i64()
+    } }
+    m.method0("free_self_in_read") { me => me.read() { s =>
+        gdblood.destroy_object(s.node.as_object())
         s.numbers.len().to_i64()
     } }
     m.method0("free_then_read") { me => {

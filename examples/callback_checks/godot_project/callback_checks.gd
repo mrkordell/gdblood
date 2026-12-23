@@ -42,6 +42,14 @@ class TrapSetter extends Node:
 			target.trap_outside()
 
 
+class Bumper extends Node:
+	var target: StressNode
+
+	func _notification(what: int) -> void:
+		if what == 1234:
+			target.bump()
+
+
 class Killer extends Node:
 	var target: Object
 
@@ -142,7 +150,7 @@ func _check_dial() -> void:
 	# The mistake the closures exist to prevent: the edit survives, the call back does not.
 	dial.poke_child_inside_edit()
 	_expect_errors([
-		"engine call inside `read` or `edit`",
+		"engine call inside `edit`",
 		"closure is still running further up",
 		"closure is still running further up",
 	], "an engine call inside edit")
@@ -185,12 +193,51 @@ func _check_traps() -> void:
 	_expect_errors(["out of bounds"], "an inner trap")
 	setter.free()
 
+	# `bump` counted once above. An edit that traps changes nothing, and the object works on.
 	_expect(node.trap_in_edit() == 0, "a trap did not return zero")
 	_expect_errors(["out of bounds"], "a trap inside edit")
-	_expect(node.bump() == 0, "a lost state still counts")
-	_expect_errors(["lost this object's state"], "using a lost state")
+	_expect(node.bump() == 2 and node.number_at(9) == 9, "a trap inside edit changed the values")
+	_expect(node.trap_in_read() == 0, "a trap in read did not return zero")
+	_expect_errors(["out of bounds"], "a trap inside read")
+	_expect(node.bump() == 3 and node.number_at(9) == 9, "a trap inside read changed the values")
+	_expect(node.trap_in_edit_in_place() == 0, "a trap did not return zero")
+	_expect_errors(["back to their defaults: StressNode#%d" % node.get_instance_id()], "a trap inside edit_in_place")
+	node.fill(2)
+	_expect(node.bump() == 1 and node.number_at(1) == 1 and node.get_text() == "a string long enough to live on the heap",
+		"an object does not start again after a trap inside edit_in_place")
+
+	var other := StressNode.new()
+	node.trap_in_nested_edits(other)
+	var messages := _log.take()
+	_expect(messages.size() == 1 and messages[0].contains("back to their defaults: StressNode#%d" % other.get_instance_id())
+		and messages[0].contains("keeps the values from before it: StressNode#%d" % node.get_instance_id()),
+		"a trap in nested edits said %s" % messages)
+	_expect(node.bump() == 2 and other.bump() == 1, "a trap in nested edits left wrong values")
+	_expect(node.edit_around(other) == 4 and node.bump() == 5 and other.bump() == 2, "an inner trap ended the outer edit")
+	_expect_errors(["engine call inside `edit`", "keeps the values from before it"], "a trap in another object's method")
+	var bumper := Bumper.new()
+	bumper.target = node
+	_expect(node.poke_in_read(bumper) and node.bump() == 7, "an engine call inside read")
+	_expect_errors([], "an engine call inside read")
+	bumper.free()
+	other.free()
 	node.free()
-	_expect_errors([], "freeing an object without its state")
+	_expect_errors([], "freeing objects after a trap")
+
+	# More objects than there can be at once: a trap must not use up a place.
+	Engine.print_error_messages = false
+	for i in 70000:
+		node = StressNode.new()
+		if i % 2 == 0:
+			node.trap_in_edit()
+		else:
+			node.trap_in_edit_in_place()
+		node.free()
+	Engine.print_error_messages = true
+	node = StressNode.new()
+	_expect(node.bump() == 1, "there is no place left after 70000 traps")
+	node.free()
+	_log.take()
 
 
 func _check_freeing() -> void:
@@ -204,6 +251,11 @@ func _check_freeing() -> void:
 	_expect(node.free_self_in_edit() == 3 and not is_instance_valid(node), "free_self_in_edit")
 	# Its `_notification` hears NOTIFICATION_PREDELETE while the state is still out.
 	_expect_errors(["closure is still running further up"], "free_self_in_edit")
+
+	node = StressNode.new()
+	node.fill(3)
+	_expect(node.free_self_in_read() == 3 and not is_instance_valid(node), "free_self_in_read")
+	_expect_errors([], "free_self_in_read")
 
 	node = StressNode.new()
 	_expect(node.free_then_read() == 0 and not is_instance_valid(node), "free_then_read")
@@ -540,8 +592,15 @@ func _check_kept_resources() -> void:
 	keeper.keep_style_then_trap(style)
 	_expect_errors(["trap"], "a trap while the state changes")
 	_expect(style.get_reference_count() == 1, "a trap leaked the new resource")
+	_expect(is_instance_id_valid(id) and keeper.style_margin() == 0.0, "a trap let go of the resource the object still has")
+	keeper.keep_style_then_trap_in_place(style)
+	_expect_errors(["back to their defaults"], "a trap while the state changes in place")
+	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(id) and keeper.style == null,
+		"a trap in place left a resource")
+	id = keeper.make_and_keep_style()
+	_expect(is_instance_id_valid(id), "a style kept after a trap was freed")
 	keeper.free()
-	_expect(not is_instance_id_valid(id), "a trap leaked the old resource")
+	_expect(not is_instance_id_valid(id), "a style kept after a trap leaked")
 
 	keeper = Keeper.new()
 	keeper.keep_style_then_free_self(style)
@@ -626,9 +685,32 @@ func _check_threads() -> void:
 		threads.append(thread)
 	for thread in threads:
 		thread.wait_to_finish()
-	_expect(node.bump() == 80001, "four threads counted %d" % (node.bump() - 2))
-	node.free()
+	var count: int = node.bump()
+	_expect(count == 80001, "four threads counted %d" % (count - 1))
 	_expect_errors([], "threads")
+
+	# One thread's edits keep trapping while the others count and read.
+	node.fill(5)
+	threads.clear()
+	Engine.print_error_messages = false
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 2000:
+				if i == 0:
+					node.trap_in_edit()
+				elif i == 1:
+					node.trap_in_read()
+				else:
+					node.bump())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	Engine.print_error_messages = true
+	_log.take()
+	count = node.bump()
+	_expect(count == 84002, "traps in other threads left %d" % count)
+	node.free()
 
 
 func _expect_noted(board: Switchboard, wanted: Array[String]) -> void:
@@ -669,7 +751,7 @@ func _check_switchboard() -> void:
 	_expect(board.read_lamp_in_edit() == 2, "reading another object inside `edit` failed")
 	_expect_errors([], "reading another object inside `edit`")
 	board.toggle_lamp_in_edit()
-	_expect_errors(["`read` or `edit` closure is still running"], "calling back into an object inside its `edit`")
+	_expect_errors(["`edit` closure is still running"], "calling back into an object inside its `edit`")
 
 	# A failed assert ends the method that made the call too, and leaves both objects usable.
 	var after := Switchboard.new()

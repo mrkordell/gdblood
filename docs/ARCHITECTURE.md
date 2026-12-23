@@ -93,18 +93,18 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 - On create, C constructs the engine object and asks Blood for a box handle. If
   Blood refuses, C destroys the object again. The handle carries a generation
   and type, so a stale or foreign one is rejected.
-- A method receives `Instance<T>`: the box handle and the object's id. `read` and `edit` take the struct
-  out of the box for the length of a closure. Outside them the box is full, so
-  Godot can call the same object back.
-- C keeps the handles each thread has out. That tells a call back into an open
-  closure (an error) from another thread's turn (wait), and it lets every engine
-  call made inside a closure be reported.
+- A method receives `Instance<T>`: the box handle and the object's id. The box holds a `Shared` of the
+  struct. `read` takes a second reference to it and `edit` works on a copy that replaces it at the end,
+  so the box is only open for a few instructions that cannot trap, and never while an author's code
+  runs. A trap with the box open would leave it closed for good, with its data in it.
+- The box also names the thread that is editing. That tells a call back into an open `edit` (an error)
+  from another thread's turn (wait).
+- C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
+  became of the values to the error, and it lets every engine call made inside `edit` be reported.
 - C also attaches its record to the object as an instance binding, which is how
   `Instance.new` and `Instance.downcast` find the box of an object they were given.
-- On free, Blood drops the struct once. If a closure still has it out, the
-  closure drops it when it ends.
-- A trap inside a closure loses the struct. C remembers the handle, so later
-  uses say so instead of waiting for it.
+- On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
+- A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
 - An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
   freed one is reported instead of touched, and an id is never reused for another object.
 - After `edit`, Blood lists the ids of the `RefCounted` objects in the struct, and C compares them

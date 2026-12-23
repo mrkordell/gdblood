@@ -76,8 +76,8 @@ pub fn Roster.build(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
   called as they are: `RatingsChart.show(chart, ratings)`. No name lookup, and no trip through Godot.
   `gdblood.Instance.downcast<RatingsChart>(object)` finds the Blood object behind an engine object.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
-- **Do not call the engine inside `read` or `edit`.** Copy the handles out first. The other rules are
-  in [Extensions written only in Blood](proposals/no-extension-c.md#rules-an-author-will-meet).
+- **Do not call the engine inside `edit`.** Copy the handles out first. Inside `read` it is fine. The
+  other rules are in [Extensions written only in Blood](proposals/no-extension-c.md#rules-an-author-will-meet).
 
 ## Building a list
 

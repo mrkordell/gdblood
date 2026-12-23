@@ -737,11 +737,13 @@ static int g_trapped = 0;
 static int g_free_events = 0;
 static int g_free_during_call = 0;
 static int g_hold_during_call = 0;
-static int g_freed_while_held = 0;
+static uint8_t g_edit_in_place = 0;
+static int g_recover_events = 0;
+static const char *g_trap_message = "trap: mock";
 static uint64_t g_seen_handle = 0;
 
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
-const char *blood_last_trap_msg(void) { return "trap: mock"; }
+const char *blood_last_trap_msg(void) { return g_trap_message; }
 
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance) {
     g_trapped = 0;
@@ -764,9 +766,10 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_FREE:
             assert(instance == 77);
             g_free_events++;
-            if (g_hold_during_call) {
-                assert(gdblood_sys_state_conflict(instance) == GDBLOOD_STATE_HELD_HERE);
-            }
+            return 0;
+        case GDBLOOD_EVENT_RECOVER:
+            assert(class_id == 1 && instance == 77 && gdblood_sys_frame_object() == MOCK_NODE);
+            g_recover_events++;
             return 0;
         case GDBLOOD_EVENT_DESCRIBE:
             g_trapped = 0;
@@ -809,8 +812,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 return 0;
             }
             if (g_hold_during_call) {
-                gdblood_sys_state_hold(instance);
-                assert(gdblood_sys_state_conflict(instance) == GDBLOOD_STATE_HELD_HERE);
+                gdblood_sys_state_hold(instance, MOCK_NODE, g_edit_in_place);
             }
             if (g_trap_next_call) {
                 g_trapped = 1;
@@ -829,7 +831,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance);
             }
             if (g_hold_during_call) {
-                g_freed_while_held = gdblood_sys_state_release();
+                gdblood_sys_state_release();
             }
             gdblood_sys_frame_return_i64(gdblood_sys_frame_arg_i64(0) + gdblood_sys_frame_arg_i64(1));
             return 0;
@@ -1000,30 +1002,37 @@ static void test_blood_classes(void) {
     mock_variant_destroy(&args[0]);
     mock_variant_destroy(&args[1]);
 
-    // A method may free its own object, even while it has the state out: one free, and the
-    // method learns that it must drop the state. The signal it emits meanwhile is reported.
+    // A method may free its own object, even while it is editing it: one free. The signal it emits
+    // meanwhile is reported.
     g_free_during_call = 1;
     g_hold_during_call = 1;
     int errors = g_error_reports;
     g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
-    assert(sum == 42 && g_free_events == 1 && g_freed_while_held == 1);
+    assert(sum == 42 && g_free_events == 1);
     assert(g_error_reports == errors + 1 && strcmp(g_last_error_function, "Adder.add") == 0);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0);
     g_free_during_call = 0;
 
-    // A trap that loses the state is reported once, returns zero, and stops later virtuals.
+    // A trap in an edit is reported once, with what became of the values, and returns zero. The
+    // object stays in use. A trap that gdblood caused says only why.
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     errors = g_error_reports;
     g_trap_next_call = 1;
     g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
-    assert(sum == 0 && g_error_reports == errors + 1);
-    assert(strcmp(g_last_error, "trap: mock") == 0);
-    assert(gdblood_sys_state_conflict(77) == GDBLOOD_STATE_LOST);
+    assert(sum == 0 && g_error_reports == errors + 1 && g_recover_events == 1);
+    assert(strstr(g_last_error, "trap: mock\n") == g_last_error);
+    assert(strstr(g_last_error, "keeps the values from before it: Adder#"));
+    g_edit_in_place = 1;
+    g_trap_message = "assert failed in x\n\"gdblood: too far\" != \"\"";
+    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    assert(g_recover_events == 2 && strstr(g_last_error, "too far\n") == g_last_error);
+    assert(strstr(g_last_error, "back to their defaults: Adder#"));
+    g_trap_message = "trap: mock";
     g_hold_during_call = 0;
     g_trap_next_call = 0;
     g_seen_handle = 0;
     g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
-    assert(g_seen_handle == 0);
+    assert(g_seen_handle == 77);
     // A resource made by a method lives until its result is Godot's, and not past a trap.
     gdblood_variant_t made;
     GDExtensionCallError made_error;

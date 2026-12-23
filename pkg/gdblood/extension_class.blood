@@ -23,13 +23,15 @@ namespace gdblood
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
         std.Map.values_view,
-        std.hot.box_key,
+        gdblood.state_key,
     ],
 )
 pub trait Class {
     fn class_name() -> str
     fn base_name() -> str
-    fn box_key() -> std.hot.BoxKey<Self>
+    fn box_key() -> std.hot.BoxKey<StateCell<Self>>
+    /// The state again, sharing nothing with the first.
+    fn duplicate(state: Self) -> Self from {}
     fn create(object: Object) -> Self
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
@@ -134,7 +136,7 @@ pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
 /// Inlined, like the checks in `Members`, so that the compiler sees each turn as a constant and
 /// turns the whole list into one jump, however many classes there are.
 @inline(always)
-pub fn Extension.class<T: Class + std.Storable + std.Portable>(
+pub fn Extension.class<T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
     members: |mut Members<T>| -> (),
 ) needs { Godot } {
@@ -149,7 +151,7 @@ pub fn Extension.class<T: Class + std.Storable + std.Portable>(
 
 /// Serves the events that do not concern the class's members, or starts a pass over its members.
 /// `ext.class_id` is 0 when Godot loads or unloads the extension, which concerns every class.
-priv fn Extension.begin_members<T: Class + std.Storable + std.Portable>(
+priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
     class_id: i64,
 ) -> Option<Members<T>> needs { Godot } {
@@ -176,6 +178,10 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable>(
             free_instance<T>(ext.instance)
             .None
         }
+        .Recover => {
+            recover_state<T>(running_instance(ext.instance))
+            .None
+        }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
         .Describe | .Call if ext.member < 0 => {
             if event is .Call { call_property<T>(ext.member, ext.instance) } else { explain("property accessor") }
@@ -191,45 +197,6 @@ priv fn Extension.finish_members<T: Class>(mut ext: Extension, pass: Members<T>)
     if pass.pass is .Register { register_properties<T>(pass.signals.class_name) }
 }
 
-// Blood keeps at most this many boxed values alive in one library.
-priv const MAX_LIVE_INSTANCES: u64 = 65535
-
-/// The running object, as its methods and overrides receive it.
-///
-/// Its state is out only inside a `read` or `edit` closure. Everywhere else Godot may call the
-/// object back, so call the engine and emit signals outside the closures:
-///
-/// ```blood
-/// let (slider, next) = me.edit() { mut s => s.level += 1.0; (s.slider, s.level) }
-/// slider.set_value(next)  // may call `on_value_changed` of this same object
-/// ```
-///
-/// Once the object is freed, both log an error and run the closure on a blank state, so a caller
-/// gets the class's default values and carries on, as it does after a call on a freed engine
-/// object. Ask with `is_alive` first where that is expected.
-@derive(Copy)
-pub struct Instance<T> {
-    priv handle: u64
-    /// The object as the engine knows it. `me.read() { state => state.node }` has its base class.
-    pub object: Object
-}
-
-/// Looks at the state.
-pub fn Instance.read<T: Class + std.Storable + std.Portable, R>(me: Instance<T>, body: |T| -> R) -> R needs { Godot } {
-    let (lease, state) = check_out<T>(me)
-    let result = body(state)
-    check_in<T>(move lease, move state)
-    result
-}
-
-/// Changes the state. Resources it now holds are kept alive, and those it no longer holds are let go.
-pub fn Instance.edit<T: Class + std.Storable + std.Portable, R>(me: Instance<T>, body: |mut T| -> R) -> R needs { Godot } {
-    let (lease, state) = check_out<T>(me)
-    let result = body(mut state)
-    check_in_changed<T>(me.handle, move lease, move state)
-    result
-}
-
 /// Emits `signal` from the object. Every handler has run when this returns.
 pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Instance<T>, signal: S) needs { Godot } {
     me.object.emit(signal)
@@ -238,111 +205,6 @@ pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Inst
 /// The object whose callback is being served.
 priv fn running_instance<T>(handle: u64) -> Instance<T> needs { Godot } {
     Instance { handle, object: Object.from_id(gdblood_sys.GdExtensionDispatch.frame_object()) }
-}
-
-priv fn create_instance<T: Class + std.Storable + std.Portable>() -> i64 needs { Godot } {
-    let object = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_object())
-    match std.hot.try_box_new_shared_with_key<T>(Class.create<T>(object), Class.box_key<T>()) {
-        .Ok(handle) => handle.to_i64()
-        .Err(_) => {
-            print_error(
-                "cannot create another object: ${MAX_LIVE_INSTANCES} Blood objects are alive",
-                Class.class_name<T>(),
-                "gdblood",
-                0,
-            )
-            0
-        }
-    }
-}
-
-/// Drops the state. If this thread has it out, `check_in` drops it instead.
-priv fn free_instance<T: Class + std.Storable + std.Portable>(handle: u64) needs { Godot } {
-    loop {
-        match std.hot.try_box_ticket<T>(handle, Class.box_key<T>()) {
-            .Claimed(ticket) => {
-                let (lease, _) = std.hot.box_open<T>(move ticket)
-                std.hot.box_retire<T>(move lease)
-                return
-            }
-            .Busy => { if !(state_conflict(handle) is .HeldElsewhere) { return } }
-            .Invalid => return
-        }
-    }
-}
-
-/// Takes the state out of its box, or ends the callback with the reason it cannot. An object that
-/// no longer exists gives a blank state and no lease.
-priv fn check_out<T: Class + std.Storable + std.Portable>(
-    me: Instance<T>,
-) -> (Option<std.hot.BoxLease<T>>, T) needs { Godot } {
-    let handle = me.handle
-    loop {
-        match std.hot.try_box_ticket<T>(handle, Class.box_key<T>()) {
-            .Claimed(ticket) => {
-                gdblood_sys.GdExtensionDispatch.state_hold(handle)
-                let (lease, state) = std.hot.box_open<T>(move ticket)
-                return (.Some(move lease), move state)
-            }
-            .Busy => {
-                match state_conflict(handle) {
-                    .HeldElsewhere => {}
-                    .HeldHere => stop("this object's `read` or `edit` closure is still running further up. Call the engine and emit signals after the closure, not in it.")
-                    .Lost => stop("an earlier error inside `read` or `edit` lost this object's state")
-                }
-            }
-            .Invalid => {
-                let class_name = Class.class_name<T>()
-                let text = if me.is_null() {
-                    "`$class_name` used through `Instance.none()`, which is no object"
-                } else {
-                    "`$class_name` used after it was freed"
-                }
-                gdblood_sys.GdExtensionDispatch.frame_report(std.bytes.of_str(text).view_of())
-                return (.None, Class.create<T>(Object.none()))
-            }
-        }
-    }
-}
-
-priv fn check_in<T: Class + std.Storable + std.Portable>(
-    move leased: Option<std.hot.BoxLease<T>>,
-    move state: T,
-) needs { Godot } {
-    let .Some(lease) = move leased else { return }
-    if gdblood_sys.GdExtensionDispatch.state_release() != 0 {
-        std.hot.box_retire<T>(move lease)
-    } else {
-        std.hot.box_restore<T>(move lease, move state)
-    }
-}
-
-/// `check_in` for a state that may hold other resources than before.
-priv fn check_in_changed<T: Class + std.Storable + std.Portable>(
-    handle: u64,
-    move leased: Option<std.hot.BoxLease<T>>,
-    move state: T,
-) needs { Godot } {
-    let .Some(lease) = move leased else { return }
-    if gdblood_sys.GdExtensionDispatch.state_release() != 0 {
-        std.hot.box_retire<T>(move lease)
-        return
-    }
-    let dropped = Class.holds_resources<T>() && keep_resources<T>(handle, state)
-    std.hot.box_restore<T>(move lease, move state)
-    // Letting go can free an object, whose last words may reach this one.
-    if dropped { gdblood_sys.GdExtensionDispatch.state_release_dropped() }
-}
-
-/// Makes the object keep the resources in `state`, and says whether it let go of others.
-priv fn keep_resources<T: Class>(handle: u64, state: T) -> bool needs { Godot } {
-    let ids: Vec<u64> = []
-    Class.resources<T>(state, mut ids)
-    gdblood_sys.GdExtensionDispatch.state_keep(handle, ids.view_of()) != 0
-}
-
-priv fn state_conflict(handle: u64) -> gdblood_sys.StateConflict needs { Godot } {
-    gdblood_sys.StateConflict.from_raw_tag(gdblood_sys.GdExtensionDispatch.state_conflict(handle))
 }
 
 /// Ends the callback the way a trap does, with `reason` as the error Godot logs.
@@ -401,7 +263,7 @@ priv fn is_wanted_class<T: Class>(value: Variant, wanted: str) -> bool needs { G
     false
 }
 
-priv fn call_property<T: Class + std.Storable + std.Portable>(member: i64, handle: u64) needs { Godot } {
+priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, handle: u64) needs { Godot } {
     let number = (- member - 1).to_u64()
     let index = number / 2
     let variant_type = Class.property_type<T>(index)
@@ -409,9 +271,10 @@ priv fn call_property<T: Class + std.Storable + std.Portable>(member: i64, handl
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         if !is_wanted_class<T>(value, Class.property_class<T>(index)) { return }
-        let (lease, state) = check_out<T>(running_instance<T>(handle))
+        let me: Instance<T> = running_instance(handle)
+        let (state, found) = take_state<T>(me, true)
         let fits = Class.set_property<T>(mut state, index, move value)
-        check_in_changed<T>(handle, move lease, move state)
+        if found { return_state<T>(me, move state) }
         if !fits { refuse_argument(0, variant_type) }
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
@@ -599,7 +462,7 @@ pub fn Members.property<T>(
 /// `CONTROL_NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
 /// gets none.
 @inline(always)
-pub fn Members.notification<T: Class + std.Storable + std.Portable>(
+pub fn Members.notification<T: Class + std.Storable + std.Portable + std.Shareable>(
     mut m: Members<T>,
     body: |Instance<T>, i64| -> (),
 ) needs { Godot } {
