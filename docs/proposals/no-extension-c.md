@@ -28,7 +28,7 @@ pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdbloo
 | Manifest | 23 | 12 |
 | **Total** | **574** | **79** |
 
-There is also `gdblood_entry.blood`, 22 lines copied unchanged into every extension.
+There is also `gdblood_entry.blood`, 22 lines copied into every extension with only the namespace changed.
 
 ## How it works
 
@@ -50,7 +50,7 @@ the author's field, such as a field with no default or an exported type Godot do
 
 A dependency's `@export` functions are left out of the final library, and a deriver cannot emit
 `@export`. Something in the extension's own package must hold the two symbols, so the file is fixed
-and `check_invariants.py` checks that every copy is identical. It can go when Blood exports from
+and `check_invariants.py` checks that copies differ only in the namespace. It can go when Blood exports from
 dependencies.
 
 ## Why methods are listed by hand

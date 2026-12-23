@@ -12,7 +12,7 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
-  8. Extensions contain no C, and all carry the same gdblood_entry.blood.
+  8. Extensions contain no C, and their gdblood_entry.blood differs only in its namespace.
 """
 
 from __future__ import annotations
@@ -240,9 +240,16 @@ def check_extensions_are_blood_only(errors: list[str]) -> None:
     if not entry.is_file():
         errors.append("missing examples/hello_gdblood/gdblood_entry.blood")
         return
+    # Members of one Blood workspace share namespaces, so each entry file needs its own.
+    expected = without_namespace(entry)
     for other in sorted((ROOT / "examples").glob("*/gdblood_entry.blood")):
-        if sha256(other) != sha256(entry):
+        if without_namespace(other) != expected:
             errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
+
+
+def without_namespace(source: pathlib.Path) -> list[str]:
+    lines = source.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if not line.startswith("namespace ")]
 
 
 def check_tracked_artifacts(errors: list[str]) -> None:

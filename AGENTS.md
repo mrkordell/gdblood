@@ -19,7 +19,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and `ScoreBoard` (`Node`), headless verifier
   `godot_project/main_verifier.gd`, and leak test `godot_project/create_free_test.gd`.
-  `gdblood_entry.blood` is identical in every extension; game classes are listed in
+  `gdblood_entry.blood` differs only in its namespace between extensions; game classes are listed in
   `extension.blood`.
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
   `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
