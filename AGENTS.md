@@ -13,7 +13,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 - `pkg/gdblood_codegen/` — Blood-native `extension_api.json` parser covering all
   10 top-level schema sections plus allowlisted code emitter.
 - `pkg/gdblood/` — Runtime wrappers (`Gd<T>`, `InstanceSlotTable<T>`,
-  `Variant` helpers, `Class` / `Signal` derives and `Members` in
+  the `Variant` enum, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
@@ -23,6 +23,9 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   `extension.blood`.
 - `examples/hello_ui/` — UI built from Blood, plus the ownership and `Variant`
   checks for the generated bindings (`binding_checks.blood`).
+- `examples/callback_checks/` — Test scene for callbacks: calls that come back,
+  traps, notifications, typed overrides, missing objects, and threads. An engine error it
+  does not expect fails it.
 - `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
   see `docs/CSHARP.md`).
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
@@ -55,7 +58,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
      scratch directory
    - `blood check && blood lint && blood test`
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,
-     and the same for `hello_ui`
+     and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
 7. Keep GitCafe (`origin`, `git.cafe`) as the primary remote and GitHub
    (`github`, `github.com/Den1zzDev/gdblood`) as the mirror.

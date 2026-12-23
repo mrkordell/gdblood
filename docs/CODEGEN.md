@@ -57,7 +57,7 @@ blood run gdblood_codegen.main -- \
 The summary lists every method that got no binding, grouped by reason, and
 `godot_engine_classes.blood` has a `// not bound:` comment where the method would
 be. With the default classes that is 25 of 4,787 methods, all because they mention
-a class outside the list; with `all` it is 3 of 15,385, which take raw C pointers.
+a class outside the list, and 1 of 94 virtual methods; with `all` it is 3 of 15,385 and 57 of 1,437, which take raw C pointers.
 Utility functions and the methods of builtin types (`Vector2.length`, ...) are not
 generated.
 
@@ -72,6 +72,7 @@ aborts if any mismatch is found.
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
 | `pkg/gdblood/generated/godot_engine_classes.blood` | For each class: a handle struct, `new()` or `singleton()`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs) |
+| `pkg/gdblood/generated/godot_virtual_overrides.blood` | One function on `Members` per virtual method, with its argument and result types |
 
 ## How Godot types map to Blood
 
@@ -82,7 +83,7 @@ aborts if any mismatch is found.
 | `Vector2` ... `Projection`, `Color`, `RID` | same-named struct | same |
 | `Packed*Array` | `Vec<T>` | `Vec<T>` |
 | `Array[T]` | `Vec<T>` | `Vec<T>`, or `Held<Vec<T>>` for `RefCounted` elements |
-| `Variant`, `Array`, `Dictionary`, `Callable` | `Variant`, `Vec<Variant>`, `Vec<DictionaryEntry>`, `Callable` | the same in `Held<...>` |
+| `Variant`, `Array`, `Dictionary`, `Callable`, `Signal` | `Variant`, `Vec<Variant>`, `Vec<DictionaryEntry>`, `Callable`, `BoundSignal` | the same in `Held<...>` |
 | object | handle, or `T.none()` for null | `Option<T>` |
 | `RefCounted` object | handle | `Option<Ref<T>>` |
 
@@ -93,6 +94,8 @@ aborts if any mismatch is found.
   alive while its objects are in use. Both are `linear`: forgetting to `release`
   one, or releasing it twice, is a compile error. Parameters only borrow, since
   Godot takes its own reference if it keeps the object.
+- **Overrides** borrow their arguments: objects arrive as plain handles that are valid
+  during the call. A `RefCounted` result is an `Option<Ref<T>>` that gdblood hands to Godot.
 - **Nodes** are not reference counted. `T.new()` returns a plain handle that
   belongs to its parent once it is added to one.
 - **Defaults** become Blood defaults and are positional: Blood `0.0.19` has no

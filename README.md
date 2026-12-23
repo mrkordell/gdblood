@@ -18,6 +18,7 @@ Experimental GDExtension bindings connecting the [Blood](https://github.com/anom
 - **Typed runtime layer (`pkg/gdblood`).** Provides `Gd<T>`, `InstanceSlotTable<T>`, a `Variant` enum for every Godot type, `String`/`StringName` helpers, `@derive(gdblood.Class)` / `@derive(gdblood.Signal)` with the `Members` list, `ClassRegistration` helpers, Godot logging, ABI precision check, and generated bindings in `pkg/gdblood/generated/`.
 - **Runnable demo (`examples/hello_gdblood`).** Registers a custom `HelloSpinner` (`Node2D`) node in Blood with `_ready`, `_process` (driving `Node2D.set_rotation` through the generated binding), an exported `spin_speed` property, a callable `spin_burst(multiplier)` method, and a `burst_triggered(new_speed, total_bursts)` signal. A second class, `ScoreBoard`, keeps strings and a list in its state.
 - **UI demo (`examples/hello_ui`).** Builds a styled panel from Blood with a button that updates a counter through a signal, a `Tween`, and a custom `Control` with `_draw`, `_gui_input` and `_get_minimum_size`. Its verifier also round-trips every `Variant` type and checks that nothing leaks.
+- **Callback checks (`examples/callback_checks`).** Objects that Godot calls back while they are calling Godot, failing or being freed.
 
 ## Quick start
 

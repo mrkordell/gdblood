@@ -90,6 +90,21 @@ A dependency's `@export` functions are left out of the final library, and a deri
 and `check_invariants.py` checks that copies differ only in the namespace. It can go when Blood exports from
 dependencies.
 
+## Overriding Godot's methods
+
+`gdblood_codegen` writes one function on `Members` for each virtual method, with Godot's own types, so
+a wrong argument or result type does not compile. Overrides of `Node`, `CanvasItem` and `Control`
+have short names (`m.ready`, `m.draw`, `m.gui_input`). The others start with their class
+(`m.base_button_toggled`, `m.texture2d_get_width`), because Blood has no overloading and names such
+as `_draw` exist in several classes. `m.notification() { me, what => .. }` receives every
+notification; a class that does not ask for it costs nothing.
+
+`m.property("fill", .Float)` makes a Godot property from the methods `set_fill` and `get_fill`, for a
+setter that has to do something, such as redraw.
+
+Methods, properties and signals can use every Godot type. `gdblood.Variant` holds any of them, and a
+parameter declared as one accepts anything.
+
 ## Why methods are listed by hand
 
 Blood traits must be pure, so a trait method cannot call the engine, and a deriver only sees the
@@ -121,8 +136,10 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
 - **A class name must be free in Godot.** A class named like an engine class or like one from another
   extension is refused at startup with an error. An exported `name` hides `Node.name`.
 - **`_ready` and `_process` also run inside the editor** for nodes in the open scene.
-- **`Members.virtual0` and `virtual1` trust the types you give them.** A wrong argument type reads
-  the wrong memory and can crash Godot. `ready`, `process` and the other named overrides are checked.
+- **An override Godot will never call is reported at startup**, for example `base_button_toggled` in a
+  class that extends `Control`.
+- **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An
+  object that frees itself inside `edit` misses the last one, with an error.
 - One Blood class cannot yet extend another. GDScript can extend a Blood class.
 
 ## Cost
@@ -154,8 +171,4 @@ callbacks and errors safe, and Blood's trap guard. A large list in the state cos
 
 1. `set_dispatch_callbacks`, the byte-offset accessors and `InstanceSlotTable` are now unused by the
    example. Remove them, or keep them for extensions that want the low-level route?
-2. Blood traps when an extern returns NULL as a plain `MutPtr`. Generated getters such as
-   `Node.find_child` do this whenever nothing is found. They should return `Option`, which needs a
-   generator change.
-3. Classes cannot receive `_notification` yet. Custom controls will want it.
-4. The C file finds the Blood exports through weak symbols. That is tested on Linux only.
+2. The C file finds the Blood exports through weak symbols. That is tested on Linux only.

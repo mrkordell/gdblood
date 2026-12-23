@@ -115,6 +115,9 @@ Property accessors use the negative numbers. The checks are inlined, so both
 lists compile to a jump. Errors and traps go to Godot's log under the name of the
 class and member, and the failed call returns a zero of its declared type.
 
+A notification is an event of its own. C asks for it only when the class listed
+`m.notification`, since Godot sends many that no one needs.
+
 ### Thread-local caching and interning
 
 To avoid locking and eliminate per-call allocations on hot paths:
