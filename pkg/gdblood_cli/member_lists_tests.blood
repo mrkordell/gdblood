@@ -21,7 +21,7 @@ priv fn plan_with(body: str) -> ListPlan { plan_files([("shop/counter.blood", "s
 priv fn plan_files(sources: Vec<(str, str, str)>) -> ListPlan {
     let files: Vec<SourceFile> = []
     for source in sources { files.push(SourceFile.read(source.0, source.1, source.2)) }
-    plan_lists(move files, EngineOverrides.parse(OVERRIDES), ["shop"])
+    plan_lists(move files, EngineOverrides.parse(OVERRIDES), [GamePackages { packages: ["shop", "till"] }, GamePackages { packages: ["bank"] }])
 }
 
 priv fn problems_of(plan: ListPlan) -> str {
@@ -52,7 +52,6 @@ test "each marker becomes a line of the list" {
         pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
-    assert plan.lists.len() == 2
     assert plan.lists[0].file_name == "shop_members.blood"
     let expected: Vec<str> = [
         "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
@@ -68,8 +67,7 @@ test "each marker becomes a line of the list" {
         "    m.signals.add<Counter.Counted>()"
     ]
     for line in expected { assert plan.lists[0].text.contains("\n$line") }
-    assert plan.lists[1].file_name == "classes.blood"
-    assert plan.lists[1].text.contains("ext.class(shop.Counter.godot_members)")
+    assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
 }
 
 test "an edit inside a function leaves the lists alone" {
@@ -101,6 +99,15 @@ test "an override has to fit Godot's" {
     assert only_says(plan_with("/// @override\npub fn Counter._mix($me) {}"), "uses a raw C pointer")
 }
 
+test "two members of a class cannot share a name" {
+    let method = "/// @method\npub fn Counter.counted(me: gdblood.Instance<Counter>) {}"
+    assert only_says(plan_with(method), "shop/counter.blood:4: error: `Counter` has two members that Godot would call `counted`")
+    let property = "/// @property\npub fn Counter.get_counted(me: gdblood.Instance<Counter>) -> i64 { 0 }\npub fn Counter.set_counted(me: gdblood.Instance<Counter>, value: i64) {}"
+    assert only_says(plan_with(property), "has two members that Godot would call `counted`")
+    let override = "/// @override\npub fn Counter._ready(me: gdblood.Instance<Counter>) {}"
+    assert problems_of(plan_with(override)) == ""
+}
+
 test "a handler constant needs its marker" {
     let clicked = "pub fn Counter.clicked(me: gdblood.Instance<Counter>) {}"
     let user = "\nfn connect() { button.on_pressed(me, Counter.CLICKED) }"
@@ -118,23 +125,121 @@ test "a forgotten marker is a warning" {
     assert problems_of(used) == ""
 }
 
-test "exports and signals are where Blood and Godot find them" {
-    assert only_says(plan_with("@export(\"add\")\npub fn add() {}"), "Move the function to a file with `namespace gdblood_entry`")
+test "a signal belongs to a class, and an export to a game's own package" {
     assert only_says(plan_with("@derive(gdblood.Signal)\npub struct Sold { pub at: i64 }"), "no class has the signal `Sold`")
-    let exported = plan_files([("shop/exports.blood", "shop", "namespace gdblood_entry\n@export(\"add\")\npub fn add() {}")])
-    assert problems_of(exported) == ""
+    let add = "@export(\"add\")\npub fn add() {}"
+    assert problems_of(plan_with(add)) == ""
+    let used = plan_files([("till/add.blood", "till", "namespace till\n$add")])
+    assert only_says(used, "till/add.blood:3: warning: Blood leaves this `@export` out of the library of `shop`")
 }
 
-test "only the game's packages are in its list of classes" {
+test "each game has an entry file with its own classes" {
     let label = "\n@derive(gdblood.Class)\npub struct Tag { pub node: gdblood.Node }"
-    let plan = plan_files([("shop/tag.blood", "shop", "namespace shop$label"), ("bank/tag.blood", "bank", "namespace bank$label")])
+    let plan = plan_files([
+        ("shop/tag.blood", "shop", "namespace shop$label")
+        ("till/tag.blood", "till", "namespace till$label")
+        ("bank/tag.blood", "bank", "namespace bank$label")
+    ])
     assert problems_of(plan) == ""
-    assert plan.class_count == 2
-    let classes = plan.lists[plan.lists.len() - 1].text.clone()
-    assert classes.contains("shop.Tag") && !classes.contains("bank.Tag")
+    assert plan.class_count == 3
+    let shop = entry_of(plan, "shop")
+    assert shop.contains("ext.class(shop.Tag.godot_members)") && shop.contains("ext.class(till.Tag.godot_members)")
+    assert !shop.contains("bank.Tag")
+    let bank = entry_of(plan, "bank")
+    assert bank.contains("ext.class(bank.Tag.godot_members)") && !bank.contains("shop.Tag")
+    assert entry_of(plan, "till") == ""
+}
+
+priv fn entry_of(plan: ListPlan, package: str) -> str {
+    for list in plan.lists { if list.package == package && list.file_name == "library_entry.blood" { return list.text.clone() } }
+    ""
 }
 
 test "text and comments that look like code are not read as code" {
     let plan = plan_with("// /// @handler\nfn show() -> str { \"pub fn Counter.a( $${ if true { \"}\" } else { \"@handler\" } } // Counter.MISSING\" }")
     assert problems_of(plan) == ""
+}
+
+/// A class whose source is laid out in ways a scanner can trip over.
+priv const ODD_LAYOUT: str = """
+    namespace shop.back
+    @derive(
+        gdblood.Class, // the one that counts
+    )
+    pub struct Shelf { pub node: gdblood.Node, pub note: str = "}", pub open: u8 = '{' }
+    /// Several lines.
+    /// @handler with row
+    pub fn Shelf.moved(
+        me: gdblood.Instance<Shelf>, // "me)
+        // text: i64,
+        text: str,
+        row: i64 = larger(1, 2),
+    )
+        needs { gdblood.Godot }
+    { let _ = \"""
+        /// @method
+        pub fn Shelf.fake(me: gdblood.Instance<Shelf>) {}
+    \""" }
+    /// @method
+    pub fn shop.back.Shelf.r#match(me: gdblood.Instance<shop.back.Shelf>, r#if: i64) {}
+    fn larger<T: std.Ord>(a: T, b: T) -> T { if a > b { a } else { b } }
+    namespace shop.front
+    @derive(gdblood.Class) pub struct Shelf { pub node: gdblood.Node }
+    /// @method
+    pub fn Shelf.r#match(me: gdblood.Instance<Shelf>) {}
+    """
+
+test "names, comments and brackets in odd places do not change the list" {
+    let plan = plan_files([("shop/odd.blood", "shop", ODD_LAYOUT)])
+    assert problems_of(plan) == ""
+    assert plan.class_count == 2
+    let back = list_named(plan, "shop.back_members.blood")
+    assert back.contains("m.method1(\"match\", \"if\", ")
+    assert back.contains("m.method2(\"moved\", \"text\", \"row\", Shelf.moved)")
+    assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
+    assert !back.contains("fake")
+    assert list_named(plan, "shop.front_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
+}
+
+test "a file with CRLF line endings gives the same lists" {
+    let unix = plan_files([("shop/odd.blood", "shop", ODD_LAYOUT)])
+    let windows = plan_files([("shop/odd.blood", "shop", std.text.join(ODD_LAYOUT.lines(), "\r\n"))])
+    assert problems_of(windows) == ""
+    assert unix.lists.len() == windows.lists.len()
+    for i in 0..unix.lists.len() { assert unix.lists[i].text == windows.lists[i].text }
+}
+
+test "one class can be spread over several files" {
+    let more = "namespace shop\n/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>) {}"
+    let plan = plan_files([("shop/more.blood", "shop", more), ("shop/counter.blood", "shop", COUNTER)])
+    assert problems_of(plan) == ""
+    assert list_named(plan, "shop_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
+}
+
+test "a marker that marks nothing is an error" {
+    let field = "@derive(gdblood.Class)\npub struct Tag {\n    pub node: gdblood.Node\n    /// @property\n    pub size: i64 = 0\n}"
+    assert plan_with(field).has_errors()
+    assert plan_with("/// @method\npub const LIMIT: i64 = 3").has_errors()
+    assert plan_with("/// @method\npub fn Counter.pick<T>(me: gdblood.Instance<Counter>, one: T) {}").has_errors()
+}
+
+test "a file that stops halfway is not read" {
+    let whole = "$COUNTER\n/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>, by: str) { by[\"{\"] }"
+    let begin = COUNTER.len() + 30
+    let accepted: Vec<str> = []
+    for length in begin..whole.len() {
+        let file = SourceFile.read("shop/counter.blood", "shop", whole[0..length].clone())
+        if file.fault != "" || plan_files([("shop/counter.blood", "shop", file.text.clone())]).has_errors() { continue }
+        accepted.push(file.text[COUNTER.len()..length].trim())
+    }
+    // A function without a body has its line in the list, and Blood refuses it.
+    let header = "/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>, by: str)"
+    assert std.text.join(accepted, "|") == "$header|$header"
+}
+
+priv fn ListPlan.has_errors(plan: ListPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
+
+priv fn list_named(plan: ListPlan, file_name: str) -> str {
+    for list in plan.lists { if list.file_name == file_name { return list.text.clone() } }
+    ""
 }

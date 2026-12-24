@@ -164,7 +164,8 @@ priv fn Lexer.read_until_closed(mut l: Lexer, text: str, mut file: SourceFile, f
 /// Skips a string from its opening quote, reading the code inside `${..}`.
 priv fn Lexer.skip_text(mut l: Lexer, text: str, mut file: SourceFile, opening: u64, has_holes: bool) -> u64 {
     let line = l.line
-    let is_block = text[opening..text.len()].starts_with("\"\"\"") && byte_at(text, opening + 3) == '\n'
+    let is_block = text[opening..text.len()].starts_with("\"\"\"") &&
+        (byte_at(text, opening + 3) == '\n' || text[opening + 3..text.len()].starts_with("\r\n"))
     let at = opening + if is_block { 3 } else { 1 }
     while at < text.len() && file.fault == "" {
         let c = text.byte(at)

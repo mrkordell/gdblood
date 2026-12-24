@@ -66,6 +66,9 @@ pub struct ClickCounter.Counted { pub count: i64 }
 function that Godot cannot call, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, and about one that nothing calls.
 
+A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
+out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
+
 `blood check`, `blood test` and your editor use the lists of the last build. After a new marker, or in a
 fresh clone, run `gdblood/gdblood lists` first.
 
@@ -171,8 +174,7 @@ An error in `gdblood_lists/` is about a function of yours. The line below it say
 
 ## Several games in one workspace
 
-Name the one you mean: `gdblood/gdblood build my_game`. Blood knows one list of classes for each
-workspace, so building another game replaces the list, and `blood check` then sees that game's.
+Name the one you mean: `gdblood/gdblood build my_game`. Each game has its own library and lists.
 
 A package belongs to a game when the game's `package.blood` depends on it. The classes of both are in the
-library.
+library. The `ffi` lines are only needed in the package of a game.

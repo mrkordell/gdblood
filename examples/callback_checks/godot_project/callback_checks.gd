@@ -102,6 +102,7 @@ func _ready() -> void:
 	_check_exported_objects()
 	_check_new_results()
 	_check_threads()
+	_check_odd_layouts()
 	_expect_errors([], "the whole run")
 	OS.remove_logger(_log)
 	if _failures == 0:
@@ -731,3 +732,25 @@ func _check_switchboard() -> void:
 		used.free()
 	var left := Performance.get_monitor(Performance.OBJECT_COUNT) - live
 	_expect(left < 10, "100 rounds left %d objects" % left)
+
+
+# The source of this class is laid out to be misread, so what counts is that all of it arrived.
+func _check_odd_layouts() -> void:
+	var ledger := Ledger.new()
+	add_child(ledger)
+	_expect(ledger.add([1, 2], ["a"]) == 3, "add with names")
+	_expect(ledger.add([1, 2], []) == 3 and ledger.total == 3, "add without names")
+	ledger.wheel()
+	ledger.book(5, Vector2.ONE)
+	_expect(ledger.total == 20, "the signal and its two bound values made %s" % ledger.total)
+	_expect(ledger.match(4) == 4, "a method named after a Blood keyword")
+	_expect(ledger.quoted_length() > 0, "quoted_length")
+	_expect(not ledger.has_method("in_a_block") and not ledger.has_method("in_raw_text"), "a method made of text")
+	var field := LineEdit.new()
+	add_child(field)
+	ledger.listen(field)
+	field.text_submitted.emit("four")
+	_expect(ledger.total == 4, "a handler written with its full name")
+	field.free()
+	ledger.free()
+	_expect_errors([], "odd layouts")

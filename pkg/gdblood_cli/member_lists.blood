@@ -12,8 +12,27 @@ priv const MEMBERS_FUNCTION: str = "godot_members"
 // The limit of `Members.method8`, set in `gdblood_codegen`.
 priv const MAX_ARGUMENTS: u64 = 8
 
+// The start of the entry file, up to its list of classes.
+priv const ENTRY_START: str = """
+
+    @export("gdblood_library_init")
+    pub fn library_init(
+        get_proc_address: std.ffi.MutPtr<u8>,
+        library: std.ffi.MutPtr<u8>,
+        r_initialization: std.ffi.MutPtr<u8>,
+    ) -> u8 needs { gdblood.Godot } {
+        gdblood.library_init(get_proc_address, library, r_initialization)
+    }
+
+    @export("gdblood_dispatch")
+    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64) -> i64 needs { gdblood.Godot } {
+        let ext = gdblood.Extension.from_callback(event, class_id, member, instance)
+    """
+
 /// Something wrong with the author's code, at a place in it.
 pub struct Problem {
+    /// The package the file belongs to.
+    pub package: str
     pub path: str
     pub line: u64
     pub text: str
@@ -59,8 +78,9 @@ pub struct ListPlan {
     pub problems: Vec<Problem> = []
 }
 
-pub fn ListPlan.has_errors(plan: ListPlan) -> bool {
-    for problem in plan.problems { if !problem.is_warning { return true } }
+/// Whether the lists of `package` would be wrong.
+pub fn ListPlan.has_errors_in(plan: ListPlan, package: str) -> bool {
+    for problem in plan.problems { if !problem.is_warning && problem.package == package { return true } }
     false
 }
 
@@ -79,6 +99,8 @@ priv struct ListLine {
     text: str
     /// Place in `declared.functions`.
     function: Option<u64> = .None
+    /// What Godot calls the member; empty for an override.
+    member_name: str = ""
 }
 
 /// The lines one class adds to its namespace's list.
@@ -89,9 +111,11 @@ priv struct ClassLines {
     members: Vec<ListLine> = []
 }
 
-/// Plans the lists for every package in `files`. `game_packages` are the ones whose classes belong to
-/// the game being built, the game's own first.
-pub fn plan_lists(move files: Vec<SourceFile>, move overrides: EngineOverrides, game_packages: Vec<str>) -> ListPlan {
+/// A game's own package, and then every package it uses.
+pub struct GamePackages { pub packages: Vec<str> }
+
+/// Plans the lists for every package in `files`, and the entry file of each game.
+pub fn plan_lists(move files: Vec<SourceFile>, move overrides: EngineOverrides, games: Vec<GamePackages>) -> ListPlan {
     let declared = Declarations {}
     for i in 0..files.len() { declared.add_file(files[i], i) }
     let types: Map<str, u64> = Map.new()
@@ -103,15 +127,16 @@ pub fn plan_lists(move files: Vec<SourceFile>, move overrides: EngineOverrides, 
     let plan = ListPlan {}
     let classes = source.find_classes(mut plan)
     source.check_signals(mut plan)
-    source.check_exports(mut plan)
+    source.check_exports(games, mut plan)
     source.check_stray_markers(mut plan)
     for i in 0..source.declared.functions.len() { source.list_function(i, mut classes, mut plan) }
+    source.check_shared_names(classes, mut plan)
     source.check_constant_uses(classes, mut plan)
     source.warn_unused(classes, mut plan)
 
     plan.class_count = classes.len()
     source.write_namespaces(classes, mut plan)
-    source.write_class_list(classes, game_packages, mut plan)
+    for game in games { source.write_entry(classes, game, mut plan) }
     plan.problems.sort_by() { a, b => compare_places(a, b) }
     plan
 }
@@ -121,12 +146,15 @@ priv fn compare_places(a: Problem, b: Problem) -> Ordering {
     if !(by_path is .Equal) { by_path } else if a.line < b.line { .Less } else if a.line == b.line { .Equal } else { .Greater }
 }
 
+/// A name as every namespace knows it. In `namespace shop`, `Counter` is `shop.Counter`, and
+/// `shop.till.Drawer` is complete as it stands.
 priv fn full_name(namespace_name: str, name: str) -> str {
-    if namespace_name.is_empty() { name.clone() } else { "$namespace_name.$name" }
+    let root = namespace_name.split(".")[0].clone()
+    if namespace_name.is_empty() || name.starts_with("$root.") { name.clone() } else { "$namespace_name.$name" }
 }
 
 priv fn ListPlan.report(mut plan: ListPlan, file: SourceFile, line: u64, text: str, is_warning: bool = false) {
-    plan.problems.push(Problem { path: file.path.clone(), line, text: text.clone(), is_warning })
+    plan.problems.push(Problem { package: file.package.clone(), path: file.path.clone(), line, text: text.clone(), is_warning })
 }
 
 /// The type that `name` means in `namespace_name`.
@@ -179,14 +207,21 @@ priv fn Source.signal_owner(source: Source, signal: TypeDeclaration) -> Option<u
     if has_derive(source.declared.types[found], "Class") { .Some(found) } else { .None }
 }
 
-/// The library is built from the namespace `gdblood_entry`, and Blood drops all other exports silently.
-priv fn Source.check_exports(source: Source, mut plan: ListPlan) {
+/// Blood drops the exports of the packages a game uses, without saying so.
+priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan: ListPlan) {
     for exported in source.declared.exports {
-        if exported.namespace_name == "gdblood_entry" || exported.namespace_name.starts_with("gdblood_entry.") { continue }
+        let file = source.files[exported.file]
+        let user = ""
+        let is_game = false
+        for game in games {
+            if game.packages[0] == file.package { is_game = true } else if game.packages.contains(file.package) { user = game.packages[0].clone() }
+        }
+        if is_game || user == "" { continue }
         plan.report(
-            source.files[exported.file],
+            file,
             exported.line,
-            "Blood would leave this `@export` out of the library. Move the function to a file with `namespace gdblood_entry`.",
+            "Blood leaves this `@export` out of the library of `$user`. A library only has the exports of the game's own package.",
+            true,
         )
     }
 }
@@ -337,9 +372,9 @@ priv fn names_in_type(type_text: str) -> Vec<str> {
 /// The line that registers a function with `m.method1("name", "argument", Class.function)`.
 priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64) -> ListLine {
     let names = ""
-    for i in 1..function.parameters.len() { names.push("\"${function.parameters[i].name}\", ") }
-    let call = "m.method${function.parameters.len() - 1}(\"${function.name}\", $names${function.owner}.${function.name})"
-    ListLine { sort_key: function.name.clone(), text: "$call // ${file_name(file.path)}", function: .Some(index) }
+    for i in 1..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\", ") }
+    let call = "m.method${function.parameters.len() - 1}(\"${plain_name(function.name)}\", $names${function.owner}.${function.name})"
+    ListLine { sort_key: function.name.clone(), text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: plain_name(function.name) }
 }
 
 priv fn file_name(path: str) -> str {
@@ -389,7 +424,7 @@ priv fn Source.bound_values(source: Source, function: FunctionDeclaration, marke
     }
     let count = function.parameters.len()
     let fits = names.len() < count
-    if fits { for i in 0..names.len() { if function.parameters[count - names.len() + i].name != names[i] { fits = false } } }
+    if fits { for i in 0..names.len() { if plain_name(function.parameters[count - names.len() + i].name) != plain_name(names[i]) { fits = false } } }
     if !fits {
         plan.report(file, marker.line, "`with ${std.text.join(names, ", ")}` has to name the last parameters of the function, in order")
         return .None
@@ -412,7 +447,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     let handler_type = "gdblood.Handler<${function.owner}, ${tuple_type(function.parameters, 1, first_bound)}$bound_type>"
     lines.constants.push(ListLine {
         sort_key: constant.clone()
-        text: "pub const $constant: $handler_type = gdblood.Handler { name: \"${function.name}\" } // ${file_name(file.path)}"
+        text: "pub const $constant: $handler_type = gdblood.Handler { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
         function: .Some(index)
     })
     if !blood_signal {
@@ -428,6 +463,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
         sort_key: function.name.clone()
         text: "m.$form($constant, ${function.owner}.${function.name}) // ${file_name(file.path)}"
         function: .Some(index)
+        member_name: plain_name(function.name)
     })
 }
 
@@ -439,8 +475,9 @@ priv fn Source.is_signal(source: Source, namespace_name: str, type_text: str) ->
 /// `cut_player` is `CUT_PLAYER`.
 priv fn constant_name(name: str) -> str {
     let out = std.bytes.Bytes.new()
-    for i in 0..name.len() {
-        let c = name.byte(i)
+    let plain = plain_name(name)
+    for i in 0..plain.len() {
+        let c = plain.byte(i)
         out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
     }
     out.into_str_lossy()
@@ -577,7 +614,45 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
         sort_key: "~$property"
         text: "m.property<${getter.owner}, ${getter.result}>(\"$property\", \"$range\") // ${file_name(file.path)}"
         function: .Some(index)
+        member_name: property.clone()
     })
+}
+
+/// Reports two members of a class with one name. Godot 4.7 takes a signal and a method called `counted`;
+/// 4.8 leaves the second out.
+priv fn Source.check_shared_names(source: Source, classes: Vec<ClassLines>, mut plan: ListPlan) {
+    for lines in classes {
+        let taken: Set<str> = Set.new()
+        for line in lines.members {
+            let index = line.function ?? continue
+            if line.member_name == "" || taken.insert(line.member_name.clone()) { continue }
+            let function = source.declared.functions[index]
+            plan.report(source.files[function.file], function.line, shared_name_text(function.owner, line.member_name))
+        }
+        for declared in source.declared.types {
+            if !has_derive(declared, "Signal") || source.signal_owner(declared) != .Some(lines.class) { continue }
+            let (owner, name) = split_owner(declared.name)
+            let signal = signal_name(name)
+            if taken.insert(signal.clone()) { continue }
+            plan.report(source.files[declared.file], declared.line, shared_name_text(owner, signal))
+        }
+    }
+}
+
+priv fn shared_name_text(class_name: str, name: str) -> str {
+    "`$class_name` has two members that Godot would call `$name`, and Godot 4.8 only takes one, whether signal, method or property. Rename one."
+}
+
+/// `RowChosen` is `row_chosen`, as `@derive(gdblood.Signal)` names it.
+priv fn signal_name(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let is_upper = c >= 'A' && c <= 'Z'
+        if is_upper && i > 0 { out.push_byte('_') }
+        out.push_byte(if is_upper { c + 32 } else { c })
+    }
+    out.into_str_lossy()
 }
 
 /// Reports `ClickCounter.CLICKED` when nothing makes that constant, which Blood would explain poorly.
@@ -738,20 +813,16 @@ priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list:
     })
 }
 
-/// Writes `gdblood_entry.classes`, which only one package of a workspace can have.
-priv fn Source.write_class_list(source: Source, classes: Vec<ClassLines>, game_packages: Vec<str>, mut plan: ListPlan) {
-    if game_packages.is_empty() { return }
-    let list = begin_list(game_packages[0], "classes.blood", "gdblood_entry")
-    list.push_line("")
-    let calls: Vec<str> = []
+/// Writes the two functions Godot and gdblood's C layer call. Blood only exports functions of the package
+/// a library is built from, so every game needs its own.
+priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, game: GamePackages, mut plan: ListPlan) {
+    let list = begin_list(game.packages[0], "library_entry.blood", "${game.packages[0]}.gdblood_entry")
+    list.push_line(ENTRY_START)
     for i in source.order_classes(classes) {
         let declared = source.declared.types[classes[i].class]
-        if !game_packages.contains(source.files[declared.file].package) { continue }
-        calls.push("    ext.class(${full_name(declared.namespace_name, declared.name)}.$MEMBERS_FUNCTION)")
+        if !game.packages.contains(source.files[declared.file].package) { continue }
+        list.push_line("    ext.class(${full_name(declared.namespace_name, declared.name)}.$MEMBERS_FUNCTION)")
     }
-    let receiver = if calls.is_empty() { "mut _ext" } else { "mut ext" }
-    list.push_line("pub fn classes($receiver: gdblood.Extension) needs { gdblood.Godot } {")
-    for call in calls { list.push_line(call) }
-    list.push_line("}")
+    list.push_line("    ext.answer()\n}")
     plan.lists.push(list)
 }

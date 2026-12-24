@@ -3163,8 +3163,8 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
 // Classes written in Blood
 //
 // Every Godot callback arrives here and is forwarded to one Blood export,
-// `gdblood_dispatch(event, class_id, member, instance)`, defined in
-// `pkg/gdblood/library_entry.blood`. Its parameters are plain
+// `gdblood_dispatch(event, class_id, member, instance)`, which the
+// `gdblood` command writes into each game. Its parameters are plain
 // integers; arguments, return values and the object being constructed are read
 // through the current frame, so no raw Godot pointer reaches extension code.
 // ---------------------------------------------------------------------------

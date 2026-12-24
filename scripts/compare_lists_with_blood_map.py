@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Compares the lists the `gdblood` command wrote with what Blood finds in the same source.
+
+    compare_lists_with_blood_map.py WORKSPACE PACKAGE_FOLDER...
+
+`gdblood` reads the source with a scanner of its own. This works out what the lists should say from
+Blood's parser instead, and fails on any difference. The folders are relative to the workspace, whose
+lists have to be up to date.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+BLOOD = os.environ.get("BLOOD", "blood")
+MARKERS = ("handler", "method", "override", "property")
+
+
+def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
+    result = subprocess.run([BLOOD, *arguments], cwd=workspace, capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        sys.exit(f"blood {' '.join(arguments[:4])} failed:\n{result.stdout}{result.stderr}")
+    return json.loads(result.stdout)
+
+
+def split_top_level(text: str) -> list[str]:
+    """Splits at the commas that are in no bracket."""
+    parts, depth, current = [], 0, ""
+    for i, c in enumerate(text):
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}" or (c == ">" and text[i - 1] not in "-="):
+            depth -= 1
+        if c == "," and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += c
+    return [part.strip() for part in [*parts, current] if part.strip()]
+
+
+def parameters_of(signature: str) -> list[tuple[str, str]]:
+    start = signature.index("(")
+    depth = 0
+    for end in range(start, len(signature)):
+        depth += {"(": 1, ")": -1}.get(signature[end], 0)
+        if depth == 0:
+            break
+    pairs = []
+    for parameter in split_top_level(signature[start + 1 : end]):
+        name, declared = parameter.split(":", 1)
+        pairs.append((plain(name.strip()), re.split(r"\s=\s", declared)[0].strip()))
+    return pairs
+
+
+def plain(name: str) -> str:
+    return name.removeprefix("r#")
+
+
+def tuple_of(types: list[str]) -> str:
+    return types[0] if len(types) == 1 else f"({', '.join(types)})"
+
+
+def squeeze(text: str) -> str:
+    """A line without its comment, spaces and `r#`, which Blood and the lists place differently."""
+    return re.sub(r"\s+|r#", "", re.sub(r" // \S+$", "", text))
+
+
+def main() -> int:
+    workspace = pathlib.Path(sys.argv[1]).resolve()
+    folders = sys.argv[2:]
+    symbols = ask_blood(workspace, "map", "--json", "--sig", *folders)["sigs"]
+    written = [s for s in symbols if "/gdblood_lists/" in s["file"]]
+    own = [s for s in symbols if "/gdblood_lists/" not in s["file"]]
+
+    # The derives leave an `impl` behind: `shop.Class_for_Counter`, for `r#Counter`.
+    classes, signals = {}, set()
+    for symbol in own:
+        found = re.fullmatch(r"impl r#gdblood\.r#(Class|Signal) for (.+)", symbol["sig"])
+        if not found:
+            continue
+        name = plain(found[2].replace(".r#", "."))
+        parent, _, _ = symbol["name"].rpartition(".")
+        namespace = parent.removesuffix("." + name.rpartition(".")[0]) if "." in name else parent
+        if found[1] == "Class":
+            classes[f"{namespace}.{name}"] = name
+        else:
+            signals.add(f"{namespace}.{name}")
+
+    expected = collections.Counter()
+    functions = {s["name"]: s for s in own if s["kind"] == "fn"}
+    documented = {}
+    names = sorted(functions)
+    for i in range(0, len(names), 200):
+        reply = ask_blood(workspace, "show", "--docs", "--json", *names[i : i + 200])
+        # One name gets the item itself.
+        for item in reply.get("items", [reply]):
+            documented[item["name"]] = item
+    listed_functions = 0
+    for full_name, item in documented.items():
+        words = [line.strip()[1:].split(None, 1) for line in (item.get("doc") or "").splitlines() if line.strip().startswith("@")]
+        words = [word for word in words if word and word[0] in MARKERS]
+        if not words:
+            continue
+        marker, rest = words[0][0], (words[0][1] if len(words[0]) > 1 else "")
+        owner, _, function = full_name.rpartition(".")
+        if owner not in classes:
+            sys.exit(f"{full_name} is marked, but Blood knows no class {owner}")
+        listed_functions += 1
+        name = classes[owner]
+        path = f"{name}.{function}"
+        arguments = parameters_of(item["sig"])[1:]
+        method = f'm.method{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, _ in arguments) + f"{path})"
+        if marker == "override":
+            expected[owner, "override", squeeze(path)] += 1
+        elif marker == "method":
+            expected[owner, squeeze(method)] += 1
+        elif marker == "property":
+            property_name = function.removeprefix("get_")
+            result = re.search(r"-> (.+?)(?: needs .*)?$", item["sig"])[1]
+            limits = rest.removeprefix("range ").strip()
+            expected[owner, squeeze(method)] += 1
+            setter = f'm.method1("set_{property_name}", '
+            setter += f'"{parameters_of(functions[f"{owner}.set_{property_name}"]["sig"])[1][0]}", {name}.set_{property_name})'
+            expected[owner, squeeze(setter)] = 1
+            expected[owner, squeeze(f'm.property<{name}, {result}>("{property_name}", "{limits}")')] += 1
+        else:
+            bound = len(rest.removeprefix("with ").split(",")) if rest else 0
+            types = [declared for _, declared in arguments]
+            sent, given = types[: len(types) - bound], types[len(types) - bound :]
+            constant = f"{name}.{plain(function).upper()}"
+            handler = ", ".join([name, tuple_of(sent), *([tuple_of(given)] if given else [])])
+            expected[owner, squeeze(f"pub const {constant}: gdblood.Handler<{handler}>")] += 1
+            namespace = owner.removesuffix("." + name)
+            if len(sent) == 1 and (f"{namespace}.{sent[0]}" in signals or sent[0] in signals):
+                form = ["signal_handler", "signal_handler_with", "signal_handler_with2"][bound]
+                expected[owner, squeeze(f"m.{form}({constant}, {path})")] += 1
+            else:
+                expected[owner, squeeze(method)] += 1
+    for signal in signals:
+        owner = signal.rpartition(".")[0]
+        expected[owner, squeeze(f"m.signals.add<{classes[owner]}.{signal.rpartition('.')[2]}>()")] += 1
+
+    actual = collections.Counter()
+    entered = set()
+    by_length = sorted(classes, key=len, reverse=True)
+    for symbol in written:
+        if symbol["kind"] == "const":
+            owner = next(c for c in by_length if symbol["name"].startswith(c + "."))
+            actual[owner, squeeze(symbol["sig"])] += 1
+    for folder in folders:
+        for path in sorted((workspace / folder).glob("gdblood_lists/*.blood")):
+            text = path.read_text(encoding="utf-8")
+            namespace = re.search(r"^namespace (\S+)$", text, re.M)[1]
+            entered.update(re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M))
+            for name, body in re.findall(r"^pub fn (.+)\.godot_members\(.*\{\n((?:    .*\n)*)\}$", text, re.M):
+                for line in body.splitlines():
+                    override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
+                    key = ("override", squeeze(override[1])) if override else (squeeze(line),)
+                    actual[(f"{namespace}.{name}", *key)] += 1
+
+    # A name may be written in full, as `shop.Counter` in the namespace `shop`.
+    expected, actual = (
+        collections.Counter({(o, *(part.replace(o.removesuffix(classes[o]), "") for part in rest)): n for (o, *rest), n in lines.items()})
+        for lines in (expected, actual)
+    )
+    problems = [f"missing from the lists: {key}" for key in (expected - actual)]
+    problems += [f"should not be listed: {key}" for key in (actual - expected)]
+    problems += [f"not in the library: {name}" for name in classes.keys() - entered]
+    problems += [f"in the library, but no class: {name}" for name in entered - classes.keys()]
+    if problems or not classes:
+        print("\n".join(problems) or "no classes found", file=sys.stderr)
+        return 1
+    print(f"ok: the lists agree with Blood on {len(classes)} classes, {listed_functions} marked functions and {len(signals)} signals")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

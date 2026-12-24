@@ -125,20 +125,3 @@ priv fn end_game(move running: Option<std.sys.IoChild>) needs { std.sys.Process 
     }
     game.abort()
 }
-
-/// The name, size and time of every file a build reads from the author.
-priv fn source_state(root: str) -> str needs { std.sys.Fs } {
-    let state = ""
-    let paths: Vec<str> = ["workspace.blood"]
-    // A folder can disappear while it is being read. The next look finds it settled.
-    try {
-        let workspace = GameWorkspace.open(root)?
-        for entry in workspace.source_paths()? { paths.push(entry.0.clone()) }
-        for package in workspace.packages { paths.push("${package.folder}/package.blood") }
-    } catch { Stopped { reason } => state.push(reason) }
-    for path in paths {
-        let found = (try std.sys.Fs.stat(std.path.join(root, path))).ok() ?? continue
-        state.push("$path ${found.len} ${found.modified.ns}\n")
-    }
-    state
-}

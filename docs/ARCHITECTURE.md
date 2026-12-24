@@ -63,12 +63,10 @@ not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 Blood `cdylib` builds enforce two strict contracts at the C boundary:
 
 - **Symbol visibility:** A linker version script hides all non-`@export`
-  symbols, and a library built from a package keeps only that package's
-  `@export`s. One built from a namespace keeps those of the namespace, in any
-  package. Extensions are therefore built from `gdblood_entry`, where
-  `pkg/gdblood/library_entry.blood` exports `gdblood_library_init` and
-  `gdblood_dispatch`. Blood does not document this, so the `gdblood` command
-  checks every library for both. The C layer finds the second through a weak symbol.
+  symbols, and a library keeps only the `@export`s of the package it is built
+  from. So `gdblood_library_init` and `gdblood_dispatch` cannot live in gdblood:
+  the `gdblood` command writes both into each game, and the game's `ffi` block has
+  to allow them. The C layer finds the second through a weak symbol.
 - **Non-null / disjoint parameters:** Generated `@export` wrappers trap
   (`assertion_failed`) if non-optional pointer parameters receive `NULL` or
   alias a writable parameter. `gdblood_dispatch` takes only integers, so Godot's
@@ -132,14 +130,18 @@ A notification is an event of its own. C asks for it only when the class listed
 `pkg/gdblood_cli` is a program in Blood and a workspace of its own, so that games do not load it. The script
 `gdblood` compiles it when it is missing or out of date.
 
-- **Lists.** It splits the source of every package that depends on `gdblood` into tokens, finds the marked
-  functions, and writes `gdblood_lists/` in each package: the members of each class, the handler constants
-  and, for the game being built, the list of classes that `library_entry.blood` calls. `blood map`
-  could have named the functions, but it takes seconds and refuses a file that uses a constant that is
-  not written yet. The command reads 20,000 lines in about 0.03 s.
+- **Lists.** It splits the source of every package a game uses into tokens, finds the marked functions, and
+  writes `gdblood_lists/` in each package: the members of each class and the handler constants. A game also
+  gets `library_entry.blood`, the entry point of its library, which names the classes of the packages it
+  uses. Every game has its own, so building one leaves the others alone.
+- **Its own scanner.** `blood map` could have named the functions, but it takes seconds and refuses a file
+  that uses a constant that is not written yet. The command reads 20,000 lines in about 0.03 s.
+  `scripts/compare_lists_with_blood_map.py` checks that both find the same.
 - **Unchanged lists are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
 - **A list is deleted** when nothing writes it any more.
+- **A file saved during a build** may have been read by the command before the change and by Blood after it.
+  That build is thrown away and starts over.
 - **A file it cannot split** is left to Blood, whose error is better, and the lists stay as they were.
 - **The library is replaced in one step**, after a good build, and only if it differs. A running game or
   editor keeps the one it has loaded.

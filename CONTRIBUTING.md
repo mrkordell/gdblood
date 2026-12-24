@@ -40,11 +40,11 @@ The only requirement is honesty:
 ### Regenerating bindings
 
 Never hand-edit files in `pkg/gdblood/generated/`. To change them, edit
-`pkg/gdblood_codegen/` and re-run codegen. Blood can load this workspace once an example has its
-lists, which `./gdblood lists` writes:
+`pkg/gdblood_codegen/` and re-run codegen. Blood can load this workspace once the examples have
+their lists:
 
 ```sh
-./gdblood lists hello_ui
+./gdblood lists
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 ```
 

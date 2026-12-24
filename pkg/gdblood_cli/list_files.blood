@@ -4,9 +4,13 @@ namespace gdblood_cli
 /// lists. A list whose text stays the same is not touched, so an edit inside a function costs Blood
 /// nothing extra.
 ///
+/// Fails if one of the packages `needed` has an error. An error in any other, such as another game's,
+/// is reported, and that package keeps the lists it had.
+///
 /// A file Blood will not be able to read either leaves the lists as they are and is returned in
 /// `unread`: Blood's own message about it is better.
-pub fn update_lists(workspace: GameWorkspace, game: Game, mut unread: str) -> ListPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn update_lists(workspace: GameWorkspace, needed: Vec<str>, mut unread: str) -> ListPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    workspace.check_symbols()?
     let files: Vec<SourceFile> = []
     for entry in workspace.source_paths()? {
         let file = SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)
@@ -18,9 +22,13 @@ pub fn update_lists(workspace: GameWorkspace, game: Game, mut unread: str) -> Li
     }
     let gdblood = workspace.find_package("gdblood") ?? fail Stopped { reason: "workspace.blood does not list gdblood's package" }
     let overrides = read_file(std.path.join(workspace.root, "${gdblood.folder}/generated/overrides.tsv"))?
-    let plan = plan_lists(move files, EngineOverrides.parse(overrides), workspace.packages_of(game))
+    let games: Vec<GamePackages> = []
+    for game in workspace.games { games.push(GamePackages { packages: workspace.packages_of(game) }) }
+    let plan = plan_lists(move files, EngineOverrides.parse(overrides), games)
     for problem in plan.problems { std.sys.Stdio.eprintln(problem.show()) }
-    if plan.has_errors() { fail Stopped { reason: "${game.package} cannot be built until that is fixed" } }
+    for package in needed {
+        if plan.has_errors_in(package) { fail Stopped { reason: "$package cannot be built until that is fixed" } }
+    }
     try { write_lists(workspace, plan)? } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
         _ => ?
@@ -32,6 +40,7 @@ priv fn write_lists(workspace: GameWorkspace, plan: ListPlan) needs { std.sys.Fs
     let current: Set<str> = Set.new()
     for list in plan.lists {
         let package = workspace.find_package(list.package) ?? continue
+        if plan.has_errors_in(package.name) { continue }
         let folder = std.path.join(workspace.root, std.path.join(package.folder, LISTS_FOLDER))
         let path = std.path.join(folder, list.file_name)
         current.insert(path.clone())
@@ -39,10 +48,10 @@ priv fn write_lists(workspace: GameWorkspace, plan: ListPlan) needs { std.sys.Fs
         std.sys.Fs.make_dir_all(folder)?
         std.sys.Fs.write_atomic(path, std.bytes.of_str(list.text).view_of())?
     }
-    // A class, a namespace or a whole package may be gone, and only one game can have a class list.
+    // A class, a namespace or a whole package may be gone.
     for package in workspace.packages {
         let folder = std.path.join(workspace.root, std.path.join(package.folder, LISTS_FOLDER))
-        if !package.is_extension_code() || !exists(folder) { continue }
+        if !package.is_extension_code() || !exists(folder) || plan.has_errors_in(package.name) { continue }
         for entry in std.sys.Fs.list(folder)? {
             let path = std.path.join(folder, entry.name)
             if !(entry.kind is .File) || current.contains(path) { continue }
@@ -59,6 +68,7 @@ pub fn explain_list_errors(workspace: GameWorkspace, plan: ListPlan, output: str
         for listed in list.functions {
             if !output.contains("$path:${listed.list_line}:") { continue }
             let problem = Problem {
+                package: list.package.clone()
                 path: listed.path.clone()
                 line: listed.line
                 text: "Blood's message above is about `${listed.name}`, marked `@${listed.marker}`: Godot cannot call it as it is written"

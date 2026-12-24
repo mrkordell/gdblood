@@ -9,7 +9,7 @@ priv const USAGE: str = """
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
       test  [GAME] [-- BLOOD ARGS]    write the lists, then run the extension's own tests
-      lists [GAME]                    write the lists only, for `blood check` or an editor
+      lists                           write the lists only, for `blood check` or an editor
 
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     """
@@ -95,11 +95,13 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             0
         }
         "lists" => {
-            let _ = lists_only(here, arguments.name)?
+            if arguments.name != "" { fail Stopped { reason: "`lists` is for the whole workspace and takes no game" } }
+            let _ = lists_only(here)?
             0
         }
         "test" => {
-            let (workspace, game) = lists_only(here, arguments.name)?
+            let workspace = lists_only(here)?
+            let game = workspace.choose_game(arguments.name, here)?
             let blood_arguments: Vec<str> = ["test", "--release"]
             for package in workspace.packages_of(game) { blood_arguments.push(package.clone()) }
             for argument in arguments.passed_on { blood_arguments.push(argument.clone()) }
@@ -116,12 +118,14 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     }
 }
 
-priv fn lists_only(here: str, name: str) -> (GameWorkspace, Game) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+/// Writes the lists of the whole workspace.
+priv fn lists_only(here: str) -> GameWorkspace needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
-    let game = workspace.choose_game(name, here)?
     let unread = ""
-    let plan = update_lists(workspace, game, mut unread)?
+    let every: Vec<str> = []
+    for package in workspace.packages { every.push(package.name.clone()) }
+    let plan = update_lists(workspace, every, mut unread)?
     if unread != "" { fail Stopped { reason: "the lists were not written, because of $unread" } }
     std.sys.Stdio.eprintln("gdblood: listed ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
-    (workspace, game)
+    workspace
 }

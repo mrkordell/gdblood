@@ -34,8 +34,8 @@ if ! command -v "$BLOOD" >/dev/null 2>&1 && [[ -x "$HOME/.blood/bin/blood" ]]; t
 fi
 
 export BLOOD
-# This workspace has several games, and Blood can load it once one of them has its lists.
-./gdblood lists hello_ui
+# Blood can load this workspace once its games have their lists.
+./gdblood lists
 
 echo "[4/7] Check generated bindings for drift, and codegen against every supported Godot API"
 "$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
@@ -54,6 +54,7 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" test --release
 # The `gdblood` command is a workspace of its own, so that no game loads it.
 (cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test --release)
+python3 scripts/compare_lists_with_blood_map.py . examples/*/
 
 echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks)

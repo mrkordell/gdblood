@@ -40,17 +40,62 @@ gdblood/gdblood build
 gdblood/gdblood test
 good="$(cat "$source")"
 
-echo "A build without gdblood's symbols is refused, and the library stays"
+echo "Without the \`ffi\` lines a build is refused, and says which to add"
 before="$(sha256sum "$library")"
-cat > "$work/blood_without_exports" <<'EOF'
-#!/usr/bin/env bash
-if [[ "$1" == --version ]]; then echo "blood 9.9.9"; exit; fi
-while [[ "$1" != -o ]]; do shift; done
-echo 'void other(void) {}' | clang -shared -x c - -o "$2"
-EOF
-chmod +x "$work/blood_without_exports"
-BLOOD="$work/blood_without_exports" expect_refusal "Blood left \`gdblood_library_init\` out of the library"
+manifest="$(cat space_race/package.blood)"
+sed -i '/ffi: Ffi {/,/^    }/d' space_race/package.blood
+expect_refusal "space_race/package.blood has to allow the symbols Godot looks for. Add these lines"
 [[ "$(sha256sum "$library")" == "$before" ]] || fail "a refused build replaced the library"
+sed -i '$d' space_race/package.blood
+{ grep '^    ffi: Ffi {' -A2 "$work/log"; echo "}"; } >> space_race/package.blood
+gdblood/gdblood build
+[[ "$(cat space_race/package.blood)" == "$manifest" ]] || fail "the lines to add are not those \`new\` writes"
+
+echo "CRLF line endings change neither the lists nor the library"
+list="$(cat space_race/gdblood_lists/*)"
+sed -i 's/$/\r/' "$source"
+gdblood/gdblood build
+[[ "$(cat space_race/gdblood_lists/*)" == "$list" ]] || fail "CRLF changed the lists"
+printf '%s\n' "$good" > "$source"
+
+echo "Two games in one workspace leave each other alone"
+cp -r space_race tank_race
+rm -r tank_race/gdblood_lists
+mkdir tank_project
+cp godot/project.godot tank_project/
+sed 's/space_race/tank_race/g' godot/space_race.gdextension > tank_project/tank_race.gdextension
+sed -i 's/space_race/tank_race/g' tank_race/*.blood
+sed -i 's/^\( *\)"space_race"/&\n\1"tank_race"/' workspace.blood
+for name in space tank; do
+  printf 'namespace %s_race.scores\n\n@export("%s_score")\npub fn score(laps: i64) -> i64 { laps * 2 }\n' \
+    "$name" "$name" > "${name}_race/scores.blood"
+  sed -i "s/\"gdblood_\\*\"/\"gdblood_*\", \"${name}_*\"/" "${name}_race/package.blood"
+done
+written() { stat -c '%n %y %i' "$1"_race/gdblood_lists/* "$library" tank_project/bin/*; }
+exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
+gdblood/gdblood build space_race
+gdblood/gdblood build tank_race
+[[ "$(exports "$library")" == "gdblood_dispatch gdblood_library_init space_score " ]] ||
+  fail "space_race exports $(exports "$library")"
+[[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_dispatch gdblood_library_init tank_score " ]] ||
+  fail "tank_race exports $(exports tank_project/bin/libtank_race.so)"
+both="$(written space; written tank)"
+gdblood/gdblood build space_race
+gdblood/gdblood build tank_race
+[[ "$(written space; written tank)" == "$both" ]] || fail "building one game wrote files of the other"
+printf '\n/// @method\npriv fn ClickCounter.hidden(me: gdblood.Instance<ClickCounter>) {}\n' >> tank_race/click_counter.blood
+gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
+grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not reported"
+if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
+[[ "$(written space; written tank)" == "$both" ]] || fail "a mistake in one game changed files"
+cp space_race/click_counter.blood tank_race/
+sed -i 's/space_race/tank_race/g' tank_race/click_counter.blood
+gdblood/gdblood lists
+python3 "$ROOT/scripts/compare_lists_with_blood_map.py" . space_race tank_race
+rm -r tank_race tank_project space_race/scores.blood
+sed -i '/"tank_race"/d' workspace.blood
+printf '%s\n' "$manifest" > space_race/package.blood
+gdblood/gdblood build
 
 echo "Errors name the author's line, and a list left behind does no harm"
 printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: Map<str, i64>) {}\n' >> "$source"
@@ -86,9 +131,35 @@ started 1 || fail "a failed build started a game"
 printf '%s\n' "$good" > "$source"
 wait_until "the game did not start again" started 2
 if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running"; fi
+# An editor that writes in two steps: what is there first is a whole program without its last function.
+{ printf '%s\n' "$good"; printf '\n/// @method\npub fn ClickCounter.first(me: gdblood.Instance<ClickCounter>) {}\n'; } > "$source"
+sleep 0.4
+printf '\n/// @method\npub fn ClickCounter.written_later(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
+in_library() { grep -q "$1" "$library"; }
+wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_lists/space_race_members.blood
+wait_until "the library lacks the second half of a file" in_library written_later
+printf '%s\n' "$good" > "$source"
 kill -INT "$watcher"
 wait "$watcher" || fail "watch did not end well"
 watcher=""
-if kill -0 "$(nth_game 2)" 2>/dev/null; then fail "watch left its game running"; fi
+while read -r pid; do
+  if kill -0 "$pid" 2>/dev/null; then fail "watch left its game running"; fi
+done < "$work/started"
+
+echo "A build during which the source changes starts over"
+# Stands in for Blood, and adds a method between the lists and the first build.
+cat > "$work/slow_blood" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == build && ! -e "$work/changed" ]]; then
+  touch "$work/changed"
+  printf '\n/// @method\npub fn ClickCounter.late(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
+fi
+exec "${BLOOD:-blood}" "\$@"
+EOF
+chmod +x "$work/slow_blood"
+BLOOD="$work/slow_blood" gdblood/gdblood build 2>&1 | tee "$work/log"
+grep -q "changed during the build" "$work/log" || fail "the change was not noticed"
+grep -q ClickCounter.late space_race/gdblood_lists/space_race_members.blood || fail "the list lacks the late method"
+printf '%s\n' "$good" > "$source"
 
 echo "ok: the gdblood command"

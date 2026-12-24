@@ -36,9 +36,9 @@ The extension is an ordinary shared library, so C# can also call its `@export` f
 thread as long as the Blood function does not use the engine. If nothing in the library needs Godot,
 it does not need gdblood either.
 
-Put these functions in files with `namespace gdblood_entry`, as `library_exports.blood` does, and list their
-names in the package's `ffi` block. Blood leaves every other export out of the library without saying so;
-`gdblood` stops the build instead. In a workspace with several games, each library gets the exports of all.
+Such a function stands in the game's own package, next to its Godot classes, as `standings.blood` shows. List
+its name in the `ffi` block of `package.blood`, beside `gdblood_*`. Blood leaves an export of any other
+package out of the library; `gdblood` warns about it.
 
 A Blood export that traps returns zero. Check `blood_cdylib_last_trap` when a result is zero, as
 `BloodInterop.Checked` does. An `@repr(C)` struct and a C# struct with the same fields share memory,

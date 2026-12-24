@@ -57,7 +57,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/check_invariants.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
-   - `./gdblood lists hello_ui`, without which Blood cannot load this workspace
+   - `./gdblood lists`, without which Blood cannot load this workspace
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
    - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
@@ -65,6 +65,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test --release`
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
    - the same three in `pkg/gdblood_cli`, then `scripts/gdblood_command_test.sh "$(mktemp -d)"`
+   - `python3 scripts/compare_lists_with_blood_map.py . examples/*/`
    - `./gdblood build hello_gdblood`, and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.
