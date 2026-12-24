@@ -7,13 +7,15 @@ cd "$ROOT"
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
 
-echo "[2/7] Compile C11 dispatch shim (every supported Godot header) with -Werror"
+echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  clang -std=c11 -Wall -Wextra -Werror -fPIC \
-    -Ipkg/gdblood_sys \
-    -I"$godot_dump" \
-    -c pkg/gdblood_sys/gdextension_dispatch.c \
-    -o /tmp/gdextension_dispatch.o
+  for source in gdextension_dispatch library_builds; do
+    clang -std=c11 -Wall -Wextra -Werror -fPIC \
+      -Ipkg/gdblood_sys \
+      -I"$godot_dump" \
+      -c "pkg/gdblood_sys/$source.c" \
+      -o "/tmp/$source.o"
+  done
 done
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
@@ -44,7 +46,7 @@ done
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 # Named files, because the generated ones repeat Godot's own signatures.
-"$BLOOD" lint pkg/*/*.blood examples/*/*.blood
+"$BLOOD" lint pkg/*/*.blood examples/*/*.blood examples/live_reload/*/*.blood
 # The default dev build of the tests does not link on every machine with Blood 0.0.19
 # (anomalyco/blood#59). The release build runs the same tests.
 "$BLOOD" test --release
@@ -59,6 +61,16 @@ for example in "${examples[@]}"; do
   # (godotengine/godot#111645). A listed extension loads at startup, which avoids it.
   echo "res://$example.gdextension" > "$project/.godot/extension_list.cfg"
   "$BLOOD" build "$example" --emit cdylib -o "$project/bin/lib$example.so"
+done
+
+# A copy, because the editor writes into the project it has open.
+reload_project="$codegen_out/live_reload"
+cp -r examples/live_reload/godot_project "$reload_project"
+rm -rf "$reload_project/bin" "$reload_project/.godot"
+mkdir "$reload_project/bin" "$reload_project/.godot"
+echo "res://live_reload.gdextension" > "$reload_project/.godot/extension_list.cfg"
+for build in before after; do
+  "$BLOOD" build "reload_$build" --emit cdylib -o "$reload_project/bin/$build.so"
 done
 
 starter_copy="$codegen_out/starter"
@@ -83,6 +95,16 @@ if [[ -n "${GODOT:-}" ]]; then
     done
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
+    cp "$reload_project/bin/before.so" "$reload_project/bin/liblive_reload.so"
+    "$godot" --headless --import --path "$reload_project"
+    "$godot" --headless --path "$reload_project" --script running_game_test.gd
+    # The error output is long: threads go on calling objects while their class is away.
+    if ! GDBLOOD_RELOADS=100 timeout 300 "$godot" --headless --editor --path "$reload_project" \
+        > "$reload_project/editor.log" 2>&1; then
+      grep -a GDBLOOD_RELOAD_ "$reload_project/editor.log" || tail -n 40 "$reload_project/editor.log"
+      exit 1
+    fi
+    grep -a GDBLOOD_RELOAD_OK "$reload_project/editor.log"
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

@@ -1,0 +1,31 @@
+namespace reload_before
+
+/// Refers back to the stage that refers to it.
+@derive(gdblood.Class)
+pub struct ReloadFriend {
+    pub node: gdblood.Node2D
+    pub stage: gdblood.Instance<ReloadStage> = gdblood.Instance.none()
+    pub nickname: str = ""
+}
+
+pub fn ReloadFriend.members(mut m: gdblood.Members<ReloadFriend>) needs { gdblood.Godot } {
+    m.method0("tick_stage") { me => {
+        let stage = me.read() { s => s.stage }
+        stage.edit() { mut s => s.ticks += 1; s.ticks }
+    } }
+}
+
+pub fn ReloadFriend.nickname(me: gdblood.Instance<ReloadFriend>) -> str needs { gdblood.Godot } {
+    me.read() { s => s.nickname.clone() }
+}
+
+/// Kept alive only by the state of the stage.
+@derive(gdblood.Class)
+pub struct ReloadRecipe {
+    pub node: gdblood.RefCounted
+    pub servings: i64 = 4
+}
+
+pub fn ReloadRecipe.members(mut m: gdblood.Members<ReloadRecipe>) needs { gdblood.Godot } {
+    m.method0("servings") { me => me.read() { s => s.servings } }
+}

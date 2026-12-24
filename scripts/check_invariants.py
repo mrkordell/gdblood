@@ -241,7 +241,7 @@ def check_extensions_are_blood_only(errors: list[str]) -> None:
         return
     # Members of one Blood workspace share namespaces, so each entry file needs its own.
     expected = without_namespace(entry)
-    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood"), *(ROOT / "starter").glob("*/gdblood_entry.blood")]):
+    for other in sorted([*(ROOT / "examples").rglob("gdblood_entry.blood"), *(ROOT / "starter").rglob("gdblood_entry.blood")]):
         if without_namespace(other) != expected:
             errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
 

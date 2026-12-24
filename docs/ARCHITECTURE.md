@@ -125,6 +125,23 @@ class and member, and the failed call returns a zero of its declared type.
 A notification is an event of its own. C asks for it only when the class listed
 `m.notification`, since Godot sends many that no one needs.
 
+### Reloading in the editor
+
+Godot reloads an extension by closing the library and opening the same path again. Each open object keeps
+its engine half and gets a new struct through `recreate_instance_func`.
+
+- `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
+  that one again, and its entry symbol opens the new file under another spelling of the path and passes the
+  call on. The usual way, unloading, is not safe with Blood 0.0.19: a thread that ran the library crashes when
+  it exits, and so does the thread pool behind `std.tasks`.
+- The old build saves each struct as Godot frees it. `Class.save` and `Class.load` are written by the derive
+  (`state_saving_derive.blood`) and carry fields as engine values under their names, since the two builds share
+  no types. Between the builds the values are in the metadata of the `Engine` singleton, which no scene saves.
+- The new build fills all structs before the first call that could see one, on the main thread. It waits until
+  every object has its struct, because objects refer to each other.
+- The replaced build refuses every call from then on. Its records of objects are kept, since another thread may
+  still be reading one.
+
 ### Thread-local caching and interning
 
 To avoid locking and eliminate per-call allocations on hot paths:

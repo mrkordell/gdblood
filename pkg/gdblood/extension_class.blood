@@ -22,6 +22,40 @@ namespace gdblood
         gdblood.push_resource,
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
+        gdblood.Variant,
+        gdblood.DictionaryEntry,
+        gdblood.SavedFields,
+        gdblood.SavedObjects,
+        gdblood.NotKept,
+        gdblood.save_field,
+        gdblood.save_exported_field,
+        gdblood.save_nothing,
+        gdblood.save_godot_field,
+        gdblood.load_godot_field,
+        gdblood.save_number,
+        gdblood.save_instance,
+        gdblood.add_to_list,
+        gdblood.save_list,
+        gdblood.save_struct,
+        gdblood.save_variant,
+        gdblood.take_saved,
+        gdblood.note_not_kept,
+        gdblood.note_cannot_keep,
+        gdblood.load_exported,
+        gdblood.load_value,
+        gdblood.load_number,
+        gdblood.load_instance,
+        gdblood.load_list,
+        gdblood.load_parts,
+        gdblood.load_map,
+        gdblood.load_set,
+        gdblood.open_saved,
+        gdblood.is_variant,
+        gdblood.no_such_variant,
+        gdblood.close_saved,
+        std.Vec,
+        std.Set.items_view,
+        std.Map.keys_view,
         std.Map.values_view,
         std.hot.box_key,
     ],
@@ -40,6 +74,10 @@ pub trait Class {
     fn property_class(index: u64) -> str
     fn holds_resources() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
+    /// Hands the fields to the next build when the editor reloads the extension.
+    fn save(state: Self, mut out: Vec<DictionaryEntry>)
+    /// Fills a state that has its default values with what the last build saved.
+    fn load(mut state: Self, mut saved: SavedFields, mut objects: SavedObjects)
 }
 
 /// What `@gdblood.Class(..)` may say about a field.
@@ -176,6 +214,10 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable>(
             free_instance<T>(ext.instance)
             .None
         }
+        .Restore => {
+            restore_state<T>(ext.instance)
+            .None
+        }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
         .Describe | .Call if ext.member < 0 => {
             if event is .Call { call_property<T>(ext.member, ext.instance) } else { explain("property accessor") }
@@ -261,7 +303,8 @@ priv fn free_instance<T: Class + std.Storable + std.Portable>(handle: u64) needs
     loop {
         match std.hot.try_box_ticket<T>(handle, Class.box_key<T>()) {
             .Claimed(ticket) => {
-                let (lease, _) = std.hot.box_open<T>(move ticket)
+                let (lease, state) = std.hot.box_open<T>(move ticket)
+                if gdblood_sys.GdExtensionDispatch.state_is_moving() != 0 { save_state<T>(state) }
                 std.hot.box_retire<T>(move lease)
                 return
             }

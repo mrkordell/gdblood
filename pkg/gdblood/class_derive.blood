@@ -126,6 +126,17 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
     let resources = std.meta.block_stmts(mut b, lists)
 
+    let kept: Vec<std.meta.Field> = []
+    for f in fields {
+        if f.name != "node" { kept.push(f.clone()) }
+    }
+    let state = std.meta.param(mut b, 0)
+    let saved = std.meta.param(mut b, 1)
+    let saves = save_fields(s, mut b, saved, state, kept, [s.target])?
+    let loads = load_fields(s, mut b, saved, state, kept, [s.target])?
+    let save = std.meta.block_stmts(mut b, saves)
+    let load = std.meta.block_stmts(mut b, loads)
+
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let box_key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
     // One `impl` and nothing beside it: after a derive that writes named items, Blood 0.0.19 reads
@@ -143,6 +154,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("set_property", set_property)
         member("holds_resources", holds_resources)
         member("resources", resources)
+        member("save", save)
+        member("load", load)
     ])
 }
 

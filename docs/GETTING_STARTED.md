@@ -25,7 +25,8 @@ or a package outside the workspace.
 To rename `my_game`, change the folder, the `.gdextension` file, and the name inside the files:
 `grep -rl my_game . --exclude-dir=gdblood`.
 
-Run `build.sh` after an edit and restart the game. The first build takes about ten seconds, an edit inside
+Run `build.sh` after an edit and restart the game, and the editor if it is open.
+[The editor can also reload the library](PLATFORMS.md#reloading-in-the-editor) (Linux). The first build takes about ten seconds, an edit inside
 a function about one, and a new field or function several, because Blood then loads all of Godot's
 classes again. [Generating only the classes you use](CODEGEN.md#how-many-classes-to-generate) makes
 that two to five times faster.

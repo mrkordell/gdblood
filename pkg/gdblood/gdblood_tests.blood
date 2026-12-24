@@ -136,3 +136,77 @@ test "a derived signal takes its name and arguments from the struct" {
     assert values.len() == 2
     assert values[1] is .Int(value) && value == 3
 }
+
+priv enum OldLatch {
+    Open
+    Locked { turns: u8, key: str }
+    Rusty(i64)
+}
+
+priv enum NewLatch {
+    Locked { key: str, turns: u8 }
+    Open
+}
+
+@derive(Class)
+priv struct OldGate {
+    pub node: Node2D
+    @Class(export) pub width: f64 = 2.0
+    @Class(export) pub height: f64 = 1.0
+    pub times_opened: i64 = 0
+    pub front: OldLatch = .Open
+    pub back: OldLatch = .Open
+    pub paint: Option<Color> = .None
+    pub guards: Vec<(str, u64)> = []
+    pub doors: Map<str, Shelf> = Map.new()
+    pub name: str = ""
+    pub tag: str = ""
+}
+
+@derive(Class)
+priv struct NewGate {
+    pub node: Node2D
+    pub added: str = "new"
+    pub guards: Vec<(str, u64)> = []
+    pub paint: Option<Color> = .None
+    pub doors: Map<str, Shelf> = Map.new()
+    pub front: NewLatch = .Open
+    pub back: NewLatch = .Open
+    pub times_opened: i64 = 0
+    pub height: f64 = 1.0
+    @Class(export) pub width: f64 = 3.0
+    pub name: i64 = 7
+}
+
+test "the next build takes the saved fields it still has a place for and notes the others" {
+    let old: OldGate = Class.create<OldGate>(Object.none())
+    old.width = 9.0
+    old.height = 4.0
+    old.times_opened = 5
+    old.front = .Locked { turns: 200, key: "brass" }
+    old.back = .Rusty(3)
+    old.paint = .Some(Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 })
+    old.guards = [("Ada", std.u64.MAX)]
+    old.doors.insert("oak", Shelf { icon: .Some(Texture2D.from_id(8)) })
+    old.name = "north"
+    old.tag = "x"
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<OldGate>(old, mut entries)
+
+    let new: NewGate = Class.create<NewGate>(Object.none())
+    let fields = SavedFields { type_name: "Gate", entries }
+    let objects = SavedObjects {}
+    Class.load<NewGate>(mut new, mut fields, mut objects)
+    assert new.added == "new" && new.times_opened == 5 && new.height == 4.0
+    // Godot restores what was exported before too, and gives the new default to what nobody set.
+    assert new.width == 3.0
+    assert new.front is .Locked { key, turns } && key == "brass" && turns == 200
+    assert new.back is .Open && new.name == 7
+    assert new.paint is .Some(color) && color.g == 0.5
+    assert new.guards.len() == 1 && new.guards[0].0 == "Ada" && new.guards[0].1 == std.u64.MAX
+    assert new.doors.get_view("oak") is .Some(shelf) && shelf.icon is .Some(icon) && icon.id == 8
+    let all = SavedFields { type_name: "", entries: [] }
+    close_saved(mut all, fields)
+    assert all.notes.len() == 3
+    assert all.notes[0].contains("no field `tag`")
+}

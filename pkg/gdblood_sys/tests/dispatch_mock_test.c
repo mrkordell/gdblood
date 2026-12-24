@@ -106,9 +106,11 @@ static void mock_print_error(
     g_error_reports++;
 }
 
+static int g_warnings = 0;
 static void mock_print_warning(
     const char *p_desc, const char *p_func, const char *p_file, int32_t p_line, GDExtensionBool p_notify) {
     (void)p_desc; (void)p_func; (void)p_file; (void)p_line; (void)p_notify;
+    g_warnings++;
 }
 
 static void *mock_mem_alloc2(size_t p_bytes, GDExtensionBool p_pad_align) {
@@ -201,7 +203,8 @@ static mock_variant_t *mock_var_alloc(GDExtensionUninitializedVariantPtr r_dest,
 static int g_live_lists = 0;
 
 static uint8_t mock_is_list(int32_t type) {
-    return type == GDEXTENSION_VARIANT_TYPE_ARRAY || type == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY ||
+    return type == GDEXTENSION_VARIANT_TYPE_ARRAY || type == GDEXTENSION_VARIANT_TYPE_DICTIONARY ||
+        type == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY ||
         type == GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY;
 }
 static void mock_variant_new_copy(GDExtensionUninitializedVariantPtr r_dest, GDExtensionConstVariantPtr p_src);
@@ -419,6 +422,9 @@ static void mock_variant_construct(
     mock_var_alloc(r_base, t)->data.list = mock_list_new();
     r_error->error = GDEXTENSION_CALL_OK;
 }
+// What an extension keeps in the metadata of the `Engine` singleton.
+static GDExtensionBool g_has_engine_meta = 0;
+static gdblood_variant_t g_engine_meta;
 static void mock_variant_call(
     GDExtensionVariantPtr p_self, GDExtensionConstStringNamePtr p_method,
     const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
@@ -428,7 +434,26 @@ static void mock_variant_call(
     mock_variant_t *self = NULL;
     memcpy(&self, p_self, sizeof(self));
     r_error->error = GDEXTENSION_CALL_OK;
-    if (strcmp(method, "push_back") == 0) {
+    if (strcmp(method, "set_meta") == 0) {
+        assert(argc == 2 && !g_has_engine_meta);
+        g_has_engine_meta = 1;
+        mock_variant_new_copy(&g_engine_meta, args[1]);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "has_meta") == 0) {
+        mock_from_bool(r_return, &g_has_engine_meta);
+    } else if (strcmp(method, "get_meta") == 0) {
+        mock_variant_new_copy(r_return, &g_engine_meta);
+    } else if (strcmp(method, "remove_meta") == 0) {
+        g_has_engine_meta = 0;
+        mock_variant_destroy(&g_engine_meta);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "keys") == 0) {
+        mock_list_t *keys = mock_list_new();
+        for (int64_t i = 0; i < self->data.list->count; i += 2) {
+            mock_list_append(keys, &self->data.list->items[i]);
+        }
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_ARRAY)->data.list = keys;
+    } else if (strcmp(method, "push_back") == 0) {
         assert(argc == 1);
         mock_list_append(self->data.list, args[0]);
         mock_variant_new_nil(r_return);
@@ -466,9 +491,21 @@ static void mock_variant_get_indexed(
 static void mock_variant_get(
     GDExtensionConstVariantPtr p_self, GDExtensionConstVariantPtr p_key,
     GDExtensionUninitializedVariantPtr r_ret, GDExtensionBool *r_valid) {
-    (void)p_self; (void)p_key;
-    mock_variant_new_nil(r_ret);
+    const mock_variant_t *self = NULL, *key = NULL;
+    memcpy(&self, p_self, sizeof(self));
+    memcpy(&key, p_key, sizeof(key));
     *r_valid = 0;
+    // A dictionary is a list of keys and values in turn, and only integer keys are looked up.
+    for (int64_t i = 0; self && self->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && i < self->data.list->count; i += 2) {
+        const mock_variant_t *found = NULL;
+        memcpy(&found, &self->data.list->items[i], sizeof(found));
+        if (found->type == GDEXTENSION_VARIANT_TYPE_INT && found->data.i64 == key->data.i64) {
+            *r_valid = 1;
+            mock_variant_new_copy(r_ret, &self->data.list->items[i + 1]);
+            return;
+        }
+    }
+    mock_variant_new_nil(r_ret);
 }
 static GDExtensionBool mock_can_convert_strict(GDExtensionVariantType from, GDExtensionVariantType to) {
     return from == to;
@@ -476,7 +513,10 @@ static GDExtensionBool mock_can_convert_strict(GDExtensionVariantType from, GDEx
 static void mock_variant_set(
     GDExtensionVariantPtr p_self, GDExtensionConstVariantPtr p_key, GDExtensionConstVariantPtr p_value,
     GDExtensionBool *r_valid) {
-    (void)p_self; (void)p_key; (void)p_value;
+    mock_variant_t *self = NULL;
+    memcpy(&self, p_self, sizeof(self));
+    mock_list_append(self->data.list, p_key);
+    mock_list_append(self->data.list, p_value);
     *r_valid = 1;
 }
 static void *mock_list_in_variant(GDExtensionVariantPtr p_self) {
@@ -546,10 +586,14 @@ static GDExtensionMethodBindPtr mock_get_method_bind(
     g_get_method_bind_calls++;
     return (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
 }
+static char g_registered_class[64];
 static void mock_register_class6(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     GDExtensionConstStringNamePtr parent, const GDExtensionClassCreationInfo6 *info) {
-    (void)lib; (void)cls; (void)parent;
+    (void)lib; (void)parent;
+    const char *name = NULL;
+    memcpy(&name, cls, sizeof(name));
+    snprintf(g_registered_class, sizeof(g_registered_class), "%s", name);
     g_register_class_calls++;
     g_last_create_fn = info->create_instance_func;
     g_last_class_info = *info;
@@ -573,8 +617,17 @@ static void mock_register_signal(
     GDExtensionConstStringNamePtr sig, const GDExtensionPropertyInfo *args, GDExtensionInt argc) {
     (void)lib; (void)cls; (void)sig; (void)args; (void)argc;
 }
+static int g_reloading = 0;
+static void mock_object_set_instance_binding(
+    GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks);
 static void mock_unregister_class(GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls) {
     (void)lib; (void)cls;
+    g_registered_class[0] = 0;
+    // In a reload Godot frees the struct of each open object of the class, and keeps the object.
+    if (g_reloading) {
+        g_last_class_info.free_instance_func(g_last_class_info.class_userdata, g_last_instance);
+        mock_object_set_instance_binding((GDExtensionObjectPtr)(uintptr_t)MOCK_NODE, NULL, NULL, NULL);
+    }
 }
 static void mock_object_set_instance(
     GDExtensionObjectPtr obj, GDExtensionConstStringNamePtr cls, GDExtensionClassInstancePtr inst) {
@@ -586,7 +639,7 @@ static void *g_bound_instance = NULL;
 static void mock_object_set_instance_binding(
     GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks) {
     (void)token;
-    assert(callbacks);
+    assert(callbacks || !binding);
     g_bound_object = obj;
     g_bound_instance = binding;
 }
@@ -640,7 +693,10 @@ static void mock_object_ptrcall(
     } else if (tag == (0x2000 + (GDBLOOD_TEST_UNREFERENCE_HASH & 0xff))) {
         mock_reference(obj, -1);
     } else if (tag == (0x2000 + (GDBLOOD_TEST_CLASS_EXISTS_HASH & 0xff)) && ret) {
-        memcpy(ret, &g_name_taken, sizeof(g_name_taken));
+        const char *name = NULL;
+        memcpy(&name, args[0], sizeof(name));
+        const GDExtensionBool exists = g_name_taken || strcmp(name, g_registered_class) == 0;
+        memcpy(ret, &exists, sizeof(exists));
     }
 }
 static void mock_object_call(
@@ -739,6 +795,15 @@ static int g_free_during_call = 0;
 static int g_hold_during_call = 0;
 static int g_freed_while_held = 0;
 static uint64_t g_seen_handle = 0;
+static int64_t g_restored = 0;
+
+// In place of library_builds.c, which opens real files: every load is of the build that is running.
+int32_t gdblood_open_build(
+    void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {
+    (void)get_proc_address; (void)library; (void)r_initialization; (void)report;
+    return GDBLOOD_BUILD_IS_THIS;
+}
+uint8_t gdblood_can_reload(void) { return 1; }
 
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
 const char *blood_last_trap_msg(void) { return "trap: mock"; }
@@ -761,9 +826,25 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == MOCK_NODE);
             return g_create_fails ? 0 : 77;
+        case GDBLOOD_EVENT_UNLOAD:
+            gdblood_sys_unregister_blood_class(1);
+            return 0;
+        case GDBLOOD_EVENT_RESTORE: {
+            assert(instance == 77);
+            void *saved = gdblood_sys_state_saved_box();
+            g_restored = gdblood_sys_variant_to_i64(saved);
+            gdblood_sys_variant_box_free(saved);
+            gdblood_sys_reload_note((const uint8_t *)"a field is gone", 15);
+            return 0;
+        }
         case GDBLOOD_EVENT_FREE:
             assert(instance == 77);
             g_free_events++;
+            assert(gdblood_sys_state_is_moving() == g_reloading);
+            if (g_reloading) {
+                gdblood_sys_value_push_i64(1234);
+                gdblood_sys_state_save();
+            }
             if (g_hold_during_call) {
                 assert(gdblood_sys_state_conflict(instance) == GDBLOOD_STATE_HELD_HERE);
             }
@@ -922,6 +1003,46 @@ static void test_kept_resources(void *class_tag) {
     references[0] = references[2] = 0;
 }
 
+// A reload frees the struct and keeps the object, whose state the next build gets back.
+static void test_reload(GDExtensionInitialization *init) {
+    const uint64_t resource = MOCK_RESOURCE;
+    void *class_tag = g_last_class_info.class_userdata;
+    void *object = g_last_class_info.create_instance_func(class_tag, 0);
+    void *old_instance = g_last_instance;
+    g_resource_references[0] = 1;
+    assert(gdblood_sys_state_keep(77, &resource, 1) == 0 && g_resource_references[0] == 2);
+    int64_t a = 40, b = 2, sum = 0;
+    const void *typed[2] = {&a, &b};
+
+    g_reloading = 1;
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_reloading = 0;
+    assert(gdblood_sys_live_instances() == 0 && g_has_engine_meta);
+    assert(g_resource_references[0] == 2);  // The saved state holds the resource now.
+    // A call that another thread still makes finds the code, and nothing to run it on.
+    g_seen_handle = 0;
+    g_last_method_ptrcall_fn((void *)(intptr_t)1, old_instance, typed, &sum);
+    assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
+
+    memset(init, 0, sizeof(*init));
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(!g_has_engine_meta);
+    void *instance = g_last_class_info.recreate_instance_func(class_tag, object);
+    assert(instance && instance != old_instance && g_restored == 0);
+    // The state is back before the first call.
+    int warnings = g_warnings;
+    g_last_method_ptrcall_fn((void *)(intptr_t)1, instance, typed, &sum);
+    assert(g_restored == 1234 && g_seen_handle == 77 && sum == 42);
+    assert(g_warnings == warnings + 1);
+    assert(gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 77);
+    g_last_method_ptrcall_fn((void *)(intptr_t)1, old_instance, typed, &sum);
+    assert(g_resource_references[0] == 1);  // This build kept none.
+    g_last_class_info.free_instance_func(class_tag, instance);
+    assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
+    g_resource_references[0] = 0;
+}
+
 static void test_blood_classes(void) {
     GDExtensionInitialization init;
     memset(&init, 0, sizeof(init));
@@ -1039,6 +1160,7 @@ static void test_blood_classes(void) {
 
     test_kept_resources(class_tag);
     assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
+    test_reload(&init);
 
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
 }
