@@ -400,6 +400,7 @@ enum {
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
     GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
+    GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -435,6 +436,14 @@ void gdblood_sys_state_copied(
 // it is freed. Returns 1 when some were dropped; release those once the state is back.
 uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count);
 void gdblood_sys_state_release_dropped(void);
+// Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
+// first: push one value that holds its fields and call state_save.
+uint8_t gdblood_sys_state_is_moving(void);
+void gdblood_sys_state_save(void);
+// That value, boxed, during GDBLOOD_EVENT_RESTORE; nil if the last build saved none.
+void *gdblood_sys_state_saved_box(void);
+// Says once, after the reload, what became of the objects of the class being served.
+void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
 void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);
@@ -460,6 +469,17 @@ void gdblood_sys_frame_return_value(int32_t type);
 void gdblood_sys_frame_return_ref(uint64_t object_id);
 void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d);
+
+// library_builds.c: which build serves a call of the entry symbol.
+enum {
+    GDBLOOD_BUILD_IS_THIS = 0,  // Start the library this code is in.
+    GDBLOOD_BUILD_IS_OPEN = 1,  // Another one has been started.
+    GDBLOOD_BUILD_FAILED = 2,
+};
+typedef void (*gdblood_report_fn)(const char *message);
+int32_t gdblood_open_build(
+    void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report);
+uint8_t gdblood_can_reload(void);
 
 #ifdef __cplusplus
 }

@@ -39,13 +39,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Clang
         run: sudo apt-get update && sudo apt-get install -y clang
-      - name: Compile gdextension_dispatch.c with -Werror
+      - name: Compile the C layer with -Werror
         run: |
-          clang -std=c11 -Wall -Wextra -Werror -fPIC \
-            -Ipkg/gdblood_sys \
-            -Ithird_party/godot/${{ matrix.godot }} \
-            -c pkg/gdblood_sys/gdextension_dispatch.c \
-            -o /tmp/gdextension_dispatch.o
+          for source in gdextension_dispatch library_builds; do
+            clang -std=c11 -Wall -Wextra -Werror -fPIC \
+              -Ipkg/gdblood_sys \
+              -Ithird_party/godot/${{ matrix.godot }} \
+              -c pkg/gdblood_sys/$source.c \
+              -o /tmp/$source.o
+          done
       - name: Run C11 dispatch mock tests (ASan + UBSan)
         run: |
           clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \

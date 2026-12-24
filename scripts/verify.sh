@@ -7,13 +7,15 @@ cd "$ROOT"
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
 
-echo "[2/7] Compile C11 dispatch shim (every supported Godot header) with -Werror"
+echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  clang -std=c11 -Wall -Wextra -Werror -fPIC \
-    -Ipkg/gdblood_sys \
-    -I"$godot_dump" \
-    -c pkg/gdblood_sys/gdextension_dispatch.c \
-    -o /tmp/gdextension_dispatch.o
+  for source in gdextension_dispatch library_builds; do
+    clang -std=c11 -Wall -Wextra -Werror -fPIC \
+      -Ipkg/gdblood_sys \
+      -I"$godot_dump" \
+      -c "pkg/gdblood_sys/$source.c" \
+      -o "/tmp/$source.o"
+  done
 done
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
@@ -59,8 +61,9 @@ python3 scripts/compare_lists_with_blood_map.py . examples/*/
 echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
-mkdir "$codegen_out/new_game"
+mkdir "$codegen_out/new_game" "$codegen_out/reload"
 scripts/gdblood_command_test.sh "$codegen_out/new_game"
+scripts/live_reload_test.sh build "$codegen_out/reload"
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
@@ -84,6 +87,7 @@ if [[ -n "${GODOT:-}" ]]; then
         tee "$codegen_out/new_game/log"
       if grep -q ERROR "$codegen_out/new_game/log"; then exit 1; fi
     )
+    scripts/live_reload_test.sh run "$codegen_out/reload" "$godot" 100
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

@@ -11,6 +11,9 @@ gdblood/gdblood watch       # a button that counts its clicks
 `watch` builds the game and starts it. When you save a file it builds again and restarts the game. If the
 build fails, you see the error and the running game stays. Ctrl-C ends both.
 
+The Godot editor loads the library once. Restart it after a build, or let it
+[take each new build](PLATFORMS.md#reloading-in-the-editor) (Linux).
+
 | | |
 |---|---|
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |

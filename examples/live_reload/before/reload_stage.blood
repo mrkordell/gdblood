@@ -1,0 +1,264 @@
+namespace live_reload
+
+pub const BUILD: str = "before"
+
+pub enum Mode {
+    Idle
+    Running { since: i64, reason: str }
+    Scored(i64, str)
+    Retired
+}
+
+/// Every field is required.
+pub struct Player {
+    pub name: str
+    pub number: i64
+}
+
+/// Contains itself, which cannot be saved.
+pub struct Branch {
+    pub children: Vec<Branch> = []
+}
+
+pub fn no_pair() -> (i64, str) { (0, "") }
+
+pub struct Pick {
+    pub name: str = ""
+    pub weight: f64 = 0.0
+    pub scout: str = ""
+}
+
+/// Has a field of every kind that the next build keeps, changes or drops.
+@derive(gdblood.Class)
+pub struct ReloadStage {
+    pub node: gdblood.Control
+    @gdblood.Class(export) pub speed: f64 = 1.0
+    @gdblood.Class(export) pub title: str = ""
+    @gdblood.Class(export) pub lives: i64 = 3
+    pub ticks: i64 = 0
+    /// Threads that are in `tick_for`.
+    pub callers: i64 = 0
+    pub draws: i64 = 0
+    pub frames: i64 = 0
+    pub reloads: i64 = 0
+    pub wakeups: i64 = 0
+    pub tweened: f64 = 0.0
+    pub heard: Vec<str> = []
+    pub picks: Vec<Pick> = []
+    pub scores: Map<str, i64> = Map.new()
+    pub mode: Mode = .Idle
+    pub other_mode: Mode = .Idle
+    pub modes: Vec<Mode> = []
+    pub players: Map<i64, Player> = Map.new()
+    pub tags: Set<str> = Set.new()
+    pub tree: Branch = Branch {}
+    pub style: gdblood.StyleBox = gdblood.StyleBox.none()
+    pub spare: Option<gdblood.StyleBox> = .None
+    pub child: gdblood.Node = gdblood.Node.none()
+    pub friend: gdblood.Instance<ReloadFriend> = gdblood.Instance.none()
+    pub recipe: gdblood.Instance<ReloadRecipe> = gdblood.Instance.none()
+    pub hook: gdblood.Callable = gdblood.Callable.none()
+    pub pair: (i64, str) = no_pair()
+    pub grid: [i64; 3] = [0; 3]
+    pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
+    pub small: u8 = 0
+    pub retyped: i64 = 0
+    pub removed: str = ""
+}
+
+@derive(gdblood.Signal)
+pub struct ReloadStage.StageMoved {
+    pub x: i64
+}
+
+@derive(gdblood.Signal)
+pub struct ReloadStage.OnlyBefore {
+    pub what: str
+}
+
+/// @override
+pub fn ReloadStage._process(me: gdblood.Instance<ReloadStage>, _delta: f64) needs { gdblood.Godot } { me.add_frames(1) }
+
+/// @override
+pub fn ReloadStage._notification(me: gdblood.Instance<ReloadStage>, what: i64) needs { gdblood.Godot } {
+    if what == gdblood.OBJECT_NOTIFICATION_EXTENSION_RELOADED { me.add_reloads(1) }
+}
+
+/// @handler
+pub fn ReloadStage.woken(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } { me.add_wakeups(1) }
+
+/// @handler with value
+pub fn ReloadStage.pressed(me: gdblood.Instance<ReloadStage>, value: str) needs { gdblood.Godot } { me.push_heard("$BUILD $value") }
+
+/// @method
+pub fn ReloadStage.build(_me: gdblood.Instance<ReloadStage>) -> str needs { gdblood.Godot } { BUILD }
+
+/// @method
+pub fn ReloadStage.answer_before(_me: gdblood.Instance<ReloadStage>) -> str needs { gdblood.Godot } { BUILD }
+
+/// @method
+pub fn ReloadStage.take_heard(me: gdblood.Instance<ReloadStage>) -> Vec<str> needs { gdblood.Godot } { me.edit() { mut s => std.mem.take(mut s.heard) } }
+
+/// @method
+pub fn ReloadStage.tick(me: gdblood.Instance<ReloadStage>, by: i64) -> i64 needs { gdblood.Godot } { me.edit() { mut s => s.ticks += by; s.ticks } }
+
+/// Counts through the field methods and through `edit`, for so long that a reload comes in between.
+///
+/// @method
+pub fn ReloadStage.tick_for(me: gdblood.Instance<ReloadStage>, milliseconds: i64) needs { gdblood.Godot } {
+    let end = std.perf.now_ns() + milliseconds.to_u64() * 1000000
+    me.add_callers(1)
+    while std.perf.now_ns() < end {
+        me.add_ticks(1)
+        me.edit() { mut s => s.ticks += 1 }
+    }
+    me.add_callers(-1)
+}
+
+/// @method
+pub fn ReloadStage.caller_count(me: gdblood.Instance<ReloadStage>) -> i64 needs { gdblood.Godot } { me.callers() }
+
+/// @method
+pub fn ReloadStage.forget_callers(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } { me.set_callers(0) }
+
+/// @method
+pub fn ReloadStage.keep_tweened(me: gdblood.Instance<ReloadStage>, value: f64) needs { gdblood.Godot } { me.set_tweened(value) }
+
+/// Edits for so long that a reload comes in between.
+///
+/// @method
+pub fn ReloadStage.edit_slowly(me: gdblood.Instance<ReloadStage>, milliseconds: i64, in_place: bool) needs { gdblood.Godot } {
+    if in_place { me.edit_in_place() { mut s => s.stay_busy(milliseconds) } } else { me.edit() { mut s => s.stay_busy(milliseconds) } }
+}
+
+priv fn ReloadStage.stay_busy(mut s: ReloadStage, milliseconds: i64) {
+    let end = std.perf.now_ns() + milliseconds.to_u64() * 1000000
+    s.ticks += 1000000
+    while std.perf.now_ns() < end {}
+}
+
+/// An edit that is undone, and one that leaves the defaults.
+///
+/// @method
+pub fn ReloadStage.trap_in_edit(me: gdblood.Instance<ReloadStage>, in_place: bool) -> i64 needs { gdblood.Godot } {
+    let nothing: Vec<i64> = []
+    if in_place { me.edit_in_place() { mut s => s.ticks = -5; nothing[0] } } else { me.edit() { mut s => s.ticks = -5; nothing[0] } }
+}
+
+/// @method
+pub fn ReloadStage.changed(_me: gdblood.Instance<ReloadStage>, value: i64) -> i64 needs { gdblood.Godot } { value }
+
+/// Fills every field, with engine objects that nothing else keeps alive.
+///
+/// @method
+pub fn ReloadStage.fill(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } {
+    let node = me.node()
+    let button = gdblood.Button.new()
+    button.set_name("Press")
+    button.on_pressed(me, ReloadStage.PRESSED.with("bound value"))
+    node.add_child(button)
+    let timer = gdblood.Timer.new()
+    timer.set_wait_time(0.05)
+    timer.set_autostart(true)
+    timer.on_timeout(me, ReloadStage.WOKEN)
+    node.add_child(timer)
+    let friend = gdblood.Instance.new<ReloadFriend>()
+    friend.set_stage(me)
+    friend.set_nickname("Fran")
+    node.add_child(friend.node())
+    let style = gdblood.StyleBoxFlat.new().until_return()
+    style.set_corner_detail(7)
+    let spare = gdblood.StyleBoxFlat.new().until_return()
+    spare.set_corner_detail(9)
+    let recipe = gdblood.Instance.new_counted<ReloadRecipe>().until_return()
+    recipe.set_servings(12)
+    if node.create_tween() is .Some(made) {
+        let tween = made.until_return()
+        if tween.set_loops() is .Some(same) { same.release() }
+        let method = gdblood.Callable.new(me.object, "keep_tweened")
+        if tween.tween_method(method, .Float(1.0), .Float(1000.0), 1.0) is .Some(step) { step.release() }
+    }
+    me.edit() { mut s =>
+        s.picks = [Pick { name: "first", weight: 0.5, scout: "Sam" }, Pick { name: "second", weight: 1.5 }]
+        s.scores.insert("home", 21)
+        s.scores.insert("away", 17)
+        s.mode = .Running { since: 9, reason: "kickoff" }
+        s.other_mode = .Retired
+        s.modes = [.Idle, .Scored(3, "goal")]
+        s.players.insert(10, Player { name: "Kim", number: 10 })
+        s.tags.insert("home")
+        s.tree = Branch { children: [Branch {}] }
+        s.style = style.as_style_box()
+        s.spare = .Some(spare.as_style_box())
+        s.child = button.as_node()
+        s.friend = friend
+        s.recipe = recipe
+        s.hook = gdblood.Callable { object: me.object, method: "tick", bound: [.Int(5)] }
+        s.pair = (4, "four")
+        s.grid = [1, 2, 3]
+        s.at = gdblood.Vector2.new(3.0, 4.0)
+        s.small = 200
+        s.retyped = 42
+        s.removed = "gone"
+    }
+}
+
+/// What has called the object so far.
+///
+/// @method
+pub fn ReloadStage.counts(me: gdblood.Instance<ReloadStage>) -> Vec<i64> needs { gdblood.Godot } {
+    me.read() { s => [s.ticks, s.draws, s.frames, s.wakeups, s.tweened.to_i64(), s.reloads] }
+}
+
+/// The state, read through the objects it refers to.
+///
+/// @method
+pub fn ReloadStage.describe(me: gdblood.Instance<ReloadStage>) -> Vec<str> needs { gdblood.Godot } {
+    let (style, spare, child, friend, recipe, hook) = me.read() { s =>
+        (s.style, s.spare, s.child, s.friend, s.recipe, s.hook.clone())
+    }
+    let lines: Vec<str> = me.read() { s => [
+        "picks ${s.picks.len()} ${pick_text(s.picks, 0)} ${pick_text(s.picks, 1)}"
+        "scores ${s.scores.lookup("home") ?? 0} ${s.scores.lookup("away") ?? 0}"
+        "mode ${mode_text(s.mode)} ${std.text.join([mode_text(mode) for mode in s.modes], ", ")}"
+        "player ${if s.players.get_view(10) is .Some(player) { player.name.clone() } else { "none" }} ${s.tags.contains("home")}"
+        "pair ${s.pair.0} ${s.pair.1} grid ${s.grid[0]}${s.grid[1]}${s.grid[2]} at ${s.at.x} ${s.at.y} small ${s.small}"
+    ] }
+    let (scout, other, retyped, removed) = me.read() { s =>
+        let scout = if s.picks.get_view(0) is .Some(pick) { pick.scout.clone() } else { "none" }
+        (scout, s.other_mode is .Idle, s.retyped, s.removed.clone())
+    }
+    lines.push("changed '$scout' $other $retyped '$removed'")
+    lines.push("styles ${corner_detail(style)} ${corner_detail(spare ?? gdblood.StyleBox.none())}")
+    lines.push("child ${child.get_name()}")
+    lines.push("friend ${friend.nickname()}")
+    lines.push("recipe ${recipe.servings()}")
+    lines.push("hook ${hook.method} ${hook.bound.len()} ${hook.object.id == me.object.id}")
+    lines
+}
+
+priv fn pick_text(picks: Vec<Pick>, index: u64) -> str {
+    if picks.get_view(index) is .Some(pick) { "${pick.name} ${pick.weight}" } else { "none" }
+}
+
+priv fn mode_text(mode: Mode) -> str {
+    match mode {
+        .Running { since, reason } => "running since $since for $reason"
+        .Scored(times, how) => "scored $times by $how"
+        _ => "not running"
+    }
+}
+
+priv fn corner_detail(style: gdblood.StyleBox) -> i64 needs { gdblood.Godot } {
+    match gdblood.StyleBoxFlat.downcast(style.as_object()) {
+        .Some(flat) => flat.get_corner_detail()
+        .None => -1
+    }
+}
+
+/// @override
+pub fn ReloadStage._draw(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } {
+    me.add_draws(1)
+    let color = gdblood.Color { r: 0.2, g: 0.4, b: 0.8, a: 1.0 }
+    me.node().draw_rect(gdblood.Rect2.new(0.0, 0.0, 40.0 + (me.draws() % 100).to_f32(), 40.0), color)
+}

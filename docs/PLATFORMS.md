@@ -83,12 +83,48 @@ Godot expects. For release builds use a Mac or a macOS CI runner, where Xcode su
 - Libraries require macOS 15 by default. `MACOSX_DEPLOYMENT_TARGET=12.0` lowers the version recorded
   in the library; it has not been run on one that old.
 
-## Hot reload
+## Reloading in the editor
 
-`reloadable` stays `false`. Godot refuses to reload `HelloSpinner` because `gdblood` does not set
-`recreate_instance_func`. With a prototype of that callback, Godot 4.7.2 reloaded a rebuilt library 40
-times in one editor session and kept a live node's properties.
+Set `reloadable = true` in the `.gdextension` file, and the Godot editor takes a new build when its
+window gets the focus back. Open scenes stay open, and their objects keep their state. This works on
+Linux only, and it is off in the starter. `gdblood watch --build-only` makes the builds.
 
-Unloading is not safe once another thread has used the library. If a thread runs Blood code that
-allocates and is still alive when the library is unloaded, the process crashes when that thread
-exits, even after `blood_thread_leave()`. Turning `reloadable` on needs an answer to that first.
+`examples/live_reload` runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
+different fields, methods, signals and classes take turns, each time while four threads are in a method of an
+open object, and a timer, a tween and drawing go on calling it.
+
+What crosses to the new build, by field name:
+
+- Numbers, text, engine values, engine objects, `Instance`s, and options, lists, maps, sets, tuples,
+  short arrays, structs and enums of those. Resources stay alive.
+- Exported fields, which Godot restores itself. One that nobody changed takes the new default.
+- A new field starts from its default. A field that was removed or renamed, or has another type now, is
+  dropped with a warning in the log. So is a value that contains its own type, or a type from another
+  package with private fields.
+
+Nothing is added to scene files.
+
+What to know before turning it on:
+
+- **A build that lacks the class of an open object does not start**, because saving that scene would lose the
+  class and its exported values. That is so after you remove or rename a class, or make it extend another
+  one. The old build keeps running, and an error names the class. Save and close the scene, then choose
+  Project > Reload Current Project.
+- `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,
+  on `OBJECT_NOTIFICATION_EXTENSION_RELOADED`.
+- **A tool script that calls scene objects from a thread of its own can crash the editor during a reload.**
+  Godot 4.7 and 4.8 look the method up while the class is being replaced. Under constant calls from four
+  threads the editor crashed there 3 times in about 800 reloads. Code that is already running in a method is safe: it finishes in the
+  old build.
+- An `edit` that runs on another thread gets a second to end. After that the object keeps the state from
+  before it, and the log says so. An `edit_in_place` that takes longer loses the state.
+- Godot also reloads its tool scripts, which ends a function of theirs that waits in `await`.
+- Old builds stay in memory until the editor closes, because unmapping code that another thread may be
+  running would crash. That is about 1 MB for a small extension, and more with many open objects. After 200
+  builds the log asks for a restart.
+- If the new library does not load, the old one keeps running and the log says why.
+- Replace the library by renaming a file over it, as `gdblood build` and `mv` do. Copying onto the file
+  changes code that is running and can crash the editor, whether or not it reloads.
+
+A running game never reloads: Godot turns it off outside the editor. On Windows and macOS `gdblood` leaves
+it off too, because nobody has tried it there.

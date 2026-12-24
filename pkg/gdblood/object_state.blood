@@ -118,6 +118,10 @@ pub fn ThreadWait.pause(mut w: ThreadWait, what: str) {
     let _ = nobody.acquire_timeout(1, std.time.Duration { ns: SLEEP_NS })
 }
 
+priv fn ThreadWait.is_longer_than(w: ThreadWait, limit_ns: u64) -> bool {
+    w.since != 0 && std.perf.now_ns() - w.since > limit_ns
+}
+
 /// Opens the box, waiting while another thread has it. `.None` if the object no longer exists.
 priv fn open_cell<T: Class + std.Storable + std.Portable + std.Shareable>(
     handle: u64,
@@ -299,13 +303,35 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
     }
 }
 
-/// Drops the state. A `read` or `edit` that is still running has its own.
+// An edit on another thread normally takes microseconds. In a reload, one that takes longer is lost.
+priv const LONGEST_WAIT_IN_RELOAD_NS: u64 = 1000000000
+
+/// Drops the state. A `read` or `edit` that is still running has its own. When the editor reloads the
+/// extension, the state is saved for the next build first.
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) needs { Godot } {
-    let .Some(opened) = open_cell<T>(handle, Class.box_key<T>()) else { return }
-    let (lease, cell) = move opened
-    std.hot.box_retire<StateCell<T>>(move lease)
-    let StateCell { state, .. } = move cell
-    release_state<T>(move state)
+    let key = Class.box_key<T>()
+    let saves = gdblood_sys.GdExtensionDispatch.state_is_moving() != 0
+    let wait = ThreadWait {}
+    loop {
+        let .Some(opened) = open_cell<T>(handle, key) else { return }
+        let (lease, cell) = move opened
+        let is_edited = cell.editor != 0
+        if saves && is_edited && cell.editor != std.perf.thread_id() && !wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) {
+            std.hot.box_restore<StateCell<T>>(move lease, move cell)
+            wait.pause(Class.class_name<T>())
+            continue
+        }
+        std.hot.box_retire<StateCell<T>>(move lease)
+        let StateCell { state, .. } = move cell
+        if saves {
+            if state is .Some(shared) { Shared.with(shared) { kept => save_state<T>(kept) } }
+            if is_edited {
+                reload_note("an `edit` of a `${Class.class_name<T>()}` was still running, and what it changes is lost")
+            }
+        }
+        release_state<T>(move state)
+        return
+    }
 }
 
 /// Makes the object usable again after a trap ended this thread's edit of it.
