@@ -32,10 +32,9 @@ To follow gdblood with git instead of keeping a copy, delete the folder and run
 `git submodule add https://github.com/mrkordell/gdblood.git gdblood`. It has to be a real folder: Blood
 refuses a symbolic link, or a package outside the workspace.
 
-On a project with 60 classes and 20,000 lines, an edit inside a function takes about two seconds to
-build, and a new function or field about eight, because Blood then loads all of Godot's classes again.
-[Generating only the classes you use](CODEGEN.md#how-many-classes-to-generate) makes that two to five
-times faster.
+An edit inside a function builds fastest. A new function or field takes several times as long, because
+Blood then loads all of Godot's classes again.
+[Generating only the classes you use](CODEGEN.md#how-many-classes-to-generate) shortens that.
 
 ## Giving functions to Godot
 

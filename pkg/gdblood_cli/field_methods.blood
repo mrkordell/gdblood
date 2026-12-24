@@ -62,23 +62,19 @@ priv struct FieldMethod {
 /// differ.
 pub fn fields_trait(class_name: str) -> str { "${class_name.replace(".", "_")}Fields" }
 
-/// Writes one file with the methods for fields for each package and namespace that has classes.
+/// Writes one file with the methods for its fields for each class. In a file for the whole namespace, a
+/// new field would move the lines of every class below, and Blood would compile all of those again.
 ///
 /// A derive cannot do this. It may only add items whose names are fixed, and Blood reads the whole
 /// workspace again after every edit of a file whose derive adds any.
 pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     let functions = source.functions_of_classes(classes)
-    let current = ""
     for i in source.order_classes(classes) {
         let class = source.declared.types[classes[i].class]
-        let package = source.files[class.file].package
-        let place = "$package ${class.namespace_name}"
-        if place != current {
-            current = place
-            plan.files.push(begin_file(package, "${class.namespace_name}_fields.blood", class.namespace_name))
-        }
+        let path = full_name(class.namespace_name, class.name)
+        plan.files.push(begin_file(source.files[class.file].package, "${path}_fields.blood", class.namespace_name))
         let m = FieldMethods { class: class.clone(), me: "gdblood.Instance<${class.name}>" }
-        let offer = ClassOffer { path: full_name(class.namespace_name, class.name), name: class.name.clone(), functions: functions[i].clone() }
+        let offer = ClassOffer { path, name: class.name.clone(), functions: functions[i].clone() }
         for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
         plan.offers.push(offer)
         let last = plan.files.len() - 1
