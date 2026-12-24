@@ -7,19 +7,25 @@ extends Control
 class ErrorLog extends Logger:
 	var _lock := Mutex.new()
 	var _messages: PackedStringArray = []
+	var _warnings: PackedStringArray = []
 
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
 			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
-		if error_type == ERROR_TYPE_WARNING:
-			return
 		_lock.lock()
-		_messages.append(rationale if rationale else code)
+		(_warnings if error_type == ERROR_TYPE_WARNING else _messages).append(rationale if rationale else code)
 		_lock.unlock()
 
 	func take() -> PackedStringArray:
 		_lock.lock()
 		var taken := _messages
 		_messages = []
+		_lock.unlock()
+		return taken
+
+	func take_warnings() -> PackedStringArray:
+		_lock.lock()
+		var taken := _warnings
+		_warnings = []
 		_lock.unlock()
 		return taken
 
@@ -40,6 +46,14 @@ class TrapSetter extends Node:
 	func _notification(what: int) -> void:
 		if what == 1234:
 			target.trap_outside()
+
+
+class Bumper extends Node:
+	var target: StressNode
+
+	func _notification(what: int) -> void:
+		if what == 1234:
+			target.bump()
 
 
 class Killer extends Node:
@@ -99,6 +113,8 @@ func _ready() -> void:
 	await _check_row_handlers()
 	_check_freed_nodes()
 	_check_kept_resources()
+	_check_fields()
+	_check_busy_objects()
 	_check_exported_objects()
 	_check_new_results()
 	_check_threads()
@@ -143,7 +159,7 @@ func _check_dial() -> void:
 	# The mistake the closures exist to prevent: the edit survives, the call back does not.
 	dial.poke_child_inside_edit()
 	_expect_errors([
-		"engine call inside `read` or `edit`",
+		"engine call inside `edit`",
 		"closure is still running further up",
 		"closure is still running further up",
 	], "an engine call inside edit")
@@ -186,12 +202,51 @@ func _check_traps() -> void:
 	_expect_errors(["out of bounds"], "an inner trap")
 	setter.free()
 
+	# `bump` counted once above. An edit that traps changes nothing, and the object works on.
 	_expect(node.trap_in_edit() == 0, "a trap did not return zero")
 	_expect_errors(["out of bounds"], "a trap inside edit")
-	_expect(node.bump() == 0, "a lost state still counts")
-	_expect_errors(["lost this object's state"], "using a lost state")
+	_expect(node.bump() == 2 and node.number_at(9) == 9, "a trap inside edit changed the values")
+	_expect(node.trap_in_read() == 0, "a trap in read did not return zero")
+	_expect_errors(["out of bounds"], "a trap inside read")
+	_expect(node.bump() == 3 and node.number_at(9) == 9, "a trap inside read changed the values")
+	_expect(node.trap_in_edit_in_place() == 0, "a trap did not return zero")
+	_expect_errors(["back to their defaults: StressNode#%d" % node.get_instance_id()], "a trap inside edit_in_place")
+	node.fill(2)
+	_expect(node.bump() == 1 and node.number_at(1) == 1 and node.get_text() == "a string long enough to live on the heap",
+		"an object does not start again after a trap inside edit_in_place")
+
+	var other := StressNode.new()
+	node.trap_in_nested_edits(other)
+	var messages := _log.take()
+	_expect(messages.size() == 1 and messages[0].contains("back to their defaults: StressNode#%d" % other.get_instance_id())
+		and messages[0].contains("keeps the values from before it: StressNode#%d" % node.get_instance_id()),
+		"a trap in nested edits said %s" % messages)
+	_expect(node.bump() == 2 and other.bump() == 1, "a trap in nested edits left wrong values")
+	_expect(node.edit_around(other) == 4 and node.bump() == 5 and other.bump() == 2, "an inner trap ended the outer edit")
+	_expect_errors(["engine call inside `edit`", "keeps the values from before it"], "a trap in another object's method")
+	var bumper := Bumper.new()
+	bumper.target = node
+	_expect(node.poke_in_read(bumper) and node.bump() == 7, "an engine call inside read")
+	_expect_errors([], "an engine call inside read")
+	bumper.free()
+	other.free()
 	node.free()
-	_expect_errors([], "freeing an object without its state")
+	_expect_errors([], "freeing objects after a trap")
+
+	# More objects than there can be at once: a trap must not use up a place.
+	Engine.print_error_messages = false
+	for i in 70000:
+		node = StressNode.new()
+		if i % 2 == 0:
+			node.trap_in_edit()
+		else:
+			node.trap_in_edit_in_place()
+		node.free()
+	Engine.print_error_messages = true
+	node = StressNode.new()
+	_expect(node.bump() == 1, "there is no place left after 70000 traps")
+	node.free()
+	_log.take()
 
 
 func _check_freeing() -> void:
@@ -205,6 +260,11 @@ func _check_freeing() -> void:
 	_expect(node.free_self_in_edit() == 3 and not is_instance_valid(node), "free_self_in_edit")
 	# Its `_notification` hears NOTIFICATION_PREDELETE while the state is still out.
 	_expect_errors(["closure is still running further up"], "free_self_in_edit")
+
+	node = StressNode.new()
+	node.fill(3)
+	_expect(node.free_self_in_read() == 3 and not is_instance_valid(node), "free_self_in_read")
+	_expect_errors([], "free_self_in_read")
 
 	node = StressNode.new()
 	_expect(node.free_then_read() == 0 and not is_instance_valid(node), "free_then_read")
@@ -538,8 +598,15 @@ func _check_kept_resources() -> void:
 	keeper.keep_style_then_trap(style)
 	_expect_errors(["trap"], "a trap while the state changes")
 	_expect(style.get_reference_count() == 1, "a trap leaked the new resource")
+	_expect(is_instance_id_valid(id) and keeper.style_margin() == 0.0, "a trap let go of the resource the object still has")
+	keeper.keep_style_then_trap_in_place(style)
+	_expect_errors(["back to their defaults"], "a trap while the state changes in place")
+	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(id) and keeper.style == null,
+		"a trap in place left a resource")
+	id = keeper.make_and_keep_style()
+	_expect(is_instance_id_valid(id), "a style kept after a trap was freed")
 	keeper.free()
-	_expect(not is_instance_id_valid(id), "a trap leaked the old resource")
+	_expect(not is_instance_id_valid(id), "a style kept after a trap leaked")
 
 	keeper = Keeper.new()
 	keeper.keep_style_then_free_self(style)
@@ -613,6 +680,131 @@ func _check_new_results() -> void:
 	_expect_errors([], "new results")
 
 
+func _check_fields() -> void:
+	var inventory := Inventory.new()
+	var wrong: String = inventory.use_all()
+	_expect(wrong == "", "fields that came back different: %s" % wrong)
+	_expect_errors([], "using all fields")
+
+	# None of these mistakes changes anything, and each says what was wrong.
+	inventory.fill(3)
+	_expect(inventory.row_at(2) == 2, "row_at gave %d" % inventory.row_at(2))
+	_expect(inventory.row_at(3) == 0, "a row outside the list")
+	_expect_errors(["index 3 is outside `Inventory.rows`, which has 3"], "reading outside a list")
+	inventory.change_row_at(3, 5)
+	_expect_errors(["index 3 is outside `Inventory.rows`, which has 3"], "writing outside a list")
+	_expect(inventory.get_rows() == PackedInt64Array([0, 1, 2]), "the rows are %s" % [inventory.get_rows()])
+	_expect(inventory.get_small() == 255 and inventory.add_too_much() == 0 and inventory.get_small() == 255, "a sum that does not fit")
+	_expect_errors(["adding to `Inventory.small` gives more than its type can hold"], "a sum that does not fit")
+
+	inventory.trap_after_changes()
+	_expect_errors(["keeps the values from before it"], "a trap after field changes")
+	_expect(inventory.get_count() == 20, "a trap in edit left the count %d" % inventory.get_count())
+	for call: String in ["read_in_edit", "set_in_edit", "read_large_in_edit"]:
+		inventory.call(call)
+		var messages := _log.take()
+		_expect(messages.size() == 1 and messages[0].contains("`Inventory.") and messages[0].contains("`edit` closure is still running")
+			and messages[0].contains("keeps the values from before it"), "%s said %s" % [call, messages])
+		_expect(inventory.get_count() == 20, "%s left the count %d" % [call, inventory.get_count()])
+	var both: Array = inventory.set_in_read()
+	_expect(both == [2003, 2104], "changing fields inside read gave %s" % [both])
+	_expect_errors([], "changing fields inside read")
+
+	var other := Inventory.new()
+	other.bump()
+	inventory.connect_other(other)
+	inventory.other_traps_in_edit()
+	_expect_errors(["index 1000 is outside `Inventory.rows`, which has 0"], "a trap in another object's field")
+	_expect(inventory.get_count() == 21 and other.bump() == 2, "a trap in another object's field left wrong values")
+	inventory.read_in_edit_in_place()
+	_expect_errors(["back to their defaults"], "a field used inside edit_in_place")
+	_expect(inventory.bump() == 1 and inventory.get_rows().is_empty(), "the object does not start again after edit_in_place")
+
+	var style := StyleBoxEmpty.new()
+	inventory.take_style(style)
+	inventory.take_styles(style)
+	# One here, one in `style`, and two in the list.
+	_expect(style.get_reference_count() == 4, "a kept style has %d references" % style.get_reference_count())
+	var id: int = inventory.take_new_style()
+	_expect(is_instance_id_valid(id) and style.get_reference_count() == 3, "a replaced style is still kept")
+	inventory.free()
+	_expect(not is_instance_id_valid(id) and style.get_reference_count() == 1, "a freed object kept its style")
+
+	_expect(other.use_after_free() == 0 and not is_instance_valid(other), "use_after_free")
+	_expect_errors(["`Inventory.count` used after it was freed"], "a field of a freed object")
+	other = Inventory.new()
+	other.set_after_free()
+	_expect_errors(["`Inventory.count` used after it was freed"], "changing a field of a freed object")
+	other = Inventory.new()
+	_expect(other.use_none() == 0, "use_none")
+	_expect_errors(["`Inventory.rows` used through `Instance.none()`"], "a field of no object")
+
+	# Each thread adds 20000 to one number while the others do, and reads a list that changes.
+	other.fill(3)
+	var threads: Array[Thread] = []
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 20000:
+				other.bump()
+				if j % 10 == 0:
+					other.change_row_at(i % 3, j)
+					other.get_rows())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	_expect(other.get_count() == 80000, "four threads counted %d" % other.get_count())
+	other.free()
+	_expect_errors([], "fields used by four threads")
+
+
+func _check_busy_objects() -> void:
+	# A change made while another thread is editing waits for its turn, and neither is lost.
+	var counter := SharedCounter.new()
+	for method: String in ["add_ten_slowly", "add_ten_slowly_in_place"]:
+		var before: int = counter.get_count()
+		var thread := Thread.new()
+		thread.start(counter.call.bind(method, 300))
+		OS.delay_msec(100)
+		# Reading does not wait for an edit that can be undone, and sees none of it.
+		if method == "add_ten_slowly":
+			_expect(counter.get_count() == before and thread.is_alive(), "reading waited for another thread's edit")
+		counter.add_one()
+		_expect(not thread.is_alive() or counter.get_count() == before + 11, "a change did not wait")
+		thread.wait_to_finish()
+		_expect(counter.get_count() == before + 11, "%s and a change made %d" % [method, counter.get_count() - before])
+	_expect_errors([], "changing an object that another thread edits")
+
+	# Two threads that wait for each other would never end. One gives up, and the other goes on.
+	var other := SharedCounter.new()
+	var both: Array[Thread] = [Thread.new(), Thread.new()]
+	var first: int = counter.get_count()
+	var started := Time.get_ticks_msec()
+	both[0].start(counter.change_both.bind(other))
+	both[1].start(other.change_both.bind(counter))
+	for thread in both:
+		thread.wait_to_finish()
+	_expect(Time.get_ticks_msec() - started < 20000, "two threads waited for each other too long")
+	var messages := _log.take()
+	_expect(messages.size() in [1, 2] and messages[0].contains("`SharedCounter.count` was not free for 5 seconds"),
+		"two threads that wait for each other said %s" % [messages])
+	# The one that gave up lost its 100. If both did, neither has anything.
+	_expect(counter.get_count() - first + other.get_count() in [0, 101], "they left %d and %d" % [counter.get_count() - first, other.get_count()])
+	other.free()
+
+	# Adding to a list copies nothing. Editing in a loop copies the list each time, and says so once.
+	_log.take_warnings()
+	_expect(counter.push_long_names(4000) == 4000, "names were lost")
+	_expect(_log.take_warnings().is_empty(), "adding names made copies")
+	counter.edit_often(500)
+	counter.edit_often(500)
+	var warnings := _log.take_warnings()
+	_expect(warnings.size() == 1 and warnings[0].contains("`edit` copied the state of `SharedCounter`"),
+		"copying a long list 1000 times said %s" % [warnings])
+	counter.free()
+	_expect_errors([], "long lists")
+
+
 func _check_threads() -> void:
 	var node := StressNode.new()
 	var threads: Array[Thread] = []
@@ -624,9 +816,32 @@ func _check_threads() -> void:
 		threads.append(thread)
 	for thread in threads:
 		thread.wait_to_finish()
-	_expect(node.bump() == 80001, "four threads counted %d" % (node.bump() - 2))
-	node.free()
+	var count: int = node.bump()
+	_expect(count == 80001, "four threads counted %d" % (count - 1))
 	_expect_errors([], "threads")
+
+	# One thread's edits keep trapping while the others count and read.
+	node.fill(5)
+	threads.clear()
+	Engine.print_error_messages = false
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 2000:
+				if i == 0:
+					node.trap_in_edit()
+				elif i == 1:
+					node.trap_in_read()
+				else:
+					node.bump())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	Engine.print_error_messages = true
+	_log.take()
+	count = node.bump()
+	_expect(count == 84002, "traps in other threads left %d" % count)
+	node.free()
 
 
 func _expect_noted(board: Switchboard, wanted: Array[String]) -> void:
@@ -667,7 +882,7 @@ func _check_switchboard() -> void:
 	_expect(board.read_lamp_in_edit() == 2, "reading another object inside `edit` failed")
 	_expect_errors([], "reading another object inside `edit`")
 	board.toggle_lamp_in_edit()
-	_expect_errors(["`read` or `edit` closure is still running"], "calling back into an object inside its `edit`")
+	_expect_errors(["`edit` closure is still running"], "calling back into an object inside its `edit`")
 
 	# A failed assert ends the method that made the call too, and leaves both objects usable.
 	var after := Switchboard.new()
@@ -678,9 +893,9 @@ func _check_switchboard() -> void:
 
 	# Like a freed engine object, a freed Blood object is reported and the caller carries on.
 	_expect(after.use_no_lamp() == 0, "a call through `Instance.none()` gave no default")
-	_expect_errors(["`Lamp` used through `Instance.none()`"], "calling no object")
+	_expect_errors(["`Lamp.times` used through `Instance.none()`"], "calling no object")
 	_expect(after.free_lamp() == 0, "a call to a freed object gave no default")
-	_expect_errors(["`Lamp` used after it was freed"], "calling a freed object")
+	_expect_errors(["`Lamp.times` used after it was freed"], "calling a freed object")
 	_expect(after.toggle_lamp() == 1, "a change to a freed object did not start from a blank state")
 	_expect_errors(["`Lamp` used after it was freed", "emitted on a freed object"], "changing a freed object")
 	_expect(after.lamp_times(after) == -1 and after.lamp_times(null) == -1, "`downcast` found a lamp that is none")

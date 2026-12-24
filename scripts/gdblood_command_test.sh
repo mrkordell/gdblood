@@ -51,16 +51,16 @@ sed -i '$d' space_race/package.blood
 gdblood/gdblood build
 [[ "$(cat space_race/package.blood)" == "$manifest" ]] || fail "the lines to add are not those \`new\` writes"
 
-echo "CRLF line endings change neither the lists nor the library"
-list="$(cat space_race/gdblood_lists/*)"
+echo "CRLF line endings change neither the generated files nor the library"
+list="$(cat space_race/gdblood_generated/*)"
 sed -i 's/$/\r/' "$source"
 gdblood/gdblood build
-[[ "$(cat space_race/gdblood_lists/*)" == "$list" ]] || fail "CRLF changed the lists"
+[[ "$(cat space_race/gdblood_generated/*)" == "$list" ]] || fail "CRLF changed the generated files"
 printf '%s\n' "$good" > "$source"
 
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
-rm -r tank_race/gdblood_lists
+rm -r tank_race/gdblood_generated
 mkdir tank_project
 cp godot/project.godot tank_project/
 sed 's/space_race/tank_race/g' godot/space_race.gdextension > tank_project/tank_race.gdextension
@@ -71,7 +71,7 @@ for name in space tank; do
     "$name" "$name" > "${name}_race/scores.blood"
   sed -i "s/\"gdblood_\\*\"/\"gdblood_*\", \"${name}_*\"/" "${name}_race/package.blood"
 done
-written() { stat -c '%n %y %i' "$1"_race/gdblood_lists/* "$library" tank_project/bin/*; }
+written() { stat -c '%n %y %i' "$1"_race/gdblood_generated/* "$library" tank_project/bin/*; }
 exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
 gdblood/gdblood build space_race
 gdblood/gdblood build tank_race
@@ -90,26 +90,37 @@ if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a
 [[ "$(written space; written tank)" == "$both" ]] || fail "a mistake in one game changed files"
 cp space_race/click_counter.blood tank_race/
 sed -i 's/space_race/tank_race/g' tank_race/click_counter.blood
-gdblood/gdblood lists
+gdblood/gdblood generate
 python3 "$ROOT/scripts/compare_lists_with_blood_map.py" . space_race tank_race
 rm -r tank_race tank_project space_race/scores.blood
 sed -i '/"tank_race"/d' workspace.blood
 printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
-echo "Errors name the author's line, and a list left behind does no harm"
+echo "Errors name the author's line, and a generated file left behind does no harm"
 printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: Map<str, i64>) {}\n' >> "$source"
 expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`ClickCounter.rank\`"
 printf '%s\n' "$good" > "$source"
-printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_lists/gone_members.blood
+sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
+expect_refusal "space_race/click_counter.blood:8: error: every object has a \`me.on\` already"
+printf '%s\n' "$good" > "$source"
+sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
+expect_refusal "no method \`.set_click\`"
+printf '%s\n\npub fn ClickCounter.set_button(me: gdblood.Instance<ClickCounter>) {}\n' "$good" > "$source"
+expect_refusal "error: \`set_button\` is a function of the class: write \`ClickCounter.set_button(me, ..)\`"
+printf '%s\n' "$good" > "$source"
+sed -i 's/pub button: /priv button: /' "$source"
+expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. Use it in \`read\` and \`edit\`."
+printf '%s\n' "$good" > "$source"
+printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_generated/gone_members.blood
 gdblood/gdblood build
-[[ ! -e space_race/gdblood_lists/gone_members.blood ]] || fail "an old list is still there"
+[[ ! -e space_race/gdblood_generated/gone_members.blood ]] || fail "an old file is still there"
 
-echo "An edit inside a function leaves the lists alone"
-lists="$(stat -c '%Y %i' space_race/gdblood_lists/*)"
+echo "An edit inside a function leaves the generated files alone"
+lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
 sed -i 's/Clicked once/Clicked one time/' "$source"
 gdblood/gdblood build
-[[ "$(stat -c '%Y %i' space_race/gdblood_lists/*)" == "$lists" ]] || fail "the lists were written again"
+[[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
@@ -136,7 +147,7 @@ if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running
 sleep 0.4
 printf '\n/// @method\npub fn ClickCounter.written_later(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
 in_library() { grep -q "$1" "$library"; }
-wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_lists/space_race_members.blood
+wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race_members.blood
 wait_until "the library lacks the second half of a file" in_library written_later
 printf '%s\n' "$good" > "$source"
 kill -INT "$watcher"
@@ -159,7 +170,7 @@ EOF
 chmod +x "$work/slow_blood"
 BLOOD="$work/slow_blood" gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "changed during the build" "$work/log" || fail "the change was not noticed"
-grep -q ClickCounter.late space_race/gdblood_lists/space_race_members.blood || fail "the list lacks the late method"
+grep -q ClickCounter.late space_race/gdblood_generated/space_race_members.blood || fail "the list lacks the late method"
 printf '%s\n' "$good" > "$source"
 
 echo "ok: the gdblood command"

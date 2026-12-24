@@ -16,7 +16,7 @@ pub struct ScoreKeeper {
 
 /// @override
 pub fn ScoreKeeper._ready(me: gdblood.Instance<ScoreKeeper>) needs { gdblood.Godot } {
-    me.edit() { mut s => s.ready_count += 1 }
+    me.add_ready_count(1)
 }
 
 /// @method
@@ -26,7 +26,7 @@ pub fn ScoreKeeper.add(_me: gdblood.Instance<ScoreKeeper>, a: i64, b: i64) -> i6
 
 /// @method
 pub fn ScoreKeeper.ready_count(me: gdblood.Instance<ScoreKeeper>) -> i64 needs { gdblood.Godot } {
-    me.read() { s => s.ready_count }
+    me.ready_count()
 }
 
 /// @method
@@ -41,10 +41,8 @@ pub fn ScoreKeeper.standing_field(_me: gdblood.Instance<ScoreKeeper>, row: i64, 
 
 /// @method
 pub fn ScoreKeeper.add_points(me: gdblood.Instance<ScoreKeeper>, points: i64) -> i64 needs { gdblood.Godot } {
-    let changed = me.edit() { mut s =>
-        s.score += points
-        ScoreKeeper.ScoreChanged { score: s.score, label: s.label.clone() }
-    }
-    me.emit(changed)
-    changed.score
+    me.add_score(points)
+    let score = me.score()
+    me.emit(ScoreKeeper.ScoreChanged { score, label: me.label() })
+    score
 }

@@ -28,13 +28,15 @@ pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command 
 // How often a build starts over because the source changed under it.
 priv const MAX_TRIES: u64 = 10
 
-/// Writes the lists, builds the library and puts it where the `.gdextension` file says.
+priv const SUPERSEDED: str = "superseded by a newer owner"
+
+/// Writes the generated files, builds the library and puts it where the `.gdextension` file says.
 ///
 /// The library changes in one step and only when the build worked, so a game or an editor that has
 /// the old one loaded keeps running.
 ///
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
-/// the lists would be wrong without an error. Such a build does not count.
+/// the generated files would be wrong without an error. Such a build does not count.
 pub fn build_game(start: str, name: str) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(start)?
     for _try in 0..MAX_TRIES {
@@ -60,17 +62,22 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
     let game = workspace.choose_game(name, start)?
     let blood = blood_program()?
     let unread = ""
-    let plan = update_lists(workspace, workspace.packages_of(game), mut unread)?
+    let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
 
     // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
     let library = std.path.join(root, ".blood/gdblood/${file_name(game.library)}")
     try {
         std.sys.Fs.make_dir_all(std.path.join(root, ".blood/gdblood"))?
+        // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
         let command = command_in(root, blood, ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()])
         let output = std.sys.Process.run_status(command)?
+        for _try in 0..MAX_TRIES {
+            if !output.stderr.contains(SUPERSEDED) { break }
+            output = std.sys.Process.run_status(command)?
+        }
         if !(output.status is .Code { code: 0 }) {
             std.sys.Stdio.eprintln("${output.stdout}${output.stderr}".trim())
-            explain_list_errors(workspace, plan, "${output.stdout}${output.stderr}")
+            explain_errors(workspace, plan, "${output.stdout}${output.stderr}")
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }

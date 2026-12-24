@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Compares the lists the `gdblood` command wrote with what Blood finds in the same source.
+"""Compares what the `gdblood` command wrote with what Blood finds in the same source.
 
     compare_lists_with_blood_map.py WORKSPACE PACKAGE_FOLDER...
 
-`gdblood` reads the source with a scanner of its own. This works out what the lists should say from
-Blood's parser instead, and fails on any difference. The folders are relative to the workspace, whose
-lists have to be up to date.
+`gdblood` reads the source with a scanner of its own. This works out from Blood's parser instead what the
+lists should say and which fields have methods, and fails on any difference. The folders are relative to
+the workspace, whose generated files have to be up to date.
 """
 
 from __future__ import annotations
@@ -76,8 +76,8 @@ def main() -> int:
     workspace = pathlib.Path(sys.argv[1]).resolve()
     folders = sys.argv[2:]
     symbols = ask_blood(workspace, "map", "--json", "--sig", *folders)["sigs"]
-    written = [s for s in symbols if "/gdblood_lists/" in s["file"]]
-    own = [s for s in symbols if "/gdblood_lists/" not in s["file"]]
+    written = [s for s in symbols if "/gdblood_generated/" in s["file"]]
+    own = [s for s in symbols if "/gdblood_generated/" not in s["file"]]
 
     # The derives leave an `impl` behind: `shop.Class_for_Counter`, for `r#Counter`.
     classes, signals = {}, set()
@@ -147,6 +147,19 @@ def main() -> int:
         owner = signal.rpartition(".")[0]
         expected[owner, squeeze(f"m.signals.add<{classes[owner]}.{signal.rpartition('.')[2]}>()")] += 1
 
+    # A field is read by a method with its name, or by `rows_copy`, and that has the field's type.
+    fields = 0
+    names = sorted(classes)
+    reply = ask_blood(workspace, "show", "--json", *names)
+    for item in reply.get("items", [reply]):
+        body = item["text"][item["text"].index("{", item["text"].index("pub struct")) + 1 : item["text"].rindex("}")]
+        body = re.sub(r"^\s*//.*$", "", body, flags=re.M)
+        for part in split_top_level(re.sub(r"\n", ",", body)):
+            field = re.fullmatch(r"(?:@gdblood\.Class\(.*\)\s*)?pub (\S+): (.+?)(?: = .*)?", part)
+            if field:
+                expected[item["name"], "field", plain(field[1]), squeeze(field[2])] += 1
+                fields += 1
+
     actual = collections.Counter()
     entered = set()
     by_length = sorted(classes, key=len, reverse=True)
@@ -155,10 +168,22 @@ def main() -> int:
             owner = next(c for c in by_length if symbol["name"].startswith(c + "."))
             actual[owner, squeeze(symbol["sig"])] += 1
     for folder in folders:
-        for path in sorted((workspace / folder).glob("gdblood_lists/*.blood")):
+        for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = path.read_text(encoding="utf-8")
             namespace = re.search(r"^namespace (\S+)$", text, re.M)[1]
             entered.update(re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M))
+            for name, body in re.findall(r"^pub trait (.+)Fields \{\n((?:    .*\n)*)\}$", text, re.M):
+                name = next(c for c in classes.values() if c.replace(".", "_") == name)
+                for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
+                    # `rows_len` belongs to `rows`, unless there is a field of that name.
+                    owner = f"{namespace}.{name}"
+                    known = {key[2] for key in expected if key[:2] == (owner, "field")}
+                    field = plain(field)
+                    if field not in known and field.endswith("_len") and declared == "u64":
+                        continue
+                    if field not in known:
+                        field = field.removesuffix("_copy")
+                    actual[owner, "field", field, squeeze(declared)] += 1
             for name, body in re.findall(r"^pub fn (.+)\.godot_members\(.*\{\n((?:    .*\n)*)\}$", text, re.M):
                 for line in body.splitlines():
                     override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
@@ -170,14 +195,17 @@ def main() -> int:
         collections.Counter({(o, *(part.replace(o.removesuffix(classes[o]), "") for part in rest)): n for (o, *rest), n in lines.items()})
         for lines in (expected, actual)
     )
-    problems = [f"missing from the lists: {key}" for key in (expected - actual)]
-    problems += [f"should not be listed: {key}" for key in (actual - expected)]
+    problems = [f"not written: {key}" for key in (expected - actual)]
+    problems += [f"should not be written: {key}" for key in (actual - expected)]
     problems += [f"not in the library: {name}" for name in classes.keys() - entered]
     problems += [f"in the library, but no class: {name}" for name in entered - classes.keys()]
     if problems or not classes:
         print("\n".join(problems) or "no classes found", file=sys.stderr)
         return 1
-    print(f"ok: the lists agree with Blood on {len(classes)} classes, {listed_functions} marked functions and {len(signals)} signals")
+    print(
+        f"ok: `gdblood` agrees with Blood on {len(classes)} classes, {fields} fields, {listed_functions} marked "
+        f"functions and {len(signals)} signals"
+    )
     return 0
 
 

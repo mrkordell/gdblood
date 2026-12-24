@@ -317,16 +317,16 @@ static _Thread_local size_t g_last_utf8_len;
 static _Thread_local int32_t g_call_error_argument;
 static _Thread_local int32_t g_call_error_expected;
 
-// Object states this thread has checked out, innermost last, and how many of them belong to
-// callbacks further out than the one being served.
+// Objects this thread is editing, innermost last, and how many of them belong to callbacks further
+// out than the one being served.
 static _Thread_local size_t g_held_count;
 static _Thread_local size_t g_held_base;
 static void gdblood_report_engine_call_in_closure(void);
 static void gdblood_report_in_caller(const char *message);
 static gdblood_variant_t gdblood_value_pop(void);
 
-// Any engine call can call back into the object that made it, so none may run while that object's
-// state is out. Saying so every time finds the mistake before some scene connects the signal.
+// Any engine call can call back into the object that made it, so none may run while that object is
+// being edited. Saying so every time finds the mistake before some scene connects the signal.
 static inline void gdblood_check_state_released(void) {
     if (g_held_count > g_held_base) {
         gdblood_report_engine_call_in_closure();
@@ -3193,7 +3193,6 @@ typedef struct {
     int64_t class_id;
     uint64_t handle;  // Generation-checked handle of the Blood struct.
     uint64_t object_id;
-    uint8_t broken;   // A trap lost the struct.
 } gdblood_instance_t;
 
 typedef struct gdblood_frame {
@@ -3221,11 +3220,17 @@ typedef struct {
     char *parent;
     size_t parent_len;
     int64_t notification_member;  // 0 unless the class listens to `_notification`.
+    // Copies `edit` made of large states since `copies_since`, for a warning that comes once.
+    uint64_t copies_since;
+    uint64_t copies_ns;
+    uint32_t copies;
+    uint8_t copies_reported;
 } gdblood_class_t;
 
 typedef struct {
     uint64_t handle;
-    uint8_t freed;  // Godot freed the object while its state was out.
+    uint64_t object_id;
+    uint8_t in_place;
 } gdblood_held_t;
 
 static _Thread_local gdblood_frame_t *g_frame;
@@ -3234,15 +3239,8 @@ static _Thread_local size_t g_held_cap;
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
 static atomic_int_fast64_t g_live_instances;
 
-// States a trap lost. Their boxes stay checked out for good, which would otherwise look like
-// another thread using them.
-static atomic_flag g_lost_lock = ATOMIC_FLAG_INIT;
-static uint64_t *g_lost;
-static size_t g_lost_count;
-static size_t g_lost_cap;
-
 // The resources each Blood object keeps in its state, by the object's handle. Blood 0.0.19 has no
-// destructors, so the references live here: a trap that loses the state cannot lose them.
+// destructors, so the references live here, where a trap cannot lose them.
 typedef struct gdblood_kept {
     struct gdblood_kept *next;
     uint64_t handle;
@@ -3260,41 +3258,6 @@ static void gdblood_yield(void) {
 #else
     sched_yield();
 #endif
-}
-
-static void gdblood_lost_add(uint64_t handle) {
-    while (atomic_flag_test_and_set_explicit(&g_lost_lock, memory_order_acquire)) {
-        gdblood_yield();
-    }
-    if (g_lost_count == g_lost_cap) {
-        size_t cap = g_lost_cap ? g_lost_cap * 2 : 16;
-        uint64_t *grown = (uint64_t *)realloc(g_lost, cap * sizeof(*grown));
-        if (grown) {
-            g_lost = grown;
-            g_lost_cap = cap;
-        }
-    }
-    if (g_lost_count < g_lost_cap) {
-        g_lost[g_lost_count++] = handle;
-    }
-    atomic_flag_clear_explicit(&g_lost_lock, memory_order_release);
-}
-
-static uint8_t gdblood_lost_find(uint64_t handle, uint8_t forget) {
-    uint8_t found = 0;
-    while (atomic_flag_test_and_set_explicit(&g_lost_lock, memory_order_acquire)) {
-        gdblood_yield();
-    }
-    for (size_t i = 0; i < g_lost_count && !found; ++i) {
-        if (g_lost[i] == handle) {
-            found = 1;
-            if (forget) {
-                g_lost[i] = g_lost[--g_lost_count];
-            }
-        }
-    }
-    atomic_flag_clear_explicit(&g_lost_lock, memory_order_release);
-    return found;
 }
 
 static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
@@ -3385,15 +3348,16 @@ void gdblood_sys_state_release_dropped(void) {
 }
 
 // Reports `message` against "Class.member", asking Blood for the member's name.
-static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
-    if (!g_rt.print_error) {
+static void gdblood_print_in_frame(
+    GDExtensionInterfacePrintError print, const char *message, const gdblood_frame_t *frame) {
+    if (!print) {
         return;
     }
     const char *class_name =
         frame && frame->class_id > 0 && frame->class_id < GDBLOOD_MAX_CLASSES
         ? g_classes[frame->class_id].name : NULL;
     if (!class_name) {
-        g_rt.print_error(message, "gdblood extension", "gdblood", 0, 0);
+        print(message, "gdblood extension", "gdblood", 0, 0);
         return;
     }
     gdblood_frame_t asking = {0};
@@ -3405,8 +3369,12 @@ static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *
     }
     char function[2 * GDBLOOD_MAX_NAME_BYTES];
     snprintf(function, sizeof(function), asking.text ? "%s.%s" : "%s", class_name, asking.text);
-    g_rt.print_error(message, function, "gdblood", 0, 0);
+    print(message, function, "gdblood", 0, 0);
     free(asking.text);
+}
+
+static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
+    gdblood_print_in_frame(g_rt.print_error, message, frame);
 }
 
 // The same, against the Blood method that is running.
@@ -3416,14 +3384,66 @@ static void gdblood_report_in_caller(const char *message) {
 
 static void gdblood_report_engine_call_in_closure(void) {
     gdblood_report_in_caller(
-        "engine call inside `read` or `edit`: Godot may call this object back while its state is "
-        "out, and that call would fail. Return what you need from the closure and call the engine "
-        "after it.");
+        "engine call inside `edit`: Godot may call this object back before the edit is done, and "
+        "that call would fail. Return what you need from the closure and call the engine after it.");
 }
 
 // A typed GDScript variable trusts the declared type, so a call that failed half way must still
 // return a value of that type: zero, or empty.
 static void gdblood_return_zero(gdblood_frame_t *frame);
+
+// What a trap says in Godot's log. A trap that gdblood caused on purpose in a pure function, which
+// cannot call C, is a wrong index into an empty list: the index is the handle of a box with the text.
+// Blood does not always name the function, so every such index is tried. One that an author got wrong
+// is no box of that kind.
+static char *gdblood_trap_message(const gdblood_frame_t *frame) {
+    const char *text = frame->text ? frame->text : blood_last_trap_msg();
+    char *message = gdblood_dup_cstr((const uint8_t *)text, strlen(text));
+    const char *index = message && !frame->text && strstr(message, " out of bounds for len 0")
+        ? strstr(message, ": index ") : NULL;
+    if (index) {
+        gdblood_frame_t asking = {0};
+        asking.prev = g_frame;
+        g_frame = &asking;
+        gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, 0, strtoull(index + 8, NULL, 10));
+        g_frame = asking.prev;
+        if (asking.text) {
+            free(message);
+            message = asking.text;
+        }
+    }
+    return message;
+}
+
+// Ends the edit that a trap cut off, so that the object can be used again, and adds to `message`
+// what became of its values. Nothing is left to do for an object that was freed meanwhile.
+static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
+    void *object = gdblood_find_object(held.object_id);
+    gdblood_instance_t *instance = object
+        ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    if (!instance || instance->handle != held.handle) {
+        return message;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.prev = g_frame;
+    g_frame = &frame;
+    gdblood_dispatch(GDBLOOD_EVENT_RECOVER, instance->class_id, 0, held.handle);
+    g_frame = frame.prev;
+    const char *outcome = held.in_place
+        ? "The trap ended an `edit_in_place`, so all values of this object are back to their defaults: "
+        : "The trap ended an `edit`, so this object keeps the values from before it: ";
+    const char *name = g_classes[instance->class_id].name;
+    size_t size = (message ? strlen(message) : 0) + strlen(outcome) + strlen(name) + 32;
+    char *longer = (char *)malloc(size);
+    if (!longer) {
+        return message;
+    }
+    snprintf(longer, size, "%s\n%s%s#%lld", message ? message : "trap", outcome, name,
+        (long long)held.object_id);
+    free(message);
+    return longer;
+}
 
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
@@ -3441,19 +3461,13 @@ static int64_t gdblood_run_frame(
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         result = 0;
         g_freed_value = 0;
+        // Before Blood runs again, which replaces the message.
+        char *message = gdblood_trap_message(frame);
         while (g_held_count > g_held_base) {
-            uint64_t lost = g_held[--g_held_count].handle;
-            gdblood_lost_add(lost);
-            if (frame->instance && lost == handle) {
-                frame->instance->broken = 1;
-            }
+            message = gdblood_recover_edit(g_held[--g_held_count], message);
         }
         g_held_base = outer_base;
-        // Asking Blood for the member's name replaces the trap message.
-        const char *trap = blood_last_trap_msg();
-        char *message = frame->text ? NULL : gdblood_dup_cstr((const uint8_t *)trap, strlen(trap));
-        gdblood_report_in_frame(
-            frame->text ? frame->text : message ? message : "trap", frame);
+        gdblood_report_in_frame(message ? message : "trap", frame);
         free(message);
     }
     g_held_base = outer_base;
@@ -3519,7 +3533,6 @@ static void *gdblood_blood_create(int64_t class_id, uint8_t notify_postinitializ
     instance->class_id = class_id;
     instance->handle = (uint64_t)handle;
     instance->object_id = gdblood_id_of(object);
-    instance->broken = 0;
     atomic_fetch_add(&g_live_instances, 1);
     gdblood_sys_object_set_instance(object, (const uint8_t *)cls->name, cls->name_len, instance);
     // Lets gdblood_sys_object_state find the struct again. The record is freed with the object.
@@ -3550,7 +3563,6 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
-    gdblood_lost_find(instance->handle, 1);
     gdblood_kept_t *kept = gdblood_kept_find(instance->handle, 0, 1);
     if (kept) {
         gdblood_references_release(&kept->references);
@@ -3581,8 +3593,7 @@ static void gdblood_blood_call_virtual(
     void *member, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
     (void)name;
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    // The trap was reported when it happened; do not repeat it every frame.
-    if (!instance || instance->broken) {
+    if (!instance) {
         return;
     }
     gdblood_frame_t frame = {0};
@@ -3597,7 +3608,7 @@ static void gdblood_blood_call_virtual(
 static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
     (void)reversed;
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!instance || instance->broken) {
+    if (!instance) {
         return;
     }
     // Every object gets many of these, so a class that does not listen costs no Blood call.
@@ -3779,40 +3790,64 @@ void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len) {
     }
 }
 
-void gdblood_sys_state_hold(uint64_t handle) {
+void gdblood_sys_state_hold(uint64_t handle, uint64_t object_id, uint8_t in_place) {
     if (g_held_count == g_held_cap) {
         size_t cap = g_held_cap ? g_held_cap * 2 : 16;
         gdblood_held_t *grown = (gdblood_held_t *)realloc(g_held, cap * sizeof(*grown));
         if (!grown) {
-            abort();  // Forgetting a held state could free it while it is in use.
+            abort();  // A trap would leave a forgotten object closed for good.
         }
         g_held = grown;
         g_held_cap = cap;
     }
-    g_held[g_held_count++] = (gdblood_held_t){handle, 0};
+    g_held[g_held_count++] = (gdblood_held_t){handle, object_id, in_place};
 }
 
-uint8_t gdblood_sys_state_release(void) {
-    return g_held_count > 0 ? g_held[--g_held_count].freed : 0;
+void gdblood_sys_state_release(void) {
+    if (g_held_count > 0) {
+        --g_held_count;
+    }
 }
 
-int32_t gdblood_sys_state_conflict(uint64_t handle) {
-    for (size_t i = g_held_count; i > 0; --i) {
-        if (g_held[i - 1].handle == handle) {
-            if (g_frame && g_frame->event == GDBLOOD_EVENT_FREE) {
-                g_held[i - 1].freed = 1;
-            }
-            return GDBLOOD_STATE_HELD_HERE;
+void gdblood_sys_state_copied(
+    const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns) {
+    static atomic_flag lock = ATOMIC_FLAG_INIT;
+    gdblood_class_t *cls = NULL;
+    for (int i = 1; i < GDBLOOD_MAX_CLASSES && !cls; ++i) {
+        if (g_classes[i].name && g_classes[i].name_len == class_len &&
+            memcmp(g_classes[i].name, class_name, class_len) == 0) {
+            cls = &g_classes[i];
         }
     }
-    if (gdblood_lost_find(handle, 0)) {
-        if (g_frame && g_frame->instance && g_frame->instance->handle == handle) {
-            g_frame->instance->broken = 1;
-        }
-        return GDBLOOD_STATE_LOST;
+    if (!cls) {
+        return;
     }
-    gdblood_yield();
-    return GDBLOOD_STATE_HELD_ELSEWHERE;
+    while (atomic_flag_test_and_set_explicit(&lock, memory_order_acquire)) {
+        gdblood_yield();
+    }
+    if (now_ns - cls->copies_since > 1000000000u) {
+        cls->copies_since = now_ns;
+        cls->copies_ns = 0;
+        cls->copies = 0;
+    }
+    cls->copies_ns += spent_ns;
+    cls->copies += 1;
+    uint32_t copies = cls->copies;
+    uint64_t total_ns = cls->copies_ns;
+    // A few long copies are one busy moment of the machine, or a click that nobody will notice.
+    uint8_t reports = !cls->copies_reported && copies >= 20 && total_ns >= 10000000u;
+    cls->copies_reported |= reports;
+    atomic_flag_clear_explicit(&lock, memory_order_release);
+    if (reports) {
+        char text[GDBLOOD_MAX_NAME_BYTES + 384];
+        snprintf(text, sizeof(text),
+            "`edit` copied the state of `%.*s` %u times within a second, which took %llu ms. For one "
+            "field use its own method, such as `me.push_rows(row)`. For many changes, put the loop inside "
+            "one `edit`, or use `edit_in_place`. This is said once for each class.",
+            (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES),
+            (const char *)class_name, copies, (unsigned long long)(total_ns / 1000000u));
+        gdblood_print_in_frame(g_rt.print_warning, text, g_frame);
+    }
 }
 
 // Takes over one reference to a RefCounted object and gives it back when the callback returns, by

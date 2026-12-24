@@ -34,8 +34,8 @@ if ! command -v "$BLOOD" >/dev/null 2>&1 && [[ -x "$HOME/.blood/bin/blood" ]]; t
 fi
 
 export BLOOD
-# Blood can load this workspace once its games have their lists.
-./gdblood lists
+# Blood can load this workspace once its games have their generated files.
+./gdblood generate
 
 echo "[4/7] Check generated bindings for drift, and codegen against every supported Godot API"
 "$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated

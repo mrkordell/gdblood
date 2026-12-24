@@ -1,0 +1,149 @@
+/// What the methods that the `gdblood` command writes for each field call.
+///
+/// Blood finds a method such as `me.clicks()` for one class among many only if it belongs to a trait,
+/// and trait functions cannot use the engine. So a mistake ends the callback with a trap whose message
+/// says what was wrong, and a change of a field that may hold a resource, which has to be kept alive,
+/// is a function of the class instead.
+///
+/// `key` is a constant in the written file, because working it out takes longer than all the rest.
+/// `field` is `ClickCounter.clicks`, for the message.
+namespace gdblood
+
+/// The state, still in its open box. Between opening and closing nothing may trap, so what can go on
+/// for long or trap uses `share_to_read` instead.
+pub linear struct OpenedState<T> {
+    pub state: Shared<T>
+    priv lease: std.hot.BoxLease<StateCell<T>>
+    priv editor: u64
+}
+
+pub fn open_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    key: std.hot.BoxKey<StateCell<T>>,
+    field: str,
+) -> OpenedState<T> {
+    let wait = ThreadWait {}
+    loop {
+        match open_cell<T>(me.handle, key) {
+            .None => trap_with(gone_text(me.object, field))
+            .Some(opened) => {
+                let (lease, cell) = move opened
+                let StateCell { state, editor } = move cell
+                let is_own_edit = editor != 0 && editor == std.perf.thread_id()
+                match move state {
+                    .Some(shared) => {
+                        if !is_own_edit { return OpenedState { state: move shared, lease: move lease, editor } }
+                        std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move shared), editor })
+                    }
+                    .None => std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .None, editor })
+                }
+                if is_own_edit { trap_with(editing_text(field)) }
+                wait.pause(field)
+            }
+        }
+    }
+}
+
+pub fn close_unchanged<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) {
+    let OpenedState { state, lease, editor } = move opened
+    std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move state), editor })
+}
+
+/// A reference to the state, to read after its box is closed again.
+pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    key: std.hot.BoxKey<StateCell<T>>,
+    field: str,
+) -> Shared<T> {
+    let opened = open_to_read<T>(me, key, field)
+    let state = Shared.share(opened.state)
+    close_unchanged<T>(move opened)
+    state
+}
+
+/// The state itself, out of its box until `close_changed` or `close_kept`. Nothing in between may
+/// trap.
+pub fn open_to_change<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    key: std.hot.BoxKey<StateCell<T>>,
+    field: str,
+) -> (std.hot.BoxLease<StateCell<T>>, T) {
+    let wait = ThreadWait {}
+    loop {
+        let OpenedState { state, lease, editor } = open_to_read<T>(me, key, field)
+        if editor == 0 { return (move lease, own_state<T>(move state)) }
+        // Another thread's `edit` would undo this change when it ends.
+        std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move state), editor })
+        wait.pause(field)
+    }
+}
+
+pub fn close_changed<T: Class + std.Storable + std.Portable + std.Shareable>(
+    move lease: std.hot.BoxLease<StateCell<T>>,
+    move state: T,
+) {
+    std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(Shared.new(move state)) })
+}
+
+/// `close_changed` for a field that may hold a resource, which the object then keeps alive.
+pub fn close_kept<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    move lease: std.hot.BoxLease<StateCell<T>>,
+    move state: T,
+) needs { Godot } {
+    close_cell<T>(me.handle, move lease, StateCell { state: .None }, move state, false)
+}
+
+priv fn editing_text(field: str) -> str { "`$field`: $EDIT_IS_RUNNING" }
+
+/// The element at `index`, or a trap that says why there is none.
+pub fn element<E: std.Clone>(list: Vec<E>, index: u64, field: str) -> E {
+    if index >= list.len() { trap_with("index $index is outside `$field`, which has ${list.len()}") }
+    list[index].clone()
+}
+
+/// Ends the callback when `change_element` could not change anything.
+pub fn check_element(outside: Option<u64>, index: u64, field: str) {
+    if outside is .Some(length) { trap_with("index $index is outside `$field`, which has $length") }
+}
+
+/// Returns the length of the list if it has no element at `index`.
+pub fn change_element<E>(mut list: Vec<E>, index: u64, move value: E) -> Option<u64> {
+    if index >= list.len() { return .Some(list.len()) }
+    list[index] = move value
+    .None
+}
+
+/// Changes a number, or returns false because the new value does not fit.
+pub fn store_sum<N, E>(mut number: N, move sum: Result<N, E>) -> bool {
+    let .Ok(value) = move sum else { return false }
+    number = move value
+    true
+}
+
+/// Ends the callback when `store_sum` could not change the number.
+pub fn check_sum(fits: bool, field: str) {
+    if !fits { trap_with("adding to `$field` gives more than its type can hold") }
+}
+
+/// Why a pure function ended the callback, on its way to Godot's log.
+priv struct TrapReason { text: str }
+
+/// Ends the callback with a trap, for which Godot logs `problem`. Works where `stop` cannot, which
+/// needs the engine: the trap's own message can hold no text, only the numbers of a wrong index. So
+/// the text goes in a box, the index is the box's handle, and the C layer asks for it with `Explain`.
+priv fn trap_with(problem: str) {
+    let reason = TrapReason { text: problem.clone() }
+    let nothing: Vec<u8> = []
+    match std.hot.try_box_new_shared_with_key<TrapReason>(move reason, std.hot.box_key<TrapReason>()) {
+        .Ok(handle) => assert nothing[handle] == 0
+        .Err(_) => assert false
+    }
+}
+
+priv fn explain_trap(handle: u64) needs { Godot } {
+    let .Claimed(ticket) = std.hot.try_box_ticket<TrapReason>(handle, std.hot.box_key<TrapReason>()) else { return }
+    let (lease, reason) = std.hot.box_open<TrapReason>(move ticket)
+    std.hot.box_retire<TrapReason>(move lease)
+    explain(reason.text)
+}

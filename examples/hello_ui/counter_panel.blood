@@ -27,7 +27,7 @@ pub struct CounterPanel {
 
 /// @method
 pub fn CounterPanel.get_count(me: gdblood.Instance<CounterPanel>) -> i64 needs { gdblood.Godot } {
-    me.read() { s => s.count }
+    me.count()
 }
 
 pub fn clamp_count(count: i64) -> i64 {
@@ -64,7 +64,7 @@ priv fn style_button(button: gdblood.Button) needs { gdblood.Godot } {
 ///
 /// @override
 pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
-    let panel = me.read() { s => s.node }
+    let panel = me.node()
     panel.add_theme_stylebox_override("panel", flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0))
 
     let column = gdblood.VBoxContainer.new()
@@ -79,7 +79,7 @@ pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.G
     column.add_child(title)
 
     let meter = gdblood.Instance.new<CounterMeter>()
-    let bar = meter.read() { s => s.node }
+    let bar = meter.node()
     bar.set_name("Meter")
     column.add_child(bar)
 
@@ -99,7 +99,8 @@ pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.G
     count_label.set_v_size_flags(gdblood.CONTROL_SIZE_SHRINK_CENTER)
     row.add_child(count_label)
 
-    me.edit() { mut s => s.count_label = count_label; s.meter = bar }
+    me.set_count_label(count_label)
+    me.set_meter(bar)
 
     button.on_pressed(me, CounterPanel.ADD_ONE)
     meter.on(me, CounterPanel.COUNT_PICKED)
@@ -108,7 +109,7 @@ pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.G
 
 /// @handler
 pub fn CounterPanel.add_one(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
-    CounterPanel.set_count(me, me.read() { s => s.count } + 1)
+    CounterPanel.set_count(me, me.count() + 1)
 }
 
 /// @handler
@@ -134,11 +135,12 @@ priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
 /// @method
 pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
     let count = clamp_count(requested)
-    let (label, meter) = me.edit() { mut s => s.count = count; (s.count_label, s.meter) }
+    me.edit() { mut s => s.count = count }
+    let label = me.count_label()
     // Both are missing until the panel is ready.
     if !label.is_null() {
         label.set_text("${count} of ${COUNT_LIMIT}")
-        glide_fill(meter, count.to_f64())
+        glide_fill(me.meter(), count.to_f64())
     }
     me.emit(CounterPanel.CountChanged { count })
 }

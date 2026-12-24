@@ -17,8 +17,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
-  `gdblood_lists/`, which is never committed. A workspace of its own: run `blood check` and `blood test
-  --release` in its folder.
+  `gdblood_generated/`, the lists of members and the methods for fields, which is never committed. A
+  workspace of its own: run `blood check` and `blood test --release` in its folder.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and `ScoreBoard` (`Node`), headless verifier
   `godot_project/main_verifier.gd`, and leak test `godot_project/create_free_test.gd`.
@@ -57,7 +57,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/check_invariants.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
-   - `./gdblood lists`, without which Blood cannot load this workspace
+   - `./gdblood generate`, without which Blood cannot load this workspace
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
    - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a

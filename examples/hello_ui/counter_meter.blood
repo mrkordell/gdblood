@@ -21,12 +21,12 @@ pub struct CounterMeter {
 
 /// @property range 0,10,0.1
 pub fn CounterMeter.get_fill(me: gdblood.Instance<CounterMeter>) -> f64 needs { gdblood.Godot } {
-    me.read() { s => s.fill }
+    me.fill()
 }
 
 /// @method
 pub fn CounterMeter.get_draw_count(me: gdblood.Instance<CounterMeter>) -> i64 needs { gdblood.Godot } {
-    me.read() { s => s.draw_count }
+    me.draw_count()
 }
 
 /// Rectangle of one of the `COUNT_LIMIT` segments in a bar of the given size.
@@ -45,8 +45,8 @@ pub fn count_at(x: f32, width: f32) -> i64 {
 }
 
 pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
-    let control = me.edit() { mut s => s.fill = fill; s.node }
-    control.queue_redraw()
+    me.edit() { mut s => s.fill = fill }
+    me.node().queue_redraw()
 }
 
 /// @override
@@ -58,8 +58,9 @@ pub fn CounterMeter._get_minimum_size(_me: gdblood.Instance<CounterMeter>) -> gd
 ///
 /// @override
 pub fn CounterMeter._draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
-    let (control, exact_fill) = me.edit() { mut s => s.draw_count += 1; (s.node, s.fill) }
-    let fill = exact_fill.to_f32()
+    me.add_draw_count(1)
+    let control = me.node()
+    let fill = me.fill().to_f32()
     let size = control.get_size()
 
     let .Some(owned_font) = control.get_theme_default_font() else {
@@ -104,7 +105,7 @@ pub fn CounterMeter._gui_input(
     if !event.is_pressed() || click.get_button_index() != gdblood.MOUSE_BUTTON_LEFT {
         return
     }
-    let control = me.read() { s => s.node }
+    let control = me.node()
     let position = click.get_position()
     control.accept_event()
     me.emit(CounterMeter.CountPicked { count: count_at(position.x, control.get_size().x) })

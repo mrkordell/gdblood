@@ -59,7 +59,7 @@ error in the log:
 - a button setting itself pressed with `_toggled` overridden
 
 Only `queue_redraw` was safe, because Godot draws later. Now a method receives
-`me: gdblood.Instance<T>`, and the state is out only inside `me.read() { s => .. }` or
+`me: gdblood.Instance<T>` and reaches the state through it, with `me.read() { s => .. }` and
 `me.edit() { mut s => .. }`. All of the cases above work, and signals are delivered at once, as in
 GDScript and C#.
 
@@ -72,8 +72,30 @@ The alternatives:
   changes the order of events without saying so.
 - **A box for each field.** Boxes are limited to 65,535, so this runs out quickly.
 
-The cost is that engine objects kept in the state are copied out first:
-`let (slider, level) = me.read() { s => (s.slider, s.level) }`.
+The cost is that an engine object is copied out of an `edit` before it is called:
+`let (slider, level) = me.edit() { mut s => s.level += 1.0; (s.slider, s.level) }`.
+
+## What a trap leaves behind
+
+A trap skips all cleanup, so what a closure had taken out of the box is gone. Two ways to keep the
+object usable were compared:
+
+- **Go back to the default values.** It costs nothing, but a player loses what the object had, for one
+  bad index.
+- **Go back to the values from before the `edit`.** The old bytes have been overwritten when the trap
+  happens, so this needs a copy up front.
+
+`edit` does the second, `read` never needs a copy, and `edit_in_place` does the first, for a
+state that is large and changes often. Methods for single fields, such as `me.set_clicks(1)`, need neither: no
+code of the author runs while they change the state. Time for one access inside a method, best of 25
+rounds on a busy machine:
+
+| State | `me.clicks()` | `me.set_clicks(1)` | `read` | `edit` | `edit_in_place` |
+|---|---|---|---|---|---|
+| Before, for any size | | | 75 ns | 80 ns | |
+| A few fields | 10 ns | 26 ns | 55 ns | 125 ns | 100 ns |
+| 2,000 rows with short names | 10 ns | 26 ns | 55 ns | 6.4 µs | 100 ns |
+| 2,000 rows with long names | 10 ns | 28 ns | 55 ns | 80 to 100 µs | 100 ns |
 
 ## Overriding Godot's methods
 
@@ -106,7 +128,7 @@ takes, so the generated connectors know nothing about values. See
 `Object.connect` still takes names. It reports a method that does not exist at once, with the class
 and the signal.
 
-## Why the lists are written by a command
+## Why a command writes the lists and the field methods
 
 Blood traits must be pure, so a trait method cannot call the engine, and a deriver only sees the
 struct, not the functions written for it:
@@ -119,22 +141,35 @@ Lists kept by hand went wrong without an error: a class or method left out compi
 game. So a build has a step before Blood's, which reads the markers and writes the lists. It can go when a
 deriver can see functions.
 
+A derive cannot write the methods for fields either. It may only add items with fixed
+names, and in a workspace of 60 classes that alone made an edit inside a function take 6 seconds in place
+of 1.5. The command writes ordinary source instead. Methods nobody calls cost nothing.
+
+Processor time to build that workspace, with 15 fields in each class, after one edit:
+
+| | Inside a function | A new field |
+|---|---|---|
+| Before both | 1.9 s | 9.4 s |
+| With an `edit` that can be undone | 2.3 s | 10.4 s |
+| With field methods too | 2.5 s | 11.4 s |
+
 ## Rules an author will meet
 
-- **No engine calls inside `read` or `edit`.** Blood cannot refuse this at compile time, so gdblood
+- **No engine calls inside `edit`.** Blood cannot refuse this at compile time, so gdblood
   reports it every time it happens, naming the class and method, whether or not Godot called back.
-  The engine call still runs. A call back into the object fails with its own error.
+  The engine call still runs. A call back into the object fails with its own error. Inside `read` engine
+  calls are fine: it keeps the values it began with, whatever a call back changes.
 - **A trap ends one call, not the game.** Godot logs the Blood file and line, and the call returns
-  zero. A trap inside `edit` or `read` also loses that object's state: later uses of it say so.
-  Freeing it still works, but the memory the state owned is lost, and so is the object's place in the
-  limit below. Running out of stack is not a trap: endless recursion ends the game.
+  zero. The object works on. If the trap was inside `edit`, it keeps the values from before that `edit`;
+  inside `edit_in_place`, all its values go back to their defaults, engine handles too. The log says
+  which, with the object's class and id. The memory the closure was using is lost. Running out of stack is not a trap: endless recursion ends the game.
 - **Using a Blood object after it was freed**, `me` included, logs the class and the running method.
   The closure then gets a blank state, so the caller receives the class's defaults and carries on, as
   after a call on a freed engine object. Ask with `is_alive()`.
 - **A call from one Blood object to another belongs to the callback that makes it.** A failed assert
   in the callee ends both.
 - **Threads** take turns on one object. Do not open one object's `edit` inside another's if two
-  threads might do it in opposite order.
+  threads might do it in opposite order. One of the calls then ends with an error after five seconds.
 - **65,535 live objects per extension**, a `std.hot` limit. Creating one more logs an error and
   returns null. Keep bullets and particles as plain data inside one object.
 - **Every field needs a default**, because Godot creates objects with no arguments.
@@ -154,9 +189,10 @@ deriver can see functions.
   Ask with `is_alive()`. A call with a freed object as an argument is not made either. A signal is
   still sent, with null in its place. As in GDScript, nothing protects a call from another thread that
   frees the object at that moment: Godot can crash.
+- **A field method on a freed object ends the call** with an error, as in GDScript. `read` and `edit` carry on
+  with a blank state.
 - **A resource kept in the state stays alive**, also inside an `Option`, `Vec`, `Map` value, `Variant`
-  or a struct or enum of your own. It is let go when the field changes, when the object is freed, and
-  after a trap once the object is freed. Two objects that keep each other are never freed, as in
+  or a struct or enum of your own. It is let go when the field changes and when the object is freed. Two objects that keep each other are never freed, as in
   GDScript: keep `get_instance_id()` on one side. A type the derive cannot look into, such as a tuple
   with a resource in it, is a compile error.
 - **To keep or return a resource you just made**, call `until_return()` on it:
@@ -184,7 +220,8 @@ Looking an object up by its id makes a short engine call about a tenth slower: 2
 40 to 90 ns, with both versions taking turns in one process. After `edit` and after a property is set,
 the state is searched for resources, so a large list costs time there if its type can hold objects:
 0.3 to 0.4 µs for 1,000 nodes and 1.5 to 2.4 µs for 1,000 `Variant`s. Lists of numbers, text or plain
-structs cost nothing extra, and neither does `read`.
+structs cost nothing extra, and neither does `read`. The copy that `edit` makes is listed under
+[What a trap leaves behind](#what-a-trap-leaves-behind).
 
 ## Fixed on the way
 

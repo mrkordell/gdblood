@@ -1,0 +1,320 @@
+namespace gdblood_cli
+
+/// The constant that the methods for a class's fields share.
+pub const STATE_CONSTANT: str = "GODOT_STATE"
+
+priv const RENAME_FIELD: str = "Rename the field, or make it `priv` and use it in `read` and `edit`."
+
+/// What `me` offers for one field.
+pub struct FieldOffer {
+    pub name: str
+    pub is_private: bool = false
+    /// Names of the methods and functions written for it.
+    pub methods: Vec<str> = []
+    /// The author's own function that changes the field, which is why there is no other.
+    pub own_function: str = ""
+}
+
+/// What an object of a class can be asked for.
+pub struct ClassOffer {
+    /// With its namespace: `my_game.ClickCounter`.
+    pub path: str
+    pub name: str
+    pub fields: Vec<FieldOffer> = []
+    /// The author's functions of the class that receive the object.
+    pub functions: Vec<str> = []
+}
+
+/// A line to write, and the field it is for.
+priv struct FieldLine {
+    text: str
+    line: u64
+    field: str
+}
+
+/// The methods of one class while they are being written.
+priv struct FieldMethods {
+    class: TypeDeclaration
+    /// `gdblood.Instance<ClickCounter>`
+    me: str
+    signatures: Vec<FieldLine> = []
+    bodies: Vec<FieldLine> = []
+    /// Functions of the class itself, for changes the engine has to know about.
+    functions: Vec<FieldLine> = []
+    /// The field each method belongs to.
+    taken: Map<str, str> = Map.new()
+}
+
+/// One method, not yet written.
+priv struct FieldMethod {
+    name: str
+    /// They begin with a comma.
+    parameters: str = ""
+    /// Begins with an arrow.
+    result: str = ""
+    body: Vec<str>
+    /// A function of the class with the engine at hand, not a method of `me`.
+    is_function: bool = false
+}
+
+/// The trait with the methods for a class's fields: `ClickCounterFields`, or `Ledger_PageFields` for
+/// `Ledger.Page`. Blood 0.0.19 refuses two traits called `ClickCounter.Fields` even when their namespaces
+/// differ.
+pub fn fields_trait(class_name: str) -> str { "${class_name.replace(".", "_")}Fields" }
+
+/// Writes one file with the methods for fields for each package and namespace that has classes.
+///
+/// A derive cannot do this. It may only add items whose names are fixed, and Blood reads the whole
+/// workspace again after every edit of a file whose derive adds any.
+pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let functions = source.functions_of_classes(classes)
+    let current = ""
+    for i in source.order_classes(classes) {
+        let class = source.declared.types[classes[i].class]
+        let package = source.files[class.file].package
+        let place = "$package ${class.namespace_name}"
+        if place != current {
+            current = place
+            plan.files.push(begin_file(package, "${class.namespace_name}_fields.blood", class.namespace_name))
+        }
+        let m = FieldMethods { class: class.clone(), me: "gdblood.Instance<${class.name}>" }
+        let offer = ClassOffer { path: full_name(class.namespace_name, class.name), name: class.name.clone(), functions: functions[i].clone() }
+        for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
+        plan.offers.push(offer)
+        let last = plan.files.len() - 1
+        m.write(source.files[class.file].path, mut plan.files[last])
+    }
+}
+
+/// The names of the author's functions of each class that receive the object.
+pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> Vec<Vec<str>> {
+    let found: Vec<Vec<str>> = []
+    for _class in classes { found.push([]) }
+    for function in source.declared.functions {
+        let c = source.class_of(function, classes) ?? continue
+        if source.receives_object(function, classes[c].class) { found[c].push(function.name.clone()) }
+    }
+    found
+}
+
+priv fn FieldMethods.write(m: FieldMethods, path: str, mut file: GeneratedFile) {
+    let name = m.class.name.clone()
+    file.push_line("")
+    file.push_line("priv const $name.$STATE_CONSTANT: std.hot.BoxKey<gdblood.StateCell<$name>> = gdblood.state_key<$name>()")
+    file.push_line("")
+    file.push_line("/// Reads and changes the fields of `$name`: `me.${m.signatures[0].field}()`.")
+    file.push_line("pub trait ${fields_trait(name)} {")
+    m.write_lines(m.signatures, path, mut file)
+    file.push_line("}")
+    file.push_line("")
+    file.push_line("impl ${fields_trait(name)} for ${m.me} {")
+    m.write_lines(m.bodies, path, mut file)
+    file.push_line("}")
+    m.write_lines(m.functions, path, mut file)
+}
+
+priv fn FieldMethods.write_lines(m: FieldMethods, lines: Vec<FieldLine>, path: str, mut file: GeneratedFile) {
+    for line in lines {
+        file.push_line(line.text)
+        file.sources.push(GeneratedLine {
+            number: file.line_count
+            path: path.clone()
+            line: line.line
+            meaning: "the field `${m.class.name}.${line.field}`: there can be no methods for it as it is. Make it `priv` and use it in `read` and `edit`"
+        })
+    }
+}
+
+/// Writes the methods for one field, or reports why there can be none.
+pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, mut plan: GeneratedPlan) -> FieldOffer {
+    let plain = plain_name(field.name)
+    let offer = FieldOffer { name: plain.clone(), is_private: field.is_private }
+    if field.is_private { return offer }
+    let methods = source.reading_methods(m.class, field)
+    let changes = source.changing_methods(m.class, field, m.me)
+    for change in changes { if functions.contains(change.name) { offer.own_function = change.name.clone() } }
+    // Two ways to change a field, one of which skips what the author's own function does besides, would
+    // look almost the same: `Meter.set_fill(me, 1.0)` and `me.set_fill(1.0)`.
+    if offer.own_function == "" { for change in changes { methods.push(change.clone()) } }
+
+    let file = source.files[m.class.file]
+    for method in methods {
+        let name = plain_name(method.name)
+        let reason = if method.is_function {
+            ""
+        } else if name == "clone" || name == "copy" {
+            "Blood keeps the name `$name` for itself, so there can be no `me.$name()`"
+        } else if source.bindings.has_instance_member(name) {
+            "every object has a `me.$name` already, so there can be none for this field"
+        } else if m.taken.lookup(name) is .Some(other) {
+            "the fields `$other` and `$plain` would both get the method `$name`"
+        } else {
+            ""
+        }
+        // One is enough for a field: the way out is the same.
+        if reason != "" {
+            plan.report(file, field.line, "$reason. $RENAME_FIELD")
+            continue
+        }
+        m.taken.insert(name.clone(), plain.clone())
+        m.add(method, field.line, plain)
+        offer.methods.push(name)
+    }
+    offer
+}
+
+priv fn FieldMethods.add(mut m: FieldMethods, method: FieldMethod, line: u64, field: str) {
+    let lines: Vec<str> = []
+    if method.is_function {
+        lines.push("")
+        lines.push("/// Changes `$field`. The object keeps the resources in it alive, so this is no method of `me`.")
+        lines.push("pub fn ${m.class.name}.${method.name}(me: ${m.me}${method.parameters}) needs { gdblood.Godot } {")
+        for text in method.body { lines.push("    $text") }
+        lines.push("}")
+        for text in lines { m.functions.push(FieldLine { text: text.clone(), line, field: field.clone() }) }
+        return
+    }
+    m.signatures.push(FieldLine { text: "    fn ${method.name}(me: Self${method.parameters})${method.result}", line, field: field.clone() })
+    lines.push("    fn ${method.name}(me: ${m.me}${method.parameters})${method.result} {")
+    for text in method.body { lines.push("        $text") }
+    lines.push("    }")
+    for text in lines { m.bodies.push(FieldLine { text: text.clone(), line, field: field.clone() }) }
+}
+
+/// The first lines of a method: what it opens, and the name an error gives.
+priv fn opening(class: TypeDeclaration, field: FieldDeclaration, call: str) -> str {
+    "gdblood.$call(me, ${class.name}.$STATE_CONSTANT, ${label_of(class, field)})"
+}
+
+priv fn label_of(class: TypeDeclaration, field: FieldDeclaration) -> str { "\"${class.name}.${plain_name(field.name)}\"" }
+
+/// The body of a method that returns `value`, worked out from the state `s`.
+priv fn reading(class: TypeDeclaration, field: FieldDeclaration, value: str) -> Vec<str> {
+    [
+        "let opened = ${opening(class, field, "open_to_read")}"
+        "let value = Shared.with(opened.state) { s => $value }"
+        "gdblood.close_unchanged(move opened)"
+        "value"
+    ]
+}
+
+/// `reading` for a value that takes long to copy, or that may not be there.
+priv fn reading_shared(class: TypeDeclaration, field: FieldDeclaration, value: str) -> Vec<str> {
+    [
+        "let state = ${opening(class, field, "share_to_read")}"
+        "let value = Shared.with(state) { s => $value }"
+        "Shared.release(move state)"
+        "value"
+    ]
+}
+
+/// The body of a method that changes the state `s` with `steps`, which must not trap. It has no result:
+/// Blood refuses a function without one that ends in `me.add_clicks(1)` if that has one.
+priv fn changing(class: TypeDeclaration, field: FieldDeclaration, steps: Vec<str>, check: str) -> Vec<str> {
+    let lines: Vec<str> = ["let (lease, s) = ${opening(class, field, "open_to_change")}"]
+    for step in steps { lines.push(step.clone()) }
+    lines.push("gdblood.close_changed(move lease, move s)")
+    if check != "" { lines.push(check.clone()) }
+    lines
+}
+
+/// A parameter called `name`, and what to write to keep its value.
+pub fn Source.taken_value(source: Source, namespace_name: str, name: str, type_text: str) -> (str, str) {
+    if type_text == "str" { return ("$name: str", "$name.clone()") }
+    if source.is_copied(namespace_name, type_text) { return ("$name: $type_text", name.clone()) }
+    ("move $name: $type_text", "move $name")
+}
+
+pub fn Source.reading_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration) -> Vec<FieldMethod> {
+    let name = field.name.clone()
+    // `r#type` is only a keyword on its own.
+    let plain = plain_name(name)
+    let kind = field.type_text.clone()
+    let methods: Vec<FieldMethod> = []
+    if source.is_small(class.namespace_name, kind) {
+        let value = if source.is_copied(class.namespace_name, kind) { "s.$name" } else { "s.$name.clone()" }
+        methods.push(FieldMethod { name: name.clone(), result: " -> $kind", body: reading(class, field, value) })
+    } else {
+        methods.push(FieldMethod { name: "${plain}_copy", result: " -> $kind", body: reading_shared(class, field, "s.$name.clone()") })
+    }
+    let list = type_arguments(kind, "Vec")
+    let map = type_arguments(kind, "Map")
+    if list is .Some(_) || map is .Some(_) || type_arguments(kind, "Set") is .Some(_) {
+        methods.push(FieldMethod { name: "${plain}_len", result: " -> u64", body: reading(class, field, "s.$name.len()") })
+    }
+    if list is .Some(inner) {
+        let value = "gdblood.element(s.$name, index, ${label_of(class, field)})"
+        methods.push(FieldMethod { name: "${plain}_at", parameters: ", index: u64", result: " -> ${inner[0]}", body: reading_shared(class, field, value) })
+    }
+    if map is .Some(inner) {
+        let result = " -> Option<${inner[1]}>"
+        methods.push(FieldMethod { name: "${plain}_lookup", parameters: ", key: ${inner[0]}", result, body: reading_shared(class, field, "s.$name.lookup(key)") })
+    }
+    methods
+}
+
+pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration, me: str) -> Vec<FieldMethod> {
+    let name = field.name.clone()
+    let plain = plain_name(name)
+    let kind = field.type_text.clone()
+    let home = class.namespace_name.clone()
+    // An object cannot change which engine object it is.
+    if name == "node" { return [] }
+    let (parameter, value) = source.taken_value(home, "value", kind)
+    if source.may_hold_resource(home, kind) {
+        let body: Vec<str> = [
+            "let (lease, s) = ${opening(class, field, "open_to_change")}"
+            "s.$name = $value"
+            "gdblood.close_kept(me, move lease, move s)"
+        ]
+        return [FieldMethod { name: "keep_$plain", parameters: ", $parameter", body, is_function: true }]
+    }
+    let methods: Vec<FieldMethod> = [
+        FieldMethod { name: "set_$plain", parameters: ", $parameter", body: changing(class, field, ["s.$name = $value"], "") }
+    ]
+    if is_number(kind) {
+        let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, value)" } else { ".Ok(s.$name + value)" }
+        let types = if is_integer(kind) { "" } else { "<$kind, std.Overflow>" }
+        let body = changing(class, field, ["let fits = gdblood.store_sum$types(mut s.$name, $sum)"], "gdblood.check_sum(fits, ${label_of(class, field)})")
+        methods.push(FieldMethod { name: "add_$plain", parameters: ", value: $kind", body })
+    }
+    if kind == "bool" {
+        let body = changing(class, field, ["s.$name = !s.$name"], "")
+        methods.push(FieldMethod { name: "toggle_$plain", body })
+    }
+    if type_arguments(kind, "Vec") is .Some(inner) {
+        let (parameter, value) = source.taken_value(home, "value", inner[0])
+        methods.push(FieldMethod { name: "push_$plain", parameters: ", $parameter", body: changing(class, field, ["s.$name.push($value)"], "") })
+        let step = "let outside = gdblood.change_element(mut s.$name, index, $value)"
+        let body = changing(class, field, [step], "gdblood.check_element(outside, index, ${label_of(class, field)})")
+        methods.push(FieldMethod { name: "set_${plain}_at", parameters: ", index: u64, $parameter", body })
+    }
+    if type_arguments(kind, "Map") is .Some(inner) {
+        // An author's own `Hash` could trap while the state is open.
+        if !source.is_hashed_by_author(home, inner[0]) {
+            let (key_parameter, key) = source.taken_value(home, "key", inner[0])
+            let (parameter, value) = source.taken_value(home, "value", inner[1])
+            let body = changing(class, field, ["s.$name.insert($key, $value)"], "")
+            methods.push(FieldMethod { name: "insert_$plain", parameters: ", $key_parameter, $parameter", body })
+        }
+    }
+    methods
+}
+
+/// What to do about `me.<missing>()`, which Blood does not find on an object of the class.
+pub fn ClassOffer.explain_missing(offer: ClassOffer, missing: str) -> Option<str> {
+    if offer.functions.contains(missing) {
+        return .Some("`$missing` is a function of the class: write `${offer.name}.$missing(me, ..)`, with the object in place of `me`")
+    }
+    for field in offer.fields {
+        let name = field.name.clone()
+        let is_about = missing == name || missing.ends_with("_$name") || missing.starts_with("${name}_") || missing == "set_${name}_at"
+        if !is_about { continue }
+        if field.is_private { return .Some("the field `$name` is `priv`, so it has no methods. Use it in `read` and `edit`.") }
+        let ways: Vec<str> = []
+        for method in field.methods { ways.push(if method.starts_with("keep_") { "`${offer.name}.$method(me, ..)`" } else { "`me.$method(..)`" }) }
+        if field.own_function != "" { ways.push("your own `${offer.name}.${field.own_function}(me, ..)`") }
+        return .Some("for the field `$name` there is ${std.text.join(ways, ", ")}; and `read` and `edit` for everything else")
+    }
+    .None
+}

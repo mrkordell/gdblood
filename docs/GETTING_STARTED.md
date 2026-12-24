@@ -24,7 +24,7 @@ The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PA
 | | |
 |---|---|
 | `my_game/click_counter.blood` | A class: its state and its functions |
-| `my_game/gdblood_lists/` | Written by every build. Do not edit or commit it |
+| `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
 | `gdblood/` | A copy of gdblood |
 
@@ -62,15 +62,15 @@ A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { 
 pub struct ClickCounter.Counted { pub count: i64 }
 ```
 
-`gdblood` reads the source before each build and writes the lists that Godot needs. It stops at a marked
+`gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
 function that Godot cannot call, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, and about one that nothing calls.
 
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
 out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
 
-`blood check`, `blood test` and your editor use the lists of the last build. After a new marker, or in a
-fresh clone, run `gdblood/gdblood lists` first.
+`blood check`, `blood test` and your editor use what the last build wrote. After a new marker or field, or
+in a fresh clone, run `gdblood/gdblood generate` first.
 
 ## Finding the engine's methods
 
@@ -91,16 +91,16 @@ class reference has the descriptions.
 ```blood
 /// @override
 pub fn Roster._ready(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
-    let screen = me.read() { s => s.node }
+    let screen = me.node()
     let search = gdblood.LineEdit.new()
     search.set_placeholder("Search")
     search.on_text_changed(me, Roster.SEARCH_CHANGED)
     screen.add_child(search)
 
     let chart = gdblood.Instance.new<RatingsChart>()
-    screen.add_child(chart.read() { c => c.node })
+    screen.add_child(chart.node())
     chart.on(me, Roster.PLAYER_PICKED)
-    me.edit() { mut s => s.chart = chart }
+    me.set_chart(chart)
 }
 
 /// @handler
@@ -117,8 +117,44 @@ pub fn Roster.player_picked(me: gdblood.Instance<Roster>, picked: RatingsChart.P
   called as they are: `RatingsChart.show(chart, ratings)`. No name lookup, and no trip through Godot.
   `gdblood.Instance.downcast<RatingsChart>(object)` finds the Blood object behind an engine object.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
-- **Do not call the engine inside `read` or `edit`.** Copy the handles out first. The other rules are
-  in [Extensions written only in Blood](proposals/no-extension-c.md#rules-an-author-will-meet).
+- **Do not call the engine inside `edit`.** Copy the handles out first. Inside `read` it is fine. The
+  other rules are in [Extensions written only in Blood](proposals/no-extension-c.md#rules-an-author-will-meet).
+
+## Reading and changing fields
+
+Every field of a class has methods:
+
+| Field | Methods |
+|---|---|
+| any | `me.title()`, `me.set_title("Roster")` |
+| a number | `me.add_clicks(1)` |
+| `bool` | `me.toggle_open()` |
+| `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
+| `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
+| a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
+| anything that may hold a resource, such as a `StyleBox` | `Roster.keep_style(me, style)` in place of `me.set_style(..)` |
+| `node` | `me.node()` |
+| `priv` | none |
+
+- **Several fields together, or a list without copying rows:** `me.read() { s => .. }` and
+  `me.edit() { mut s => .. }` lend the whole struct.
+  ```blood
+  let best = me.read() { s => s.best_player() }
+  me.edit() { mut s => s.cut(number); s.cuts += 1 }
+  ```
+- **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
+  struct. You will not notice, except with thousands of rows of text or structs: about 0.1 ms for 2,000.
+  `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
+  log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
+  an error in it puts the object back to its default values.
+- **Your own `set_fill` replaces the written one.** With a function `Meter.set_fill(me, fill)` that also
+  redraws, there is no `me.set_fill` or `me.add_fill` that would forget to. In it, use `me.edit`.
+- **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
+  does not. A thread that needs an object which another is editing waits, and gives up with an error after
+  five seconds.
+- **A sum that does not fit its type** changes nothing and ends the call with an error.
+- **Names.** `gdblood` refuses a field whose methods cannot exist, and names its line: `rows` beside
+  `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`.
 
 ## Building a list
 
@@ -130,9 +166,10 @@ where you connect the handler. It arrives after the signal's own arguments.
 pub fn Roster._ready(me: gdblood.Instance<Roster>) needs { gdblood.Godot } { Roster.build_rows(me) }
 
 pub fn Roster.build_rows(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
-    let (list, players) = me.read() { s => (s.node, s.players.clone()) }
+    let list = me.node()
     for old in list.get_children() { old.queue_free() }
-    for player in players {
+    for i in 0..me.players_len() {
+        let player = me.players_at(i)
         let button = gdblood.Button.new()
         button.set_text("Cut ${player.name}")
         button.on_pressed(me, Roster.CUT_PLAYER.with(player.number))
@@ -170,11 +207,12 @@ Errors go to Godot's log under the class and method that was running. A failed `
 file and line. A call on a null or freed object names both methods, but not the line: Blood 0.0.19
 has no way to ask for the line of a caller.
 
-An error in `gdblood_lists/` is about a function of yours. The line below it says which one.
+An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A
+second line also follows "no method `.rows`": it says which methods the field has.
 
 ## Several games in one workspace
 
-Name the one you mean: `gdblood/gdblood build my_game`. Each game has its own library and lists.
+Name the one you mean: `gdblood/gdblood build my_game`. Each game has its own library and its own generated files.
 
 A package belongs to a game when the game's `package.blood` depends on it. The classes of both are in the
 library. The `ffi` lines are only needed in the package of a game.

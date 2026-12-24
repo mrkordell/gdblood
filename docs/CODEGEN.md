@@ -135,7 +135,7 @@ from git, such as a submodule. In your project:
 classes=$(grep -rhoE 'gdblood\.[A-Z][A-Za-z0-9]+' my_game --include='*.blood' | cut -d. -f2 | sort -u | paste -sd,)
 cd gdblood
 git checkout -- pkg/gdblood/generated     # the generator needs a gdblood that compiles
-./gdblood lists
+./gdblood generate
 blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
 ```
 

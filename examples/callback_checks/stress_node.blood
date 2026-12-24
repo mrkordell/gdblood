@@ -43,9 +43,70 @@ pub fn StressNode.trap_in_edit(me: gdblood.Instance<StressNode>) -> i64 needs { 
 }
 
 /// @method
+pub fn StressNode.trap_in_edit_in_place(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.ticks += 1
+        s.text = "a third string that is long enough for the heap"
+        s.numbers.push(1)
+        s.numbers[1000000]
+    }
+}
+
+/// @method
+pub fn StressNode.trap_in_read(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.numbers[s.numbers.len()] }
+}
+
+/// @method
+pub fn StressNode.get_text(me: gdblood.Instance<StressNode>) -> str needs { gdblood.Godot } { me.text() }
+
+/// Two objects are being edited when the trap comes, and one was already done.
+///
+/// @method
+pub fn StressNode.trap_in_nested_edits(me: gdblood.Instance<StressNode>, object: gdblood.Object) -> i64 needs { gdblood.Godot } {
+    let other = gdblood.Instance.downcast<StressNode>(object) ?? me
+    other.edit() { mut s => s.ticks += 100 }
+    me.edit() { mut s =>
+        s.ticks += 1000
+        other.edit_in_place() { mut o => o.ticks += 1000; o.numbers[1000000] }
+    }
+}
+
+/// Another object's method traps while this one is being edited. Only its own edit is lost.
+///
+/// @method
+pub fn StressNode.edit_around(me: gdblood.Instance<StressNode>, other: gdblood.Object) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.ticks += 1
+        other.call("trap_in_edit").release()
+        s.ticks += 1
+        s.ticks
+    }
+}
+
+/// `read` sees the state as it was when it began, whatever the engine calls do to it.
+///
+/// @method
+pub fn StressNode.poke_in_read(me: gdblood.Instance<StressNode>, other: gdblood.Object) -> bool needs { gdblood.Godot } {
+    me.read() { s =>
+        let before = s.ticks
+        other.notification(NOTIFICATION_POKED)
+        s.ticks == before && me.ticks() == before + 1
+    }
+}
+
+/// @method
+pub fn StressNode.free_self_in_read(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+    me.read() { s =>
+        gdblood.destroy_object(s.node.as_object())
+        s.numbers.len().to_i64()
+    }
+}
+
+/// @method
 pub fn StressNode.trap_outside(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
     let empty: Vec<i64> = []
-    empty[me.read() { s => s.numbers.len() }]
+    empty[me.numbers_len()]
 }
 
 /// @method
@@ -72,7 +133,7 @@ pub fn StressNode.free_then_read(me: gdblood.Instance<StressNode>) -> i64 needs 
 
 /// @method
 pub fn StressNode.ping(me: gdblood.Instance<StressNode>, at: gdblood.Vector2) -> gdblood.Vector2 needs { gdblood.Godot } {
-    me.emit(StressNode.Pinged { count: 1, sender: me.read() { s => s.node.as_object() }, at })
+    me.emit(StressNode.Pinged { count: 1, sender: me.object, at })
     at
 }
 
@@ -115,12 +176,12 @@ pub fn StressNode.lookups_that_found_something(_me: gdblood.Instance<StressNode>
 
 /// @method
 pub fn StressNode.tell_when_freed(me: gdblood.Instance<StressNode>, witness: gdblood.Object) needs { gdblood.Godot } {
-    me.edit() { mut s => s.witness = witness }
+    StressNode.keep_witness(me, witness)
 }
 
 /// @method
 pub fn StressNode.get_witness(me: gdblood.Instance<StressNode>) -> gdblood.Object needs { gdblood.Godot } {
-    me.read() { s => s.witness }
+    me.witness()
 }
 
 /// @override

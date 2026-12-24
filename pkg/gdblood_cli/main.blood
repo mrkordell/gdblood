@@ -4,12 +4,12 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
-      build [GAME]                    write the lists and build the extension
+      build [GAME]                    build the extension
       run   [GAME] [-- GODOT ARGS]    build, then start the game
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
-      test  [GAME] [-- BLOOD ARGS]    write the lists, then run the extension's own tests
-      lists                           write the lists only, for `blood check` or an editor
+      test  [GAME] [-- BLOOD ARGS]    run the extension's own tests
+      generate                        only write `gdblood_generated/`, for `blood check` or an editor
 
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     """
@@ -94,13 +94,13 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             watch_game(here, arguments.name, !arguments.is_build_only, arguments.passed_on)?
             0
         }
-        "lists" => {
-            if arguments.name != "" { fail Stopped { reason: "`lists` is for the whole workspace and takes no game" } }
-            let _ = lists_only(here)?
+        "generate" => {
+            if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
+            let _ = generate_only(here)?
             0
         }
         "test" => {
-            let workspace = lists_only(here)?
+            let workspace = generate_only(here)?
             let game = workspace.choose_game(arguments.name, here)?
             let blood_arguments: Vec<str> = ["test", "--release"]
             for package in workspace.packages_of(game) { blood_arguments.push(package.clone()) }
@@ -118,14 +118,14 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     }
 }
 
-/// Writes the lists of the whole workspace.
-priv fn lists_only(here: str) -> GameWorkspace needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+/// Writes the generated files of the whole workspace.
+priv fn generate_only(here: str) -> GameWorkspace needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let unread = ""
     let every: Vec<str> = []
     for package in workspace.packages { every.push(package.name.clone()) }
-    let plan = update_lists(workspace, every, mut unread)?
-    if unread != "" { fail Stopped { reason: "the lists were not written, because of $unread" } }
-    std.sys.Stdio.eprintln("gdblood: listed ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
+    let plan = update_generated(workspace, every, mut unread)?
+    if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
+    std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
     workspace
 }

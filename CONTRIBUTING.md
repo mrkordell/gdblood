@@ -44,7 +44,7 @@ Never hand-edit files in `pkg/gdblood/generated/`. To change them, edit
 their lists:
 
 ```sh
-./gdblood lists
+./gdblood generate
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 ```
 

@@ -13,16 +13,35 @@ pub struct EngineVirtual {
     pub unbound_reason: str = ""
 }
 
-/// The classes the bindings were generated for and what a class that extends them can override.
-/// `gdblood_codegen` writes the list beside the bindings.
-pub struct EngineOverrides {
+/// What the package `gdblood` offers an author's code.
+pub struct Bindings {
+    /// Each bound engine class with the one it extends.
     priv parents: Map<str, str> = Map.new()
     /// By class and method: `BaseButton._toggled`.
     priv virtuals: Map<str, EngineVirtual> = Map.new()
+    /// The types that are no engine classes, such as `gdblood.Vector2`, by their full names.
+    priv types: Map<str, TypeDeclaration> = Map.new()
+    /// What every `gdblood.Instance` has: `on`, `edit`, `object`.
+    priv instance_members: Set<str> = Set.new()
 }
 
-pub fn EngineOverrides.parse(text: str) -> EngineOverrides {
-    let list = EngineOverrides {}
+/// Reads `overrides.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
+/// without the 954 files of engine classes.
+pub fn Bindings.read(overrides: str, files: Vec<SourceFile>) -> Bindings {
+    let list = Bindings.parse(overrides)
+    let declared = Declarations {}
+    for i in 0..files.len() { declared.add_file(files[i], i) }
+    for found in declared.types {
+        list.types.insert(full_name(found.namespace_name, found.name), found.clone())
+        if found.name != "Instance" { continue }
+        for field in found.fields { if !field.is_private { list.instance_members.insert(field.name.clone()) } }
+    }
+    for function in declared.functions { if function.owner == "Instance" { list.instance_members.insert(function.name.clone()) } }
+    list
+}
+
+pub fn Bindings.parse(text: str) -> Bindings {
+    let list = Bindings {}
     let class_name = ""
     for line in text.lines() {
         let columns = line.split("\t")
@@ -51,11 +70,11 @@ pub fn EngineOverrides.parse(text: str) -> EngineOverrides {
     list
 }
 
-pub fn EngineOverrides.has_class(list: EngineOverrides, class_name: str) -> bool { list.parents.contains(class_name) }
+pub fn Bindings.has_class(list: Bindings, class_name: str) -> bool { list.parents.contains(class_name) }
 
 /// The method `name` of `class_name` or of the nearest class above it. `_notification` is not a virtual
 /// to Godot, but an author overrides it like one.
-pub fn EngineOverrides.find(list: EngineOverrides, class_name: str, name: str) -> Option<EngineVirtual> {
+pub fn Bindings.find(list: Bindings, class_name: str, name: str) -> Option<EngineVirtual> {
     if name == "_notification" {
         return .Some(EngineVirtual {
             class_name: "Object"
@@ -73,3 +92,21 @@ pub fn EngineOverrides.find(list: EngineOverrides, class_name: str, name: str) -
     }
     .None
 }
+
+/// Whether Godot frees objects of the class when nothing refers to them. An `Object` may be such a one.
+pub fn Bindings.is_counted(list: Bindings, class_name: str) -> bool {
+    if class_name == "Object" { return true }
+    let current = class_name.clone()
+    for _step in 0..64 {
+        if current == "RefCounted" { return true }
+        current = list.parents.get_cloned(current) ?? return false
+    }
+    false
+}
+
+/// `gdblood.Vector2`, or `Vector2` in gdblood's own source.
+pub fn Bindings.find_type(list: Bindings, namespace_name: str, name: str) -> Option<TypeDeclaration> {
+    if list.types.get_cloned(name) is .Some(found) { .Some(found) } else { list.types.get_cloned(full_name(namespace_name, name)) }
+}
+
+pub fn Bindings.has_instance_member(list: Bindings, name: str) -> bool { list.instance_members.contains(name) }

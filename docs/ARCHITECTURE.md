@@ -93,18 +93,27 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 - On create, C constructs the engine object and asks Blood for a box handle. If
   Blood refuses, C destroys the object again. The handle carries a generation
   and type, so a stale or foreign one is rejected.
-- A method receives `Instance<T>`: the box handle and the object's id. `read` and `edit` take the struct
-  out of the box for the length of a closure. Outside them the box is full, so
-  Godot can call the same object back.
-- C keeps the handles each thread has out. That tells a call back into an open
-  closure (an error) from another thread's turn (wait), and it lets every engine
-  call made inside a closure be reported.
+- A method receives `Instance<T>`: the box handle and the object's id. The box holds a `Shared` of the
+  struct. `read` takes a second reference to it and `edit` works on a copy that replaces it at the end,
+  so the box is only open for a few instructions that cannot trap, and never while an author's code
+  runs. A trap with the box open would leave it closed for good, with its data in it.
+- The box also names the thread that is editing. That tells a call back into an open `edit` (an error)
+  from another thread's turn (wait). A waiting thread looks 200 times, then sleeps 0.1 ms between looks,
+  and traps after five seconds, since the two may be waiting for each other.
+- `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
+  of a second.
+- C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
+  became of the values to the error, and it lets every engine call made inside `edit` be reported.
+- The methods for single fields are written by the `gdblood` command: a trait for each class, because that is
+  the only way Blood allows `me.rows()` on two classes. A trait's functions cannot use the engine, which has
+  three effects. A field that may hold a resource gets a function of the class instead, so that C can take
+  the reference. A mistake is a trap and not a logged error, also after the object was freed. And the
+  text of that trap travels in a box, whose handle is the wrong index in the trap's message.
+- These methods open the box, take a step that cannot trap, and close it. They need no copy.
 - C also attaches its record to the object as an instance binding, which is how
   `Instance.new` and `Instance.downcast` find the box of an object they were given.
-- On free, Blood drops the struct once. If a closure still has it out, the
-  closure drops it when it ends.
-- A trap inside a closure loses the struct. C remembers the handle, so later
-  uses say so instead of waiting for it.
+- On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
+- A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
 - An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
   freed one is reported instead of touched, and an id is never reused for another object.
 - After `edit`, Blood lists the ids of the `RefCounted` objects in the struct, and C compares them
@@ -130,16 +139,22 @@ A notification is an event of its own. C asks for it only when the class listed
 `pkg/gdblood_cli` is a program in Blood and a workspace of its own, so that games do not load it. The script
 `gdblood` compiles it when it is missing or out of date.
 
-- **Lists.** It splits the source of every package a game uses into tokens, finds the marked functions, and
-  writes `gdblood_lists/` in each package: the members of each class and the handler constants. A game also
-  gets `library_entry.blood`, the entry point of its library, which names the classes of the packages it
+- **What it writes.** It splits the source of every package a game uses into tokens and finds the marked
+  functions and the fields of each class. In each package's `gdblood_generated/` it writes, for each namespace,
+  `.._members.blood` with the lists of members and the handler constants, and `.._fields.blood` with the
+  methods for fields. A game also gets `library_entry.blood`, the entry point of its library, which names the classes of the packages it
   uses. Every game has its own, so building one leaves the others alone.
 - **Its own scanner.** `blood map` could have named the functions, but it takes seconds and refuses a file
   that uses a constant that is not written yet. The command reads 20,000 lines in about 0.03 s.
   `scripts/compare_lists_with_blood_map.py` checks that both find the same.
-- **Unchanged lists are not written again**, so an edit inside a function costs Blood nothing extra. For the
+- **Types.** It copies a field's type as written, and only looks into it for two questions: is a copy cheap,
+  and may it hold a resource? For a type it cannot find, the answer is the careful one. For gdblood's own
+  types and the methods of `Instance` it reads gdblood's source, so there is no second list of them.
+- **Unchanged files are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
-- **A list is deleted** when nothing writes it any more.
+- **An old file is deleted** when nothing writes it any more.
+- **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
+  not have.
 - **A file saved during a build** may have been read by the command before the change and by Blood after it.
   That build is thrown away and starts over.
 - **A file it cannot split** is left to Blood, whose error is better, and the lists stay as they were.

@@ -398,13 +398,8 @@ enum {
     GDBLOOD_EVENT_FIND_VIRTUAL = 4,
     GDBLOOD_EVENT_CALL = 5,
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
-};
-
-// Why an object's state could not be checked out.
-enum {
-    GDBLOOD_STATE_HELD_ELSEWHERE = 0,  // By another thread, for a moment: try again.
-    GDBLOOD_STATE_HELD_HERE = 1,
-    GDBLOOD_STATE_LOST = 2,
+    GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
+    GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -429,11 +424,13 @@ uint64_t gdblood_sys_frame_object(void);
 void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
 // Logs an error against the running callback, which carries on.
 void gdblood_sys_frame_report(const uint8_t *utf8, size_t len);
-// Tracks which object states this thread has checked out.
-void gdblood_sys_state_hold(uint64_t handle);
-// Returns 1 when the object was freed meanwhile, so its state must be dropped, not put back.
-uint8_t gdblood_sys_state_release(void);
-int32_t gdblood_sys_state_conflict(uint64_t handle);
+// Tracks the objects this thread is editing, so that a trap can end their edits. An edit `in_place`
+// has no old values to go back to.
+void gdblood_sys_state_hold(uint64_t handle, uint64_t object_id, uint8_t in_place);
+void gdblood_sys_state_release(void);
+// Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
+void gdblood_sys_state_copied(
+    const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
 // Makes the object keep a reference to each of these RefCounted objects, and to no others, until
 // it is freed. Returns 1 when some were dropped; release those once the state is back.
 uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count);

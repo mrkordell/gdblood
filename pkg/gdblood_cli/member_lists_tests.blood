@@ -16,22 +16,22 @@ priv const COUNTER: str = """
     """
 
 /// The plan for `Counter` with `body` after it.
-priv fn plan_with(body: str) -> ListPlan { plan_files([("shop/counter.blood", "shop", "$COUNTER\n$body")]) }
+priv fn plan_with(body: str) -> GeneratedPlan { plan_files([("shop/counter.blood", "shop", "$COUNTER\n$body")]) }
 
-priv fn plan_files(sources: Vec<(str, str, str)>) -> ListPlan {
+priv fn plan_files(sources: Vec<(str, str, str)>) -> GeneratedPlan {
     let files: Vec<SourceFile> = []
     for source in sources { files.push(SourceFile.read(source.0, source.1, source.2)) }
-    plan_lists(move files, EngineOverrides.parse(OVERRIDES), [GamePackages { packages: ["shop", "till"] }, GamePackages { packages: ["bank"] }])
+    plan_generated(move files, Bindings.parse(OVERRIDES), [GamePackages { packages: ["shop", "till"] }, GamePackages { packages: ["bank"] }])
 }
 
-priv fn problems_of(plan: ListPlan) -> str {
+priv fn problems_of(plan: GeneratedPlan) -> str {
     let shown: Vec<str> = []
     for problem in plan.problems { shown.push(problem.show()) }
     std.text.join(shown, "\n")
 }
 
 /// Whether the plan has exactly one problem, which says `text`.
-priv fn only_says(plan: ListPlan, text: str) -> bool { plan.problems.len() == 1 && problems_of(plan).contains(text) }
+priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() == 1 && problems_of(plan).contains(text) }
 
 test "each marker becomes a line of the list" {
     let plan = plan_with("""
@@ -52,7 +52,7 @@ test "each marker becomes a line of the list" {
         pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
-    assert plan.lists[0].file_name == "shop_members.blood"
+    assert plan.files[0].file_name == "shop_members.blood"
     let expected: Vec<str> = [
         "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
         "pub const Counter.MOVED: gdblood.Handler<Counter, str, (i64, str)> = gdblood.Handler { name: \"moved\" }"
@@ -66,7 +66,7 @@ test "each marker becomes a line of the list" {
         "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
         "    m.signals.add<Counter.Counted>()"
     ]
-    for line in expected { assert plan.lists[0].text.contains("\n$line") }
+    for line in expected { assert plan.files[0].text.contains("\n$line") }
     assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
 }
 
@@ -75,7 +75,7 @@ test "an edit inside a function leaves the lists alone" {
     let before = plan_with("$marked}")
     let after = plan_with("\n\n// More.\n$marked\n    let _ = Counter.CLICKED\n}")
     assert problems_of(after) == ""
-    assert before.lists[0].text == after.lists[0].text
+    assert before.files[0].text == after.files[0].text
 }
 
 test "a marked function that Godot cannot call is an error at its line" {
@@ -150,8 +150,8 @@ test "each game has an entry file with its own classes" {
     assert entry_of(plan, "till") == ""
 }
 
-priv fn entry_of(plan: ListPlan, package: str) -> str {
-    for list in plan.lists { if list.package == package && list.file_name == "library_entry.blood" { return list.text.clone() } }
+priv fn entry_of(plan: GeneratedPlan, package: str) -> str {
+    for list in plan.files { if list.package == package && list.file_name == "library_entry.blood" { return list.text.clone() } }
     ""
 }
 
@@ -205,8 +205,8 @@ test "a file with CRLF line endings gives the same lists" {
     let unix = plan_files([("shop/odd.blood", "shop", ODD_LAYOUT)])
     let windows = plan_files([("shop/odd.blood", "shop", std.text.join(ODD_LAYOUT.lines(), "\r\n"))])
     assert problems_of(windows) == ""
-    assert unix.lists.len() == windows.lists.len()
-    for i in 0..unix.lists.len() { assert unix.lists[i].text == windows.lists[i].text }
+    assert unix.files.len() == windows.files.len()
+    for i in 0..unix.files.len() { assert unix.files[i].text == windows.files[i].text }
 }
 
 test "one class can be spread over several files" {
@@ -237,9 +237,9 @@ test "a file that stops halfway is not read" {
     assert std.text.join(accepted, "|") == "$header|$header"
 }
 
-priv fn ListPlan.has_errors(plan: ListPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
+priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
 
-priv fn list_named(plan: ListPlan, file_name: str) -> str {
-    for list in plan.lists { if list.file_name == file_name { return list.text.clone() } }
+priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
+    for list in plan.files { if list.file_name == file_name { return list.text.clone() } }
     ""
 }

@@ -1,0 +1,114 @@
+namespace gdblood_cli
+
+/// Reads the source, reports what is wrong with it and brings the generated files up to date. Returns
+/// what they say. A file whose text stays the same is not touched, so an edit inside a function costs
+/// Blood nothing extra.
+///
+/// Fails if one of the packages `needed` has an error. An error in any other, such as another game's,
+/// is reported, and that package keeps the files it had.
+///
+/// Source that Blood will not be able to read either leaves the files as they are and is returned in
+/// `unread`: Blood's own message about it is better.
+pub fn update_generated(workspace: GameWorkspace, needed: Vec<str>, mut unread: str) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    workspace.check_symbols()?
+    let files: Vec<SourceFile> = []
+    for entry in workspace.source_paths()? {
+        let file = SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)
+        if file.fault != "" {
+            unread = "${file.path}, ${file.fault}"
+            return GeneratedPlan {}
+        }
+        files.push(move file)
+    }
+    let games: Vec<GamePackages> = []
+    for game in workspace.games { games.push(GamePackages { packages: workspace.packages_of(game) }) }
+    let plan = plan_generated(move files, read_bindings(workspace)?, games)
+    for problem in plan.problems { std.sys.Stdio.eprintln(problem.show()) }
+    for package in needed {
+        if plan.has_errors_in(package) { fail Stopped { reason: "$package cannot be built until that is fixed" } }
+    }
+    try { write_generated(workspace, plan)? } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+    plan
+}
+
+priv fn read_bindings(workspace: GameWorkspace) -> Bindings needs { std.sys.Fs } fails { Stopped } {
+    let gdblood = workspace.find_package("gdblood") ?? fail Stopped { reason: "workspace.blood does not list gdblood's package" }
+    let files: Vec<SourceFile> = []
+    for folder in [gdblood.folder.clone(), "${gdblood.folder}/generated"] {
+        for entry in list_folder(std.path.join(workspace.root, folder))? {
+            if !entry.name.ends_with(".blood") || entry.name == "package.blood" { continue }
+            let path = std.path.join(folder, entry.name)
+            files.push(SourceFile.read(path, "gdblood", read_file(std.path.join(workspace.root, path))?))
+        }
+    }
+    Bindings.read(read_file(std.path.join(workspace.root, "${gdblood.folder}/generated/overrides.tsv"))?, files)
+}
+
+priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
+    let current: Set<str> = Set.new()
+    for file in plan.files {
+        let package = workspace.find_package(file.package) ?? continue
+        if plan.has_errors_in(package.name) { continue }
+        let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
+        let path = std.path.join(folder, file.file_name)
+        current.insert(path.clone())
+        if exists(path) && read_file(path)? == file.text { continue }
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(file.text).view_of())?
+    }
+    // A class, a namespace or a whole package may be gone.
+    for package in workspace.packages {
+        let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
+        if !package.is_extension_code() || !exists(folder) || plan.has_errors_in(package.name) { continue }
+        for entry in std.sys.Fs.list(folder)? {
+            let path = std.path.join(folder, entry.name)
+            if !(entry.kind is .File) || current.contains(path) { continue }
+            if read_file(path)?.starts_with(GENERATED_BANNER) { std.sys.Fs.remove(path)? }
+        }
+    }
+}
+
+/// Says what Blood's errors mean for the author where Blood cannot know: those in a generated file, and
+/// those about a method that `me` does not have.
+pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str) needs { std.sys.Stdio } {
+    let said: Set<str> = Set.new()
+    for file in plan.files {
+        let package = workspace.find_package(file.package) ?? continue
+        let path = std.path.join(package.folder, "$GENERATED_FOLDER/${file.file_name}")
+        if !output.contains("$path:") { continue }
+        for source in file.sources {
+            if !output.contains("$path:${source.number}:") { continue }
+            let text = "${source.path}:${source.line}: error: Blood's message above is about ${source.meaning}"
+            if said.insert(text.clone()) { std.sys.Stdio.eprintln(text) }
+        }
+    }
+    for line in output.lines() {
+        let text = explain_missing_method(plan, line) ?? continue
+        if said.insert(text.clone()) { std.sys.Stdio.eprintln(text) }
+    }
+}
+
+/// Reads "no method `.rows` on `gdblood.Instance<shop.Roster>` (shop.f) at shop/roster.blood:14:5".
+pub fn explain_missing_method(plan: GeneratedPlan, line: str) -> Option<str> {
+    let missing = text_between(line, "no method `.", "`") ?? return .None
+    let path = text_between(line, "on `gdblood.Instance<", ">`") ?? return .None
+    let place = line.split(") at ")
+    for offer in plan.offers {
+        if offer.path != path { continue }
+        let why = offer.explain_missing(missing) ?? return .None
+        let column = place[place.len() - 1].split(":")
+        if place.len() < 2 || column.len() < 2 { return .Some(why) }
+        return .Some("${column[0]}:${column[1]}: error: $why")
+    }
+    .None
+}
+
+priv fn text_between(line: str, before: str, after: str) -> Option<str> {
+    let start = (try line.find(before)).ok() ?? return .None
+    let rest: str = line[start + before.len()..line.len()].clone()
+    let end = (try rest.find(after)).ok() ?? return .None
+    .Some(rest[0..end].clone())
+}
