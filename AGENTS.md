@@ -16,7 +16,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   the `Variant` enum, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
-- `gdblood` and `pkg/gdblood_cli/` — The command authors use to build a game. It writes
+- `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
   `gdblood_lists/`, which is never committed. A workspace of its own: run `blood check` and `blood test
   --release` in its folder.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
@@ -29,13 +29,15 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   does not expect fails it.
 - `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
   see `docs/CSHARP.md`).
-- `starter/` — Template for an extension outside this repository. `verify.sh` builds a copy.
+- `starter/` — Template for an extension outside this repository. `gdblood new` copies it, and
+  `verify.sh` builds a copy.
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot
   `4.7.stable.official.5b4e0cb0f`, the minimum version everything is built against.
 - `third_party/godot/4.8-stable/` — Unmodified dumps from Godot
   `4.8.stable.official.6b1d9928d`, used only for forward-compatibility checks
   (see "Supported Godot versions" in `docs/CODEGEN.md`).
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
+- `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
 - `docs/GETTING_STARTED.md` — For authors of extensions.
@@ -62,7 +64,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
      scratch directory
    - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test --release`
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
-   - the same three in `pkg/gdblood_cli`
+   - the same three in `pkg/gdblood_cli`, then `scripts/gdblood_command_test.sh "$(mktemp -d)"`
    - `./gdblood build hello_gdblood`, and the same for `hello_ui` and `callback_checks`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed).
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.

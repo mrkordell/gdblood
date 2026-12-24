@@ -55,14 +55,11 @@ echo "[5/7] Blood check, lint, and test"
 # The `gdblood` command is a workspace of its own, so that no game loads it.
 (cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test --release)
 
-echo "[6/7] Build the examples and a copy of the starter"
+echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
-starter_copy="$codegen_out/starter"
-cp -r starter "$starter_copy"
-mkdir "$starter_copy/gdblood"
-cp -r pkg gdblood "$starter_copy/gdblood/"
-(cd "$starter_copy" && gdblood/gdblood build)
+mkdir "$codegen_out/new_game"
+scripts/gdblood_command_test.sh "$codegen_out/new_game"
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
@@ -80,6 +77,12 @@ if [[ -n "${GODOT:-}" ]]; then
     done
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
+    (
+      cd "$codegen_out/new_game/space-race"
+      GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+        tee "$codegen_out/new_game/log"
+      if grep -q ERROR "$codegen_out/new_game/log"; then exit 1; fi
+    )
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

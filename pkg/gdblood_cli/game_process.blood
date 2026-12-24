@@ -1,0 +1,144 @@
+namespace gdblood_cli
+
+priv const NANOSECONDS_PER_MILLISECOND: u64 = 1000000
+
+// How often `watch` looks at the source, and how long a game gets to end when it is asked to.
+priv const WATCH_INTERVAL_MS: u64 = 300
+priv const SETTLE_MS: i64 = 80
+priv const END_TIMEOUT_MS: u64 = 2000
+
+priv const SIGTERM: i32 = 15
+
+priv fn godot_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let godot = program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+    let project = std.path.join(built.root, built.game.project_folder)
+    let arguments: Vec<str> = ["--path", project]
+    for argument in godot_arguments { arguments.push(argument.clone()) }
+    command_in(built.root, godot, arguments)
+}
+
+/// Runs the game until it ends and returns its exit status.
+pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let command = godot_command(built, godot_arguments)?
+    command.stdout = .Inherit
+    command.stderr = .Inherit
+    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    if output.status is .Code { code } { code } else { 1 }
+}
+
+/// Builds after every change to the source until it is interrupted. With `runs_game`, the game is
+/// started again whenever there is a new library.
+///
+/// Without it, the library in the project is only replaced. An editor that reloads extensions while
+/// it runs needs nothing more from this command.
+pub fn watch_game(start: str, name: str, runs_game: bool, godot_arguments: Vec<str>) needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Signals
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    let root = find_workspace(start)?
+    // Before anything is watched, so that a wrong name ends the command at once.
+    let _ = GameWorkspace.open(root)?.choose_game(name, start)?
+    let interrupts = std.sys.Signals.open([.Int, .Term, .Hup])?
+    defer { let _ = try std.sys.Signals.close(move interrupts) }
+
+    let running: Option<std.sys.IoChild> = .None
+    let seen = ""
+    loop {
+        let found = source_state(root)
+        if found != seen {
+            // An editor may write several files, or one file in several steps.
+            while found != seen {
+                seen = found
+                std.time.sleep(std.time.Duration { ns: SETTLE_MS * 1000000 })
+                found = source_state(root)
+            }
+            running = rebuild(start, name, runs_game, godot_arguments, move running)?
+        }
+        let interrupted = try {
+            std.sys.Signals.wait(interrupts, .Some(WATCH_INTERVAL_MS * NANOSECONDS_PER_MILLISECOND))? is .Some(_)
+        } catch { std.sys.IoError { .. } => true }
+        if interrupted { break }
+        running = note_ended_game(move running)
+    }
+    end_game(move running)
+}
+
+/// Builds, and gives the running game a successor if that worked.
+priv fn rebuild(
+    start: str,
+    name: str,
+    runs_game: bool,
+    godot_arguments: Vec<str>,
+    move running: Option<std.sys.IoChild>,
+) -> Option<std.sys.IoChild> needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { std.sys.IoError } {
+    let is_running = running is .Some(_)
+    let next: Option<std.sys.Command> = try {
+        let built = build_and_say(start, name)?
+        if runs_game && (built.is_new || !is_running) { .Some(godot_command(built, godot_arguments)?) } else { .None }
+    } catch {
+        Stopped { reason } => {
+            let rest = if is_running { " The game that is running is the last one that could be built." } else { "" }
+            std.sys.Stdio.eprintln("gdblood: $reason.$rest Waiting for a change.")
+            .None
+        }
+    }
+    let .Some(command) = next else { return move running }
+    end_game(move running)
+    let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: false }
+    .Some(std.sys.spawn_io(command, options)?)
+}
+
+/// Says so when the player closed the game.
+priv fn note_ended_game(move running: Option<std.sys.IoChild>) -> Option<std.sys.IoChild> needs {
+    std.sys.Process
+    std.sys.Stdio
+} {
+    let .Some(game) = move running else { return .None }
+    if !has_ended(mut game) { return .Some(move game) }
+    game.abort()
+    std.sys.Stdio.eprintln("gdblood: the game ended. It starts again after the next change; Ctrl-C stops watching.")
+    .None
+}
+
+/// A game whose state cannot be asked for is as good as ended.
+priv fn has_ended(mut game: std.sys.IoChild) -> bool {
+    try { game.try_wait()? is .Some(_) } catch { std.sys.IoError { .. } => true }
+}
+
+/// Ends the game this command started, and nothing else.
+priv fn end_game(move running: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    let .Some(game) = move running else { return }
+    if !has_ended(mut game) {
+        // `abort` below ends it if this does not.
+        let _ = (try std.sys.Process.kill(game.pid().to_u64(), SIGTERM)).is_ok()
+        let _ = (try game.wait_within(END_TIMEOUT_MS * NANOSECONDS_PER_MILLISECOND)).is_ok()
+    }
+    game.abort()
+}
+
+/// The name, size and time of every file a build reads from the author.
+priv fn source_state(root: str) -> str needs { std.sys.Fs } {
+    let state = ""
+    let paths: Vec<str> = ["workspace.blood"]
+    // A folder can disappear while it is being read. The next look finds it settled.
+    try {
+        let workspace = GameWorkspace.open(root)?
+        for entry in workspace.source_paths()? { paths.push(entry.0.clone()) }
+        for package in workspace.packages { paths.push("${package.folder}/package.blood") }
+    } catch { Stopped { reason } => state.push(reason) }
+    for path in paths {
+        let found = (try std.sys.Fs.stat(std.path.join(root, path))).ok() ?? continue
+        state.push("$path ${found.len} ${found.modified.ns}\n")
+    }
+    state
+}

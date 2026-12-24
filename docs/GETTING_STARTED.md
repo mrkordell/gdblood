@@ -3,20 +3,34 @@
 You need Blood 0.0.19, Clang 16 to 18 and Godot 4.7 or newer. No C, and no build system besides Blood.
 
 ```sh
-cp -r /path/to/gdblood/starter my-game && cd my-game
-git init && git submodule add https://github.com/mrkordell/gdblood.git gdblood
-gdblood/gdblood build
-godot --path godot          # a button that counts its clicks
-gdblood/gdblood test
+git clone https://github.com/mrkordell/gdblood.git
+gdblood/gdblood new my-game && cd my-game
+gdblood/gdblood watch       # a button that counts its clicks
 ```
+
+`watch` builds the game and starts it. When you save a file it builds again and restarts the game. If the
+build fails, you see the error and the running game stays. Ctrl-C ends both.
+
+| | |
+|---|---|
+| `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
+| `gdblood/gdblood run` | Build and start the game once |
+| `gdblood/gdblood build` | Build only |
+| `gdblood/gdblood test` | Run the extension's own tests |
+| `... run -- --headless` | What follows `--` goes to Godot |
+
+The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`.
 
 | | |
 |---|---|
 | `my_game/click_counter.blood` | A class: its state and its functions |
 | `my_game/gdblood_lists/` | Written by every build. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
+| `gdblood/` | A copy of gdblood |
 
-`gdblood/` has to be a real folder: Blood refuses a symbolic link, or a package outside the workspace.
+To follow gdblood with git instead of keeping a copy, delete the folder and run
+`git submodule add https://github.com/mrkordell/gdblood.git gdblood`. It has to be a real folder: Blood
+refuses a symbolic link, or a package outside the workspace.
 
 On a project with 60 classes and 20,000 lines, an edit inside a function takes about two seconds to
 build, and a new function or field about eight, because Blood then loads all of Godot's classes again.

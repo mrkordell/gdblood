@@ -1,5 +1,12 @@
 namespace gdblood_cli
 
+test "a folder's name becomes a package's" {
+    assert package_name("Space Race-2")? == "space_race_2"
+    assert (try package_name("2048")).is_err()
+    assert (try package_name("gdblood")).is_err()
+    assert title_of("space_race_2") == "Space Race 2"
+}
+
 test "the library is the one for a debug build" {
     let file = "[libraries]\nlinux.release.x86_64 = \"res://bin/a.so\"\nlinux.debug.x86_64 = \"res://bin/b.so\"\n"
     assert library_path(file) == .Some("bin/b.so")
@@ -10,9 +17,10 @@ test "only an ELF library has symbols to check" {
     assert exported_symbols(std.bytes.of_str("MZ").view_of()) is .None
 }
 
-test "arguments after -- belong to Blood" {
-    let read = read_arguments(["--gdblood", "/g", "test", "shop", "--", "--headless", "build"])?
-    assert read.command == "test" && read.name == "shop" && read.gdblood == "/g"
+test "arguments after -- belong to Godot" {
+    let read = read_arguments(["--gdblood", "/g", "run", "shop", "--", "--headless", "build"])?
+    assert read.command == "run" && read.name == "shop" && read.gdblood == "/g"
     assert read.passed_on.len() == 2
     assert (try read_arguments(["build", "--", "x"])).is_err()
+    assert (try read_arguments(["run", "--build-only"])).is_err()
 }
