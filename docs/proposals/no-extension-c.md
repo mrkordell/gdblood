@@ -116,7 +116,7 @@ Godot connects a signal to a method name and accepts a name that does not exist.
 `gdblood.Handler<Roster, str>` constant ties the name to the class and its arguments, so a mistake in
 `search.on_text_changed(me, Roster.SEARCH_CHANGED)` does not compile. The command writes the constant for
 each function marked `/// @handler`. A
-reference to the method itself would be shorter, but Blood 0.0.19 cannot keep a function in a value,
+reference to the method itself would be shorter, but Blood 0.0.21 cannot keep a function with `needs` in a value,
 and the connection has to outlive the call.
 
 A handler can take values that come with the connection, such as a row's number:

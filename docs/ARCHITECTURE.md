@@ -24,7 +24,7 @@ Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.19`:
+In Blood `0.0.21`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -34,8 +34,9 @@ In Blood `0.0.19`:
 3. Blood has no mutable globals or user-facing thread-local storage for holding
    the runtime function-pointer table returned by `get_proc_address`.
 4. `blood build <pkg> --emit cdylib` only emits `@export` symbols from `<pkg>`
-   itself (dependency `@export`s referenced through `extern service` fail at
-   link time with `undefined symbol`), and plain Blood `pub fn`s cannot
+   itself, and a dependency's are left out without a message. (A namespace as the
+   target takes them from every package, but then two games in one workspace cannot
+   each have their own entry.) Plain Blood `pub fn`s cannot
    `provide { std.Unsafe }` outside `std`/compiler roots.
 5. Blood package manifests restrict `include_dirs` to files inside the
    declaring package directory, so `pkg/gdblood_sys/godot_headers/` carries a
@@ -54,7 +55,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.19` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.21` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -169,7 +170,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.19: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood 0.0.21: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. `Class.save` and `Class.load` are written by the derive
   (`state_saving_derive.blood`) and carry fields as engine values under their names, since the two builds share

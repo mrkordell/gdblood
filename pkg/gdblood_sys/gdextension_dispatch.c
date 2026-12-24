@@ -3246,7 +3246,7 @@ static _Thread_local size_t g_held_cap;
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
 static atomic_int_fast64_t g_live_instances;
 
-// The resources each Blood object keeps in its state, by the object's handle. Blood 0.0.19 has no
+// The resources each Blood object keeps in its state, by the object's handle. Blood 0.0.21 has no
 // destructors, so the references live here, where a trap cannot lose them.
 typedef struct gdblood_kept {
     struct gdblood_kept *next;

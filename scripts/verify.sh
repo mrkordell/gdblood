@@ -51,11 +51,9 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 # Named files, because the generated ones repeat Godot's own signatures.
 "$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood examples/*/*.blood
-# The default dev build of the tests does not link on every machine with Blood 0.0.19
-# (anomalyco/blood#59). The release build runs the same tests.
-"$BLOOD" test --release
+"$BLOOD" test
 # The `gdblood` command is a workspace of its own, so that no game loads it.
-(cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test --release)
+(cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test)
 python3 scripts/compare_lists_with_blood_map.py . examples/*/
 
 echo "[6/7] Build the examples, and a new game outside the repository"

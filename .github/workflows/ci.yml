@@ -58,6 +58,26 @@ jobs:
             -lm \
             -o /tmp/gdblood_dispatch_mock_test
           /tmp/gdblood_dispatch_mock_test
-      # Note: Blood prebuilt v0.0.19 release archives are still pending public
-      # publication. Add the `blood check && blood lint && blood test && blood build`
-      # job here once public release artifacts are available for Linux x86_64.
+
+  blood:
+    name: Blood Checks, Tests and Builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BLOOD_VERSION: "0.0.21"
+      BLOOD_SHA256: "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Install Blood
+        run: |
+          archive="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/${archive}" -o "${RUNNER_TEMP}/${archive}"
+          echo "${BLOOD_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum -c -
+          mkdir "${RUNNER_TEMP}/blood"
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/blood"
+          echo "${RUNNER_TEMP}/blood" >> "${GITHUB_PATH}"
+      # Without Godot it does everything except running the example scenes.
+      - name: Run the verification gate
+        run: scripts/verify.sh

@@ -32,8 +32,8 @@ The only requirement is honesty:
 
 ### Requirements
 
-- **Blood** `0.0.19`+ (with precompiled `std-store`)
-- **Clang** 16 to 18 (tested with 18.1.3); [newer versions can corrupt float arguments](docs/PLATFORMS.md#clang-19-and-newer-can-corrupt-float-arguments)
+- **Blood** `0.0.21`+ (with precompiled `std-store`)
+- **Clang** 16 or newer (tested with 18.1.3)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
 
@@ -61,8 +61,8 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
 ./gdblood build hello_gdblood
 blood check
 blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood
-blood test --release
-(cd pkg/gdblood_cli && blood check && blood lint && blood test --release)
+blood test
+(cd pkg/gdblood_cli && blood check && blood lint && blood test)
 
 # Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the
 # editor help cache of another 4.7 build, which also crashes Godot on exit.

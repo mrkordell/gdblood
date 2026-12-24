@@ -1,6 +1,6 @@
 # Starting an extension
 
-You need Blood 0.0.19, Clang 16 to 18 and Godot 4.7 or newer. No C, and no build system besides Blood.
+You need Blood 0.0.21, Clang 16 or newer and Godot 4.7 or newer. No C, and no build system besides Blood.
 
 ```sh
 git clone https://github.com/mrkordell/gdblood.git
@@ -206,7 +206,7 @@ pub fn Roster.cut_player(me: gdblood.Instance<Roster>, number: i64) needs { gdbl
 ## When something goes wrong
 
 Errors go to Godot's log under the class and method that was running. A failed `assert` names the Blood
-file and line. A call on a null or freed object names both methods, but not the line: Blood 0.0.19
+file and line. A call on a null or freed object names both methods, but not the line: Blood 0.0.21
 has no way to ask for the line of a caller.
 
 An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A

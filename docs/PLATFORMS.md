@@ -1,7 +1,8 @@
 # Platforms
 
-What a `gdblood` extension can ship on with Blood `0.0.19`. Everything here was built from Linux
-`x86_64`, using Godot 4.7.2. Godot was not run on Windows or macOS.
+What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.21`; Windows and macOS were last
+tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
+or macOS.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
@@ -31,7 +32,7 @@ GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/scripts/steam_linux_clang.
   ./gdblood build hello_gdblood
 ```
 
-With a glibc 2.31 sysroot the library needs only glibc 2.16, and the exported example passes its
+With a glibc 2.31 sysroot the library needs only glibc 2.17, and the exported example passes its
 verifier inside the `sniper` container.
 
 For the sysroot, unpack `com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.tar.gz` (1.2 GB)
@@ -44,15 +45,6 @@ find "$sysroot/lib64" "$sysroot/usr/lib/x86_64-linux-gnu" -lname '/*' | while IF
   ln -sfn "$(realpath -ms --relative-to="$(dirname "$link")" "$sysroot$(readlink "$link")")" "$link"
 done
 ```
-
-### Clang 19 and newer can corrupt float arguments
-
-From Clang 19 on, Blood compiles Linux `x86_64` libraries with a thread-local storage mode that some
-glibc versions handle wrongly: the first call on each thread into an `@export` function that takes
-`f32` or `f64` directly can receive `0.0`
-([anomalyco/blood#327](https://github.com/anomalyco/blood/issues/327)). It happens on Ubuntu 24.04 and
-Debian 12, without an error. `HelloSpinner` is not affected because Godot passes its floats through
-pointers. Build with Clang 16 to 18, or through the wrapper above, which removes the mode.
 
 ### CPU
 
@@ -68,8 +60,7 @@ way; loops that vectorize ran roughly two to five times slower.
 the Windows SDK: `stdlib.h`, `string.h`, and `kernel32`, `synchronization`, `bcrypt`, `ws2_32`,
 `legacy_stdio_definitions`, `msvcrt`, `ucrt`, `vcruntime` and `oldnames` `.lib`. It also needs
 `lld-link`. Those Microsoft files come under Microsoft's license terms, so a Windows machine or CI
-runner is the simplest place to link. Blood `0.0.19` has no Windows download: it has to be built from
-source there ([anomalyco/blood#187](https://github.com/anomalyco/blood/issues/187)).
+runner is the simplest place to link. Blood has an experimental Windows download since `0.0.21`.
 
 ## macOS
 

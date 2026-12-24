@@ -72,6 +72,10 @@ def squeeze(text: str) -> str:
     return re.sub(r"\s+|r#", "", re.sub(r" // \S+$", "", text))
 
 
+def namespace_of(path: pathlib.Path) -> str:
+    return re.search(r"^namespace (\S+)$", path.read_text(encoding="utf-8"), re.M)[1]
+
+
 def main() -> int:
     workspace = pathlib.Path(sys.argv[1]).resolve()
     folders = sys.argv[2:]
@@ -82,12 +86,12 @@ def main() -> int:
     # The derives leave an `impl` behind: `shop.Class_for_Counter`, for `r#Counter`.
     classes, signals = {}, set()
     for symbol in own:
-        found = re.fullmatch(r"impl r#gdblood\.r#(Class|Signal) for (.+)", symbol["sig"])
+        found = re.fullmatch(r"impl gdblood\.(Class|Signal) for (.+)", symbol["sig"])
         if not found:
             continue
-        name = plain(found[2].replace(".r#", "."))
-        parent, _, _ = symbol["name"].rpartition(".")
-        namespace = parent.removesuffix("." + name.rpartition(".")[0]) if "." in name else parent
+        # Blood gives the full name. Where the namespace ends in it is only in the file.
+        namespace = namespace_of(workspace / symbol["file"])
+        name = plain(found[2].replace(".r#", ".")).removeprefix(namespace + ".")
         if found[1] == "Class":
             classes[f"{namespace}.{name}"] = name
         else:
@@ -170,7 +174,7 @@ def main() -> int:
     for folder in folders:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = path.read_text(encoding="utf-8")
-            namespace = re.search(r"^namespace (\S+)$", text, re.M)[1]
+            namespace = namespace_of(path)
             entered.update(re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M))
             for name, body in re.findall(r"^pub trait (.+)Fields \{\n((?:    .*\n)*)\}$", text, re.M):
                 name = next(c for c in classes.values() if c.replace(".", "_") == name)

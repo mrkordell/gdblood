@@ -226,19 +226,14 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
     }
     let variant_type = std.meta.fn_call(mut b, array_type, [])
-    let no_class = std.meta.str_lit(mut b, "")
-    let no_reference = std.meta.bool_lit(mut b, false)
     let to_variant = std.meta.fn_call(mut b, array_of, [move_arg(values)])
     let record = std.meta.quote_record(mut b, s.target, reads)
     let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
-    // All of them: Blood 0.0.19 fails to check a derived `impl` that leaves out a member with a default.
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("from_variant", from_variant)
-        member("object_class", no_class)
-        member("hands_over_reference", no_reference)
     ])
 }
 

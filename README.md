@@ -20,15 +20,15 @@ Please report problems with this version [here](https://github.com/mrkordell/gdb
 To try Blood in Godot, yes. For a game you need to ship, not yet: gdblood is experimental, Blood is
 pre-alpha, and both will break your code.
 
-It has been run on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8, using Blood 0.0.19. It has not been run on
+It has been run on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8, using Blood 0.0.21. It has not been run on
 Windows or macOS; [Platforms](docs/PLATFORMS.md) says how far each one gets.
 
 ## Get a Blood node on screen
 
 You need Linux x86-64 and:
 
-- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.19
-- Clang 16 to 18. Newer versions can [corrupt float arguments](docs/PLATFORMS.md#clang-19-and-newer-can-corrupt-float-arguments) on some systems
+- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.21
+- Clang 16 or newer
 - Godot 4.7 or newer, as `godot` on your `PATH`
 
 ```sh
@@ -104,7 +104,7 @@ Compared with the original at the point where the fork began, commit `e05b783` o
 - **No engine calls inside `read` or `edit`.** The compiler cannot catch this; gdblood logs an error when it happens.
 - **A Blood class cannot extend another Blood class**, and an extension can have 65,535 live objects.
 - **Two pieces of fixed code remain:** a C layer inside gdblood, and a `gdblood_entry.blood` copied into each
-  extension. [Architecture](docs/ARCHITECTURE.md) explains why Blood 0.0.19 needs them.
+  extension. [Architecture](docs/ARCHITECTURE.md) explains why Blood 0.0.21 needs them.
 - **`godot --headless --import` can crash as it exits**, from two Godot bugs seen on 4.7 and 4.8. Playing the game is not
   affected.
   - The first import of a project whose extension is not in `.godot/extension_list.cfg`
@@ -112,8 +112,7 @@ Compared with the original at the point where the fork began, commit `e05b783` o
   - The first import after another build with the same minor version, such as 4.7.0 and then 4.7.2, even without an
     extension ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). Run the import
     again, or give each build its own `XDG_CACHE_HOME`.
-- **CI covers only the C layer and repository rules.** The Blood tests and Godot scenes are run by hand with
-  `scripts/verify.sh`.
+- **CI does not run Godot.** The example scenes are run by hand with `scripts/verify.sh`.
 
 [Rules an author will meet](docs/proposals/no-extension-c.md#rules-an-author-will-meet) has the full list.
 

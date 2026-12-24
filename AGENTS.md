@@ -1,7 +1,7 @@
 # Agent and Contributor Guide
 
 `gdblood` is a highly experimental proof-of-concept binding connecting the Blood
-language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
+language (`0.0.21`+) to Godot `4.7`+ via GDExtension.
 
 ## Repository map
 
@@ -18,7 +18,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   under `pkg/gdblood/generated/`.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
   `gdblood_generated/`, the lists of members and the methods for fields, which is never committed. A
-  workspace of its own: run `blood check` and `blood test --release` in its folder.
+  workspace of its own: run `blood check` and `blood test` in its folder.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and `ScoreBoard` (`Node`), headless verifier
   `godot_project/main_verifier.gd`, and leak test `godot_project/create_free_test.gd`.
@@ -63,7 +63,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - the `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
-   - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test --release`
+   - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test`
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
    - the same three in `pkg/gdblood_cli`, then `scripts/gdblood_command_test.sh "$(mktemp -d)"`
    - `python3 scripts/compare_lists_with_blood_map.py . examples/*/`
