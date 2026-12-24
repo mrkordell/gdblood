@@ -33,6 +33,10 @@ if ! command -v "$BLOOD" >/dev/null 2>&1 && [[ -x "$HOME/.blood/bin/blood" ]]; t
   BLOOD="$HOME/.blood/bin/blood"
 fi
 
+export BLOOD
+# This workspace has several games, and Blood can load it once one of them has its lists.
+./gdblood lists hello_ui
+
 echo "[4/7] Check generated bindings for drift, and codegen against every supported Godot API"
 "$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 codegen_out="$(mktemp -d)"
@@ -44,28 +48,21 @@ done
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 # Named files, because the generated ones repeat Godot's own signatures.
-"$BLOOD" lint pkg/*/*.blood examples/*/*.blood
+"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood examples/*/*.blood
 # The default dev build of the tests does not link on every machine with Blood 0.0.19
 # (anomalyco/blood#59). The release build runs the same tests.
 "$BLOOD" test --release
+# The `gdblood` command is a workspace of its own, so that no game loads it.
+(cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test --release)
 
-echo "[6/7] Build example cdylibs and a copy of the starter"
+echo "[6/7] Build the examples and a copy of the starter"
 examples=(hello_gdblood hello_ui callback_checks)
-for example in "${examples[@]}"; do
-  project="examples/$example/godot_project"
-  mkdir -p "$project/bin" "$project/.godot"
-  # Godot segfaults on exit when a headless import first discovers an extension that
-  # registers a class: a deferred EditorHelp call runs after the editor freed its docs
-  # (godotengine/godot#111645). A listed extension loads at startup, which avoids it.
-  echo "res://$example.gdextension" > "$project/.godot/extension_list.cfg"
-  "$BLOOD" build "$example" --emit cdylib -o "$project/bin/lib$example.so"
-done
-
+for example in "${examples[@]}"; do ./gdblood build "$example"; done
 starter_copy="$codegen_out/starter"
 cp -r starter "$starter_copy"
 mkdir "$starter_copy/gdblood"
-cp -r pkg "$starter_copy/gdblood/"
-PATH="$(dirname "$(command -v "$BLOOD")"):$PATH" "$starter_copy/build.sh"
+cp -r pkg gdblood "$starter_copy/gdblood/"
+(cd "$starter_copy" && gdblood/gdblood build)
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"

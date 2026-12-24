@@ -12,8 +12,7 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
-  8. Extensions contain no C. The examples share one workspace and still carry their own
-     gdblood_entry.blood, which differs only in its namespace.
+  8. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
 """
 
 from __future__ import annotations
@@ -48,7 +47,8 @@ REQUIRED_FILES = [
     "pkg/gdblood_sys/package.blood",
     "pkg/gdblood_codegen/package.blood",
     "pkg/gdblood/package.blood",
-    "pkg/gdblood_entry/package.blood",
+    "pkg/gdblood_cli/package.blood",
+    "gdblood",
     "examples/hello_gdblood/package.blood",
     "examples/hello_ui/package.blood",
 ]
@@ -73,7 +73,7 @@ EXPECTED_API_SECTIONS = {
 }
 
 FORBIDDEN_TRACKED_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".o")
-FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/bin/")
+FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/bin/", "/gdblood_lists/")
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -237,20 +237,6 @@ def check_extensions_are_blood_only(errors: list[str]) -> None:
     for source in sorted([*(ROOT / "examples").rglob("*.[ch]"), *(ROOT / "starter").rglob("*.[ch]")]):
         if ".blood" not in source.parts:
             errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
-    entry = ROOT / "examples/hello_gdblood/gdblood_entry.blood"
-    if not entry.is_file():
-        errors.append("missing examples/hello_gdblood/gdblood_entry.blood")
-        return
-    # Members of one Blood workspace share namespaces, so each entry file needs its own.
-    expected = without_namespace(entry)
-    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood")]):
-        if without_namespace(other) != expected:
-            errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
-
-
-def without_namespace(source: pathlib.Path) -> list[str]:
-    lines = source.read_text(encoding="utf-8").splitlines()
-    return [line for line in lines if not line.startswith("namespace ")]
 
 
 def check_tracked_artifacts(errors: list[str]) -> None:

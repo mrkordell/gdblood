@@ -1,27 +1,30 @@
 namespace gdblood
 
-/// The name of a method that receives a signal, with the class that has it and its arguments:
-/// `()`, one type, or a tuple of several.
+/// A method that receives a signal, with the class that has it and its arguments: `()`, one type, or
+/// a tuple of several.
+///
+/// The `gdblood` command writes one for each function marked `@handler`, with the function's name in
+/// capitals:
 ///
 /// ```blood
-/// const SEARCH_CHANGED: gdblood.Handler<RosterScreen, str> = gdblood.Handler { name: "search_changed" }
+/// /// @handler
+/// pub fn RosterScreen.search_changed(me: gdblood.Instance<RosterScreen>, text: str) needs { gdblood.Godot } { .. }
 ///
-/// m.handler1(SEARCH_CHANGED, RosterScreen.search_changed)  // in the list of members
-/// search.on_text_changed(me, SEARCH_CHANGED)               // where the signal is connected
+/// search.on_text_changed(me, RosterScreen.SEARCH_CHANGED)
 /// ```
 ///
-/// Both lines refer to the constant, so a misspelled name does not compile, and neither does a
-/// handler whose arguments are not the signal's. Blood 0.0.19 cannot store a function in a value,
-/// which is why the signal takes the name and not the method itself.
+/// A misspelled name does not compile, and neither does a handler whose arguments are not the
+/// signal's. Blood 0.0.19 cannot store a function in a value, which is why the signal takes the name
+/// and not the method itself.
 ///
 /// `X` is what the method needs besides the signal's arguments, such as the row a button is in: one
 /// type, or a tuple of two. The value is given where the signal is connected and arrives last.
 ///
 /// ```blood
-/// const CUT_PLAYER: gdblood.Handler<RosterScreen, (), i64> = gdblood.Handler { name: "cut_player" }
+/// /// @handler with number
+/// pub fn RosterScreen.cut_player(me: gdblood.Instance<RosterScreen>, number: i64) needs { gdblood.Godot } { .. }
 ///
-/// m.handler0_with(CUT_PLAYER, RosterScreen.cut_player)
-/// button.on_pressed(me, CUT_PLAYER.with(player.number))
+/// button.on_pressed(me, RosterScreen.CUT_PLAYER.with(player.number))
 /// ```
 pub struct Handler<T, A, X = ()> {
     pub name: str
@@ -49,15 +52,15 @@ pub fn Handler.with2<T, A, X: GodotType, Y: GodotType>(
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
-/// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that is
-/// missing from the class's members.
+/// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that
+/// Godot does not know.
 pub fn Handler.callable<T: Class + std.Storable + std.Portable, A>(handler: Handler<T, A>, me: Instance<T>) -> Callable needs { Godot } {
     let object = me.object
     let _ = has_handler(object, Class.class_name<T>(), handler.name, "use it")
     Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
 }
 
-/// Undoes `on_<signal>`: `CUT_PLAYER.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)`.
+/// Undoes `on_<signal>`: `Roster.CUT_PLAYER.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)`.
 ///
 /// The value given with `with` is not needed, since a signal has a handler of `me` at most once.
 /// There is no need to disconnect an object that is about to be freed.
@@ -123,7 +126,7 @@ priv fn has_handler(object: Object, class_name: str, method: str, purpose: str) 
     // `has_method` has reported a null or freed object; the class may well list the method.
     if !object.is_alive() { return false }
     print_error(
-        "cannot $purpose: `$class_name` has no method `$method`. List it in the members of the class, or look for an error at startup if it is there.",
+        "cannot $purpose: `$class_name` has no method `$method`. Mark it `@handler` or `@method`, or look for an error at startup if it is marked.",
         "$class_name.$method",
         "gdblood",
         0,

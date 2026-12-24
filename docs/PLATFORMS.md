@@ -28,8 +28,7 @@ libc.so.6: version `GLIBC_ABI_DT_RELR' not found
 
 ```sh
 GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/scripts/steam_linux_clang.sh" \
-  blood build hello_gdblood --emit cdylib \
-  -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
+  ./gdblood build hello_gdblood
 ```
 
 With a glibc 2.31 sysroot the library needs only glibc 2.16, and the exported example passes its

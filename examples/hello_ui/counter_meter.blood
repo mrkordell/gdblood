@@ -7,7 +7,7 @@ priv const COLOR_CAPTION: gdblood.Color = gdblood.Color { r: 0.62, g: 0.66, b: 0
 
 /// Emitted when a click on the meter picks a count.
 @derive(gdblood.Signal)
-pub struct CountPicked {
+pub struct CounterMeter.CountPicked {
     pub count: i64
 }
 
@@ -19,15 +19,14 @@ pub struct CounterMeter {
     pub draw_count: i64 = 0
 }
 
-pub fn CounterMeter.members(mut m: gdblood.Members<CounterMeter>) needs { gdblood.Godot } {
-    m.draw(CounterMeter.draw)
-    m.gui_input(CounterMeter.pick_count)
-    m.get_minimum_size() { _me => gdblood.Vector2.new(320.0, 48.0) }
-    m.method1("set_fill", "fill", CounterMeter.set_fill)
-    m.method0("get_fill") { me => me.read() { s => s.fill } }
-    m.property("fill", .Float, "0.0,10.0,0.1")
-    m.method0("get_draw_count") { me => me.read() { s => s.draw_count } }
-    m.signals.add<CountPicked>()
+/// @property range 0,10,0.1
+pub fn CounterMeter.get_fill(me: gdblood.Instance<CounterMeter>) -> f64 needs { gdblood.Godot } {
+    me.read() { s => s.fill }
+}
+
+/// @method
+pub fn CounterMeter.get_draw_count(me: gdblood.Instance<CounterMeter>) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.draw_count }
 }
 
 /// Rectangle of one of the `COUNT_LIMIT` segments in a bar of the given size.
@@ -50,8 +49,15 @@ pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) need
     control.queue_redraw()
 }
 
+/// @override
+pub fn CounterMeter._get_minimum_size(_me: gdblood.Instance<CounterMeter>) -> gdblood.Vector2 needs { gdblood.Godot } {
+    gdblood.Vector2.new(320.0, 48.0)
+}
+
 /// Draws the segments with a caption below them.
-pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
+///
+/// @override
+pub fn CounterMeter._draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
     let (control, exact_fill) = me.edit() { mut s => s.draw_count += 1; (s.node, s.fill) }
     let fill = exact_fill.to_f32()
     let size = control.get_size()
@@ -86,7 +92,9 @@ pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.God
 }
 
 /// A left click picks a count.
-pub fn CounterMeter.pick_count(
+///
+/// @override
+pub fn CounterMeter._gui_input(
     me: gdblood.Instance<CounterMeter>,
     event: gdblood.InputEvent,
 ) needs { gdblood.Godot } {
@@ -99,7 +107,7 @@ pub fn CounterMeter.pick_count(
     let control = me.read() { s => s.node }
     let position = click.get_position()
     control.accept_event()
-    me.emit(CountPicked { count: count_at(position.x, control.get_size().x) })
+    me.emit(CounterMeter.CountPicked { count: count_at(position.x, control.get_size().x) })
 }
 
 test "segments span the bar and clicks map to their segment" {

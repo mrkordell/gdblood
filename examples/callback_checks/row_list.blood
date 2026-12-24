@@ -9,18 +9,9 @@ pub struct Cell {
 }
 
 @derive(gdblood.Signal)
-pub struct RowChosen {
+pub struct RowList.RowChosen {
     pub label: str
 }
-
-const CUT: gdblood.Handler<RowList, (), i64> = gdblood.Handler { name: "cut" }
-const MOVE: gdblood.Handler<RowList, (), (i64, str)> = gdblood.Handler { name: "move" }
-const RETITLED: gdblood.Handler<RowList, str, i64> = gdblood.Handler { name: "retitled" }
-const CELL_PRESSED: gdblood.Handler<RowList, (), Cell> = gdblood.Handler { name: "cell_pressed" }
-const STYLED: gdblood.Handler<RowList, (), (gdblood.StyleBox, i64)> = gdblood.Handler { name: "styled" }
-const POINTED: gdblood.Handler<RowList, (), gdblood.Node2D> = gdblood.Handler { name: "pointed" }
-const CHOSEN: gdblood.Handler<RowList, RowChosen, i64> = gdblood.Handler { name: "chosen" }
-const CHOSEN_TWICE: gdblood.Handler<RowList, RowChosen, (i64, bool)> = gdblood.Handler { name: "chosen_twice" }
 
 /// A list that is built again whenever one of its rows is used, by that row's own handler.
 @derive(gdblood.Class)
@@ -30,60 +21,79 @@ pub struct RowList {
     pub heard: Vec<str> = []
 }
 
-pub fn RowList.members(mut m: gdblood.Members<RowList>) needs { gdblood.Godot } {
-    m.handler0_with(CUT, RowList.cut)
-    m.handler0_with2(MOVE, RowList.move_row)
-    m.handler1_with(RETITLED, RowList.retitled)
-    m.handler0_with(CELL_PRESSED) { me, cell => note_row(me, "cell ${cell.row} ${cell.column} ${cell.weight}") }
-    m.handler0_with2(STYLED) { me, style, row => note_row(me, "styled $row ${style.get_content_margin(gdblood.SIDE_LEFT)}") }
-    m.handler0_with(POINTED) { me, target => note_row(me, "pointed ${target.is_null()} ${target.is_alive()}") }
-    m.signal_handler_with(CHOSEN) { me, signal, row => note_row(me, "chosen ${signal.label} $row") }
-    m.signal_handler_with2(CHOSEN_TWICE) { me, signal, row, again => note_row(me, "chosen ${signal.label} $row $again") }
-    m.signals.add<RowChosen>()
-
-    m.method1("fill", "count") { me, count: i64 => {
-        me.edit() { mut s =>
-            s.rows.clear()
-            for i in 0..count { s.rows.push(i * 10) }
-        }
-        RowList.build(me)
-    } }
-    m.method0("take_heard") { me => me.edit() { mut s => std.mem.take(mut s.heard) } }
-    m.method2("connect_row", "button", "row") { me, button: gdblood.Button, row: i64 => button.on_pressed(me, CUT.with(row)) }
-    m.method3("connect_row_flags", "button", "row", "flags") { me, button: gdblood.Button, row: i64, flags: i64 =>
-        button.on_pressed(me, CUT.with(row), flags)
+/// @method
+pub fn RowList.fill(me: gdblood.Instance<RowList>, count: i64) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.rows.clear()
+        for i in 0..count { s.rows.push(i * 10) }
     }
-    m.method1("disconnect_row", "button") { me, button: gdblood.Button =>
-        CUT.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)
-    }
-    m.method2("connect_cell", "button", "row") { me, button: gdblood.Button, row: i64 =>
-        button.on_pressed(me, CELL_PRESSED.with(Cell { row, column: 2, weight: 0.5 }))
-    }
-    m.method2("connect_style", "button", "style") { me, button: gdblood.Button, style: gdblood.StyleBox =>
-        button.on_pressed(me, STYLED.with2(style, 7))
-    }
-    m.method1("connect_own_style", "button") { me, button: gdblood.Button => connect_own_style(me, button) }
-    m.method1("disconnect_style", "button") { me, button: gdblood.Button =>
-        STYLED.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)
-    }
-    m.method2("connect_target", "button", "target") { me, button: gdblood.Button, target: gdblood.Node2D =>
-        button.on_pressed(me, POINTED.with(target))
-    }
-    m.method1("connect_chosen", "row") { me, row: i64 => {
-        me.on(me, CHOSEN.with(row))
-        me.on(me, CHOSEN_TWICE.with2(row + 1, true))
-    } }
-    m.method1("choose", "label") { me, label: str => me.emit(RowChosen { label }) }
-    m.method1("cut_callable", "row") { me, row: i64 => CUT.with(row).callable(me) }
-    m.method1("make_cell", "row") { _me, row: i64 => Cell { row, column: 1, weight: 0.25 } }
-    m.method1("cell_row", "cell") { _me, cell: Cell => cell.row }
-    m.method0("make_unlisted") { _me => gdblood.Instance.new<Unlisted>().is_null() }
+    RowList.build(me)
 }
 
-/// Left out of `classes` in extension.blood, which Blood cannot notice when it compiles.
-@derive(gdblood.Class)
-pub struct Unlisted {
-    pub node: gdblood.Node
+/// @method
+pub fn RowList.take_heard(me: gdblood.Instance<RowList>) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.heard) }
+}
+
+/// @method
+pub fn RowList.connect_row(me: gdblood.Instance<RowList>, button: gdblood.Button, row: i64) needs { gdblood.Godot } {
+    button.on_pressed(me, RowList.CUT.with(row))
+}
+
+/// @method
+pub fn RowList.connect_row_flags(me: gdblood.Instance<RowList>, button: gdblood.Button, row: i64, flags: i64) needs { gdblood.Godot } {
+    button.on_pressed(me, RowList.CUT.with(row), flags)
+}
+
+/// @method
+pub fn RowList.disconnect_row(me: gdblood.Instance<RowList>, button: gdblood.Button) needs { gdblood.Godot } {
+    RowList.CUT.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)
+}
+
+/// @method
+pub fn RowList.connect_cell(me: gdblood.Instance<RowList>, button: gdblood.Button, row: i64) needs { gdblood.Godot } {
+    button.on_pressed(me, RowList.CELL_PRESSED.with(Cell { row, column: 2, weight: 0.5 }))
+}
+
+/// @method
+pub fn RowList.connect_style(me: gdblood.Instance<RowList>, button: gdblood.Button, style: gdblood.StyleBox) needs { gdblood.Godot } {
+    button.on_pressed(me, RowList.STYLED.with2(style, 7))
+}
+
+/// @method
+pub fn RowList.disconnect_style(me: gdblood.Instance<RowList>, button: gdblood.Button) needs { gdblood.Godot } {
+    RowList.STYLED.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)
+}
+
+/// @method
+pub fn RowList.connect_target(me: gdblood.Instance<RowList>, button: gdblood.Button, target: gdblood.Node2D) needs { gdblood.Godot } {
+    button.on_pressed(me, RowList.POINTED.with(target))
+}
+
+/// @method
+pub fn RowList.connect_chosen(me: gdblood.Instance<RowList>, row: i64) needs { gdblood.Godot } {
+    me.on(me, RowList.CHOSEN.with(row))
+    me.on(me, RowList.CHOSEN_TWICE.with2(row + 1, true))
+}
+
+/// @method
+pub fn RowList.choose(me: gdblood.Instance<RowList>, label: str) needs { gdblood.Godot } {
+    me.emit(RowList.RowChosen { label: label.clone() })
+}
+
+/// @method
+pub fn RowList.cut_callable(me: gdblood.Instance<RowList>, row: i64) -> gdblood.Callable needs { gdblood.Godot } {
+    RowList.CUT.with(row).callable(me)
+}
+
+/// @method
+pub fn RowList.make_cell(_me: gdblood.Instance<RowList>, row: i64) -> Cell needs { gdblood.Godot } {
+    Cell { row, column: 1, weight: 0.25 }
+}
+
+/// @method
+pub fn RowList.cell_row(_me: gdblood.Instance<RowList>, cell: Cell) -> i64 needs { gdblood.Godot } {
+    cell.row
 }
 
 priv fn note_row(me: gdblood.Instance<RowList>, what: str) needs { gdblood.Godot } {
@@ -102,11 +112,11 @@ pub fn RowList.build(me: gdblood.Instance<RowList>) needs { gdblood.Godot } {
         let line = gdblood.HBoxContainer.new()
         let name = gdblood.LineEdit.new()
         name.set_text("row $row")
-        name.on_text_submitted(me, RETITLED.with(row))
+        name.on_text_submitted(me, RowList.RETITLED.with(row))
         line.add_child(name)
-        add_button(line, "Up").on_pressed(me, MOVE.with2(row, "up"))
-        add_button(line, "Down").on_pressed(me, MOVE.with2(row, "down"))
-        add_button(line, "Cut").on_pressed(me, CUT.with(row))
+        add_button(line, "Up").on_pressed(me, RowList.MOVE_ROW.with2(row, "up"))
+        add_button(line, "Down").on_pressed(me, RowList.MOVE_ROW.with2(row, "down"))
+        add_button(line, "Cut").on_pressed(me, RowList.CUT.with(row))
         list.add_child(line)
     }
 }
@@ -119,6 +129,8 @@ priv fn add_button(line: gdblood.HBoxContainer, text: str) -> gdblood.Button nee
 }
 
 /// Puts the row back at the end, so the list keeps its length.
+///
+/// @handler with row
 pub fn RowList.cut(me: gdblood.Instance<RowList>, row: i64) needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.heard.push("cut $row")
@@ -130,6 +142,7 @@ pub fn RowList.cut(me: gdblood.Instance<RowList>, row: i64) needs { gdblood.Godo
     RowList.build(me)
 }
 
+/// @handler with row, direction
 pub fn RowList.move_row(me: gdblood.Instance<RowList>, row: i64, direction: str) needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.heard.push("move $row $direction")
@@ -144,9 +157,35 @@ pub fn RowList.move_row(me: gdblood.Instance<RowList>, row: i64, direction: str)
     RowList.build(me)
 }
 
+/// @handler with row
 pub fn RowList.retitled(me: gdblood.Instance<RowList>, text: str, row: i64) needs { gdblood.Godot } {
     note_row(me, "retitled $row $text")
     RowList.build(me)
+}
+
+/// @handler with cell
+pub fn RowList.cell_pressed(me: gdblood.Instance<RowList>, cell: Cell) needs { gdblood.Godot } {
+    note_row(me, "cell ${cell.row} ${cell.column} ${cell.weight}")
+}
+
+/// @handler with style, row
+pub fn RowList.styled(me: gdblood.Instance<RowList>, style: gdblood.StyleBox, row: i64) needs { gdblood.Godot } {
+    note_row(me, "styled $row ${style.get_content_margin(gdblood.SIDE_LEFT)}")
+}
+
+/// @handler with target
+pub fn RowList.pointed(me: gdblood.Instance<RowList>, target: gdblood.Node2D) needs { gdblood.Godot } {
+    note_row(me, "pointed ${target.is_null()} ${target.is_alive()}")
+}
+
+/// @handler with row
+pub fn RowList.chosen(me: gdblood.Instance<RowList>, signal: RowList.RowChosen, row: i64) needs { gdblood.Godot } {
+    note_row(me, "chosen ${signal.label} $row")
+}
+
+/// @handler with row, again
+pub fn RowList.chosen_twice(me: gdblood.Instance<RowList>, signal: RowList.RowChosen, row: i64, again: bool) needs { gdblood.Godot } {
+    note_row(me, "chosen ${signal.label} $row $again")
 }
 
 pub fn RowList.position(s: RowList, row: i64) -> Option<u64> {
@@ -155,9 +194,11 @@ pub fn RowList.position(s: RowList, row: i64) -> Option<u64> {
 }
 
 /// The connection is the only owner of this style once the method returns.
-priv fn connect_own_style(me: gdblood.Instance<RowList>, button: gdblood.Button) -> i64 needs { gdblood.Godot } {
+///
+/// @method
+pub fn RowList.connect_own_style(me: gdblood.Instance<RowList>, button: gdblood.Button) -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new().until_return()
     style.set_content_margin_all(3.0)
-    button.on_pressed(me, STYLED.with2(style.as_style_box(), 8))
+    button.on_pressed(me, RowList.STYLED.with2(style.as_style_box(), 8))
     style.as_object().get_instance_id()
 }

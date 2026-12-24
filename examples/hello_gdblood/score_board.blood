@@ -2,7 +2,7 @@ namespace hello_gdblood
 
 /// Emitted when a different player takes the lead.
 @derive(gdblood.Signal)
-pub struct LeaderChanged {
+pub struct ScoreBoard.LeaderChanged {
     pub leader: str
     pub points: i64
 }
@@ -20,20 +20,24 @@ pub struct ScoreBoard {
     pub rows: Vec<ScoreRow> = []
 }
 
-pub fn ScoreBoard.members(mut m: gdblood.Members<ScoreBoard>) needs { gdblood.Godot } {
-    m.method2("add_points", "player", "points", ScoreBoard.add_points)
-    m.method0("leader") { me => me.read() { s => s.leader() } }
-    m.method0("player_count") { me => me.read() { s => s.rows.len().to_i64() } }
-    m.signals.add<LeaderChanged>()
+/// @method
+pub fn ScoreBoard.leader(me: gdblood.Instance<ScoreBoard>) -> str needs { gdblood.Godot } {
+    me.read() { s => s.best_player() }
 }
 
+/// @method
+pub fn ScoreBoard.player_count(me: gdblood.Instance<ScoreBoard>) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.rows.len().to_i64() }
+}
+
+/// @method
 pub fn ScoreBoard.add_points(
     me: gdblood.Instance<ScoreBoard>,
     player: str,
     points: i64,
 ) -> i64 needs { gdblood.Godot } {
-    let (before, total, after) = me.edit() { mut s => (s.leader(), s.record(player, points), s.leader()) }
-    if after != before { me.emit(LeaderChanged { leader: after, points: total }) }
+    let (before, total, after) = me.edit() { mut s => (s.best_player(), s.record(player, points), s.best_player()) }
+    if after != before { me.emit(ScoreBoard.LeaderChanged { leader: after, points: total }) }
     total
 }
 
@@ -50,7 +54,7 @@ pub fn ScoreBoard.record(mut s: ScoreBoard, player: str, points: i64) -> i64 {
 }
 
 /// The player with the most points, or `""` on an empty board.
-pub fn ScoreBoard.leader(s: ScoreBoard) -> str {
+pub fn ScoreBoard.best_player(s: ScoreBoard) -> str {
     if s.rows.len() == 0 { return "" }
     let best: u64 = 0
     for i in 1..s.rows.len() {
@@ -61,9 +65,9 @@ pub fn ScoreBoard.leader(s: ScoreBoard) -> str {
 
 test "ScoreBoard follows the leader" {
     let s = ScoreBoard { node: gdblood.Node.none() }
-    assert s.leader() == ""
+    assert s.best_player() == ""
     assert s.record("Ada", 3) == 3 && s.record("Bo", 5) == 5
-    assert s.leader() == "Bo"
+    assert s.best_player() == "Bo"
     assert s.record("Ada", 4) == 7
-    assert s.leader() == "Ada"
+    assert s.best_player() == "Ada"
 }

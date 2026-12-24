@@ -2,7 +2,7 @@
 # Clang stand-in for Linux builds that players will run. Point BLOOD_CC at it:
 #
 #   GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/scripts/steam_linux_clang.sh" \
-#     blood build hello_gdblood --emit cdylib -o libhello_gdblood.so
+#     ./gdblood build hello_gdblood
 #
 # Linking against the build machine's glibc makes a library that refuses to load on any older one,
 # and Blood 0.0.19 has no setting for that: its manifest rejects these linker flags. The sysroot

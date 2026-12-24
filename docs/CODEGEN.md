@@ -70,7 +70,8 @@ aborts if any mismatch is found.
 |---|---|
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
-| `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` and `handler0` to `handler8`, with `_with` and `_with2` forms for handlers that take values |
+| `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` |
+| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to check `/// @override` |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
 
 ## How Godot types map to Blood
@@ -127,12 +128,14 @@ new field, function or constant, Blood 0.0.19 loads every package again, generat
 With all classes, a build from nothing takes about 10 s, and a first `blood check` 25 to 30 s and 2.6 GB of
 memory. The source is 30 MB on disk and 2.3 MB compressed.
 
-If that is too slow for your project, generate only the classes it names. In your project:
+If that is too slow for your project, generate only the classes it names. This needs a gdblood
+from git, such as a submodule. In your project:
 
 ```sh
 classes=$(grep -rhoE 'gdblood\.[A-Z][A-Za-z0-9]+' my_game --include='*.blood' | cut -d. -f2 | sort -u | paste -sd,)
 cd gdblood
 git checkout -- pkg/gdblood/generated     # the generator needs a gdblood that compiles
+./gdblood lists hello_ui
 blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
 ```
 

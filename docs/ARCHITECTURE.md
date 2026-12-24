@@ -63,10 +63,12 @@ not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 Blood `cdylib` builds enforce two strict contracts at the C boundary:
 
 - **Symbol visibility:** A linker version script hides all non-`@export`
-  symbols, and only the package being built keeps its `@export`s. Each
-  extension therefore carries the same `gdblood_entry.blood`, which exports
-  `gdblood_library_init` and `gdblood_dispatch`. The C layer finds the second
-  through a weak symbol.
+  symbols, and a library built from a package keeps only that package's
+  `@export`s. One built from a namespace keeps those of the namespace, in any
+  package. Extensions are therefore built from `gdblood_entry`, where
+  `pkg/gdblood/library_entry.blood` exports `gdblood_library_init` and
+  `gdblood_dispatch`. Blood does not document this, so the `gdblood` command
+  checks every library for both. The C layer finds the second through a weak symbol.
 - **Non-null / disjoint parameters:** Generated `@export` wrappers trap
   (`assertion_failed`) if non-optional pointer parameters receive `NULL` or
   alias a writable parameter. `gdblood_dispatch` takes only integers, so Godot's
@@ -124,6 +126,23 @@ class and member, and the failed call returns a zero of its declared type.
 
 A notification is an event of its own. C asks for it only when the class listed
 `m.notification`, since Godot sends many that no one needs.
+
+### The `gdblood` command
+
+`pkg/gdblood_cli` is a program in Blood and a workspace of its own, so that games do not load it. The script
+`gdblood` compiles it when it is missing or out of date.
+
+- **Lists.** It splits the source of every package that depends on `gdblood` into tokens, finds the marked
+  functions, and writes `gdblood_lists/` in each package: the members of each class, the handler constants
+  and, for the game being built, the list of classes that `library_entry.blood` calls. `blood map`
+  could have named the functions, but it takes seconds and refuses a file that uses a constant that is
+  not written yet. The command reads 20,000 lines in about 0.03 s.
+- **Unchanged lists are not written again**, so an edit inside a function costs Blood nothing extra. For the
+  same reason the lists name the author's file but not the line; the command adds the line to an error.
+- **A list is deleted** when nothing writes it any more.
+- **A file it cannot split** is left to Blood, whose error is better, and the lists stay as they were.
+- **The library is replaced in one step**, after a good build, and only if it differs. A running game or
+  editor keeps the one it has loaded.
 
 ### Thread-local caching and interning
 

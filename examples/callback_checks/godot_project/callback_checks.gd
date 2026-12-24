@@ -413,9 +413,6 @@ func _check_row_handlers() -> void:
 	_expect_heard(list, ["pointed false true", "pointed true false", "pointed true false"], "a node held by a connection")
 	_expect_errors([], "a node held by a connection")
 
-	_expect(list.make_unlisted(), "an unlisted class was constructed")
-	_expect_errors(["Unlisted", "Add `ext.class(Unlisted.members)`"], "constructing a class that is not listed")
-
 	# A freed receiver takes its connections and what they hold with it.
 	var gone := RowList.new()
 	var kept := Button.new()

@@ -1,0 +1,75 @@
+namespace gdblood_cli
+
+/// A virtual method of an engine class, such as `BaseButton._toggled`.
+pub struct EngineVirtual {
+    pub class_name: str
+    pub name: str
+    /// Its function on `gdblood.Members`.
+    pub member: str
+    /// `toggled_on: bool`, with the engine's types unqualified.
+    pub parameters: str
+    pub result: str
+    /// Why gdblood has no binding for it, or nothing.
+    pub unbound_reason: str = ""
+}
+
+/// The classes the bindings were generated for and what a class that extends them can override.
+/// `gdblood_codegen` writes the list beside the bindings.
+pub struct EngineOverrides {
+    priv parents: Map<str, str> = Map.new()
+    /// By class and method: `BaseButton._toggled`.
+    priv virtuals: Map<str, EngineVirtual> = Map.new()
+}
+
+pub fn EngineOverrides.parse(text: str) -> EngineOverrides {
+    let list = EngineOverrides {}
+    let class_name = ""
+    for line in text.lines() {
+        let columns = line.split("\t")
+        if columns[0] == "class" && columns.len() == 3 {
+            class_name = columns[1].clone()
+            list.parents.insert(class_name.clone(), columns[2].clone())
+        } else if columns[0] == "virtual" && columns.len() == 5 {
+            list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
+                class_name: class_name.clone()
+                name: columns[1].clone()
+                member: columns[2].clone()
+                parameters: columns[3].clone()
+                result: columns[4].clone()
+            })
+        } else if columns[0] == "unbound" && columns.len() == 3 {
+            list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
+                class_name: class_name.clone()
+                name: columns[1].clone()
+                member: ""
+                parameters: ""
+                result: ""
+                unbound_reason: columns[2].clone()
+            })
+        }
+    }
+    list
+}
+
+pub fn EngineOverrides.has_class(list: EngineOverrides, class_name: str) -> bool { list.parents.contains(class_name) }
+
+/// The method `name` of `class_name` or of the nearest class above it. `_notification` is not a virtual
+/// to Godot, but an author overrides it like one.
+pub fn EngineOverrides.find(list: EngineOverrides, class_name: str, name: str) -> Option<EngineVirtual> {
+    if name == "_notification" {
+        return .Some(EngineVirtual {
+            class_name: "Object"
+            name: name.clone()
+            member: "notification"
+            parameters: "what: i64"
+            result: "()"
+        })
+    }
+    let current = class_name.clone()
+    // An engine class has far fewer ancestors than this.
+    for _step in 0..64 {
+        if list.virtuals.get_cloned("$current.$name") is .Some(found) { return .Some(found) }
+        current = list.parents.get_cloned(current) ?? return .None
+    }
+    .None
+}

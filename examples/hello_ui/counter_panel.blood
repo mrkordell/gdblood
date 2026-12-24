@@ -11,12 +11,9 @@ priv const COLOR_ACCENT_DARK: gdblood.Color = gdblood.Color { r: 0.80, g: 0.55, 
 
 /// Emitted whenever the count is set, even to the value it already had.
 @derive(gdblood.Signal)
-pub struct CountChanged {
+pub struct CounterPanel.CountChanged {
     pub count: i64
 }
-
-priv const ADD_ONE: gdblood.Handler<CounterPanel, ()> = gdblood.Handler { name: "add_one" }
-priv const COUNT_PICKED: gdblood.Handler<CounterPanel, CountPicked> = gdblood.Handler { name: "count_picked" }
 
 /// A panel that builds its own interface and counts button presses.
 @derive(gdblood.Class)
@@ -28,13 +25,9 @@ pub struct CounterPanel {
     pub meter: gdblood.Control = gdblood.Control.none()
 }
 
-pub fn CounterPanel.members(mut m: gdblood.Members<CounterPanel>) needs { gdblood.Godot } {
-    m.ready(CounterPanel.build)
-    m.handler0(ADD_ONE, CounterPanel.add_one)
-    m.signal_handler(COUNT_PICKED, CounterPanel.count_picked)
-    m.method1("set_count", "count", CounterPanel.set_count)
-    m.method0("get_count") { me => me.read() { s => s.count } }
-    m.signals.add<CountChanged>()
+/// @method
+pub fn CounterPanel.get_count(me: gdblood.Instance<CounterPanel>) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.count }
 }
 
 pub fn clamp_count(count: i64) -> i64 {
@@ -68,7 +61,9 @@ priv fn style_button(button: gdblood.Button) needs { gdblood.Godot } {
 }
 
 /// Builds the whole interface below the panel.
-pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
+///
+/// @override
+pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
     let panel = me.read() { s => s.node }
     panel.add_theme_stylebox_override("panel", flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0))
 
@@ -106,18 +101,20 @@ pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Go
 
     me.edit() { mut s => s.count_label = count_label; s.meter = bar }
 
-    button.on_pressed(me, ADD_ONE)
-    meter.on(me, COUNT_PICKED)
+    button.on_pressed(me, CounterPanel.ADD_ONE)
+    meter.on(me, CounterPanel.COUNT_PICKED)
     CounterPanel.set_count(me, 0)
 }
 
+/// @handler
 pub fn CounterPanel.add_one(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
     CounterPanel.set_count(me, me.read() { s => s.count } + 1)
 }
 
+/// @handler
 pub fn CounterPanel.count_picked(
     me: gdblood.Instance<CounterPanel>,
-    picked: CountPicked,
+    picked: CounterMeter.CountPicked,
 ) needs { gdblood.Godot } {
     CounterPanel.set_count(me, picked.count)
 }
@@ -133,6 +130,8 @@ priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
 }
 
 /// Stores the count, updates the label and glides the meter to its new fill.
+///
+/// @method
 pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
     let count = clamp_count(requested)
     let (label, meter) = me.edit() { mut s => s.count = count; (s.count_label, s.meter) }
@@ -141,7 +140,7 @@ pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64
         label.set_text("${count} of ${COUNT_LIMIT}")
         glide_fill(meter, count.to_f64())
     }
-    me.emit(CountChanged { count })
+    me.emit(CounterPanel.CountChanged { count })
 }
 
 test "clamp_count keeps the counter inside the meter" {

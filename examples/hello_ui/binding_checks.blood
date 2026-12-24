@@ -7,12 +7,24 @@ pub struct BindingChecks {
     pub node: gdblood.Object
 }
 
-pub fn BindingChecks.members(mut m: gdblood.Members<BindingChecks>) needs { gdblood.Godot } {
-    m.method1("echo", "value") { _me, value: gdblood.Variant => value }
-    m.method0("run") { _me => run_binding_checks() }
-    m.method0("released_style_box_id") { _me => released_style_box_id() }
-    m.method1("basis_row_x", "node") { _me, node: gdblood.Node3D => node.get_basis().row_x }
-    m.method0("live_held_values") { _me => gdblood.live_held_values() }
+/// @method
+pub fn BindingChecks.echo(_me: gdblood.Instance<BindingChecks>, value: gdblood.Variant) -> gdblood.Variant needs { gdblood.Godot } {
+    value.clone()
+}
+
+/// @method
+pub fn BindingChecks.run(_me: gdblood.Instance<BindingChecks>) -> str needs { gdblood.Godot } {
+    run_binding_checks()
+}
+
+/// @method
+pub fn BindingChecks.basis_row_x(_me: gdblood.Instance<BindingChecks>, node: gdblood.Node3D) -> gdblood.Vector3 needs { gdblood.Godot } {
+    node.get_basis().row_x
+}
+
+/// @method
+pub fn BindingChecks.live_held_values(_me: gdblood.Instance<BindingChecks>) -> i64 needs { gdblood.Godot } {
+    gdblood.live_held_values()
 }
 
 priv fn reference_count(obj: gdblood.RefCounted) -> i64 needs { gdblood.Godot } {
@@ -174,7 +186,9 @@ pub fn run_binding_checks() -> str needs { gdblood.Godot } {
 }
 
 /// Creates and releases a style box; its id must no longer be valid afterwards.
-pub fn released_style_box_id() -> i64 needs { gdblood.Godot } {
+///
+/// @method
+pub fn BindingChecks.released_style_box_id(_me: gdblood.Instance<BindingChecks>) -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
     let id = style.object.as_object().get_instance_id()
     style.release()

@@ -40,9 +40,11 @@ The only requirement is honesty:
 ### Regenerating bindings
 
 Never hand-edit files in `pkg/gdblood/generated/`. To change them, edit
-`pkg/gdblood_codegen/` and re-run codegen:
+`pkg/gdblood_codegen/` and re-run codegen. Blood can load this workspace once an example has its
+lists, which `./gdblood lists` writes:
 
 ```sh
+./gdblood lists hello_ui
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 ```
 
@@ -56,18 +58,11 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
   -c pkg/gdblood_sys/gdextension_dispatch.c \
   -o /tmp/gdextension_dispatch.o
 
+./gdblood build hello_gdblood
 blood check
-blood lint pkg/*/*.blood examples/*/*.blood
+blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood
 blood test --release
-
-mkdir -p examples/hello_gdblood/godot_project/bin
-# List the extension first, or Godot crashes on exit from the first headless import.
-mkdir -p examples/hello_gdblood/godot_project/.godot
-echo "res://hello_gdblood.gdextension" > examples/hello_gdblood/godot_project/.godot/extension_list.cfg
-blood build hello_gdblood \
-  --emit cdylib \
-  --emit-header examples/hello_gdblood/godot_project/bin/hello_gdblood.h \
-  -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
+(cd pkg/gdblood_cli && blood check && blood lint && blood test --release)
 
 # Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the
 # editor help cache of another 4.7 build, which also crashes Godot on exit.

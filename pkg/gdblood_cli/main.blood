@@ -1,0 +1,107 @@
+namespace gdblood_cli
+
+priv const USAGE: str = """
+    Usage: gdblood COMMAND
+
+      build [GAME]                    write the lists and build the extension
+      test  [GAME] [-- BLOOD ARGS]    write the lists, then run the extension's own tests
+      lists [GAME]                    write the lists only, for `blood check` or an editor
+
+    GAME is only needed in a workspace with several. BLOOD names the compiler to use.
+    """
+
+/// `--gdblood FOLDER` comes first and is added by the script that starts this program.
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let arguments = std.os.args()
+    try { run_command(arguments)? } catch {
+        Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: $reason")
+            1
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("gdblood: ${stop_on_io(std.sys.IoError { kind, path }).reason}")
+            1
+        }
+    }
+}
+
+priv struct Arguments {
+    command: str = ""
+    name: str = ""
+    gdblood: str = ""
+    /// What follows `--`.
+    passed_on: Vec<str> = []
+}
+
+priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
+    let read = Arguments {}
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if word == "--" {
+            read.passed_on = words.slice(i, words.len())
+            break
+        } else if word == "--gdblood" && i < words.len() {
+            read.gdblood = words[i].clone()
+            i += 1
+        } else if word.starts_with("-") && word != "--help" && word != "-h" {
+            fail Stopped { reason: "unknown option $word\n$USAGE" }
+        } else if read.command == "" {
+            read.command = word
+        } else if read.name == "" {
+            read.name = word
+        } else {
+            fail Stopped { reason: "unexpected $word\n$USAGE" }
+        }
+    }
+    let takes_more = read.command == "test"
+    if !read.passed_on.is_empty() && !takes_more { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
+    read
+}
+
+priv fn run_command(words: Vec<str>) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    let arguments = read_arguments(words)?
+    let here = std.sys.Fs.resolve(".")?
+    match arguments.command {
+        "build" => {
+            let _ = build_and_say(here, arguments.name)?
+            0
+        }
+        "lists" => {
+            let _ = lists_only(here, arguments.name)?
+            0
+        }
+        "test" => {
+            let (workspace, game) = lists_only(here, arguments.name)?
+            let blood_arguments: Vec<str> = ["test", "--release"]
+            for package in workspace.packages_of(game) { blood_arguments.push(package.clone()) }
+            for argument in arguments.passed_on { blood_arguments.push(argument.clone()) }
+            let command = command_in(workspace.root, blood_program()?, blood_arguments)
+            command.stdout = .Inherit
+            command.stderr = .Inherit
+            if std.sys.Process.run_status(command)?.status is .Code { code } { code } else { 1 }
+        }
+        "" | "help" | "--help" | "-h" => {
+            std.sys.Stdio.write_out("$USAGE\n")?
+            0
+        }
+        _ => fail Stopped { reason: "unknown command ${arguments.command}\n$USAGE" }
+    }
+}
+
+priv fn lists_only(here: str, name: str) -> (GameWorkspace, Game) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let game = workspace.choose_game(name, here)?
+    let unread = ""
+    let plan = update_lists(workspace, game, mut unread)?
+    if unread != "" { fail Stopped { reason: "the lists were not written, because of $unread" } }
+    std.sys.Stdio.eprintln("gdblood: listed ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
+    (workspace, game)
+}

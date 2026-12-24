@@ -129,7 +129,8 @@ pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance:
 
 pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
 
-/// Adds the class `T`; `members` lists its overrides, methods and signals.
+/// Adds the class `T`; `members` lists its overrides, methods and signals. The `gdblood` command
+/// writes both lists.
 ///
 /// Inlined, like the checks in `Members`, so that the compiler sees each turn as a constant and
 /// turns the whole list into one jump, however many classes there are.
@@ -423,8 +424,9 @@ priv fn call_property<T: Class + std.Storable + std.Portable>(member: i64, handl
 @derive(Copy)
 priv enum MemberPass { Register, FindVirtual, Call, Describe }
 
-/// The members of the class `T`, listed by one function per class. Each body receives the running
-/// object as an `Instance<T>`, then the arguments.
+/// The members of the class `T`, listed by one function per class, which the `gdblood` command
+/// writes from the markers above the author's functions. Each body receives the running object as an
+/// `Instance<T>`, then the arguments.
 ///
 /// Like `Extension.class`, the list runs once to register the class and again for each call, when
 /// only the member Godot asked for does anything.
@@ -478,8 +480,7 @@ priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs {
 
 priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_method_arg(name, GodotType.variant_type<A>() ?? .Nil) }
 
-// `m.method0` to `m.method8` and `m.handler0` to `m.handler8` are generated: Blood has no function
-// over any number of type parameters.
+// `m.method0` to `m.method8` are generated: Blood has no function over any number of type parameters.
 
 /// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
 /// the signal's struct.
@@ -574,22 +575,18 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
     try { .Some(Signal.from_values<S>(values)?) } catch { WrongValue {} => .None }
 }
 
-/// Shows the methods `set_<name>` and `get_<name>` as a property the inspector, scenes and tweens
-/// can use. Use this instead of `export` when setting has to do more than store a field, such as
-/// call `queue_redraw`. `range` is the inspector slider, as in `ClassAttrs`.
-pub fn Members.property<T>(
-    m: Members<T>,
-    name: str,
-    variant_type: gdblood_sys.VariantType,
-    range: str = "",
-) needs { Godot } {
+/// Shows the methods `set_<name>` and `get_<name>` as a property of type `V`, which the inspector,
+/// scenes and tweens can use. `range` is the inspector slider, as in `ClassAttrs`.
+pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) needs { Godot } {
     if !(m.pass is .Register) { return }
+    let object_class = GodotType.object_class<V>()
+    let hint = if range.is_empty() { PROPERTY_HINT_NONE } else { PROPERTY_HINT_RANGE }
     register_exported_property(
         m.signals.class_name,
         name,
-        variant_type,
-        if range.is_empty() { PROPERTY_HINT_NONE.to_u32() } else { PROPERTY_HINT_RANGE.to_u32() },
-        range,
+        GodotType.variant_type<V>() ?? .Nil,
+        object_hint(object_class) ?? hint.to_u32(),
+        if range.is_empty() { object_class } else { range },
         "set_$name",
         "get_$name",
     )

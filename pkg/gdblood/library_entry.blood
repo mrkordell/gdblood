@@ -1,9 +1,10 @@
 /// The two symbols Godot and gdblood's C layer call, for every extension.
 ///
-/// An extension's library is built from this namespace, with `blood build gdblood_entry`, because
-/// Blood 0.0.19 leaves the exports of a dependency out of a library built from a package. The class
-/// list comes from the extension: Blood finds `gdblood_entry.classes` in whichever package of the
-/// workspace declares it. Neither is documented, so every build is checked for both symbols.
+/// Blood 0.0.19 leaves a dependency's exports out of a library built from a package, so an
+/// extension is built from this namespace instead, with `blood build gdblood_entry`: that takes
+/// every export the workspace declares in it. The class list comes from the extension, since Blood
+/// finds `gdblood_entry.classes` in whichever package declares it. Neither is documented, so every
+/// build is checked for both symbols.
 namespace gdblood_entry
 
 @export("gdblood_library_init")
@@ -18,6 +19,6 @@ pub fn library_init(
 @export("gdblood_dispatch")
 pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64) -> i64 needs { gdblood.Godot } {
     let ext = gdblood.Extension.from_callback(event, class_id, member, instance)
-    gdblood_entry.classes(mut ext) // not found? the extension's class list has not been written
+    gdblood_entry.classes(mut ext) // not found? `gdblood lists` writes the extension's class list
     ext.answer()
 }

@@ -5,6 +5,9 @@ offsets, and a switch over member numbers. This branch moves all of that into gd
 becomes an ordinary struct with ordinary functions:
 
 ```blood
+@derive(gdblood.Signal)
+pub struct HelloSpinner.BurstTriggered { pub new_speed: f64, pub total_bursts: i64 }
+
 @derive(gdblood.Class)
 pub struct HelloSpinner {
     pub node: gdblood.Node2D
@@ -12,12 +15,7 @@ pub struct HelloSpinner {
     pub burst_count: i64 = 0
 }
 
-pub fn HelloSpinner.members(mut m: gdblood.Members<HelloSpinner>) needs { gdblood.Godot } {
-    m.process(HelloSpinner.process)
-    m.method1("spin_burst", "multiplier", HelloSpinner.spin_burst)
-    m.signals.add<BurstTriggered>()
-}
-
+/// @method
 pub fn HelloSpinner.spin_burst(me: gdblood.Instance<HelloSpinner>, multiplier: f64) -> f64 needs { gdblood.Godot } {
     let burst = me.edit() { mut s => s.burst(multiplier) }  // game rules, with no engine in them
     me.emit(burst)
@@ -25,16 +23,9 @@ pub fn HelloSpinner.spin_burst(me: gdblood.Instance<HelloSpinner>, multiplier: f
 }
 ```
 
-`extension.blood` lists the classes. Lines an author writes for `HelloSpinner`:
-
-| | Before | After |
-|---|---|---|
-| Callback glue | 306 Blood + 124 C | 7 |
-| The class | 121 | 65, with its unit test |
-| Manifest | 23 | 12 |
-| **Total** | **574** | **84** |
-
-There is also `gdblood_entry.blood`, 22 lines copied into every extension with only the namespace changed.
+An extension used to need 306 lines of Blood and 124 of C for its callbacks. Now it needs none: the
+`gdblood` command [writes the lists](../ARCHITECTURE.md#the-gdblood-command) of classes and members from
+the source.
 
 ## How it works
 
@@ -50,7 +41,8 @@ twice or using it afterwards is refused, not undefined. Structs can own strings,
 **Registration.** `@derive(gdblood.Class)` writes the pure half: names, defaults, exported
 properties. `@derive(gdblood.Signal)` turns a struct into a signal. A field with no default
 or an exported type Godot does not have is a compile error at the `@derive`.
-`Members` is the other half: a list of methods, run once to register them and again for each call.
+`Members` is the other half: a list of methods, run once to register them and again for each call. The
+`gdblood` command writes it.
 
 ## Why methods get a handle, not the state
 
@@ -83,24 +75,15 @@ The alternatives:
 The cost is that engine objects kept in the state are copied out first:
 `let (slider, level) = me.read() { s => (s.slider, s.level) }`.
 
-## Why the entry file exists
-
-A dependency's `@export` functions are left out of the final library, and a deriver cannot emit
-`@export`. Something in the extension's own package must hold the two symbols, so the file is fixed
-and `check_invariants.py` checks that copies differ only in the namespace. It can go when Blood exports from
-dependencies.
-
 ## Overriding Godot's methods
 
 `gdblood_codegen` writes one function on `Members` for each virtual method, with Godot's own types, so
-a wrong argument or result type does not compile. Overrides of `Node`, `CanvasItem` and `Control`
-have short names (`m.ready`, `m.draw`, `m.gui_input`). The others start with their class
-(`m.base_button_toggled`, `m.texture2d_get_width`), because Blood has no overloading and names such
-as `_draw` exist in several classes. `m.notification() { me, what => .. }` receives every
-notification; a class that does not ask for it costs nothing.
+a wrong argument or result type does not compile. An author writes `/// @override` above a function with
+Godot's name, and the command finds the function on `Members` for the class it extends.
+`_notification` receives every notification; a class without it costs nothing.
 
-`m.property("fill", .Float)` makes a Godot property from the methods `set_fill` and `get_fill`, for a
-setter that has to do something, such as redraw.
+`/// @property` above `get_fill` makes a Godot property from it and `set_fill`, for a setter that has to do
+something, such as redraw.
 
 Methods, properties and signals can use every Godot type. `gdblood.Variant` holds any of them, and a
 parameter declared as one accepts anything.
@@ -108,13 +91,14 @@ parameter declared as one accepts anything.
 ## Signals
 
 Godot connects a signal to a method name and accepts a name that does not exist. A
-`gdblood.Handler<RosterScreen, str>` constant ties the name to the class and its arguments. The list of members
-and `search.on_text_changed(me, SEARCH_CHANGED)` both use the constant, so mistakes do not compile. A
+`gdblood.Handler<Roster, str>` constant ties the name to the class and its arguments, so a mistake in
+`search.on_text_changed(me, Roster.SEARCH_CHANGED)` does not compile. The command writes the constant for
+each function marked `/// @handler`. A
 reference to the method itself would be shorter, but Blood 0.0.19 cannot keep a function in a value,
 and the connection has to outlive the call.
 
 A handler can take values that come with the connection, such as a row's number:
-`button.on_pressed(me, CUT_PLAYER.with(7))`. They are a third type of the constant, so the compiler checks
+`button.on_pressed(me, Roster.CUT_PLAYER.with(7))`. They are a third type of the constant, so the compiler checks
 them too, and Godot's `Callable.bindv` carries them. `with` returns the plain handler that `on_pressed`
 takes, so the generated connectors know nothing about values. See
 [Building a list](../GETTING_STARTED.md#building-a-list).
@@ -122,7 +106,7 @@ takes, so the generated connectors know nothing about values. See
 `Object.connect` still takes names. It reports a method that does not exist at once, with the class
 and the signal.
 
-## Why methods are listed by hand
+## Why the lists are written by a command
 
 Blood traits must be pure, so a trait method cannot call the engine, and a deriver only sees the
 struct, not the functions written for it:
@@ -131,9 +115,9 @@ struct, not the functions written for it:
 pub trait Ready { fn ready(mut s: Self) needs { gdblood.Godot } }  // refused: traits are strictly pure
 ```
 
-The alternative was to generate the glue from source with `gdblood_codegen`. That would allow
-annotated methods, but it needs a Blood parser, a second build step, and generated files in every
-game. The derive needs none of these and `blood show --expanded` prints what it wrote.
+Lists kept by hand went wrong without an error: a class or method left out compiled, and was missing in the
+game. So a build has a step before Blood's, which reads the markers and writes the lists. It can go when a
+deriver can see functions.
 
 ## Rules an author will meet
 
@@ -161,8 +145,8 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   your `hide` on a `Button` then answers some callers, and the engine's own answers others. Only names given
   to Godot matter: functions such as `Roster.hide(me)` are free.
 - **`_ready` and `_process` also run inside the editor** for nodes in the open scene.
-- **An override Godot will never call is reported at startup**, for example `base_button_toggled` in a
-  class that extends `Control`.
+- **An override Godot will never call is reported at startup**, for example one written by hand for
+  a class that extends another.
 - **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An
   object that frees itself inside `edit` misses the last one, with an error.
 - **A node kept in the state may be freed by anyone.** Calls through the handle then do nothing,

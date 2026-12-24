@@ -1,0 +1,140 @@
+namespace gdblood_cli
+
+priv const OVERRIDES: str = "class\tObject\t\nclass\tNode\tObject\nvirtual\t_ready\tready\t\t()\nclass\tButton\tNode\nvirtual\t_toggled\tbase_button_toggled\ttoggled_on: bool\t()\nunbound\t_mix\tuses a raw C pointer\n"
+
+priv const COUNTER: str = """
+    namespace shop
+
+    @derive(gdblood.Signal)
+    pub struct Counter.Counted { pub count: i64 }
+
+    @derive(gdblood.Class)
+    pub struct Counter {
+        pub node: gdblood.Button
+        pub count: i64 = 0
+    }
+    """
+
+/// The plan for `Counter` with `body` after it.
+priv fn plan_with(body: str) -> ListPlan { plan_files([("shop/counter.blood", "shop", "$COUNTER\n$body")]) }
+
+priv fn plan_files(sources: Vec<(str, str, str)>) -> ListPlan {
+    let files: Vec<SourceFile> = []
+    for source in sources { files.push(SourceFile.read(source.0, source.1, source.2)) }
+    plan_lists(move files, EngineOverrides.parse(OVERRIDES), ["shop"])
+}
+
+priv fn problems_of(plan: ListPlan) -> str {
+    let shown: Vec<str> = []
+    for problem in plan.problems { shown.push(problem.show()) }
+    std.text.join(shown, "\n")
+}
+
+/// Whether the plan has exactly one problem, which says `text`.
+priv fn only_says(plan: ListPlan, text: str) -> bool { plan.problems.len() == 1 && problems_of(plan).contains(text) }
+
+test "each marker becomes a line of the list" {
+    let plan = plan_with("""
+        /// @override
+        pub fn Counter._ready(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        /// Counts.
+        ///
+        /// @handler
+        pub fn Counter.clicked(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        /// @handler with row, side
+        pub fn Counter.moved(me: gdblood.Instance<Counter>, text: str, row: i64, side: str) needs { gdblood.Godot } {}
+        /// @handler
+        pub fn Counter.other_counted(me: gdblood.Instance<Counter>, signal: Counter.Counted) needs { gdblood.Godot } {}
+        /// @method
+        pub fn Counter.total(me: gdblood.Instance<Counter>, scale: f64) -> f64 needs { gdblood.Godot } { scale }
+        /// @property range 0,10,1
+        pub fn Counter.get_count(me: gdblood.Instance<Counter>) -> i64 needs { gdblood.Godot } { 0 }
+        pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}
+        """)
+    assert problems_of(plan) == ""
+    assert plan.lists.len() == 2
+    assert plan.lists[0].file_name == "shop_members.blood"
+    let expected: Vec<str> = [
+        "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
+        "pub const Counter.MOVED: gdblood.Handler<Counter, str, (i64, str)> = gdblood.Handler { name: \"moved\" }"
+        "pub const Counter.OTHER_COUNTED: gdblood.Handler<Counter, Counter.Counted> = gdblood.Handler { name: \"other_counted\" }"
+        "    m.ready(Counter._ready)"
+        "    m.method0(\"clicked\", Counter.clicked)"
+        "    m.method3(\"moved\", \"text\", \"row\", \"side\", Counter.moved)"
+        "    m.signal_handler(Counter.OTHER_COUNTED, Counter.other_counted)"
+        "    m.method1(\"total\", \"scale\", Counter.total)"
+        "    m.method1(\"set_count\", \"count\", Counter.set_count)"
+        "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
+        "    m.signals.add<Counter.Counted>()"
+    ]
+    for line in expected { assert plan.lists[0].text.contains("\n$line") }
+    assert plan.lists[1].file_name == "classes.blood"
+    assert plan.lists[1].text.contains("ext.class(shop.Counter.godot_members)")
+}
+
+test "an edit inside a function leaves the lists alone" {
+    let marked = "/// @handler\npub fn Counter.clicked(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {"
+    let before = plan_with("$marked}")
+    let after = plan_with("\n\n// More.\n$marked\n    let _ = Counter.CLICKED\n}")
+    assert problems_of(after) == ""
+    assert before.lists[0].text == after.lists[0].text
+}
+
+test "a marked function that Godot cannot call is an error at its line" {
+    let me = "me: gdblood.Instance<Counter>"
+    assert only_says(plan_with("/// @handler\npub fn clicked($me) {}"), "shop/counter.blood:12: error: `clicked` is marked `@handler` but belongs to no class")
+    assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter) {}"), "its first parameter has to be `me: gdblood.Instance<Counter>`")
+    assert only_says(plan_with("/// @method\npriv fn Counter.clicked($me) {}"), "cannot be `priv`")
+    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
+    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")
+    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: gdblood.Instance<Counter>) {}"), "use `gdblood.Object`")
+    assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "`Side` is an enum")
+    assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
+    assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("no marker `@hander`")
+    assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
+}
+
+test "an override has to fit Godot's" {
+    let me = "me: gdblood.Instance<Counter>"
+    assert only_says(plan_with("/// @override\npub fn Counter.ready($me) {}"), "Godot's name is `_ready`")
+    assert only_says(plan_with("/// @override\npub fn Counter._toggled($me) {}"), "Write `pub fn Counter._toggled(me: gdblood.Instance<Counter>, toggled_on: bool)`")
+    assert only_says(plan_with("/// @override\npub fn Counter._mix($me) {}"), "uses a raw C pointer")
+}
+
+test "a handler constant needs its marker" {
+    let clicked = "pub fn Counter.clicked(me: gdblood.Instance<Counter>) {}"
+    let user = "\nfn connect() { button.on_pressed(me, Counter.CLICKED) }"
+    assert !plan_with("/// @handler\n$clicked$user").has_errors()
+    assert problems_of(plan_with("$clicked$user")).contains("needs a function marked `/// @handler`")
+    assert problems_of(plan_with(user)).contains("`Counter` has no handler or constant `CLICKED`")
+}
+
+test "a forgotten marker is a warning" {
+    let forgotten = plan_with("pub fn Counter._ready(me: gdblood.Instance<Counter>) {}\npub fn Counter.clicked(me: gdblood.Instance<Counter>) {}")
+    assert !forgotten.has_errors()
+    assert problems_of(forgotten).contains("Godot will not call `Counter._ready`")
+    assert problems_of(forgotten).contains("nothing calls `Counter.clicked`")
+    let used = plan_with("pub fn Counter.show(me: gdblood.Instance<Counter>) {}\nfn f() { Counter.show(me) }")
+    assert problems_of(used) == ""
+}
+
+test "exports and signals are where Blood and Godot find them" {
+    assert only_says(plan_with("@export(\"add\")\npub fn add() {}"), "Move the function to a file with `namespace gdblood_entry`")
+    assert only_says(plan_with("@derive(gdblood.Signal)\npub struct Sold { pub at: i64 }"), "no class has the signal `Sold`")
+    let exported = plan_files([("shop/exports.blood", "shop", "namespace gdblood_entry\n@export(\"add\")\npub fn add() {}")])
+    assert problems_of(exported) == ""
+}
+
+test "only the game's packages are in its list of classes" {
+    let label = "\n@derive(gdblood.Class)\npub struct Tag { pub node: gdblood.Node }"
+    let plan = plan_files([("shop/tag.blood", "shop", "namespace shop$label"), ("bank/tag.blood", "bank", "namespace bank$label")])
+    assert problems_of(plan) == ""
+    assert plan.class_count == 2
+    let classes = plan.lists[plan.lists.len() - 1].text.clone()
+    assert classes.contains("shop.Tag") && !classes.contains("bank.Tag")
+}
+
+test "text and comments that look like code are not read as code" {
+    let plan = plan_with("// /// @handler\nfn show() -> str { \"pub fn Counter.a( $${ if true { \"}\" } else { \"@handler\" } } // Counter.MISSING\" }")
+    assert problems_of(plan) == ""
+}

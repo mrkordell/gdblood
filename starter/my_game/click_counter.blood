@@ -1,7 +1,5 @@
 namespace my_game
 
-priv const CLICKED: gdblood.Handler<ClickCounter, ()> = gdblood.Handler { name: "clicked" }
-
 /// A button that counts its clicks.
 @derive(gdblood.Class)
 pub struct ClickCounter {
@@ -10,19 +8,16 @@ pub struct ClickCounter {
     pub button: gdblood.Button = gdblood.Button.none()
 }
 
-pub fn ClickCounter.members(mut m: gdblood.Members<ClickCounter>) needs { gdblood.Godot } {
-    m.ready(ClickCounter.build)
-    m.handler0(CLICKED, ClickCounter.clicked)
-}
-
-pub fn ClickCounter.build(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+/// @override
+pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
     let button = gdblood.Button.new()
     button.set_text("Click me")
-    button.on_pressed(me, CLICKED)
+    button.on_pressed(me, ClickCounter.CLICKED)
     let screen = me.edit() { mut s => s.button = button; s.node }
     screen.add_child(button)
 }
 
+/// @handler
 pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
     let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
     button.set_text(click_text(clicks))
