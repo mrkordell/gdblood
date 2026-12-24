@@ -32,8 +32,8 @@ pub fn CounterPanel.members(mut m: gdblood.Members<CounterPanel>) needs { gdbloo
     m.ready(CounterPanel.build)
     m.handler0(ADD_ONE, CounterPanel.add_one)
     m.signal_handler(COUNT_PICKED, CounterPanel.count_picked)
-    m.method1("set_count", "count", CounterPanel.set_count)
-    m.method0("get_count") { me => me.read() { s => s.count } }
+    m.method1("set_count", "count", CounterPanel.show_count)
+    m.method0("get_count") { me => me.count() }
     m.signals.add<CountChanged>()
 }
 
@@ -69,7 +69,7 @@ priv fn style_button(button: gdblood.Button) needs { gdblood.Godot } {
 
 /// Builds the whole interface below the panel.
 pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
-    let panel = me.read() { s => s.node }
+    let panel = me.node()
     panel.add_theme_stylebox_override("panel", flat_box(COLOR_INK, COLOR_EDGE, 12, 20.0))
 
     let column = gdblood.VBoxContainer.new()
@@ -84,7 +84,7 @@ pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Go
     column.add_child(title)
 
     let meter = gdblood.Instance.new<CounterMeter>()
-    let bar = meter.read() { s => s.node }
+    let bar = meter.node()
     bar.set_name("Meter")
     column.add_child(bar)
 
@@ -104,22 +104,23 @@ pub fn CounterPanel.build(me: gdblood.Instance<CounterPanel>) needs { gdblood.Go
     count_label.set_v_size_flags(gdblood.CONTROL_SIZE_SHRINK_CENTER)
     row.add_child(count_label)
 
-    me.edit() { mut s => s.count_label = count_label; s.meter = bar }
+    me.set_count_label(count_label)
+    me.set_meter(bar)
 
     button.on_pressed(me, ADD_ONE)
     meter.on(me, COUNT_PICKED)
-    CounterPanel.set_count(me, 0)
+    CounterPanel.show_count(me, 0)
 }
 
 pub fn CounterPanel.add_one(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
-    CounterPanel.set_count(me, me.read() { s => s.count } + 1)
+    CounterPanel.show_count(me, me.count() + 1)
 }
 
 pub fn CounterPanel.count_picked(
     me: gdblood.Instance<CounterPanel>,
     picked: CountPicked,
 ) needs { gdblood.Godot } {
-    CounterPanel.set_count(me, picked.count)
+    CounterPanel.show_count(me, picked.count)
 }
 
 /// Animates the meter's `fill` property with a `Tween`.
@@ -133,13 +134,14 @@ priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
 }
 
 /// Stores the count, updates the label and glides the meter to its new fill.
-pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
+pub fn CounterPanel.show_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
     let count = clamp_count(requested)
-    let (label, meter) = me.edit() { mut s => s.count = count; (s.count_label, s.meter) }
+    me.set_count(count)
+    let label = me.count_label()
     // Both are missing until the panel is ready.
     if !label.is_null() {
         label.set_text("${count} of ${COUNT_LIMIT}")
-        glide_fill(meter, count.to_f64())
+        glide_fill(me.meter(), count.to_f64())
     }
     me.emit(CountChanged { count })
 }

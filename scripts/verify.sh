@@ -41,6 +41,10 @@ for godot_dump in third_party/godot/*/; do
   "$BLOOD" run gdblood_codegen.main -- "${godot_dump}extension_api.json" "$codegen_out"
 done
 
+examples=(hello_gdblood hello_ui callback_checks)
+# Before `blood check`, which fails on the missing methods without saying why.
+BLOOD="$BLOOD" pkg/gdblood_fields/write_fields.sh --check "${examples[@]/#/examples/}"
+
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 # Named files, because the generated ones repeat Godot's own signatures.
@@ -50,7 +54,6 @@ echo "[5/7] Blood check, lint, and test"
 "$BLOOD" test --release
 
 echo "[6/7] Build example cdylibs and a copy of the starter"
-examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do
   project="examples/$example/godot_project"
   mkdir -p "$project/bin" "$project/.godot"

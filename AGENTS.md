@@ -6,7 +6,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 ## Repository map
 
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
-  `pkg/gdblood_codegen`, `pkg/gdblood`, and the examples.
+  `pkg/gdblood_codegen`, `pkg/gdblood`, `pkg/gdblood_fields`, and the examples.
 - `pkg/gdblood_sys/` — C11 dispatch shim (`gdextension_dispatch.{h,c}`),
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.
@@ -16,6 +16,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
   the `Variant` enum, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
+- `pkg/gdblood_fields/` — Writes the methods for fields, such as `me.clicks()`, into the folder `gdblood_fields/`
+  of each package with classes. Run `write_fields.sh` after changing a field; `verify.sh` checks for drift.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and `ScoreBoard` (`Node`), headless verifier
   `godot_project/main_verifier.gd`, and leak test `godot_project/create_free_test.gd`.
@@ -45,7 +47,8 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
 1. Follow `blood guide style` and `blood guide naming`; use specific file and
    function names (no `utils`, `helpers`, `common`, or `misc`).
 2. Never edit files in `pkg/gdblood/generated/` by hand. Change
-   `pkg/gdblood_codegen/` and re-run `blood run gdblood_codegen.main`.
+   `pkg/gdblood_codegen/` and re-run `blood run gdblood_codegen.main`. The same goes for
+   `examples/*/gdblood_fields/` and `pkg/gdblood_fields/write_fields.sh`.
 3. Keep `pkg/gdblood_sys/godot_headers/gdextension_interface.h` byte-identical
    to `third_party/godot/4.7-stable/gdextension_interface.h`.
 4. Do not add `std.Unsafe` to `pkg/gdblood/` or `examples/`.
@@ -58,6 +61,7 @@ language (`0.0.19`+) to Godot `4.7`+ via GDExtension.
    - the two `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
+   - `pkg/gdblood_fields/write_fields.sh --check examples/hello_gdblood examples/hello_ui examples/callback_checks`
    - `blood check && blood lint pkg/*/*.blood examples/*/*.blood && blood test --release`
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
    - `blood build hello_gdblood --emit cdylib -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so`,

@@ -101,6 +101,12 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
   from another thread's turn (wait).
 - C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
+- The methods for single fields are written by `pkg/gdblood_fields`: a trait for each class, because that is
+  the only way Blood allows `me.rows()` on two classes. A trait's functions cannot use the engine, which has
+  three effects. A field that may hold a resource gets a function of the class instead, so that C can take
+  the reference. A mistake is a trap and not a logged error, also after the object was freed. And the
+  text of that trap travels in a box, whose handle is the wrong index in the trap's message.
+- These methods open the box, take a step that cannot trap, and close it. They need no copy.
 - C also attaches its record to the object as an instance binding, which is how
   `Instance.new` and `Instance.downcast` find the box of an object they were given.
 - On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.

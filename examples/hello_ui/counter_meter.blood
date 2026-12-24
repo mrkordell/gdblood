@@ -23,10 +23,10 @@ pub fn CounterMeter.members(mut m: gdblood.Members<CounterMeter>) needs { gdbloo
     m.draw(CounterMeter.draw)
     m.gui_input(CounterMeter.pick_count)
     m.get_minimum_size() { _me => gdblood.Vector2.new(320.0, 48.0) }
-    m.method1("set_fill", "fill", CounterMeter.set_fill)
-    m.method0("get_fill") { me => me.read() { s => s.fill } }
+    m.method1("set_fill", "fill", CounterMeter.show_fill)
+    m.method0("get_fill") { me => me.fill() }
     m.property("fill", .Float, "0.0,10.0,0.1")
-    m.method0("get_draw_count") { me => me.read() { s => s.draw_count } }
+    m.method0("get_draw_count") { me => me.draw_count() }
     m.signals.add<CountPicked>()
 }
 
@@ -45,9 +45,9 @@ pub fn count_at(x: f32, width: f32) -> i64 {
     clamp_count((x / width * COUNT_LIMIT.to_f32()).to_i64() + 1)
 }
 
-pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
-    let control = me.edit() { mut s => s.fill = fill; s.node }
-    control.queue_redraw()
+pub fn CounterMeter.show_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
+    me.set_fill(fill)
+    me.node().queue_redraw()
 }
 
 /// Draws the segments with a caption below them.

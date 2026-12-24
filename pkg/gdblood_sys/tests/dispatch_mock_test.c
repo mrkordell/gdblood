@@ -767,6 +767,12 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(instance == 77);
             g_free_events++;
             return 0;
+        case GDBLOOD_EVENT_EXPLAIN:
+            assert(class_id == 1);
+            if (instance == UINT64_MAX) {
+                gdblood_sys_frame_explain((const uint8_t *)"too far", 7);
+            }
+            return 0;
         case GDBLOOD_EVENT_RECOVER:
             assert(class_id == 1 && instance == 77 && gdblood_sys_frame_object() == MOCK_NODE);
             g_recover_events++;
@@ -1023,10 +1029,14 @@ static void test_blood_classes(void) {
     assert(strstr(g_last_error, "trap: mock\n") == g_last_error);
     assert(strstr(g_last_error, "keeps the values from before it: Adder#"));
     g_edit_in_place = 1;
-    g_trap_message = "assert failed in x\n\"gdblood: too far\" != \"\"";
+    g_trap_message = "trap: bounds_check in 0a1b (expr 1): index 18446744073709551615 out of bounds for len 0";
     g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
     assert(g_recover_events == 2 && strstr(g_last_error, "too far\n") == g_last_error);
     assert(strstr(g_last_error, "back to their defaults: Adder#"));
+    // The author's own wrong index stays as it is.
+    g_trap_message = "trap: bounds_check in a.b at a.blood:1: index 3 out of bounds for len 0";
+    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    assert(g_recover_events == 3 && strstr(g_last_error, g_trap_message) == g_last_error);
     g_trap_message = "trap: mock";
     g_hold_during_call = 0;
     g_trap_next_call = 0;

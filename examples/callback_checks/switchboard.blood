@@ -14,7 +14,7 @@ pub struct LampSwitched {
 @derive(gdblood.Class)
 pub struct Lamp {
     pub node: gdblood.Node2D
-    pub on: bool = false
+    pub lit: bool = false
     pub times: i64 = 0
     pub board: gdblood.Instance<Switchboard> = gdblood.Instance.none()
 }
@@ -27,9 +27,9 @@ pub fn Lamp.members(mut m: gdblood.Members<Lamp>) needs { gdblood.Godot } {
 /// Switches the lamp, tells the board directly, and then everyone else by signal.
 pub fn Lamp.toggle(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
     let (node, board, on, times) = me.edit() { mut s =>
-        s.on = !s.on
+        s.lit = !s.lit
         s.times += 1
-        (s.node, s.board, s.on, s.times)
+        (s.node, s.board, s.lit, s.times)
     }
     if !board.is_null() { Switchboard.lamp_called(board, me) }
     me.emit(LampSwitched {
@@ -46,7 +46,7 @@ pub fn Lamp.toggle(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
 pub fn Lamp.times(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } { me.read() { s => s.times } }
 
 pub fn Lamp.fail(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
-    let times = me.read() { s => s.times }
+    let times = me.times()
     assert times < 0
     times
 }
@@ -133,7 +133,7 @@ pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.
 
 /// Inherited methods, and children of any class that extends `Node`.
 pub fn Switchboard.build(me: gdblood.Instance<Switchboard>) needs { gdblood.Godot } {
-    let board = me.read() { s => s.node }
+    let board = me.node()
     let button = gdblood.Button.new()
     button.set_name("Press")
     button.on_pressed(me, PRESSED)
@@ -144,21 +144,17 @@ pub fn Switchboard.build(me: gdblood.Instance<Switchboard>) needs { gdblood.Godo
     tree.set_name("Table")
     tree.on_button_clicked(me, CELL_CLICKED)
     let lamp = gdblood.Instance.new<Lamp>()
-    lamp.edit() { mut s => s.board = me }
+    lamp.set_board(me)
     lamp.on(me, LAMP_SWITCHED)
     board.add_child(button)
     board.add_child(field)
     board.add_child(tree)
-    board.add_child(lamp.read() { s => s.node })
-    me.edit() { mut s =>
-        s.button = button
-        s.lamp = lamp
-    }
+    board.add_child(lamp.node())
+    me.set_button(button)
+    me.set_lamp(lamp)
 }
 
-priv fn note(me: gdblood.Instance<Switchboard>, what: str) needs { gdblood.Godot } {
-    me.edit() { mut s => s.seen.push(what.clone()) }
-}
+priv fn note(me: gdblood.Instance<Switchboard>, what: str) needs { gdblood.Godot } { me.push_seen(what) }
 
 pub fn Switchboard.pressed(me: gdblood.Instance<Switchboard>) needs { gdblood.Godot } { note(me, "pressed") }
 

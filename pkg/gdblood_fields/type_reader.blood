@@ -1,0 +1,207 @@
+namespace gdblood_fields
+
+/// Adds the structs and enums in `file`, and the methods of `gdblood.Instance` it declares.
+pub fn KnownTypes.add_file(mut k: KnownTypes, file: SourceFile) {
+    let namespace_name = ""
+    let derives: Vec<str> = []
+    let is_private = false
+    let at: u64 = 0
+    while at < file.tokens.len() {
+        let named = file.kind_at(at + 1) is .Some(.Name)
+        if file.kind_at(at) is .Some(.DocLine) {
+            at += 1
+            continue
+        }
+        match file.token_text(at) {
+            "@" => {
+                at = read_attribute(file, mut derives, at + 1)
+                continue
+            }
+            "pub" | "linear" | "shareable" => {
+                at += 1
+                continue
+            }
+            "priv" => {
+                is_private = true
+                at += 1
+                continue
+            }
+            "{" => { at = after_brackets(file, at) }
+            "namespace" if named => {
+                let (path, next) = read_path(file, at + 1)
+                namespace_name = path
+                at = next
+            }
+            "fn" if named => {
+                let (path, next) = read_path(file, at + 1)
+                if namespace_name == "gdblood" && path.starts_with("Instance.") {
+                    k.instance_methods.insert(path[9..path.len()].clone())
+                }
+                at = next
+            }
+            "struct" | "enum" if named => {
+                let (declared, next) = read_type(file, namespace_name, at)
+                declared.is_private = is_private
+                declared.derives = derives.clone()
+                k.declared.insert(declared.path.clone(), declared)
+                at = next
+            }
+            _ => { at += 1 }
+        }
+        is_private = false
+        derives.clear()
+    }
+}
+
+/// Reads a struct or an enum from its keyword on, and returns the place after it.
+priv fn read_type(file: SourceFile, namespace_name: str, keyword: u64) -> (DeclaredType, u64) {
+    let (name, next) = read_path(file, keyword + 1)
+    let declared = DeclaredType {
+        path: "$namespace_name.$name"
+        namespace_name: namespace_name.clone()
+        name
+        file: file.path.clone()
+        line: file.tokens[keyword].line
+    }
+    let at = next
+    if file.token_is(at, "<") {
+        declared.is_generic = true
+        at = after_brackets(file, at)
+    }
+    if !file.token_is(at, "{") { return (declared, at) }
+    let end = after_brackets(file, at)
+    if file.token_is(keyword, "struct") {
+        declared.read_fields(file, at + 1, end - 1)
+        for field in declared.fields {
+            for mentioned in names_in_type(field.type_text) { declared.mentions.push(mentioned.clone()) }
+        }
+    } else {
+        declared.read_variants(file, at + 1, end - 1)
+    }
+    (declared, end)
+}
+
+priv fn DeclaredType.read_fields(mut t: DeclaredType, file: SourceFile, first: u64, end: u64) {
+    let at = first
+    let is_private = false
+    let ignored: Vec<str> = []
+    while at < end {
+        if file.kind_at(at) is .Some(.DocLine) || file.token_is(at, ",") || file.token_is(at, "pub") {
+            at += 1
+        } else if file.token_is(at, "@") {
+            at = read_attribute(file, mut ignored, at + 1)
+        } else if file.token_is(at, "priv") {
+            is_private = true
+            at += 1
+        } else if file.kind_at(at) is .Some(.Name) && file.token_is(at + 1, ":") {
+            let type_end = after_type(file, at + 2)
+            t.fields.push(Field {
+                name: file.token_text(at)
+                type_text: source_of(file, at + 2, type_end)
+                is_private
+                line: file.tokens[at].line
+            })
+            is_private = false
+            at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }
+        } else {
+            at += 1
+        }
+    }
+}
+
+/// Notes the types in the payloads of an enum's variants: `Striped(gdblood.StyleBox)`.
+priv fn DeclaredType.read_variants(mut t: DeclaredType, file: SourceFile, first: u64, end: u64) {
+    let depth: u64 = 0
+    let at = first
+    while at < end {
+        if file.token_is(at, "(") || file.token_is(at, "{") { depth += 1 }
+        if file.token_is(at, ")") || file.token_is(at, "}") { depth -= 1 }
+        if depth > 0 && file.kind_at(at) is .Some(.Name) {
+            let (name, next) = read_path(file, at)
+            if !file.token_is(next, ":") { t.mentions.push(name) }
+            at = next
+        } else {
+            at += 1
+        }
+    }
+}
+
+/// The place after a field's default value, which ends at a comma or with its line.
+priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
+    let at = first
+    while at < end {
+        if file.token_is(at, ",") { return at }
+        // `.` begins a value of an enum, and goes on with one otherwise.
+        let goes_on = at == first || !file.starts_line(at) || file.token_is(at, ".") || file.token_is(at - 1, "=")
+        if !goes_on { return at }
+        at = if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { after_brackets(file, at) } else { at + 1 }
+    }
+    at
+}
+
+priv fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
+    at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
+}
+
+/// Reads an attribute after its `@` and returns the place after it.
+priv fn read_attribute(file: SourceFile, mut derives: Vec<str>, at: u64) -> u64 {
+    let (name, next) = read_path(file, at)
+    if !file.token_is(next, "(") { return next }
+    let end = after_brackets(file, next)
+    if name == "derive" {
+        let item = next + 1
+        while item + 1 < end {
+            let (derived, after) = read_path(file, item)
+            if derived != "" { derives.push(derived) }
+            item = std.num.max(after, item + 1)
+        }
+    }
+    end
+}
+
+/// Reads `a.b.c` and returns the place after it.
+priv fn read_path(file: SourceFile, first: u64) -> (str, u64) {
+    if !(file.kind_at(first) is .Some(.Name)) { return ("", first) }
+    let path = file.token_text(first)
+    let at = first + 1
+    while file.token_is(at, ".") && file.kind_at(at + 1) is .Some(.Name) {
+        path.push(".")
+        path.push(file.token_text(at + 1))
+        at += 2
+    }
+    (path, at)
+}
+
+/// The place after the bracket that closes the one at `opening`. `<` counts as one here.
+priv fn after_brackets(file: SourceFile, opening: u64) -> u64 {
+    let depth: u64 = 0
+    let at = opening
+    let is_angle = file.token_is(opening, "<")
+    while at < file.tokens.len() {
+        let opens = file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") || (is_angle && file.token_is(at, "<"))
+        let closes = file.token_is(at, ")") || file.token_is(at, "]") || file.token_is(at, "}") || (is_angle && file.token_is(at, ">"))
+        if opens { depth += 1 }
+        if closes { depth -= 1 }
+        at += 1
+        if depth == 0 { return at }
+    }
+    at
+}
+
+/// The place after the type at `first`: `Vec<str>`, `(i64, str)` or `[u8; 4]`.
+priv fn after_type(file: SourceFile, first: u64) -> u64 {
+    if file.token_is(first, "(") || file.token_is(first, "[") { return after_brackets(file, first) }
+    let (_, next) = read_path(file, first)
+    let at = std.num.max(next, first + 1)
+    if file.token_is(at, "<") { after_brackets(file, at) } else { at }
+}
+
+/// The source of tokens `first` to `end`, spaced as Blood's own formatter does.
+priv fn source_of(file: SourceFile, first: u64, end: u64) -> str {
+    let out = ""
+    for at in first..end {
+        out.push(file.token_text(at))
+        if (file.token_is(at, ",") || file.token_is(at, ";")) && at + 1 < end { out.push(" ") }
+    }
+    out
+}

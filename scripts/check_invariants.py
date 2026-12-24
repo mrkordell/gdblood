@@ -47,6 +47,7 @@ REQUIRED_FILES = [
     "pkg/gdblood_sys/package.blood",
     "pkg/gdblood_codegen/package.blood",
     "pkg/gdblood/package.blood",
+    "pkg/gdblood_fields/package.blood",
     "examples/hello_gdblood/package.blood",
     "examples/hello_ui/package.blood",
 ]

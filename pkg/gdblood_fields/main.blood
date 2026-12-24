@@ -1,0 +1,135 @@
+/// Writes the methods behind `me.clicks()` and `me.set_clicks(1)`: one trait for each class with
+/// `@derive(gdblood.Class)`, in `gdblood_fields/` of the package it belongs to.
+///
+/// A derive cannot do this. It may only add items whose names are fixed, and Blood reads the whole
+/// workspace again after every edit of a file whose derive adds any.
+namespace gdblood_fields
+
+pub const FIELDS_FOLDER: str = "gdblood_fields"
+
+/// Run it in the folder of `workspace.blood`:
+///
+///   blood run gdblood_fields.main -- [--check] <package folder>...
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let check_only = false
+    let packages: Vec<str> = []
+    for argument in std.os.args() {
+        if argument == "--check" { check_only = true } else { packages.push(argument.clone()) }
+    }
+    if packages.is_empty() {
+        std.sys.Stdio.eprintln("gdblood_fields: name the folder of each package with classes")
+        return 2
+    }
+    try {
+        let gdblood = gdblood_folder()?
+        let k = KnownTypes {}
+        k.add_engine_classes(read_file(std.path.join(gdblood, "generated/engine_classes.tsv"))?)
+        // Not the engine classes below them: reading 954 files takes a third of a second.
+        for folder in [gdblood.clone(), std.path.join(gdblood, "generated")] {
+            if !add_folder(mut k, folder, false)? { return 1 }
+        }
+        for package in packages {
+            if !add_folder(mut k, package, true)? { return 1 }
+        }
+        let good = true
+        for package in packages { if !update_package(k, package, check_only)? { good = false } }
+        if good { 0 } else { 1 }
+    } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("gdblood_fields: cannot use $path")
+            1
+        }
+    }
+}
+
+priv fn read_file(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read_regular_bounded(path, 4 * 1024 * 1024)?.into_str_lossy()
+}
+
+/// The package `gdblood` among the members of the workspace.
+priv fn gdblood_folder() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let workspace = SourceFile.read("workspace.blood", read_file("workspace.blood")?)
+    for i in 0..workspace.tokens.len() {
+        let text = workspace.token_text(i)
+        if text == "\"pkg/gdblood\"" || text.ends_with("/gdblood\"") { return text[1..text.len() - 1].clone() }
+    }
+    fail std.sys.IoError { kind: .NotFound, path: "gdblood's package: workspace.blood does not list it" }
+}
+
+/// Reads the source in a folder. False if a file cannot be read to its end.
+priv fn add_folder(
+    mut k: KnownTypes,
+    folder: str,
+    with_subfolders: bool,
+) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(folder)? {
+        let path = std.path.join(folder, entry.name)
+        if entry.kind is .Dir {
+            let is_source = with_subfolders && !entry.name.starts_with(".") && entry.name != FIELDS_FOLDER
+            if is_source && !add_folder(mut k, path, true)? { return false }
+            continue
+        }
+        if !entry.name.ends_with(".blood") || entry.name == "package.blood" || entry.name.ends_with("_tests.blood") { continue }
+        let file = SourceFile.read(path, read_file(path)?)
+        if file.fault != "" {
+            std.sys.Stdio.eprintln("$path: ${file.fault}")
+            return false
+        }
+        k.add_file(file)
+    }
+    true
+}
+
+/// Writes or checks the files of one package. A file that stays the same is not touched, so that
+/// Blood has nothing to read again.
+priv fn update_package(
+    k: KnownTypes,
+    package: str,
+    check_only: bool,
+) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let by_namespace: Map<str, Vec<DeclaredType>> = Map.new()
+    for path in k.declared.keys_view() {
+        let .Some(declared) = k.declared.lookup(path) else { continue }
+        if !declared.is_godot_class() || !declared.file.starts_with("$package/") { continue }
+        let others = by_namespace.lookup(declared.namespace_name) ?? []
+        others.push(declared)
+        let _ = by_namespace.insert(others[0].namespace_name.clone(), others)
+    }
+    let folder = std.path.join(package, FIELDS_FOLDER)
+    let problems: Vec<Problem> = []
+    let files: Map<str, str> = Map.new()
+    for name in by_namespace.keys_view() {
+        let classes = by_namespace.lookup(name) ?? []
+        // The order in which a folder lists its files is no one's choice.
+        classes.sort_by { a, b => std.Ord.cmp(a.path, b.path) }
+        files.insert(std.path.join(folder, "$name.blood"), write_field_methods(k, name, classes, mut problems))
+    }
+    for problem in problems { std.sys.Stdio.eprintln(problem.show()) }
+    if !problems.is_empty() { return false }
+
+    let good = true
+    for path in files.keys_view() {
+        let text = files.lookup(path) ?? ""
+        if std.sys.Fs.exists(path)? && read_file(path)? == text { continue }
+        if check_only {
+            std.sys.Stdio.eprintln("gdblood_fields: $path is out of date")
+            good = false
+        } else {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of())?
+        }
+    }
+    if !std.sys.Fs.exists(folder)? { return good }
+    // The last class of a namespace may be gone.
+    for entry in std.sys.Fs.list(folder)? {
+        let path = std.path.join(folder, entry.name)
+        if !(entry.kind is .File) || files.contains(path) || !read_file(path)?.starts_with(FIELDS_BANNER) { continue }
+        if check_only {
+            std.sys.Stdio.eprintln("gdblood_fields: $path is no longer needed")
+            good = false
+        } else {
+            std.sys.Fs.remove(path)?
+        }
+    }
+    good
+}

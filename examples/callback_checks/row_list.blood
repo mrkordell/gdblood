@@ -42,10 +42,9 @@ pub fn RowList.members(mut m: gdblood.Members<RowList>) needs { gdblood.Godot } 
     m.signals.add<RowChosen>()
 
     m.method1("fill", "count") { me, count: i64 => {
-        me.edit() { mut s =>
-            s.rows.clear()
-            for i in 0..count { s.rows.push(i * 10) }
-        }
+        let rows: Vec<i64> = []
+        for i in 0..count { rows.push(i * 10) }
+        me.set_rows(move rows)
         RowList.build(me)
     } }
     m.method0("take_heard") { me => me.edit() { mut s => std.mem.take(mut s.heard) } }
@@ -86,19 +85,18 @@ pub struct Unlisted {
     pub node: gdblood.Node
 }
 
-priv fn note_row(me: gdblood.Instance<RowList>, what: str) needs { gdblood.Godot } {
-    me.edit() { mut s => s.heard.push(what.clone()) }
-}
+priv fn note_row(me: gdblood.Instance<RowList>, what: str) needs { gdblood.Godot } { me.push_heard(what) }
 
 /// Frees the old rows and makes new ones. One of the old buttons may be the one that was pressed, so
 /// they go at the end of the frame.
 pub fn RowList.build(me: gdblood.Instance<RowList>) needs { gdblood.Godot } {
-    let (list, rows) = me.read() { s => (s.node, s.rows.clone()) }
+    let list = me.node()
     for old in list.get_children() {
         list.remove_child(old)
         old.queue_free()
     }
-    for row in rows {
+    for i in 0..me.rows_len() {
+        let row = me.rows_at(i)
         let line = gdblood.HBoxContainer.new()
         let name = gdblood.LineEdit.new()
         name.set_text("row $row")

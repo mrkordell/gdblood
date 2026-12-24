@@ -3382,20 +3382,27 @@ static void gdblood_report_engine_call_in_closure(void) {
 // return a value of that type: zero, or empty.
 static void gdblood_return_zero(gdblood_frame_t *frame);
 
-// What a trap says in Godot's log. A trap that gdblood caused on purpose is a failed comparison,
-// `"gdblood: <problem>" != ""`, because pure Blood code has no other way to say why.
+// What a trap says in Godot's log. A trap that gdblood caused on purpose in a pure function, which
+// cannot call C, is a wrong index into an empty list: the index is the handle of a box with the text.
+// Blood does not always name the function, so every such index is tried. One that an author got wrong
+// is no box of that kind.
 static char *gdblood_trap_message(const gdblood_frame_t *frame) {
     const char *text = frame->text ? frame->text : blood_last_trap_msg();
-    size_t len = strlen(text);
-    const char *mark = "\"gdblood: ";
-    const char *problem = frame->text ? NULL : strstr(text, mark);
-    if (problem) {
-        problem += strlen(mark);
-        const char *end = strstr(problem, "\" != ");
-        len = end ? (size_t)(end - problem) : strlen(problem);
-        text = problem;
+    char *message = gdblood_dup_cstr((const uint8_t *)text, strlen(text));
+    const char *index = message && !frame->text && strstr(message, " out of bounds for len 0")
+        ? strstr(message, ": index ") : NULL;
+    if (index) {
+        gdblood_frame_t asking = {0};
+        asking.prev = g_frame;
+        g_frame = &asking;
+        gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, 0, strtoull(index + 8, NULL, 10));
+        g_frame = asking.prev;
+        if (asking.text) {
+            free(message);
+            message = asking.text;
+        }
     }
-    return gdblood_dup_cstr((const uint8_t *)text, len);
+    return message;
 }
 
 // Ends the edit that a trap cut off, so that the object can be used again, and adds to `message`

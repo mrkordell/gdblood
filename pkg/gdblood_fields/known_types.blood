@@ -1,0 +1,162 @@
+namespace gdblood_fields
+
+pub struct Field {
+    pub name: str
+    pub type_text: str
+    pub is_private: bool
+    pub line: u64
+}
+
+/// A struct or enum in the source.
+pub struct DeclaredType {
+    /// With its namespace: `my_game.ClickCounter`.
+    pub path: str
+    pub namespace_name: str
+    pub name: str
+    pub file: str
+    pub line: u64
+    pub is_private: bool = false
+    pub is_generic: bool = false
+    pub derives: Vec<str> = []
+    pub fields: Vec<Field> = []
+    /// Every type named inside, for an enum too.
+    pub mentions: Vec<str> = []
+}
+
+pub fn DeclaredType.is_godot_class(t: DeclaredType) -> bool { t.derives.contains("gdblood.Class") }
+
+/// What the source and the list of engine classes say about types.
+pub struct KnownTypes {
+    pub declared: Map<str, DeclaredType> = Map.new()
+    /// Name and base class of each engine class.
+    pub engine_classes: Map<str, str> = Map.new()
+    /// Methods every `gdblood.Instance` has. A field method of the same name would never be called.
+    pub instance_methods: Set<str> = Set.new()
+}
+
+/// Reads the lines `class`, name and base class that `gdblood_codegen` writes.
+pub fn KnownTypes.add_engine_classes(mut k: KnownTypes, list: str) {
+    for line in list.split("\n") {
+        let parts = line.split("\t")
+        if parts.len() == 3 && parts[0] == "class" { k.engine_classes.insert(parts[1].clone(), parts[2].clone()) }
+    }
+}
+
+pub fn KnownTypes.find(k: KnownTypes, name: str, namespace_name: str) -> Option<DeclaredType> {
+    if k.declared.lookup("$namespace_name.$name") is .Some(found) { return .Some(found) }
+    k.declared.lookup(name)
+}
+
+/// The name of the engine class in `gdblood.Button`.
+pub fn KnownTypes.engine_class(k: KnownTypes, type_name: str) -> Option<str> {
+    if !type_name.starts_with("gdblood.") { return .None }
+    let name = type_name[8..type_name.len()].clone()
+    if k.engine_classes.contains(name) { .Some(name) } else { .None }
+}
+
+priv fn is_number(type_text: str) -> bool { is_integer(type_text) || type_text == "f64" || type_text == "f32" }
+
+priv fn is_integer(type_text: str) -> bool {
+    match type_text {
+        "i64" | "i32" | "i16" | "i8" | "u64" | "u32" | "u16" | "u8" => true
+        _ => false
+    }
+}
+
+/// The types between the brackets of `Map<str, i64>`, if `type_text` is a `container`.
+priv fn type_arguments(type_text: str, container: str) -> Option<Vec<str>> {
+    let name = if type_text.starts_with("std.") { type_text[4..type_text.len()].clone() } else { type_text.clone() }
+    if !name.starts_with("$container<") || !name.ends_with(">") { return .None }
+    let out: Vec<str> = []
+    let depth: i64 = 0
+    let start = container.len() + 1
+    let at = start
+    while at + 1 < name.len() {
+        let c = name.byte(at)
+        if c == '<' || c == '(' || c == '[' { depth += 1 }
+        // The `>` of an arrow closes nothing, but no field holds a function.
+        if c == '>' || c == ')' || c == ']' { depth -= 1 }
+        if c == ',' && depth == 0 {
+            out.push(name[start..at].trim())
+            start = at + 1
+        }
+        at += 1
+    }
+    out.push(name[start..at].trim())
+    .Some(out)
+}
+
+/// Whether a value is copied by using it, so that it needs neither `move` nor `.clone()`.
+pub fn KnownTypes.is_copied(k: KnownTypes, type_text: str, namespace_name: str) -> bool {
+    if is_number(type_text) || type_text == "bool" || type_text.starts_with("gdblood.Instance<") { return true }
+    if type_arguments(type_text, "Option") is .Some(inner) { return k.is_copied(inner[0], namespace_name) }
+    if k.engine_class(type_text) is .Some(_) { return true }
+    k.find(type_text, namespace_name) is .Some(found) && found.derives.contains("Copy")
+}
+
+/// Whether a copy costs so little that `me.title()` may make one.
+pub fn KnownTypes.is_small(k: KnownTypes, type_text: str, namespace_name: str) -> bool {
+    if type_arguments(type_text, "Option") is .Some(inner) { return k.is_small(inner[0], namespace_name) }
+    type_text == "str" || k.is_copied(type_text, namespace_name)
+}
+
+/// Whether a value may hold an object that lives as long as someone refers to it. True for a type
+/// nothing is known about.
+pub fn KnownTypes.may_hold_resource(
+    k: KnownTypes,
+    names: Vec<str>,
+    namespace_name: str,
+    seen: Vec<str>,
+) -> bool {
+    for name in names {
+        let short = if name.starts_with("std.") { name[4..name.len()].clone() } else { name.clone() }
+        match short {
+            "bool" | "str" | "Vec" | "Map" | "Set" | "Option" | "OrderedMap" | "Box" | "Result" => continue
+            // The class it is an instance of stands beside it.
+            "gdblood.Instance" => continue
+            "gdblood.Variant" | "gdblood.Callable" => { return true }
+            _ => if is_number(short) { continue }
+        }
+        if k.engine_class(name) is .Some(class) {
+            if k.is_counted(class) { return true }
+            continue
+        }
+        if seen.contains(name) { continue }
+        let .Some(found) = k.find(name, namespace_name) else { return true }
+        let inner = seen.clone()
+        inner.push(name.clone())
+        if found.is_godot_class() {
+            // Only a reference to the object itself is kept, not what is in it.
+            if found.fields.len() == 0 || k.may_hold_resource([found.fields[0].type_text.clone()], found.namespace_name, inner) { return true }
+        } else if k.may_hold_resource(found.mentions, found.namespace_name, inner) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether Godot frees objects of the class when nothing refers to them. `Object` can be either.
+pub fn KnownTypes.is_counted(k: KnownTypes, class: str) -> bool {
+    let name = class.clone()
+    if name == "Object" { return true }
+    while name != "" {
+        if name == "RefCounted" { return true }
+        name = k.engine_classes.lookup(name) ?? ""
+    }
+    false
+}
+
+/// The types named in a type, without what is around them: `Vec` and `gdblood.Label` for
+/// `Vec<gdblood.Label>`.
+pub fn names_in_type(type_text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    for at in 0..type_text.len() + 1 {
+        let c: u8 = if at < type_text.len() { type_text.byte(at) } else { ' ' }
+        let is_name = c == '.' || c == '#' || is_name_start(c) || is_digit(c)
+        if is_name { continue }
+        if at > start && !is_digit(type_text.byte(start)) { out.push(type_text[start..at].clone()) }
+        start = at + 1
+    }
+    out
+}

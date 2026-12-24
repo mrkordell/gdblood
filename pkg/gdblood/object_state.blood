@@ -1,4 +1,5 @@
-/// The state of the objects written in Blood: where it is kept, and `read` and `edit`, which reach it.
+/// The state of the objects written in Blood: where it is kept, and `read`, `edit` and the field
+/// methods that reach it.
 ///
 /// A trap jumps out of the running callback without cleaning up, so whatever it had taken out is
 /// gone. The state is therefore never taken out while code of the class runs. `read` looks at it in
@@ -64,9 +65,10 @@ pub fn Instance.edit<T: Class + std.Storable + std.Portable + std.Shareable, R>(
     me: Instance<T>,
     body: |mut T| -> R,
 ) -> R needs { Godot } {
-    let (state, found) = take_state<T>(me, false)
+    let key = Class.box_key<T>()
+    let (state, found) = take_state<T>(me, key, false)
     let result = body(mut state)
-    if found { return_state<T>(me, move state) }
+    if found { return_state<T>(me, key, move state) }
     result
 }
 
@@ -76,9 +78,10 @@ pub fn Instance.edit_in_place<T: Class + std.Storable + std.Portable + std.Share
     me: Instance<T>,
     body: |mut T| -> R,
 ) -> R needs { Godot } {
-    let (state, found) = take_state<T>(me, true)
+    let key = Class.box_key<T>()
+    let (state, found) = take_state<T>(me, key, true)
     let result = body(mut state)
-    if found { return_state<T>(me, move state) }
+    if found { return_state<T>(me, key, move state) }
     result
 }
 
@@ -133,9 +136,9 @@ priv fn wait_for_edit(editor: u64) needs { Godot } {
 /// exists.
 priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: Instance<T>,
+    key: std.hot.BoxKey<StateCell<T>>,
     in_place: bool,
 ) -> (T, bool) needs { Godot } {
-    let key = Class.box_key<T>()
     loop {
         let .Some(opened) = open_cell<T>(me.handle, key) else { return (blank_state<T>(me), false) }
         let (lease, cell) = move opened
@@ -177,9 +180,10 @@ priv fn own_state<T: Class + std.Storable + std.Portable + std.Shareable>(move s
 /// Ends an edit. If the object was freed meanwhile, its last state goes with it.
 priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: Instance<T>,
+    key: std.hot.BoxKey<StateCell<T>>,
     move state: T,
 ) needs { Godot } {
-    match open_cell<T>(me.handle, Class.box_key<T>()) {
+    match open_cell<T>(me.handle, key) {
         .Some(opened) => {
             let (lease, cell) = move opened
             close_cell<T>(me.handle, move lease, move cell, move state, true)
@@ -221,13 +225,13 @@ priv fn keep_resources<T: Class>(handle: u64, state: T) -> bool needs { Godot } 
 
 /// Reports that `me` is no object, and gives the closure something to work on.
 priv fn blank_state<T: Class>(me: Instance<T>) -> T needs { Godot } {
-    let text = gone_text<T>(me, Class.class_name<T>())
+    let text = gone_text(me.object, Class.class_name<T>())
     gdblood_sys.GdExtensionDispatch.frame_report(std.bytes.of_str(text).view_of())
     Class.create<T>(Object.none())
 }
 
-priv fn gone_text<T>(me: Instance<T>, what: str) -> str {
-    if me.is_null() { "`$what` used through `Instance.none()`, which is no object" } else { "`$what` used after it was freed" }
+priv fn gone_text(object: Object, what: str) -> str {
+    if object.is_null() { "`$what` used through `Instance.none()`, which is no object" } else { "`$what` used after it was freed" }
 }
 
 priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>() -> i64 needs { Godot } {

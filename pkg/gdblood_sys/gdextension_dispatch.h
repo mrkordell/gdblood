@@ -399,6 +399,7 @@ enum {
     GDBLOOD_EVENT_CALL = 5,
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
+    GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);

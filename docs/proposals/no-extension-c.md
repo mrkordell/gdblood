@@ -94,14 +94,16 @@ object usable were compared:
   happens, so this needs a copy up front.
 
 `edit` does the second, `read` never needs a copy, and `edit_in_place` does the first, for a
-state that is large and changes often. Time for an empty `edit`, best of 9 on a busy machine:
+state that is large and changes often. Methods for single fields, such as `me.set_clicks(1)`, need neither: no
+code of the author runs while they change the state. Time for one access inside a method, best of 25
+rounds on a busy machine:
 
-| State | Copy | In place |
-|---|---|---|
-| A few numbers | 37 ns | 17 ns |
-| 2,000 integers | 0.2 µs | 17 ns |
-| 2,000 rows with short names | 11 µs | 17 ns |
-| 2,000 rows with long texts | 73 µs | 17 ns |
+| State | `me.clicks()` | `me.set_clicks(1)` | `read` | `edit` | `edit_in_place` |
+|---|---|---|---|---|---|
+| Before, for any size | | | 75 ns | 80 ns | |
+| A few fields | 10 ns | 26 ns | 55 ns | 125 ns | 100 ns |
+| 2,000 rows with short names | 10 ns | 26 ns | 55 ns | 6.4 µs | 100 ns |
+| 2,000 rows with long names | 10 ns | 28 ns | 55 ns | 80 to 100 µs | 100 ns |
 
 ## Why the entry file exists
 
@@ -155,6 +157,18 @@ The alternative was to generate the glue from source with `gdblood_codegen`. Tha
 annotated methods, but it needs a Blood parser, a second build step, and generated files in every
 game. The derive needs none of these and `blood show --expanded` prints what it wrote.
 
+The methods for fields are the exception, because a derive cannot write them. It may only add items with fixed
+names, and in a workspace of 60 classes that alone made an edit inside a function take 6 seconds in place
+of 1.5. `gdblood_fields` reads the structs and writes ordinary source. Methods nobody calls cost nothing.
+
+Processor time to build that workspace, with 15 fields in each class, after one edit:
+
+| | Inside a function | A new field |
+|---|---|---|
+| Before both | 1.9 s | 9.4 s |
+| With an `edit` that can be undone | 2.3 s | 10.4 s |
+| With field methods too | 2.5 s | 11.4 s |
+
 ## Rules an author will meet
 
 - **No engine calls inside `edit`.** Blood cannot refuse this at compile time, so gdblood
@@ -191,6 +205,8 @@ game. The derive needs none of these and `blood show --expanded` prints what it 
   Ask with `is_alive()`. A call with a freed object as an argument is not made either. A signal is
   still sent, with null in its place. As in GDScript, nothing protects a call from another thread that
   frees the object at that moment: Godot can crash.
+- **A field method on a freed object ends the call** with an error, as in GDScript. `read` and `edit` carry on
+  with a blank state.
 - **A resource kept in the state stays alive**, also inside an `Option`, `Vec`, `Map` value, `Variant`
   or a struct or enum of your own. It is let go when the field changes and when the object is freed. Two objects that keep each other are never freed, as in
   GDScript: keep `get_instance_id()` on one side. A type the derive cannot look into, such as a tuple

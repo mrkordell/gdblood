@@ -1,0 +1,96 @@
+namespace gdblood_fields
+
+priv fn known(source: str) -> KnownTypes {
+    let k = KnownTypes {}
+    k.add_engine_classes("class\tObject\t\nclass\tNode\tObject\nclass\tRefCounted\tObject\nclass\tStyleBox\tRefCounted\n")
+    k.add_file(SourceFile.read("gdblood/a.blood", "namespace gdblood\npub fn Instance.on<T>(me: Instance<T>) -> u8 { 0 }\n"))
+    k.add_file(SourceFile.read("game/a.blood", source))
+    k
+}
+
+priv fn written(source: str, mut problems: Vec<Problem>) -> str {
+    let k = known(source)
+    let classes: Vec<DeclaredType> = []
+    for path in k.declared.keys_view() {
+        if k.declared.lookup(path) is .Some(found) { if found.is_godot_class() { classes.push(found) } }
+    }
+    write_field_methods(k, "game", classes, mut problems)
+}
+
+priv const PANEL: str = r#"
+namespace game
+
+/// Not a class: `@derive(gdblood.Class) pub struct Wrong { pub node: gdblood.Node }`.
+priv const TEXT: str = "@derive(gdblood.Class) pub struct Wrong { pub node: gdblood.Node ${ "}" } }"
+
+@derive(Copy, Eq)
+pub enum Mood { Calm, Cross }
+
+pub enum Look {
+    Plain
+    Styled(gdblood.StyleBox)
+}
+
+pub struct Row { pub name: str, pub look: Look }
+
+@derive(gdblood.Class)
+pub struct Panel {
+    pub node: gdblood.Node
+    @gdblood.Class(export, range: "0,1") pub level: f64 = if true { 0.5 } else { 1.0 }
+    pub mood: Mood =
+        .Calm
+    priv hidden: i64 = 0
+    pub names: Vec<str> = ["a", "b: c"]
+    pub scores: Map<str, Vec<i64>> = Map.new()
+    pub rows: Vec<Row> = []
+    pub far: other.Thing = other.thing()
+}
+"#
+
+test "every public field gets the methods for its type" {
+    let problems: Vec<Problem> = []
+    let text = written(PANEL, mut problems)
+    assert problems.is_empty()
+    assert !text.contains("Wrong") && !text.contains("hidden")
+    for line in [
+        "fn node(me: Self) -> gdblood.Node\n"
+        "fn level(me: Self) -> f64\n"
+        "fn add_level(me: Self, value: f64) -> f64\n"
+        "fn set_mood(me: Self, value: Mood)\n"
+        "fn names_at(me: Self, index: u64) -> str\n"
+        "fn push_names(me: Self, value: str)\n"
+        "fn scores_lookup(me: Self, key: str) -> Option<Vec<i64>>\n"
+        "fn insert_scores(me: Self, key: str, move value: Vec<i64>)\n"
+        "fn rows_copy(me: Self) -> Vec<Row>\n"
+    ] {
+        assert text.contains(line)
+    }
+    // Nobody can give a panel another node.
+    assert !text.contains("set_node") && !text.contains("add_mood")
+}
+
+test "a field that may hold a resource is changed by a function that can keep it" {
+    let problems: Vec<Problem> = []
+    let text = written(PANEL, mut problems)
+    // A style is in an enum in a struct in the list, and nothing is known about `other.Thing`.
+    assert text.contains("pub fn Panel.keep_rows(me: gdblood.Instance<Panel>, move value: Vec<Row>) needs { gdblood.Godot }")
+    assert text.contains("pub fn Panel.keep_far(")
+    assert !text.contains("set_rows") && !text.contains("push_rows") && !text.contains("set_far")
+}
+
+test "two fields that would share a method, and a method every object has, are refused" {
+    let problems: Vec<Problem> = []
+    let _ = written("""
+namespace game
+@derive(gdblood.Class)
+pub struct Panel {
+    pub node: gdblood.Node
+    pub rows: Vec<i64> = []
+    pub rows_len: i64 = 0
+    pub on: bool = false
+}
+""", mut problems)
+    assert problems.len() == 2
+    assert problems[0].show().starts_with("game/a.blood:6: the fields `rows` and `rows_len` would both get the method `rows_len`")
+    assert problems[1].show().starts_with("game/a.blood:7: `gdblood.Instance` has a method `on` of its own")
+}

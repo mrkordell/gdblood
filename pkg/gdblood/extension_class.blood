@@ -182,6 +182,10 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             recover_state<T>(running_instance(ext.instance))
             .None
         }
+        .Explain => {
+            explain_trap(ext.instance)
+            .None
+        }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
         .Describe | .Call if ext.member < 0 => {
             if event is .Call { call_property<T>(ext.member, ext.instance) } else { explain("property accessor") }
@@ -272,9 +276,10 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         if !is_wanted_class<T>(value, Class.property_class<T>(index)) { return }
         let me: Instance<T> = running_instance(handle)
-        let (state, found) = take_state<T>(me, true)
+        let key = Class.box_key<T>()
+        let (state, found) = take_state<T>(me, key, true)
         let fits = Class.set_property<T>(mut state, index, move value)
-        if found { return_state<T>(me, move state) }
+        if found { return_state<T>(me, key, move state) }
         if !fits { refuse_argument(0, variant_type) }
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }

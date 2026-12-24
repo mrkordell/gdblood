@@ -107,6 +107,7 @@ func _ready() -> void:
 	await _check_row_handlers()
 	_check_freed_nodes()
 	_check_kept_resources()
+	_check_fields()
 	_check_exported_objects()
 	_check_new_results()
 	_check_threads()
@@ -672,6 +673,84 @@ func _check_new_results() -> void:
 	_expect_errors(["trap"], "a trap with a new style")
 	keeper.free()
 	_expect_errors([], "new results")
+
+
+func _check_fields() -> void:
+	var ledger := Ledger.new()
+	var wrong: String = ledger.use_all()
+	_expect(wrong == "", "fields that came back different: %s" % wrong)
+	_expect_errors([], "using all fields")
+
+	# None of these mistakes changes anything, and each says what was wrong.
+	ledger.fill(3)
+	_expect(ledger.row_at(2) == 2, "row_at gave %d" % ledger.row_at(2))
+	_expect(ledger.row_at(3) == 0, "a row outside the list")
+	_expect_errors(["index 3 is outside `Ledger.rows`, which has 3"], "reading outside a list")
+	ledger.set_row_at(3, 5)
+	_expect_errors(["index 3 is outside `Ledger.rows`, which has 3"], "writing outside a list")
+	_expect(ledger.rows() == PackedInt64Array([0, 1, 2]), "the rows are %s" % [ledger.rows()])
+	_expect(ledger.get_small() == 255 and ledger.add_too_much() == 0 and ledger.get_small() == 255, "a sum that does not fit")
+	_expect_errors(["adding to `Ledger.small` gives more than its type can hold"], "a sum that does not fit")
+
+	ledger.trap_after_changes()
+	_expect_errors(["keeps the values from before it"], "a trap after field changes")
+	_expect(ledger.get_count() == 20, "a trap in edit left the count %d" % ledger.get_count())
+	for call: String in ["read_in_edit", "set_in_edit", "read_large_in_edit"]:
+		ledger.call(call)
+		var messages := _log.take()
+		_expect(messages.size() == 1 and messages[0].contains("`Ledger.") and messages[0].contains("`edit` closure is still running")
+			and messages[0].contains("keeps the values from before it"), "%s said %s" % [call, messages])
+		_expect(ledger.get_count() == 20, "%s left the count %d" % [call, ledger.get_count()])
+	var both: Array = ledger.set_in_read()
+	_expect(both == [2003, 2104], "changing fields inside read gave %s" % [both])
+	_expect_errors([], "changing fields inside read")
+
+	var other := Ledger.new()
+	other.bump()
+	ledger.set_other(other)
+	ledger.other_traps_in_edit()
+	_expect_errors(["index 1000 is outside `Ledger.rows`, which has 0"], "a trap in another object's field")
+	_expect(ledger.get_count() == 21 and other.bump() == 2, "a trap in another object's field left wrong values")
+	ledger.read_in_edit_in_place()
+	_expect_errors(["back to their defaults"], "a field used inside edit_in_place")
+	_expect(ledger.bump() == 1 and ledger.rows().is_empty(), "the object does not start again after edit_in_place")
+
+	var style := StyleBoxEmpty.new()
+	ledger.keep_style(style)
+	ledger.keep_styles(style)
+	# One here, one in `style`, and two in the list.
+	_expect(style.get_reference_count() == 4, "a kept style has %d references" % style.get_reference_count())
+	var id: int = ledger.keep_new_style()
+	_expect(is_instance_id_valid(id) and style.get_reference_count() == 3, "a replaced style is still kept")
+	ledger.free()
+	_expect(not is_instance_id_valid(id) and style.get_reference_count() == 1, "a freed object kept its style")
+
+	_expect(other.use_after_free() == 0 and not is_instance_valid(other), "use_after_free")
+	_expect_errors(["`Ledger.count` used after it was freed"], "a field of a freed object")
+	other = Ledger.new()
+	other.set_after_free()
+	_expect_errors(["`Ledger.count` used after it was freed"], "changing a field of a freed object")
+	other = Ledger.new()
+	_expect(other.use_none() == 0, "use_none")
+	_expect_errors(["`Ledger.rows` used through `Instance.none()`"], "a field of no object")
+
+	# Each thread adds 20000 to one number while the others do, and reads a list that changes.
+	other.fill(3)
+	var threads: Array[Thread] = []
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 20000:
+				other.bump()
+				if j % 10 == 0:
+					other.set_row_at(i % 3, j)
+					other.rows())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	_expect(other.get_count() == 80000, "four threads counted %d" % other.get_count())
+	other.free()
+	_expect_errors([], "fields used by four threads")
 
 
 func _check_threads() -> void:

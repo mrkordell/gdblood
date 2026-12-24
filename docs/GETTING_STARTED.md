@@ -19,6 +19,7 @@ or a package outside the workspace.
 |---|---|
 | `my_game/click_counter.blood` | A class: its state, the list of its methods, and the methods |
 | `my_game/extension.blood` | The list of classes. Add yours here |
+| `my_game/gdblood_fields/` | Written by `build.sh`: a method for each field, such as `me.clicks()` |
 | `my_game/gdblood_entry.blood` | Fixed; the two symbols Godot calls. Leave it alone |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
 
@@ -55,15 +56,15 @@ pub fn Roster.members(mut m: gdblood.Members<Roster>) needs { gdblood.Godot } {
 }
 
 pub fn Roster.build(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
-    let screen = me.read() { s => s.node }
+    let screen = me.node()
     let search = gdblood.LineEdit.new()
     search.set_placeholder("Search")
     search.on_text_changed(me, SEARCH_CHANGED)
     screen.add_child(search)
 
     let chart = gdblood.Instance.new<RatingsChart>()
-    screen.add_child(chart.read() { c => c.node })
-    me.edit() { mut s => s.chart = chart }
+    screen.add_child(chart.node())
+    me.set_chart(chart)
 }
 ```
 
@@ -79,6 +80,38 @@ pub fn Roster.build(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
 - **Do not call the engine inside `edit`.** Copy the handles out first. Inside `read` it is fine. The
   other rules are in [Extensions written only in Blood](proposals/no-extension-c.md#rules-an-author-will-meet).
 
+## Reading and changing fields
+
+`build.sh` writes methods for every field of a class:
+
+| Field | Methods |
+|---|---|
+| any | `me.title()`, `me.set_title("Roster")` |
+| a number | `me.add_clicks(1)`, which returns the new value |
+| `bool` | `me.toggle_open()`, the same |
+| `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
+| `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
+| a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
+| anything that may hold a resource, such as a `StyleBox` | `Roster.keep_style(me, style)` in place of `me.set_style(..)` |
+| `node` | `me.node()` |
+| `priv` | none |
+
+- **Use `add_clicks(1)`, not `set_clicks(me.clicks() + 1)`,** when a thread may change the field in
+  between. A sum that does not fit its type changes nothing and ends the call with an error.
+- **Several fields together, or a list without copying rows:** `me.read() { s => .. }` and
+  `me.edit() { mut s => .. }` lend the whole struct.
+  ```blood
+  let best = me.read() { s => s.best_player() }
+  me.edit() { mut s => s.cut(number); s.cuts += 1 }
+  ```
+- **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
+  struct. That costs nothing you will notice, except with thousands of rows of text or structs: about
+  0.1 ms for 2,000. Then put the loop inside the `edit`, not around it. `edit_in_place` makes no copy, but an error
+  in it puts the object back to its default values.
+- **Two fields cannot share a method.** With `rows` and `rows_len`, or a field called `on`, which every object
+  has as a method, `build.sh` stops and names the line.
+- `blood lint` advises `let _ = me.add_clicks(1)` where you do not use the result.
+
 ## Building a list
 
 A button in a row has to say which row it is in. Give the handler a third type for that, and the value
@@ -93,9 +126,10 @@ pub fn Roster.members(mut m: gdblood.Members<Roster>) needs { gdblood.Godot } {
 }
 
 pub fn Roster.build_rows(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
-    let (list, players) = me.read() { s => (s.node, s.players.clone()) }
+    let list = me.node()
     for old in list.get_children() { old.queue_free() }
-    for player in players {
+    for i in 0..me.players_len() {
+        let player = me.players_at(i)
         let button = gdblood.Button.new()
         button.set_text("Cut ${player.name}")
         button.on_pressed(me, CUT_PLAYER.with(player.number))
