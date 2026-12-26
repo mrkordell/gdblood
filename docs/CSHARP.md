@@ -46,28 +46,14 @@ so one call can fill a `Span<T>`; nothing checks that the two declarations match
 
 ## What a call costs
 
-Medians on a busy Ryzen 7 7700, rounded. Compare them with each other; do not read them as limits.
+From fastest to slowest:
 
-| | Editor build | Exported release |
-|---|---|---|
-| C# to C#, not inlined | 1 ns | 1 ns |
-| C# to Blood, direct | 13 ns | 13 ns |
-| C# to an engine method | 35 ns | 11 ns |
-| C# to Blood through Godot, `Get` | 240 ns | 140 ns |
-| C# to Blood through Godot, `Call` with two arguments | 520 ns | 230 ns |
-| the same with an uncached name | 1,900 ns | 1,600 ns |
-| 40 rows of 6 numbers, one direct call | 0.11 µs | 0.15 µs |
-| 40 rows, one direct call per number | 6 µs | 6 µs |
-| 40 rows, one Godot call returning text to parse | 35 µs | 38 µs |
-| 40 rows, one Godot call per number | 130 µs | 57 µs |
-| 2,000 rows, one direct call | 5 µs | 5 µs |
-| 2,000 rows, one Godot call per number | 6,600 µs | 2,900 µs |
-
-From GDScript in the editor build, a typed call of the same method took about 170 ns and an
-untyped one 200 ns.
+1. A direct call of an export, as above.
+2. A call through Godot, such as `Get` or `Call` with a cached `StringName`. It costs many times more.
+3. The same with the name as text, which makes Godot look the name up on every call.
 
 Use Godot calls for actions, properties and signals, where there are a few per frame. Hand over
-tables and simulation results in one direct call.
+tables and simulation results in one direct call that fills an array, not in one call for each number.
 
 ## Running the example
 
@@ -79,7 +65,7 @@ P=examples/csharp_interop/godot_project
 dotnet build $P/CSharpInterop.csproj
 godot --headless --import --path $P
 godot --headless --path $P                # INTEROP_PASS failures=0
-godot --headless --path $P -- --bench     # the C# rows of the table
+godot --headless --path $P -- --bench     # times each kind of call
 ```
 
 Exporting needs a solution file next to the project, which is why `CSharpInterop.sln` is committed.

@@ -53,9 +53,8 @@ describes. This fork cannot fix it there.
 
 ### Current gaps and caveats
 
-- Per-instance raw byte buffers (`gdblood_sys_mem_alloc`) rely on the extension
-  keeping field byte offsets synchronized between `load_state`/`store_state`
-  and `INSTANCE_BUFFER_BYTES`.
+- The low-level slot accessors (`gdblood_sys_slot_*`) trust the byte offsets they are
+  given. Classes made with `@derive(gdblood.Class)` do not use them.
 - Blood's cryptographic, TLS, and pre-alpha compiler runtime components are
   explicitly unaudited upstream; treat the entire toolchain as experimental.
 - Calling into Blood from foreign Godot worker threads requires wrapping entry

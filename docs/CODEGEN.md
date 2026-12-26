@@ -135,19 +135,12 @@ A game pays only for the functions it calls: the others are not in its library.
 ## How many classes to generate
 
 Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. Unused
-bindings don't reach the library: `hello_ui` is about 400 KB either way. They do cost build time.
-Medians for `examples/hello_gdblood` with 3 jobs on a busy 16-core machine, all taken in turn:
+bindings don't reach the library, but they do cost build time:
 
-| Classes | Inherited methods | Edit in a function | New field | New function |
-|---|---|---|---|---|
-| 954 (default) | yes | 1.1 s | 6.9 s | 5.3 s |
-| 954 | no | 0.8 s | 3.3 s | 2.4 s |
-| 179: the scene tree, every `Control`, what they use | yes | 0.9 s | 3.0 s | 2.1 s |
-
-An edit inside a function costs little at any size, and `blood check` then takes 0.1 to 0.2 s. After a
-new field, function or constant, Blood 0.0.19 loads every package again, generated ones included.
-With all classes, a build from nothing takes about 10 s, and a first `blood check` 25 to 30 s and 2.6 GB of
-memory. The source is 30 MB on disk and 2.3 MB compressed.
+- An edit inside a function costs little, however many classes there are.
+- After a new field, function or constant, Blood 0.0.23 loads every package again, generated ones included. Fewer
+  classes make that faster.
+- The first build and the first `blood check` take longest, and the check needs a few gigabytes of memory.
 
 If that is too slow for your project, generate only the classes it names. This needs a gdblood
 from git, such as a submodule. In your project:
@@ -162,8 +155,7 @@ blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
 
 Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
 `PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
-missing, and the generator lists those. The 53-row table screen this was tried on needs 36
-classes; a new field then takes 3.1 s instead of 7.5 s, and a new function 1.2 s instead of 5.6 s.
+missing, and the generator lists those. A screen with a table needs about 36 classes.
 
 A derive that declares named items would make every edit as slow as a new field. `@derive(gdblood.Class)`
 therefore writes only an `impl`, and works its box key out at run time.

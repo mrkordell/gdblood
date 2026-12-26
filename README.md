@@ -3,49 +3,36 @@
 [![CI](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Write Godot nodes in [Blood](https://github.com/anomalyco/blood), a new systems language. gdblood is a
-GDExtension binding for Godot 4.7 and newer, without `godot-cpp`.
+gdblood lets you write Godot nodes in [Blood](https://github.com/anomalyco/blood), a new compiled language. Your
+code becomes a library that Godot loads as an extension. Your classes then sit beside Godot's own: you can add them
+to a scene, and call them from GDScript.
 
-**This is a fork** of [gdblood by Den1zz](https://github.com/Den1zzDev/gdblood) (MIT), whose original home is
-[GitCafe](https://git.cafe/den1zz/gdblood). The C layer, the code generator and the first runtime come from
-there. The fork is maintained separately, and Den1zz has not reviewed or endorsed it.
-Please report problems with this version [here](https://github.com/mrkordell/gdblood/issues), not there.
+It is an experiment, for Godot 4.7 and newer on Linux. This version is a
+[fork](#where-it-comes-from), and AI agents wrote its code.
 
-![A panel with a title, a meter filled to 7 of 10 and an "Add one" button](docs/hello_ui.png)
+## Is it for you?
 
-*[`examples/hello_ui`](examples/hello_ui) in Godot 4.7.2. The panel, its styling and the meter are written in Blood.*
+**Try gdblood if** you are curious about Blood and want to use it for something you can see. It suits prototypes,
+small tools and one self-contained part of a game. Two things are pleasant already: the compiler
+checks that a signal and the function it calls fit together, and you can test your game's rules without opening Godot.
 
-## Should you use it?
+**Use GDScript if** you want to change a line and see it at once, or if you are new to Godot. It needs no build
+step, and nearly every tutorial uses it.
 
-To try Blood in Godot, yes. For a game you need to ship, not yet: gdblood is experimental, Blood is
-pre-alpha, and both will break your code.
+**Use C# if** you want a compiled language for a game you plan to release. It has mature editors, many
+libraries, and support from Godot itself.
 
-It has been run on Linux x86-64 with Godot 4.7.2 and 4.8, using Blood 0.0.23. It has not been run on
-Windows or macOS; [Platforms](docs/PLATFORMS.md) says how far each one gets.
+You can also mix them. Blood can hold one part while GDScript or [C#](docs/CSHARP.md) does the rest.
 
-## Get a Blood node on screen
+If you came for speed, we have no measurements we trust yet. Measure your own case before you move code.
 
-You need Linux x86-64 and:
+## What it looks like
 
-- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.23
-- Clang 16 or newer
-- Godot 4.7 or newer, as `godot` on your `PATH`
-
-```sh
-git clone https://github.com/mrkordell/gdblood.git my-game/gdblood
-cp -r my-game/gdblood/starter/. my-game/
-cd my-game
-./build.sh
-godot --path godot
-```
-
-A window opens with a button that counts its clicks. This is the class behind it,
-[`my_game/click_counter.blood`](starter/my_game/click_counter.blood):
+This is a whole class, a button that counts its clicks. It comes with every new project, as
+[`click_counter.blood`](starter/my_game/click_counter.blood):
 
 ```blood
 namespace my_game
-
-priv const CLICKED: gdblood.Handler<ClickCounter, ()> = gdblood.Handler { name: "clicked" }
 
 /// A button that counts its clicks.
 @derive(gdblood.Class)
@@ -55,98 +42,137 @@ pub struct ClickCounter {
     pub button: gdblood.Button = gdblood.Button.none()
 }
 
-pub fn ClickCounter.members(mut m: gdblood.Members<ClickCounter>) needs { gdblood.Godot } {
-    m.ready(ClickCounter.build)
-    m.handler0(CLICKED, ClickCounter.clicked)
-}
-
-pub fn ClickCounter.build(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+/// @override
+pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
     let button = gdblood.Button.new()
     button.set_text("Click me")
-    button.on_pressed(me, CLICKED)
-    let screen = me.edit() { mut s => s.button = button; s.node }
-    screen.add_child(button)
+    button.on_pressed(me, ClickCounter.CLICKED)
+    me.set_button(button)
+    me.node().add_child(button)
 }
 
+/// @handler
 pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
-    let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
-    button.set_text(click_text(clicks))
+    me.set_clicks(me.clicks() + 1)
+    me.button().set_text(click_text(me.clicks()))
 }
 
 pub fn click_text(clicks: i64) -> str {
     if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
 }
+
+test "one click is not `1 times`" {
+    assert click_text(1) == "Clicked once"
+    assert click_text(2) == "Clicked 2 times"
+}
 ```
 
-After an edit, run `./build.sh` and start the game again.
-[Starting an extension](docs/GETTING_STARTED.md) continues from here.
+- `@derive(gdblood.Class)` makes the struct a Godot class. `node` says which class it extends.
+- `me` is the object, like `self` in GDScript. Each field gets methods, such as `me.clicks()` and `me.set_clicks(5)`.
+- `/// @override` marks a function that Godot calls. `/// @handler` marks one that a signal can call, and gives you
+  the constant `ClickCounter.CLICKED` to connect it with.
+- `needs { gdblood.Godot }` says that a function uses the engine. `click_text` does not, so the test runs without Godot.
 
-## What this fork adds
+## Try it
 
-Compared with the original at the point where the fork began, commit `e05b783` of 2026-12-23:
+You need a Linux PC (x86-64) and:
 
-- **Godot 4.7.** The original targets 4.8. One build of this fork runs on both.
-- **Extensions with no C of their own.** A class is a Blood struct with `@derive(gdblood.Class)`, and a signal is one
-  with `@derive(gdblood.Signal)`. The original needs a C file and hand-written callbacks in each extension.
-- **Every class of a running game**, with inherited methods, signals and overrides. The original generates six by default.
-  Signal handlers and overrides are checked when you compile.
-- **Every `Variant` type** in methods, properties and signals.
-- **Safer calls.** Godot can call an object back while one of its methods runs. A call on a freed object logs an
-  error, and a resource kept in a Blood object stays alive.
-- **A starter project and more examples:** [a UI](examples/hello_ui), [callbacks and errors](examples/callback_checks),
-  and [Blood called from C#](examples/csharp_interop).
-- **Guides** to starting an extension, using it from C#, and building Linux libraries for Steam's runtime.
+- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.23. Other versions may not build gdblood.
+- Clang 16 or newer. Blood uses it, and so does a small piece of C inside gdblood. You write no C yourself.
+- Godot 4.7 or newer, as `godot` on your `PATH`. Or put its full path in the variable `GODOT`.
 
-## Known limits
+```sh
+git clone https://github.com/mrkordell/gdblood.git
+gdblood/gdblood new my-game
+cd my-game
+gdblood/gdblood watch
+```
 
-- **No hot reload.** Restart the game, and the editor if it is open, after each build.
-- **Methods are listed by hand** in a `members` function, as above.
-- **No engine calls inside `read` or `edit`.** The compiler cannot catch this; gdblood logs an error when it happens.
-- **A Blood class cannot extend another Blood class**, and an extension can have 65,535 live objects.
-- **Two pieces of fixed code remain:** a C layer inside gdblood, and a `gdblood_entry.blood` copied into each
-  extension. [Architecture](docs/ARCHITECTURE.md) explains why Blood 0.0.23 needs them.
-- **`godot --headless --import` can crash as it exits**, from two Godot bugs seen on 4.7 and 4.8. Playing the game is not
-  affected.
-  - The first import of a project whose extension is not in `.godot/extension_list.cfg`
-    ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). The starter's `build.sh` lists it.
-  - The first import after another build with the same minor version, such as 4.7.0 and then 4.7.2, even without an
-    extension ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). Run the import
-    again, or give each build its own `XDG_CACHE_HOME`.
-- **CI does not run Godot.** The example scenes are run by hand with `scripts/verify.sh`.
+The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
+`my_game/click_counter.blood` and save: `watch` builds again and restarts the game. If your
+change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
 
-[Rules an author will meet](docs/proposals/no-extension-c.md#rules-an-author-will-meet) has the full list.
+To run the test, use `gdblood/gdblood test`.
+
+**Next:** [Getting started](docs/GETTING_STARTED.md) explains the other commands, shows how to
+[add Blood to a game you already have](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have), and builds
+a screen with signals and lists.
+
+## What works today
+
+- **Godot's classes.** Every class a running game has, under Godot's own names, with its methods and signals. GDScript's
+  global functions, such as `lerp` and `randf`, are there too.
+- **Your own classes**, with methods, signals, and properties you can edit in the Inspector.
+- **The build.** One command makes, builds, tests and runs a game. You keep no lists of classes or methods.
+- **Mistakes.** An ordinary runtime error, such as a bad list index, ends that call and goes to Godot's log. The game keeps running.
+
+![A panel with a title, a meter filled to 7 of 10 and an "Add one" button](docs/hello_ui.png)
+
+*[`examples/hello_ui`](examples/hello_ui): the panel, its styling and the meter are all written in Blood.*
+
+## What to expect
+
+**Things will change.** Blood is in early development and changes often, and so does gdblood. An update to either can
+mean changes to your code. `gdblood new` puts a copy of gdblood in your game, so it changes only when you
+replace it. Keep the Blood version that goes with it. We would not build a release on this yet.
+
+**Only Linux is tested.** We run it on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8. Nobody has run it on Windows or
+macOS. [Platforms](docs/PLATFORMS.md) says how far each one gets, and what a public Linux release needs to run on
+older systems and CPUs. Our
+automatic checks on GitHub do not open Godot, so we run the example scenes by hand.
+
+**Live reload is off, and experimental.** `watch` restarts the game, which is the safe way. On Linux the Godot
+editor can also swap in a new build while your scenes stay open. During such a swap, scripts that called scene
+objects from their own threads have crashed the editor. Save your work and
+[read this first](docs/PLATFORMS.md#reloading-in-the-editor) if you want to turn it on.
+
+These you may meet while you write code:
+
+| Limit | What to do |
+|---|---|
+| Most methods of Godot's value types, such as `Vector2.length`, are missing | Write the few you need: the types are plain structs. [More here](docs/GETTING_STARTED.md#godots-global-functions) |
+| Engine calls do not belong inside `me.edit() { .. }`, which changes several fields at once. The compiler does not notice | Copy what you need out first, then call the engine. If you forget, the log tells you where |
+| A Blood class cannot extend another Blood class | Share functions and plain structs. GDScript can extend a Blood class, C# cannot |
+| An extension can have 65,535 of its objects alive at once | Keep bullets and particles as plain data in one object |
+| A new field or function takes longer to build than a change inside a function | [Generate only the Godot classes you use](docs/CODEGEN.md#how-many-classes-to-generate) |
+| Endless recursion ends the whole game, not only the call | Give recursion a limit |
+| `godot --headless --import` can crash as it exits. This is Godot's bug, and does not affect playing | Run it again. [Details](docs/RULES.md#when-godots-import-crashes) |
+
+[Rules and limits](docs/RULES.md) has the rest, such as names that clash with Godot's, threads, and resources.
 
 ## Documentation
 
-- [Starting an extension](docs/GETTING_STARTED.md): the starter, finding engine methods, building a screen
-- [Extensions written only in Blood](docs/proposals/no-extension-c.md): how classes work, their rules and costs
+- [Getting started](docs/GETTING_STARTED.md): commands, markers, fields, screens and lists
+- [Rules and limits](docs/RULES.md): what to watch for, and what happens when something goes wrong
 - [Using a Blood extension from C#](docs/CSHARP.md)
-- [Platforms](docs/PLATFORMS.md): Linux, Windows, macOS and Steam
-- [Code generation](docs/CODEGEN.md): type mapping, choosing classes, supported Godot versions
-- [Architecture](docs/ARCHITECTURE.md): the layers and the C boundary
+- [Platforms](docs/PLATFORMS.md): Linux, Steam, Windows, macOS and live reload
+- [Code generation](docs/CODEGEN.md): what each Godot type becomes in Blood, and choosing classes
+- [Architecture](docs/ARCHITECTURE.md): how gdblood works inside
 
-## Working on gdblood
+More code to read: [signals, threads and errors](examples/callback_checks), [a spinning node](examples/hello_gdblood)
+and [Blood called from C#](examples/csharp_interop).
 
-`scripts/verify.sh` runs every check, and needs Python 3 as well. Give it Godot to run the example scenes too:
+## Help and contributing
 
-```sh
-GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh
-```
+Something broken or unclear? [Open an issue](https://github.com/mrkordell/gdblood/issues). For a security problem,
+please use the [private form](https://github.com/mrkordell/gdblood/security/advisories/new) instead, as
+[Security](SECURITY.md) explains.
 
-See [Contributing](CONTRIBUTING.md), the [agent guide](AGENTS.md), [Security](SECURITY.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome, written by hand, with AI, or both. Just say which.
+[Contributing](CONTRIBUTING.md) has the setup and the checks, and there is a [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Transparency about AI
+## Where it comes from
 
-The original project says that most of its initial code and documentation was written with AI assistance, with
-its maintainer directing the architecture, target version, naming, milestone and live verification.
+gdblood was started by [Den1zz](https://github.com/Den1zzDev/gdblood). The C layer, the generator that
+reads Godot's API and the first runtime come from there. This fork has its own maintainer.
+Den1zz has not reviewed or endorsed it, so please report problems with it here.
 
-The work added in this fork was written by AI agents (Claude) under the direction of the fork's maintainer, and
-reviewed by separate AI agents.
+**AI wrote most of this.** AI agents (Claude) wrote the code and documentation added in this fork. The fork's
+maintainer directed them, and other AI agents reviewed the work. The original project says that most of its first code
+and documentation was written with AI help too.
 
-Contributions are welcome whether they are written by hand, with models, or both. The one rule is to say which
-in the pull request.
+gdblood is not affiliated with the Godot Foundation or the makers of Blood.
 
 ## License
 
-MIT, as the original. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+[MIT](LICENSE), like the original. See also [NOTICE](NOTICE) and [the licenses of other work included here](THIRD_PARTY_LICENSES.md).

@@ -50,9 +50,8 @@ done
 
 Blood targets `x86-64-v3` by default, which needs AVX2 (Intel Haswell, AMD Zen, Steam Deck). On an
 older CPU that Godot itself still supports, the game dies with an illegal instruction.
-`BLOOD_CPU=x86-64-v2` matches Godot's own minimum (SSE4.2), and `BLOOD_CPU=generic` goes lower. On a
-busy Ryzen 7700, a branchy simulation loop, a sort and an `f64` sum took about the same time either
-way; loops that vectorize ran roughly two to five times slower.
+`BLOOD_CPU=x86-64-v2` matches Godot's own minimum (SSE4.2), and `BLOOD_CPU=generic` goes lower. Loops
+that work on many numbers at once become slower.
 
 ## Windows
 
@@ -76,9 +75,12 @@ Godot expects. For release builds use a Mac or a macOS CI runner, where Xcode su
 
 ## Reloading in the editor
 
+This is experimental and off by default. The main reason: a script that calls scene objects from a thread of its
+own can crash the editor during a reload.
+
 Set `reloadable = true` in the `.gdextension` file, and the Godot editor takes a new build when its
 window gets the focus back. Open scenes stay open, and their objects keep their state. This works on
-Linux only, and it is off in the starter. `gdblood watch --build-only` makes the builds.
+Linux only. `gdblood watch --build-only` makes the builds.
 
 `examples/live_reload` runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
 different fields, methods, signals and classes take turns, each time while four threads are in a method of an

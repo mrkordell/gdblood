@@ -1,5 +1,8 @@
 # Architecture
 
+How gdblood works inside, for people who change it. To write a game with it, read
+[Getting started](GETTING_STARTED.md) and [Rules and limits](RULES.md).
+
 `gdblood` mirrors the layering of `godot-rust` (`gdext`) while fitting Blood's
 manifest, FFI, and ownership rules.
 
@@ -147,8 +150,8 @@ A notification is an event of its own. C asks for it only when the class listed
   class, with the methods for its fields. (In one file for all classes, a new field would move the lines of
   every class below it, and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
   the packages it uses. Every game has its own, so building one leaves the others alone.
-- **Its own scanner.** `blood map` could have named the functions, but it takes seconds and refuses a file
-  that uses a constant that is not written yet. The command reads 20,000 lines in about 0.03 s.
+- **Its own scanner.** `blood map` could have named the functions, but it is slow and refuses a file
+  that uses a constant that is not written yet.
   `scripts/compare_lists_with_blood_map.py` checks that both find the same.
 - **Types.** It copies a field's type as written, and only looks into it for two questions: is a copy cheap,
   and may it hold a resource? For a type it cannot find, the answer is the careful one. For gdblood's own
@@ -184,6 +187,38 @@ its engine half and gets a new struct through `recreate_instance_func`.
   after that the state from before it is saved, and what it still changes is lost, with a warning.
 - The replaced build refuses every call from then on. Its records of objects are kept, since another thread may
   still be reading one.
+
+### Why it works this way
+
+**Methods get a handle, not the state.** Godot often calls an object back while that object is calling Godot.
+`_ready` adds a child whose own `_ready` calls its parent, or a slider is set whose `value_changed` is connected to
+the object. If a method held the state until it returned, those calls would have to be refused. So a method receives
+`Instance<T>` and opens the state only for a moment, and signals arrive at once, as in GDScript and C#. We
+decided against:
+
+- **Lending the state back around each engine call**, as `base_mut()` in `godot-rust` does. Every engine line would
+  need a wrapper, and whether a line without one is wrong depends on what a scene connects later.
+- **Queueing the call** until the method ends. It cannot answer calls that return a value, and it changes the
+  order of events without saying so.
+- **A box for each field.** Boxes are limited to 65,535, so this runs out quickly.
+
+**`edit` works on a copy.** A trap skips all cleanup, and the old bytes have been overwritten by then. Going
+back to the values from before the `edit` therefore needs a copy up front. The other choice, going back to the
+defaults, would cost a player all the object had for one bad index. `edit_in_place` does that, for a state that is large
+and changes often. The methods for single fields need neither, because no code of the author runs in them.
+
+**A handler is a constant.** Godot connects a signal to a method name and accepts a name that does not exist. A
+`gdblood.Handler<Roster, str>` ties the name to the class and its arguments, so a mistake does not compile. A
+reference to the function would be shorter, but Blood cannot keep a function with `needs` in a value, and the connection has to
+outlive the call. Values given with `with` are a third type of the constant, and Godot's `Callable.bindv` carries them.
+
+**A command writes the lists.** Blood's traits are pure, so a trait method cannot call the engine. A derive sees the
+struct but not the functions written for it. Lists kept by hand went wrong without an error: a method left out
+compiled, and was missing in the game. The command can go when a derive can see functions. A derive cannot write the
+field methods either: it may only add items with fixed names, and those made every edit rebuild far more.
+
+**The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
+could keep it in a constant, but then Blood would load every package again after any edit to a file with a class.
 
 ### Caching and interning
 

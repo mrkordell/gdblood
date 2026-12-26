@@ -40,7 +40,7 @@ language (`0.0.23`+) to Godot `4.7`+ via GDExtension.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
-- `docs/GETTING_STARTED.md` — For authors of extensions.
+- `docs/GETTING_STARTED.md` and `docs/RULES.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
 ## Rules
