@@ -22,15 +22,17 @@
 #ifdef __linux__
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #define GDBLOOD_ENTRY_SYMBOL "gdblood_library_init"
 #define GDBLOOD_MAX_PATH_BYTES 4096
-// Each build takes one of the 1,024 thread-local keys a process has, and Godot may load several
-// extensions.
+// Blood keeps one of the 1,024 thread-local keys of a process for each build, for good. Godot may load several
+// extensions, and Godot and the graphics driver need keys of their own, so some have to be left.
 #define GDBLOOD_MAX_BUILDS 200
+#define GDBLOOD_SPARE_THREAD_KEYS 32
 
 typedef uint8_t (*gdblood_entry_fn)(void *get_proc_address, void *library, void *r_initialization);
 
@@ -107,6 +109,18 @@ static void gdblood_hold_first_build(void) {
     g_builds.reloadable = 1;
 }
 
+static uint8_t gdblood_thread_keys_are_left(void) {
+    pthread_key_t keys[GDBLOOD_SPARE_THREAD_KEYS];
+    int count = 0;
+    while (count < GDBLOOD_SPARE_THREAD_KEYS && pthread_key_create(&keys[count], NULL) == 0) {
+        count++;
+    }
+    for (int i = 0; i < count; ++i) {
+        pthread_key_delete(keys[i]);
+    }
+    return count == GDBLOOD_SPARE_THREAD_KEYS;
+}
+
 static void *gdblood_open_library(const gdblood_file_id_t *file, gdblood_report_fn report) {
     char path[GDBLOOD_MAX_PATH_BYTES + 128];
     char text[2 * GDBLOOD_MAX_PATH_BYTES];
@@ -116,7 +130,7 @@ static void *gdblood_open_library(const gdblood_file_id_t *file, gdblood_report_
             "work and restart it. `gdblood build` replaces the file safely; so does `mv`.");
         return NULL;
     }
-    if (g_builds.count >= GDBLOOD_MAX_BUILDS) {
+    if (g_builds.count >= GDBLOOD_MAX_BUILDS || !gdblood_thread_keys_are_left()) {
         report("Too many reloads in one session: restart the editor to run the new build.");
         return NULL;
     }

@@ -15,6 +15,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <pthread.h>
 #include <sched.h>
 #include <time.h>
 #endif
@@ -326,8 +327,16 @@ static _Thread_local size_t g_last_utf8_len;
 static _Thread_local int32_t g_call_error_argument;
 static _Thread_local int32_t g_call_error_expected;
 
+typedef struct {
+    uint64_t handle;
+    uint64_t object_id;
+    uint8_t in_place;
+} gdblood_held_t;
+
 // Objects this thread is editing, innermost last, and how many of them belong to callbacks further
 // out than the one being served.
+static _Thread_local gdblood_held_t *g_held;
+static _Thread_local size_t g_held_cap;
 static _Thread_local size_t g_held_count;
 static _Thread_local size_t g_held_base;
 static void gdblood_report_engine_call_in_closure(void);
@@ -561,14 +570,18 @@ static void gdblood_forget_methods(void) {
     gdblood_unlock(&g_methods_lock);
 }
 
+static void gdblood_destroy_cached_names(void) {
+    for (size_t i = 0; i < GDBLOOD_STRING_NAME_CACHE_CAP; ++i) {
+        if (g_sn_cache.entries[i].occupied) {
+            gdblood_destroy_string_name_safe(&g_sn_cache.entries[i].sn);
+        }
+    }
+    memset(&g_sn_cache, 0, sizeof(g_sn_cache));
+}
+
 static void gdblood_sync_thread_caches(void) {
     if (g_sn_cache.epoch != g_rt.epoch) {
-        for (size_t i = 0; i < GDBLOOD_STRING_NAME_CACHE_CAP; ++i) {
-            if (g_sn_cache.entries[i].occupied) {
-                gdblood_destroy_string_name_safe(&g_sn_cache.entries[i].sn);
-            }
-        }
-        memset(&g_sn_cache, 0, sizeof(g_sn_cache));
+        gdblood_destroy_cached_names();
         g_sn_cache.epoch = g_rt.epoch;
     }
 }
@@ -583,14 +596,83 @@ void gdblood_sys_reset_thread_caches(void) {
     g_last_utf8_heap = NULL;
     g_last_utf8_len = 0;
     memset(&g_last_pod, 0, sizeof(g_last_pod));
-    for (size_t i = 0; i < GDBLOOD_STRING_NAME_CACHE_CAP; ++i) {
-        if (g_sn_cache.entries[i].occupied) {
-            gdblood_destroy_string_name_safe(&g_sn_cache.entries[i].sn);
-        }
-    }
-    memset(&g_sn_cache, 0, sizeof(g_sn_cache));
+    gdblood_destroy_cached_names();
     g_sn_cache.epoch = g_rt.epoch;
 }
+
+// Set from when Godot starts this build until it stops it. The lock is held while a thread that ends gives
+// its StringNames back, so that Godot cannot shut down in between.
+static atomic_flag g_running_lock = ATOMIC_FLAG_INIT;
+static uint8_t g_is_running;
+
+#ifdef _WIN32
+// Tried on Linux only. What a thread keeps is lost when it ends.
+static void gdblood_free_at_thread_end(void) {}
+
+static void gdblood_set_running(uint8_t is_running) {
+    gdblood_lock(&g_running_lock);
+    g_is_running = is_running;
+    gdblood_unlock(&g_running_lock);
+}
+#else
+// A process has 1,024 of these keys, and every reload in the editor leaves a stopped build behind. So a
+// build has a key only while it runs. A thread that outlives the build loses what it kept in it.
+static pthread_key_t g_thread_end_key;
+static uint8_t g_has_thread_end_key;
+static atomic_uint g_thread_end_keys;               // How many there have been,
+static _Thread_local unsigned g_thread_end_key_set;  // and which of them this thread has set.
+
+static void gdblood_end_thread(void *unused) {
+    (void)unused;
+    // Another library's destructor may still call in after this one, which then runs again.
+    g_thread_end_key_set = 0;
+    free(g_held);
+    g_held = NULL;
+    g_held_cap = 0;
+    g_held_count = 0;
+    g_held_base = 0;
+    free(g_last_utf8_heap);
+    g_last_utf8_heap = NULL;
+    g_last_utf8_len = 0;
+    // Values are left here only by a trap between two calls. They leak: freeing one can free an
+    // object, which runs any code, and this thread has already lost part of what such code needs.
+    free(g_values.items);
+    memset(&g_values, 0, sizeof(g_values));
+    // Godot's table of names may be gone once the build has stopped.
+    gdblood_lock(&g_running_lock);
+    if (g_is_running) {
+        gdblood_destroy_cached_names();
+    }
+    gdblood_unlock(&g_running_lock);
+}
+
+// Called wherever a thread starts to keep memory.
+static void gdblood_free_at_thread_end(void) {
+    if (g_thread_end_key_set && g_thread_end_key_set == atomic_load(&g_thread_end_keys)) {
+        return;
+    }
+    gdblood_lock(&g_running_lock);
+    if (g_is_running && !g_has_thread_end_key && pthread_key_create(&g_thread_end_key, gdblood_end_thread) == 0) {
+        g_has_thread_end_key = 1;
+        atomic_fetch_add(&g_thread_end_keys, 1);
+    }
+    // The value only has to be other than NULL. Without a key the memory leaks, as it is small.
+    if (g_has_thread_end_key && pthread_setspecific(g_thread_end_key, &g_rt) == 0) {
+        g_thread_end_key_set = atomic_load(&g_thread_end_keys);
+    }
+    gdblood_unlock(&g_running_lock);
+}
+
+static void gdblood_set_running(uint8_t is_running) {
+    gdblood_lock(&g_running_lock);
+    g_is_running = is_running;
+    if (!is_running && g_has_thread_end_key) {
+        pthread_key_delete(g_thread_end_key);
+        g_has_thread_end_key = 0;
+    }
+    gdblood_unlock(&g_running_lock);
+}
+#endif
 
 static size_t gdblood_copy_bounded(
     char *dst, size_t dst_cap, const uint8_t *src, size_t len, uint8_t *overflowed) {
@@ -614,6 +696,7 @@ static size_t gdblood_copy_bounded(
 
 static void gdblood_trampoline_init(void *userdata, GDExtensionInitializationLevel level) {
     (void)userdata;
+    gdblood_set_running(1);
     if (g_rt.on_init) {
         g_rt.on_init((int32_t)level);
     }
@@ -624,6 +707,7 @@ static void gdblood_trampoline_deinit(void *userdata, GDExtensionInitializationL
     if (g_rt.on_deinit) {
         g_rt.on_deinit((int32_t)level);
     }
+    gdblood_set_running(0);
     if (level == GDEXTENSION_INITIALIZATION_CORE) {
         gdblood_sys_reset_thread_caches();
     }
@@ -1845,6 +1929,7 @@ static int64_t gdblood_capture_godot_string_utf8(const void *string_ptr) {
             return 0;
         }
         g_last_utf8_heap = dst;
+        gdblood_free_at_thread_end();
     }
     g_rt.string_to_utf8(string_ptr, (char *)dst, (GDExtensionInt)ulen);
     g_last_utf8_len = ulen;
@@ -2602,6 +2687,7 @@ static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *ut
     for (size_t probe = 0; probe < GDBLOOD_STRING_NAME_CACHE_CAP; ++probe) {
         gdblood_sn_cache_entry_t *e = &g_sn_cache.entries[(slot + probe) % GDBLOOD_STRING_NAME_CACHE_CAP];
         if (!e->occupied) {
+            gdblood_free_at_thread_end();
             e->occupied = 1;
             e->len = len;
             if (len > 0) {
@@ -2825,6 +2911,7 @@ static gdblood_variant_t *gdblood_value_slot(void) {
         }
         g_values.items = grown;
         g_values.capacity = capacity;
+        gdblood_free_at_thread_end();
     }
     gdblood_variant_t *slot = &g_values.items[g_values.count++];
     memset(slot, 0, sizeof(*slot));
@@ -3317,15 +3404,7 @@ typedef struct {
     uint8_t registered;
 } gdblood_class_t;
 
-typedef struct {
-    uint64_t handle;
-    uint64_t object_id;
-    uint8_t in_place;
-} gdblood_held_t;
-
 static _Thread_local gdblood_frame_t *g_frame;
-static _Thread_local gdblood_held_t *g_held;
-static _Thread_local size_t g_held_cap;
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
 static atomic_int_fast64_t g_live_instances;
 
@@ -4308,6 +4387,7 @@ void gdblood_sys_state_hold(uint64_t handle, uint64_t object_id, uint8_t in_plac
         }
         g_held = grown;
         g_held_cap = cap;
+        gdblood_free_at_thread_end();
     }
     g_held[g_held_count++] = (gdblood_held_t){handle, object_id, in_place};
 }

@@ -2,7 +2,7 @@
 // Standalone C11 unit test harness for gdextension_dispatch.c using a mock
 // Godot 4.8 GDExtensionInterfaceGetProcAddress table.
 
-#define _POSIX_C_SOURCE 200809L  // For nanosleep.
+#define _POSIX_C_SOURCE 200809L  // For nanosleep and pthread_barrier_t.
 
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
@@ -1065,6 +1065,11 @@ static void test_reload(GDExtensionInitialization *init) {
     g_resource_references[0] = 0;
 }
 
+static void run_thread(void *(*body)(void *)) {
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, body, NULL) == 0 && pthread_join(thread, NULL) == 0);
+}
+
 #define MANY_METHODS 3000
 
 // 60 classes with 50 methods each, half of them under a long class name.
@@ -1086,8 +1091,7 @@ static void test_many_methods(void) {
     int calls = g_get_method_bind_calls;
     look_up_many_methods(NULL);
     assert(g_get_method_bind_calls == calls);
-    pthread_t thread;
-    assert(pthread_create(&thread, NULL, look_up_many_methods, NULL) == 0 && pthread_join(thread, NULL) == 0);
+    run_thread(look_up_many_methods);
     assert(g_get_method_bind_calls == calls);
 }
 
@@ -1101,6 +1105,72 @@ static void test_methods_from_many_threads(void) {
         assert(pthread_join(threads[i], NULL) == 0);
     }
     assert(gdblood_sys_method_bind_cache_size() == MANY_METHODS);
+}
+
+static void keep_a_name(void) {
+    gdblood_string_name_t name;
+    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"of_a_thread", 11);
+    assert(gdblood_sys_string_name_equals_utf8(&name, (const uint8_t *)"of_a_thread", 11) == 1);
+    gdblood_sys_string_name_destroy(&name);
+}
+
+// Leaves something in everything a thread keeps. What is not freed when it ends, LeakSanitizer reports.
+static void *use_thread_memory(void *unused) {
+    gdblood_sys_state_hold(1, 1, 0);
+    gdblood_sys_state_release();
+    gdblood_sys_value_push_i64(1);
+    gdblood_variant_t value;
+    mock_variant_new_nil(&value);
+    gdblood_sys_value_pop_into(&value, GDEXTENSION_VARIANT_TYPE_NIL);
+    mock_variant_destroy(&value);
+
+    char text[2000];
+    memset(text, 'x', sizeof(text));
+    gdblood_sys_string_set_variant(&value, (const uint8_t *)text, sizeof(text));
+    assert(gdblood_sys_variant_read_utf8(&value) == sizeof(text));
+    mock_variant_destroy(&value);
+
+    keep_a_name();
+    return unused;
+}
+
+static pthread_barrier_t g_godot_stops;
+
+static void *outlive_godot(void *unused) {
+    keep_a_name();
+    pthread_barrier_wait(&g_godot_stops);
+    pthread_barrier_wait(&g_godot_stops);
+    return unused;
+}
+
+// A thread frees what it kept, but touches no StringName once Godot may be gone.
+static void test_thread_end(GDExtensionInitialization *init) {
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    int names = g_live_string_names, variants = g_live_variants;
+    run_thread(use_thread_memory);
+    assert(g_live_string_names == names && g_live_variants == variants && g_live_strings == 0);
+
+    pthread_t thread;
+    assert(pthread_barrier_init(&g_godot_stops, NULL, 2) == 0);
+    assert(pthread_create(&thread, NULL, outlive_godot, NULL) == 0);
+    pthread_barrier_wait(&g_godot_stops);
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    pthread_barrier_wait(&g_godot_stops);
+    assert(pthread_join(thread, NULL) == 0);
+    assert(g_live_string_names == names + 1);
+    g_live_string_names--;
+
+    // The same build starts again and again. It takes no thread-local key for good, of which a process has 1,024.
+    for (int i = 0; i < 2000; ++i) {
+        init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+        if (i % 100 == 0 || i > 1900) {
+            run_thread(use_thread_memory);
+        }
+        keep_a_name();
+        assert(g_live_string_names <= names + 1);
+        init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    }
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
 }
 
 static void test_blood_classes(void) {
@@ -1436,7 +1506,10 @@ int main(void) {
     assert(gdblood_sys_method_bind_cache_size() == 0);
     test_methods_from_many_threads();
 
-    // 19. Reset thread caches releases interned StringNames, Variants, Strings, and values left
+    // 19. A thread that ends leaves nothing behind.
+    test_thread_end(&init);
+
+    // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();

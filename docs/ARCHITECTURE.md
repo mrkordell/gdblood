@@ -196,6 +196,8 @@ To avoid locking and eliminate per-call allocations on hot paths:
   `_Thread_local` cache (64 entries) so repeated comparisons check the 8-byte
   opaque `StringName` handle directly, falling back to a 256-byte stack buffer
   before `malloc`.
+- A thread that ends frees the memory it kept, as long as the extension runs. After that it leaks: Godot may be
+  gone, and a stopped build gives back its thread-local key, since a process has only 1,024 of them.
 
 ### Staged registration, signal emission, and generic `ptrcall`
 
