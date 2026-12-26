@@ -32,7 +32,7 @@ The only requirement is honesty:
 
 ### Requirements
 
-- **Blood** `0.0.21`+ (with precompiled `std-store`)
+- **Blood** `0.0.23`+ (with precompiled `std-store`)
 - **Clang** 16 or newer (tested with 18.1.3)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
@@ -90,7 +90,7 @@ this, plus the C and codegen checks against both Godot versions.
 4. **Specific file and function names.** Avoid vague catch-all names (`utils`,
    `helpers`, `common`, `misc`, `manager`). Name each file and function after
    the concrete Godot or Blood responsibility it owns.
-5. **No committed build artifacts or editor caches.** Keep `.blood/`, `.godot/`,
+5. **No committed build artifacts or editor caches.** Keep `.blood/`, `.gdblood/`, `.godot/`,
    `bin/`, `.so`, `.dylib`, `.dll`, and `.o` files out of git.
 
 ## Pull request process

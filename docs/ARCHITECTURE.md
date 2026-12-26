@@ -24,7 +24,7 @@ Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.21`:
+In Blood `0.0.23`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -55,7 +55,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.21` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.23` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -170,7 +170,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.21: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood 0.0.23: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. `Class.save` and `Class.load` are written by the derive
   (`state_saving_derive.blood`) and carry fields as engine values under their names, since the two builds share

@@ -15,7 +15,7 @@ pub fn program_from(variable: str, fallback: str, about: str) -> str needs { std
 }
 
 pub fn blood_program() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
-    program_from("BLOOD", "blood", "Install Blood 0.0.21 (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
+    program_from("BLOOD", "blood", "Install Blood 0.0.23 (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
 }
 
 pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command {
@@ -64,10 +64,11 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
     let unread = ""
     let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
 
-    // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-    let library = std.path.join(root, ".blood/gdblood/${file_name(game.library)}")
+    // Blood skips the work when nothing changed since it wrote this file, so it stays where it is. It only
+    // remembers the last library it built: two games in one workspace link again whenever they take turns.
+    let library = std.path.join(root, ".gdblood/${file_name(game.library)}")
     try {
-        std.sys.Fs.make_dir_all(std.path.join(root, ".blood/gdblood"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
         let command = command_in(root, blood, ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()])
         let output = std.sys.Process.run_status(command)?

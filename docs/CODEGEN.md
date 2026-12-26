@@ -104,7 +104,7 @@ aborts if any mismatch is found.
   belongs to its parent once it is added to one.
 - **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
   or with a freed object logs an error and returns zero or `.None`.
-- **Defaults** become Blood defaults and are positional: Blood `0.0.21` has no
+- **Defaults** become Blood defaults and are positional: Blood `0.0.23` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
   `TextEdit.copy` is `TextEdit.copy_`.

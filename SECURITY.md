@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Both Blood (`0.0.21`) and `gdblood` (`0.1.0`) are **highly experimental,
+Both Blood (`0.0.23`) and `gdblood` (`0.1.0`) are **highly experimental,
 pre-1.0 proof-of-concept** software. Do not rely on `gdblood` in
 security-sensitive production builds. Fixes land on `dev` only; older
 snapshots do not receive backports.

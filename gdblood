@@ -3,19 +3,19 @@
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source="$here/pkg/gdblood_cli"
-program="$source/.blood/gdblood"
+program="$source/.gdblood/gdblood"
 
 if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood' -newer "$program" -print -quit)" ]]; then
   blood="${BLOOD:-blood}"
   if ! command -v "$blood" >/dev/null; then
-    echo "gdblood: cannot run \`$blood\`. Install Blood 0.0.21 (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD." >&2
+    echo "gdblood: cannot run \`$blood\`. Install Blood 0.0.23 (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD." >&2
     exit 1
   fi
-  mkdir -p "$source/.blood"
+  mkdir -p "$source/.gdblood"
   # Two commands may start at once, so the finished program appears in one step.
   if ! built="$(cd "$source" && "$blood" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
     echo "$built" >&2
-    echo "gdblood: its own command could not be built. It needs Blood 0.0.21; this is $("$blood" --version)." >&2
+    echo "gdblood: its own command could not be built. It needs Blood 0.0.23; this is $("$blood" --version)." >&2
     exit 1
   fi
   mv "$program.$$" "$program"

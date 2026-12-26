@@ -73,7 +73,7 @@ EXPECTED_API_SECTIONS = {
 }
 
 FORBIDDEN_TRACKED_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".o")
-FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/bin/", "/gdblood_generated/")
+FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/.gdblood/", "/bin/", "/gdblood_generated/")
 
 
 def sha256(path: pathlib.Path) -> str:
