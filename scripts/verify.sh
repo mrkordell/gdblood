@@ -3,6 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# Several copies may run at once, so nothing goes to a fixed name outside the repository.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
@@ -14,7 +17,7 @@ for godot_dump in third_party/godot/*/; do
       -Ipkg/gdblood_sys \
       -I"$godot_dump" \
       -c "pkg/gdblood_sys/$source.c" \
-      -o "/tmp/$source.o"
+      -o "$work/$source.o"
   done
 done
 
@@ -26,8 +29,8 @@ for godot_dump in third_party/godot/*/; do
     pkg/gdblood_sys/gdextension_dispatch.c \
     pkg/gdblood_sys/tests/dispatch_mock_test.c \
     -lm \
-    -o /tmp/gdblood_dispatch_mock_test
-  /tmp/gdblood_dispatch_mock_test
+    -o "$work/dispatch_mock_test"
+  "$work/dispatch_mock_test"
 done
 
 BLOOD="${BLOOD:-blood}"
@@ -41,8 +44,8 @@ export BLOOD
 
 echo "[4/7] Check generated bindings for drift, and codegen against every supported Godot API"
 "$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
-codegen_out="$(mktemp -d)"
-trap 'rm -rf "$codegen_out"' EXIT
+codegen_out="$work/codegen"
+mkdir "$codegen_out"
 for godot_dump in third_party/godot/*/; do
   "$BLOOD" run gdblood_codegen.main -- "${godot_dump}extension_api.json" "$codegen_out"
 done
@@ -59,9 +62,9 @@ python3 scripts/compare_lists_with_blood_map.py . examples/*/
 echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
-mkdir "$codegen_out/new_game" "$codegen_out/reload"
-scripts/gdblood_command_test.sh "$codegen_out/new_game"
-scripts/live_reload_test.sh build "$codegen_out/reload"
+mkdir "$work/new_game" "$work/reload"
+scripts/gdblood_command_test.sh "$work/new_game"
+scripts/live_reload_test.sh build "$work/reload"
 
 if [[ -n "${GODOT:-}" ]]; then
   IFS=: read -ra godot_binaries <<<"$GODOT"
@@ -70,7 +73,7 @@ if [[ -n "${GODOT:-}" ]]; then
     # Builds with the same minor version share one editor help cache, and an import that
     # finds another build's cache can crash on exit, with or without an extension
     # (godotengine/godot#126531). So each binary starts with an empty cache of its own.
-    XDG_CACHE_HOME="$(mktemp -d "$codegen_out/godot_cache.XXXXXX")"
+    XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
     for example in "${examples[@]}"; do
       "$godot" --headless --import --path "examples/$example/godot_project"
@@ -80,12 +83,12 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     (
-      cd "$codegen_out/new_game/space-race"
+      cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
-        tee "$codegen_out/new_game/log"
-      if grep -q ERROR "$codegen_out/new_game/log"; then exit 1; fi
+        tee "$work/new_game/log"
+      if grep -q ERROR "$work/new_game/log"; then exit 1; fi
     )
-    scripts/live_reload_test.sh run "$codegen_out/reload" "$godot" 100
+    scripts/live_reload_test.sh run "$work/reload" "$godot" 100
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"
