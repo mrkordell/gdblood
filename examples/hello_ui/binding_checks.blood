@@ -170,6 +170,52 @@ priv fn check_arrays_and_calls() -> str needs { gdblood.Godot } {
     if answer == 42 { "" } else { "a vararg call returned ${answer}" }
 }
 
+/// Changes of a held container reach the one Godot has.
+priv fn check_changes_in_place() -> str needs { gdblood.Godot } {
+    let holder = gdblood.Object.new()
+    defer gdblood.destroy_object(holder)
+    let stock: Map<str, i64> = Map.new()
+    stock.insert("rope", 2)
+    stock.insert("lamp", 1)
+    holder.set_meta("stock", gdblood.GodotType.to_variant(move stock))
+    holder.set_meta("list", .Array([.Int(1), .Int(2)]))
+
+    let held = holder.get_meta("stock")
+    held.set("rope", 5i64)
+    held.set("nail", 40i64)
+    held.erase("lamp")
+    held.release()
+    let changed = holder.get_meta("stock")
+    let counts = changed.value.to<Map<str, i64>>() ?? Map.new()
+    changed.clear()
+    changed.release()
+    if counts.len() != 2 || (counts.lookup("rope") ?? 0) != 5 || (counts.lookup("nail") ?? 0) != 40 {
+        return "a held Dictionary did not change"
+    }
+    let emptied = holder.get_meta("stock")
+    let left = (emptied.value.to<Vec<gdblood.DictionaryEntry>>() ?? []).len()
+    emptied.release()
+    if left != 0 { return "a held Dictionary was not emptied" }
+
+    let list = holder.get_meta("list")
+    list.set(0i64, "one")
+    let style = gdblood.StyleBoxFlat.new()
+    let counted = style.object.as_ref_counted()
+    list.push(style.object)
+    list.release()
+    let while_listed = reference_count(counted)
+    let grown = holder.get_meta("list")
+    let items = grown.value.to<Vec<gdblood.Variant>>() ?? []
+    let fits = items.len() == 3 && items[0].to<str>() == .Some("one") && items[2] is .Object(_)
+    grown.release()
+    holder.remove_meta("list")
+    let after = reference_count(counted)
+    style.release()
+    if !fits { return "a held Array did not change" }
+    if while_listed != 2 || after != 1 { return "references of a pushed object: ${while_listed}, ${after}" }
+    ""
+}
+
 /// Runs the ownership and conversion checks; an empty result means they all passed.
 pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     let failure = check_style_box_ownership()
@@ -181,6 +227,9 @@ pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     }
     if failure.is_empty() {
         failure = check_arrays_and_calls()
+    }
+    if failure.is_empty() {
+        failure = check_changes_in_place()
     }
     failure
 }

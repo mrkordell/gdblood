@@ -203,6 +203,39 @@ pub fn Roster.cut_player(me: gdblood.Instance<Roster>, number: i64) needs { gdbl
   One-shot and deferred connections keep their value. Do not use
   `OBJECT_CONNECT_APPEND_SOURCE_OBJECT`: it adds an argument that the handler does not have.
 
+## Arrays and dictionaries
+
+A `Map` is a `Dictionary` with one type of key and value, as an argument, a result or a field. For values of
+several types there is a list of entries:
+
+```blood
+/// @method
+pub fn Hero.save(me: gdblood.Instance<Hero>) -> Vec<gdblood.DictionaryEntry> needs { gdblood.Godot } {
+    [gdblood.entry("name", me.name()), gdblood.entry("hp", me.hp())]
+}
+
+/// @method
+pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEntry>) needs { gdblood.Godot } {
+    me.set_name(saved.value_of("name").to<str>() ?? "Nobody")
+    me.set_hp(saved.value_of("hp").to<i64>() ?? 10)
+    me.set_spells(saved.value_of("spells").to_list<str>() ?? [])
+}
+```
+
+- **`.to<T>()` gives `.None`** for a missing key and for a value of another type, and converts nothing: numbers
+  read from JSON are `f64`. `has_key` tells a missing key from a null.
+- **An object that has been freed** reads as null: `.to<gdblood.Object>()` gives one that is not `is_alive()`.
+- **These are copies.** To change a container that Godot has, use the `Held` value it came in:
+  ```blood
+  let stock = shop.get_meta("stock")
+  stock.set("rope", 5i64)
+  stock.erase("lamp")
+  stock.call("merge", [.Dictionary([gdblood.entry("nail", 40i64)])]).release()
+  stock.release()
+  ```
+  `push`, `set`, `erase` and `clear` have their own functions; `call` reaches the rest. An index that is not
+  there, a freed object, or a type that a typed array refuses logs an error and changes nothing.
+
 ## When something goes wrong
 
 Errors go to Godot's log under the class and method that was running. A failed `assert` names the Blood

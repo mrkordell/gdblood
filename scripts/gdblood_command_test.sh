@@ -98,7 +98,7 @@ printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
 echo "Errors name the author's line, and a generated file left behind does no harm"
-printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: Map<str, i64>) {}\n' >> "$source"
+printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: Vec<bool>) {}\n' >> "$source"
 expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`ClickCounter.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"

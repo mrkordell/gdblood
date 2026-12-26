@@ -1,0 +1,111 @@
+namespace gdblood
+
+/// The value as a `T`, or `.None` if it is of another type: `value.to<i64>()`. Nothing is converted, so a
+/// `float` is no `i64`, not even a whole one.
+pub fn Variant.to<T: GodotType>(value: Variant) -> Option<T> { GodotType.from_variant<T>(value.clone()) }
+
+/// The items of an `Array` as `T`s, or `.None` if the value is no `Array` or one of its items is no `T`.
+pub fn Variant.to_list<T: GodotType + std.Storable>(value: Variant) -> Option<Vec<T>> {
+    let .Array(items) = value else { return .None }
+    let out: Vec<T> = Vec.with_capacity(items.len())
+    for item in items {
+        let .Some(own) = item.to<T>() else { return .None }
+        out.push(move own)
+    }
+    .Some(move out)
+}
+
+/// One entry for a `Dictionary` whose values have several types:
+/// `[gdblood.entry("name", "Ada"), gdblood.entry("speed", 2.5)]`.
+pub fn entry<K: GodotType, V: GodotType>(move key: K, move value: V) -> DictionaryEntry {
+    DictionaryEntry { key: GodotType.to_variant(move key), value: GodotType.to_variant(move value) }
+}
+
+/// What a `Dictionary` read from Godot can be asked. As in GDScript, a `String` and a `StringName` key are
+/// the same.
+pub trait Entries {
+    fn has_key(me: Self, name: str) -> bool
+    /// The value with this name, or `.Nil`: `entries.value_of("speed").to<f64>() ?? 1.0`.
+    fn value_of(me: Self, name: str) -> Variant
+}
+impl Entries for Vec<DictionaryEntry> {
+    fn has_key(me: Vec<DictionaryEntry>, name: str) -> bool { find_entry(me, name) is .Some(_) }
+    fn value_of(me: Vec<DictionaryEntry>, name: str) -> Variant {
+        if find_entry(me, name) is .Some(i) { me[i].value.clone() } else { .Nil }
+    }
+}
+
+priv fn find_entry(entries: Vec<DictionaryEntry>, name: str) -> Option<u64> {
+    for i in 0..entries.len() {
+        let found = match entries[i].key {
+            .String(key) | .StringName(key) => key == name
+            _ => false
+        }
+        if found { return .Some(i) }
+    }
+    .None
+}
+
+/// A `Dictionary` with one type of key and one type of value. One that has another in it does not fit.
+impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> GodotType for Map<K, V> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
+    fn to_variant(move x: Map<K, V>) -> Variant {
+        let entries: Vec<DictionaryEntry> = Vec.with_capacity(x.len())
+        x.for_each { key, value =>
+            let own_key = key.clone()
+            let own_value = value.clone()
+            entries.push(entry(move own_key, move own_value))
+        }
+        .Dictionary(move entries)
+    }
+    fn from_variant(move value: Variant) -> Option<Map<K, V>> {
+        let .Dictionary(entries) = value else { return .None }
+        let out: Map<K, V> = Map.new()
+        for pair in entries {
+            let .Some(key) = pair.key.to<K>() else { return .None }
+            let .Some(item) = pair.value.to<V>() else { return .None }
+            out.insert(move key, move item)
+        }
+        .Some(move out)
+    }
+}
+
+// A `Held` container is the one Godot has, so these change it for everybody who has it. `value` stays what it
+// was when it was read. A change that is not possible logs an error and does nothing: an index that is not
+// there, a freed object, a type that a typed container refuses, a container that is read-only.
+
+/// Adds an item to the end of a held `Array`.
+pub fn Held.push<T, V: GodotType>(held: Held<T>, move item: V) needs { gdblood_sys.GdExtensionDispatch } {
+    held.call("push_back", [GodotType.to_variant(move item)]).release()
+}
+
+/// Sets the value at a key of a held `Dictionary`, or at an index a held `Array` already has.
+pub fn Held.set<T, K: GodotType, V: GodotType>(
+    held: Held<T>,
+    move key: K,
+    move item: V,
+) needs { gdblood_sys.GdExtensionDispatch } {
+    held.call("set", [GodotType.to_variant(move key), GodotType.to_variant(move item)]).release()
+}
+
+/// Removes a key from a held `Dictionary`, or the first item equal to `key` from a held `Array`.
+pub fn Held.erase<T, K: GodotType>(held: Held<T>, move key: K) needs { gdblood_sys.GdExtensionDispatch } {
+    held.call("erase", [GodotType.to_variant(move key)]).release()
+}
+
+/// Empties a held `Array` or `Dictionary`.
+pub fn Held.clear<T>(held: Held<T>) needs { gdblood_sys.GdExtensionDispatch } {
+    held.call("clear", []).release()
+}
+
+/// Calls any method that GDScript has on a held `Array` or `Dictionary`, such as `sort_custom` with a
+/// `.Callable`. After a call that failed the result is `.Nil`.
+pub fn Held.call<T>(held: Held<T>, method: str, args: Vec<Variant>) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
+    for arg in args { push_value_variant(arg) }
+    let box = gdblood_sys.GdExtensionDispatch.variant_box_call(
+        held.owner,
+        std.bytes.of_str(method).view_of(),
+        args.len().to_i64(),
+    )
+    hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)
+}

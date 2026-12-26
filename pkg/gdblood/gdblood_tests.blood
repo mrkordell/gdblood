@@ -210,3 +210,36 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert all.notes.len() == 3
     assert all.notes[0].contains("no field `tag`")
 }
+
+test "a Map crosses as a Dictionary with one type of key and one type of value" {
+    let ages: Map<str, i64> = Map.new()
+    ages.insert("Ada", 36)
+    ages.insert("Bo", 7)
+    let value = GodotType.to_variant(move ages)
+    let back = value.to<Map<str, i64>>() ?? Map.new()
+    assert back.len() == 2
+    assert back.lookup("Ada") is .Some(36)
+    assert value.to<Map<str, str>>() is .None
+    assert value.to<Map<i64, i64>>() is .None
+    assert value.to<Vec<Variant>>() is .None
+}
+
+test "entries are found by name, and a missing one reads as Nil" {
+    let entries: Vec<DictionaryEntry> = [entry("hp", 12i64), entry(3i64, 1i64), entry("nobody", Object.none())]
+    entries.push(DictionaryEntry { key: .StringName("speed"), value: .Float(2.5) })
+    assert entries.value_of("hp").to<i64>() is .Some(12)
+    assert entries.value_of("hp").to<str>() is .None
+    assert entries.value_of("speed").to<f64>() == .Some(2.5)
+    assert entries.has_key("nobody")
+    assert !entries.has_key("mana")
+    assert entries.value_of("mana") is .Nil
+}
+
+test "an Array is a list only if every item fits" {
+    let names: Variant = .Array([.String("a"), .String("b")])
+    assert names.to_list<str>() == .Some(["a", "b"])
+    let mixed: Variant = .Array([.String("a"), .Int(1)])
+    assert mixed.to_list<str>() is .None
+    let number: Variant = .Int(1)
+    assert number.to_list<i64>() is .None
+}
