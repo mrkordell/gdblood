@@ -27,8 +27,9 @@ Godot's `extension_api.json`:
 
 - `build_configuration`: `"float_64"` (standard 64-bit pointer, single-precision
   vector/color layout)
-- `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.*`
+- `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.Operator`
 - `math_builtins`: all 16 plain value types, `Vector2` through `Projection`
+- `blood_utilities`: the utility functions that are written in Blood (see [Utility functions](#utility-functions))
 - `engine_classes`: empty, which means every class a running game has, 954 in Godot 4.7. Only the
   classes of the editor itself are left out. See [How many classes to generate](#how-many-classes-to-generate)
 - `emit_global_constants`: `true`
@@ -57,8 +58,8 @@ The summary lists every method that got no binding, grouped by reason, and
 the class's file has a `// not bound:` comment where the method would
 be. By default that is 3 of 14,867 methods and 57 of 1,233 virtual methods, all of which take raw C
 pointers. All 427 signals have a connector.
-Utility functions and the methods of builtin types (`Vector2.length`, ...) are not
-generated.
+112 of the 114 utility functions are bound; the summary names the other two and says what to use instead.
+The methods of builtin types (`Vector2.length`, ...) are not generated.
 
 Before emitting files, `verify_math_builtin_offsets` checks every computed
 `@repr(C)` member offset and total struct size against `extension_api.json` and
@@ -70,6 +71,7 @@ aborts if any mismatch is found.
 |---|---|
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
+| `pkg/gdblood/generated/godot_utility_functions.blood` | GDScript's global functions, such as `gdblood.lerp` and `gdblood.randi_range` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` |
 | `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to check `/// @override` |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
@@ -110,6 +112,25 @@ aborts if any mismatch is found.
   `TextEdit.copy` is `TextEdit.copy_`.
 - **`Basis`** has fields `row_x`, `row_y`, `row_z`. That is what is in memory;
   `basis.x` in GDScript is a column.
+
+## Utility functions
+
+Functions that only do arithmetic are written in Blood (`utility_math.blood`, `utility_values.blood`) and never
+call Godot, so they also work in `blood test`. The rule for being one of them is that the answer is Godot's to the last
+bit; `examples/hello_ui` compares every one with Godot's own on thousands of values. A few things follow:
+
+- **`sin`, `pow`, `log` and their like call Godot**, and so do `ease`, `linear_to_db` and `db_to_linear`. Blood's own
+  can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
+  you, `std.f64.sin` saves the call.
+- **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
+- **`floori` and the other three that round to a whole number** agree with Godot for every number that fits an
+  `i64`. For others the result in Godot depends on the processor.
+- **On processors other than x86-64** a Godot built with fused multiplication can differ in the last bit.
+
+Godot declares `lerp`, `clamp`, `snapped` and eight more for any value. Here they take a type parameter,
+and a type they cannot work on does not compile. `min` and `max` take two values.
+
+A game pays only for the functions it calls: the others are not in its library.
 
 ## How many classes to generate
 

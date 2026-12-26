@@ -191,3 +191,87 @@ pub fn StressNode._notification(me: gdblood.Instance<StressNode>, what: i64) nee
         if !witness.is_null() { witness.call("on_freed", [.Int(count)]).release() }
     }
 }
+
+/// Orders the rows of a list while Godot sorts it. It makes the same kinds of calls as the function that
+/// started the sort, whose arguments must not suffer from it.
+///
+/// @method
+pub fn StressNode.comes_first(
+    me: gdblood.Instance<StressNode>,
+    a: gdblood.Variant,
+    b: gdblood.Variant,
+    list: gdblood.Variant,
+) -> bool needs { gdblood.Godot } {
+    let text = gdblood.str([a.clone(), .String(" before "), b.clone()])
+    me.object.set_meta("last", .Array([.String(text), list.clone()]))
+    let kept = me.object.get_meta("last")
+    kept.push(gdblood.sin(1.0))
+    kept.release()
+    me.edit() { mut s => s.ticks += 1 }
+    (a.to<i64>() ?? 0) > (b.to<i64>() ?? 0)
+}
+
+/// Sorts the list in `holder`'s metadata from high to low, and joins it into a text.
+///
+/// @method
+pub fn StressNode.sort_list(me: gdblood.Instance<StressNode>, holder: gdblood.Object) -> str needs { gdblood.Godot } {
+    let list = holder.get_meta("list")
+    let bound: Vec<gdblood.Variant> = [list.value.clone()]
+    let order = gdblood.Callable { object: me.object, method: "comes_first", bound }
+    list.call("sort_custom", [.Callable(order)]).release()
+    let size = list.call("size", [])
+    let count = size.value.to<i64>() ?? 0
+    size.release()
+    list.release()
+    let sorted = holder.get_meta("list")
+    let text = gdblood.str([.Int(count), .String(" "), sorted.value.clone(), .String(" "), .Object(holder)])
+    sorted.release()
+    text
+}
+
+/// Every change of a container that cannot be made, each once.
+///
+/// @method
+pub fn StressNode.change_wrongly(_me: gdblood.Instance<StressNode>, holder: gdblood.Object) needs { gdblood.Godot } {
+    let freed = gdblood.Object.new()
+    gdblood.destroy_object(freed)
+    let list = holder.get_meta("list")
+    list.set(3i64, "past the end")
+    list.set(-1i64, "before the start")
+    list.set("first", 1i64)
+    list.push(freed)
+    list.call("get", [.Int(3)]).release()
+    list.call("fly", []).release()
+    list.release()
+
+    let whole_numbers = holder.get_meta("whole_numbers")
+    whole_numbers.push("text")
+    whole_numbers.release()
+    let constant = holder.get_meta("constant")
+    constant.set("a", 2i64)
+    constant.erase("a")
+    constant.clear()
+    constant.release()
+    let number = holder.get_meta("number")
+    number.push(1i64)
+    number.release()
+}
+
+/// Reads a dictionary with a missing key, for another type, and with an object that is gone. Returns the
+/// reads that did not come back empty.
+///
+/// @method
+pub fn StressNode.wrong_reads_that_found_something(
+    _me: gdblood.Instance<StressNode>,
+    entries: Vec<gdblood.DictionaryEntry>,
+) -> Vec<str> needs { gdblood.Godot } {
+    let found: Vec<str> = []
+    if entries.has_key("missing") { found.push("a missing key") }
+    if entries.value_of("missing").to<i64>() is .Some(_) { found.push("the value of a missing key") }
+    if entries.value_of("number").to<str>() is .Some(_) { found.push("a number as text") }
+    if entries.value_of("list").to_list<i64>() is .Some(_) { found.push("text in a list of numbers") }
+    if !entries.has_key("freed") { found.push("no key of a freed object") }
+    let object = entries.value_of("freed").to<gdblood.Object>() ?? gdblood.Object.none()
+    if object.is_alive() { found.push("a freed object") }
+    found
+}

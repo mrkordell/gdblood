@@ -13,7 +13,7 @@ language (`0.0.23`+) to Godot `4.7`+ via GDExtension.
 - `pkg/gdblood_codegen/` — Blood-native `extension_api.json` parser covering all
   10 top-level schema sections plus the code emitters.
 - `pkg/gdblood/` — Runtime wrappers (`Gd<T>`, `InstanceSlotTable<T>`,
-  the `Variant` enum, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
+  the `Variant` enum, utility functions, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes

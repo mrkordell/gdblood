@@ -109,6 +109,7 @@ func _ready() -> void:
 	_check_conversions()
 	await _check_resources()
 	_check_missing_objects()
+	_check_containers()
 	_check_switchboard()
 	await _check_row_handlers()
 	_check_freed_nodes()
@@ -365,6 +366,54 @@ func _check_missing_objects() -> void:
 	var found: PackedStringArray = node.lookups_that_found_something()
 	_expect(found.is_empty(), "lookups that should be empty: %s" % found)
 	_expect_errors(["null object", "null object", "NoSuchClass"], "looking for missing objects")
+	node.free()
+
+
+class Talker extends Object:
+	var node: StressNode
+
+	func _to_string() -> String:
+		return "bump %d" % node.bump()
+
+
+# Godot calls Blood back while it sorts and prints, and refuses what a container cannot do.
+func _check_containers() -> void:
+	var node := StressNode.new()
+	var holder := Talker.new()
+	holder.node = node
+	var list := [3, 1, 4, 1, 5, 9, 2, 6]
+	holder.set_meta("list", list)
+	var sorted: String = node.sort_list(holder)
+	_expect(sorted.begins_with("8 [9, 6, 5, 4, 3, 2, 1, 1] bump "), "sorting with a Blood function gave " + sorted)
+	_expect(list == [9, 6, 5, 4, 3, 2, 1, 1], "the sorted list is %s" % [list])
+	_expect_errors([], "sorting with a Blood function")
+
+	list = [1, 2, 3]
+	var whole_numbers: Array[int] = [1]
+	var constant := {"a": 1}
+	constant.make_read_only()
+	holder.set_meta("list", list)
+	holder.set_meta("whole_numbers", whole_numbers)
+	holder.set_meta("constant", constant)
+	holder.set_meta("number", 1)
+	node.change_wrongly(holder)
+	var messages := _log.take()
+	var wanted := ["no item with this index", "no item with this index", "a whole number", "a freed object",
+		"no item with this index", "no such method"]
+	for i in wanted.size():
+		_expect(i < messages.size() and messages[i].contains(wanted[i]), "wrong change %d: %s" % [i, messages])
+	_expect(messages.size() >= 11 and messages[-1].contains("no Array or Dictionary"), "wrong changes gave %s" % messages)
+	_expect(messages.count("Dictionary is in read-only state.") == 3, "a read-only dictionary gave %s" % messages)
+	_expect(list == [1, 2, 3] and whole_numbers == [1] and constant == {"a": 1}, "a wrong change was made")
+
+	var gone := Node.new()
+	var entries := {"number": 1, "freed": gone, "list": [1, "two"]}
+	gone.free()
+	var found: PackedStringArray = node.wrong_reads_that_found_something(entries)
+	_expect(found.is_empty(), "wrong reads found %s" % found)
+	_expect_errors([], "wrong reads")
+	node.remove_meta("last")
+	holder.free()
 	node.free()
 
 

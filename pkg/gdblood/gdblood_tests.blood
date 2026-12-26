@@ -243,3 +243,18 @@ test "an Array is a list only if every item fits" {
     let number: Variant = .Int(1)
     assert number.to_list<i64>() is .None
 }
+
+// Every other answer is compared with Godot's own in `examples/hello_ui`. These are the ones for which Godot
+// logs an error or a narrower type has to be right as well.
+test "math in Blood does not trap at the ends of its types" {
+    assert posmod(7, 0) == 0
+    assert posmod(std.i64.MIN, -1) == 0
+    assert wrapi(std.i64.MIN, std.i64.MAX, std.i64.MAX) == std.i64.MAX
+    assert absi(std.i64.MIN) == std.i64.MIN
+    assert abs(std.i32.MIN) == std.i32.MIN
+    assert nearest_po2(0) == 0 && nearest_po2(std.i64.MAX) == std.i64.MIN
+    let small: f32 = 2.75
+    let step: f32 = 0.5
+    assert floor(small) == 2.0 && snapped(small, step) == 3.0 && sign(small) == 1.0
+    assert min(3i32, 2) == 2 && max(3i32, 2) == 3 && clamp(12i32, 0, 10) == 10 && wrap(11i32, 0, 10) == 1
+}

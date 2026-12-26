@@ -352,6 +352,37 @@ test "emit_engine_classes binds object, array and vararg methods and records wha
     assert coverage.summary().contains("5 of 7 methods bound in 4 classes, 2 skipped")
 }
 
+test "emit_utility_functions types what Godot takes as any value and lists what it leaves out" {
+    let sample = """
+{
+  "utility_functions": [
+    {"name": "randf_range", "return_type": "float", "category": "random", "is_vararg": false, "hash": 1, "arguments": [
+      {"name": "from", "type": "float"}, {"name": "to", "type": "float"}]},
+    {"name": "deg_to_rad", "return_type": "float", "category": "math", "is_vararg": false, "hash": 5, "arguments": [
+      {"name": "deg", "type": "float"}]},
+    {"name": "clamp", "return_type": "Variant", "category": "math", "is_vararg": false, "hash": 6, "arguments": [
+      {"name": "value", "type": "Variant"}, {"name": "min", "type": "Variant"}, {"name": "max", "type": "Variant"}]},
+    {"name": "lerp", "return_type": "Variant", "category": "math", "is_vararg": false, "hash": 2, "arguments": [
+      {"name": "from", "type": "Variant"}, {"name": "to", "type": "Variant"}, {"name": "weight", "type": "Variant"}]},
+    {"name": "str", "return_type": "String", "category": "general", "is_vararg": true, "hash": 3, "arguments": [
+      {"name": "arg1", "type": "Variant"}]},
+    {"name": "is_same", "return_type": "bool", "category": "general", "is_vararg": false, "hash": 4, "arguments": [
+      {"name": "a", "type": "Variant"}, {"name": "b", "type": "Variant"}]}
+  ]
+}
+"""
+    let api = parse_extension_api(std.bytes.of_str(sample).view_of())?
+    let coverage = BindingCoverage {}
+    let src = emit_utility_functions(api, AllowlistConfig.default_v1(), mut coverage)
+    assert src.contains("pub fn randf_range(from: f64, to: f64) -> f64 ")
+    assert src.contains("pub fn lerp<T: Blendable + GodotType + std.Copy>(move from: T, move to: T, weight: f64) -> T ")
+    assert src.contains("pub fn deg_to_rad(deg: f64) -> f64 { blood_deg_to_rad(deg) }")
+    assert src.contains("pub fn clamp<T: Number + std.Copy>(value: T, min: T, max: T) -> T { blood_clamp(value, min, max) }")
+    assert src.contains("pub fn str(values: Vec<Variant>) -> str ")
+    assert src.contains("// not bound: is_same ")
+    assert coverage.summary().contains("5 of 6 utility functions bound (2 written in Blood), 1 skipped")
+}
+
 test "default_value_literal gives up on a default it does not understand" {
     let api = parse_extension_api(std.bytes.of_str("{}").view_of())?
     let allowlist = AllowlistConfig.default_v1()

@@ -182,11 +182,16 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     virtuals = re.findall(r"const VIRTUAL_HASH_(\w+): u32 = (\d+)", generated)
     procs = set(re.findall(r'gdblood_load_symbol\(.*?, "(\w+)"\)', dispatch))
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
+    utility_re = re.compile(r'\.get_utility_function\(std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)')
+    used_utilities = {(name, int(value)) for name, value in utility_re.findall(generated)}
+    if len(utility_re.findall(generated)) != generated.count(".get_utility_function("):
+        errors.append("check_forward_compatibility no longer recognizes every generated get_utility_function call")
     if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
         errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
-    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
+    used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
     binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
     binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
     binds.add(("ClassDB", "class_exists", int(c_hashes["CLASSDB_CLASS_EXISTS"])))
@@ -212,8 +217,9 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
                 errors.append(f"Godot {version} calls virtual {name} with a hash other than {value}")
 
         utilities = {f["name"]: f["hash"] for f in api["utility_functions"]}
-        if utilities.get("print") != int(c_hashes["UTILITY_PRINT"]):
-            errors.append(f"Godot {version} does not accept print with hash {c_hashes['UTILITY_PRINT']}")
+        for name, value in sorted(used_utilities):
+            if utilities.get(name) != value:
+                errors.append(f"Godot {version} does not accept {name} with hash {value}")
 
         missing_procs = procs - {proc["name"] for proc in interface["interface"]}
         if missing_procs:

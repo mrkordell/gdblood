@@ -1,0 +1,118 @@
+namespace gdblood_codegen
+
+/// For a function that Godot declares for any value, but which works only on some types and gives back the
+/// type it got: the trait in `pkg/gdblood/utility_values.blood` that those types have.
+priv fn value_trait(function_name: str) -> Option<str> {
+    match function_name {
+        "min" | "max" | "clamp" | "wrap" => .Some("Number")
+        "floor" | "ceil" | "round" | "abs" | "sign" | "snapped" => .Some("NumberOrVector")
+        "lerp" => .Some("Blendable")
+        _ => .None
+    }
+}
+
+/// Why a utility function gets no binding, or `.None` when it gets one.
+priv fn utility_skip_reason(api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec) -> Option<str> {
+    match f.name {
+        "is_instance_valid" => return .Some("is `is_alive` on the object")
+        "is_same" => return .Some("compares references, and Blood holds copies")
+        _ => {}
+    }
+    if f.return_type != "" && map_return_type(api, allowlist, f.return_type) is .Unmapped(reason) {
+        return .Some(reason.clone())
+    }
+    for arg in f.arguments {
+        if map_borrowed_type(api, allowlist, arg.godot_type) is .Unmapped(reason) { return .Some(reason.clone()) }
+    }
+    .None
+}
+
+/// The parameters as Blood declares them. `on_type` makes those that take any value a `T`.
+priv fn utility_parameters(
+    api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec, on_type: bool,
+) -> str {
+    let params: Vec<str> = []
+    for arg in f.arguments {
+        let ident = escape_blood_ident(arg.name)
+        if on_type && arg.godot_type == "Variant" {
+            params.push(if f.name == "lerp" && arg.name == "weight" { "${ident}: f64" } else if f.name == "lerp" { "move ${ident}: T" } else { "${ident}: T" })
+        } else if map_borrowed_type(api, allowlist, arg.godot_type) is .Mapped(t) {
+            params.push("${ident}: ${t}")
+        }
+    }
+    std.text.join(params, ", ")
+}
+
+/// Emits a function that is written in Blood, `blood_<name>` in `pkg/gdblood`.
+priv fn emit_blood_utility(
+    mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec,
+) {
+    let args: Vec<str> = []
+    for arg in f.arguments { args.push(escape_blood_ident(arg.name)) }
+    let name = escape_blood_ident(f.name)
+    if value_trait(f.name) is .Some(bound) {
+        out.push_str("pub fn ${name}<T: ${bound} + std.Copy>(${utility_parameters(api, allowlist, f, true)}) -> T {")
+    } else if map_return_type(api, allowlist, f.return_type) is .Mapped(t) {
+        out.push_str("pub fn ${name}(${utility_parameters(api, allowlist, f, false)}) -> ${t} {")
+    }
+    out.push_str(" blood_${f.name}(${std.text.join(args, ", ")}) }\n")
+}
+
+priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec) {
+    let lookup = "gdblood_sys.GdExtensionDispatch.get_utility_function(std.bytes.of_str(\"${f.name}\").view_of(), ${f.hash})"
+    if f.name == "lerp" {
+        out.push_str("pub fn lerp<T: Blendable + GodotType + std.Copy>(${utility_parameters(api, allowlist, f, true)}) -> T needs { gdblood_sys.GdExtensionDispatch } {\n")
+        out.push_str("    if Blendable.blend(from, to, weight) is .Some(_blend) { return _blend }\n")
+        out.push_str("    blend_in_godot(${lookup}, from, to, weight)\n}\n")
+        return
+    }
+    // Godot names only the first of any number of values.
+    let params = if f.is_vararg { "values: Vec<Variant>" } else { utility_parameters(api, allowlist, f, false) }
+    let result = ""
+    if f.return_type != "" && map_return_type(api, allowlist, f.return_type) is .Mapped(t) { result = " -> ${t}" }
+    out.push_str("pub fn ${escape_blood_ident(f.name)}(${params})${result} needs { gdblood_sys.GdExtensionDispatch } {\n")
+    out.push_str("    let _function = ${lookup}\n")
+    if f.is_vararg {
+        out.push_str("    for _value in values { push_value_variant(_value) }\n")
+        let tag: i64 = if builtin_type_binding(f.return_type) is .Some(b) { b.variant_tag } else { 0 }
+        out.push_str("    let _box = gdblood_sys.GdExtensionDispatch.utility_call_values(_function, values.len().to_i64(), ${tag})\n")
+        if f.return_type == "" {
+            push_dispatch_line(mut out, "variant_box_free(_box)")
+        } else {
+            emit_box_return(mut out, api, f.return_type)
+        }
+    } else {
+        push_dispatch_line(mut out, "ptrcall_begin_utility(_function)")
+        for arg in f.arguments {
+            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, escape_blood_ident(arg.name))
+        }
+        emit_ptrcall_commit_return(mut out, api, allowlist, f.return_type)
+    }
+    out.push_str("}\n")
+}
+
+/// Emits the functions GDScript has everywhere, such as `deg_to_rad`, `randf_range` and `lerp`, as
+/// functions of `gdblood`.
+pub fn emit_utility_functions(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "utility_functions")
+    out.push_str("namespace gdblood\n")
+    let category = ""
+    for f in api.utility_functions {
+        if f.category != category {
+            category = f.category.clone()
+            out.push_str("\n// ${category}\n")
+        }
+        coverage.utility_count += 1
+        if utility_skip_reason(api, allowlist, f) is .Some(reason) {
+            out.push_str("// not bound: ${f.name} ${reason}\n")
+            coverage.skipped_utilities.push(SkippedMethod { class_name: "", method_name: f.name.clone(), reason })
+        } else if allowlist.blood_utilities.contains(f.name) {
+            coverage.blood_utility_count += 1
+            emit_blood_utility(mut out, api, allowlist, f)
+        } else {
+            emit_utility(mut out, api, allowlist, f)
+        }
+    }
+    out.into_str_lossy()
+}

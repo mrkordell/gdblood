@@ -18,6 +18,11 @@ pub struct BindingCoverage {
     pub skipped_virtuals: Vec<SkippedMethod> = []
     pub signal_count: u64 = 0
     pub skipped_signals: Vec<SkippedMethod> = []
+    pub utility_count: u64 = 0
+    /// Those of them that are written in Blood and make no call.
+    pub blood_utility_count: u64 = 0
+    /// Without a class name.
+    pub skipped_utilities: Vec<SkippedMethod> = []
     /// Defaults the emitter could not translate; those parameters are required instead.
     pub untranslated_defaults: Vec<str> = []
 }
@@ -35,6 +40,8 @@ pub fn BindingCoverage.summary(coverage: BindingCoverage) -> str {
     push_skip_reasons(mut out, coverage.skipped_virtuals)
     out.push_str("gdblood_codegen: ${coverage.signal_count - coverage.skipped_signals.len()} of ${coverage.signal_count} signals have a typed connector, ${coverage.skipped_signals.len()} skipped\n")
     push_skip_reasons(mut out, coverage.skipped_signals)
+    out.push_str("gdblood_codegen: ${coverage.utility_count - coverage.skipped_utilities.len()} of ${coverage.utility_count} utility functions bound (${coverage.blood_utility_count} written in Blood), ${coverage.skipped_utilities.len()} skipped\n")
+    push_skip_reasons(mut out, coverage.skipped_utilities)
     for d in coverage.untranslated_defaults {
         out.push_str("  default not translated, parameter is required: ${d}\n")
     }
@@ -45,7 +52,7 @@ priv fn push_skip_reasons(mut out: std.bytes.Bytes, skipped: Vec<SkippedMethod>)
     let reasons: std.OrderedMap<str, Vec<str>> = std.OrderedMap.new()
     for s in skipped {
         let names = reasons.get_cloned(s.reason) ?? []
-        names.push("${s.class_name}.${s.method_name}")
+        names.push(if s.class_name == "" { s.method_name.clone() } else { "${s.class_name}.${s.method_name}" })
         reasons.insert(s.reason.clone(), move names)
     }
     reasons.for_each { reason, names =>

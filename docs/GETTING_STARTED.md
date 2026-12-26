@@ -88,6 +88,15 @@ grep _gui_input gdblood/pkg/gdblood/generated/overrides.tsv   # what an override
 [Code generation](CODEGEN.md#how-godot-types-map-to-blood) says what each Godot type becomes. Godot's
 class reference has the descriptions.
 
+GDScript's global functions have the same names in `gdblood`:
+
+```blood
+let angle = gdblood.deg_to_rad(90.0)
+let roll = gdblood.randi_range(1, 6)
+let place = gdblood.lerp(from, to, 0.5)      // numbers, vectors, colors, transforms
+gdblood.print([.String("rolled "), .Int(roll)])
+```
+
 ## Building a screen
 
 ```blood
