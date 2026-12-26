@@ -30,7 +30,6 @@
 
 #define GDBLOOD_MAX_STAGED_ARGS 16
 #define GDBLOOD_MAX_NAME_BYTES 128
-#define GDBLOOD_METHOD_BIND_CACHE_CAP 512
 #define GDBLOOD_STRING_NAME_CACHE_CAP 64
 #define GDBLOOD_KEPT_BUCKETS 1024
 
@@ -170,24 +169,31 @@ typedef struct {
 
 static gdblood_runtime_t g_rt;
 
-// Thread-local caches to eliminate lock contention and repeated StringName allocations.
+// A method Godot was asked for. Never changed or freed once it is in the table.
 typedef struct {
-    uint8_t occupied;
-    char class_name[GDBLOOD_MAX_NAME_BYTES];
-    size_t class_len;
-    char method_name[GDBLOOD_MAX_NAME_BYTES];
-    size_t method_len;
+    uint64_t name_hash;
     int64_t hash;
     void *method_bind;
-} gdblood_mb_cache_entry_t;
+    size_t class_len;
+    size_t method_len;
+    char names[];  // The class's name, then the method's.
+} gdblood_method_t;
 
-typedef struct {
-    uint64_t epoch;
-    uint64_t count;
-    uint64_t hits;
-    gdblood_mb_cache_entry_t entries[GDBLOOD_METHOD_BIND_CACHE_CAP];
-} gdblood_mb_cache_t;
+// Every method the extension has used, found by its names. All threads share it, so that a new thread
+// does not ask Godot again. Looking up takes no lock: a full table is replaced by one of twice the
+// size and stays for whoever is reading it, which keeps less than the new one takes.
+typedef struct gdblood_methods {
+    struct gdblood_methods *replaced;
+    size_t count;     // Changed under the lock only.
+    size_t capacity;  // A power of two, and never full.
+    _Atomic(gdblood_method_t *) slots[];
+} gdblood_methods_t;
 
+static _Atomic(gdblood_methods_t *) g_methods;
+static atomic_flag g_methods_lock = ATOMIC_FLAG_INIT;
+static _Thread_local uint64_t g_method_hits;
+
+// Thread-local, to avoid lock contention and repeated StringName allocations.
 typedef struct {
     uint8_t occupied;
     char text[GDBLOOD_MAX_NAME_BYTES];
@@ -201,10 +207,7 @@ typedef struct {
     gdblood_sn_cache_entry_t entries[GDBLOOD_STRING_NAME_CACHE_CAP];
 } gdblood_sn_cache_t;
 
-static _Thread_local gdblood_mb_cache_t g_mb_cache;
 static _Thread_local gdblood_sn_cache_t g_sn_cache;
-// The last bind that found the cache full, kept for its name.
-static _Thread_local gdblood_mb_cache_entry_t g_uncached_bind;
 
 // Staging state for non-pointer-array registration, emission, and ptrcall from Blood.
 typedef struct {
@@ -458,11 +461,107 @@ static void gdblood_clear_value_stack(void) {
     memset(&g_values, 0, sizeof(g_values));
 }
 
-static void gdblood_sync_thread_caches(void) {
-    if (g_mb_cache.epoch != g_rt.epoch) {
-        memset(&g_mb_cache, 0, sizeof(g_mb_cache));
-        g_mb_cache.epoch = g_rt.epoch;
+static void gdblood_yield(void) {
+#ifdef _WIN32
+    SwitchToThread();
+#else
+    sched_yield();
+#endif
+}
+
+static void gdblood_lock(atomic_flag *lock) {
+    while (atomic_flag_test_and_set_explicit(lock, memory_order_acquire)) {
+        gdblood_yield();
     }
+}
+
+static void gdblood_unlock(atomic_flag *lock) {
+    atomic_flag_clear_explicit(lock, memory_order_release);
+}
+
+// The slot of the method with these names, or the empty one where it belongs.
+static _Atomic(gdblood_method_t *) *gdblood_method_slot(
+    gdblood_methods_t *methods, uint64_t name_hash, int64_t hash,
+    const void *class_name, size_t class_len, const void *method_name, size_t method_len) {
+    for (size_t i = (size_t)name_hash;; ++i) {
+        _Atomic(gdblood_method_t *) *slot = &methods->slots[i & (methods->capacity - 1)];
+        const gdblood_method_t *method = atomic_load_explicit(slot, memory_order_acquire);
+        if (!method || (method->name_hash == name_hash && method->hash == hash &&
+                method->class_len == class_len && method->method_len == method_len &&
+                memcmp(method->names, class_name, class_len) == 0 &&
+                memcmp(method->names + class_len, method_name, method_len) == 0)) {
+            return slot;
+        }
+    }
+}
+
+// An empty table to put in place of `old`.
+static gdblood_methods_t *gdblood_new_methods(gdblood_methods_t *old, size_t capacity) {
+    gdblood_methods_t *methods =
+        (gdblood_methods_t *)calloc(1, sizeof(*methods) + capacity * sizeof(methods->slots[0]));
+    if (!methods) {
+        return NULL;
+    }
+    methods->replaced = old;
+    methods->capacity = capacity;
+    return methods;
+}
+
+static void gdblood_remember_method(
+    uint64_t name_hash, int64_t hash, const void *class_name, size_t class_len,
+    const void *method_name, size_t method_len, void *method_bind) {
+    gdblood_method_t *method = (gdblood_method_t *)malloc(sizeof(*method) + class_len + method_len);
+    if (!method) {
+        return;
+    }
+    method->name_hash = name_hash;
+    method->hash = hash;
+    method->method_bind = method_bind;
+    method->class_len = class_len;
+    method->method_len = method_len;
+    memcpy(method->names, class_name, class_len);
+    memcpy(method->names + class_len, method_name, method_len);
+
+    gdblood_lock(&g_methods_lock);
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_relaxed);
+    if (!methods || methods->count >= methods->capacity / 2) {
+        gdblood_methods_t *old = methods;
+        methods = gdblood_new_methods(old, old ? old->capacity * 2 : 256);
+        for (size_t i = 0; methods && old && i < old->capacity; ++i) {
+            gdblood_method_t *moved = atomic_load_explicit(&old->slots[i], memory_order_relaxed);
+            if (moved) {
+                atomic_store_explicit(gdblood_method_slot(methods, moved->name_hash, moved->hash, moved->names,
+                    moved->class_len, moved->names + moved->class_len, moved->method_len), moved, memory_order_relaxed);
+                methods->count++;
+            }
+        }
+        if (methods) {
+            atomic_store_explicit(&g_methods, methods, memory_order_release);
+        }
+    }
+    _Atomic(gdblood_method_t *) *slot = methods
+        ? gdblood_method_slot(methods, name_hash, hash, class_name, class_len, method_name, method_len) : NULL;
+    // Another thread may have been first.
+    if (slot && !atomic_load_explicit(slot, memory_order_relaxed)) {
+        atomic_store_explicit(slot, method, memory_order_release);
+        methods->count++;
+        method = NULL;
+    }
+    gdblood_unlock(&g_methods_lock);
+    free(method);
+}
+
+// Godot may have other methods when it starts the extension again.
+static void gdblood_forget_methods(void) {
+    gdblood_lock(&g_methods_lock);
+    gdblood_methods_t *old = atomic_load_explicit(&g_methods, memory_order_relaxed);
+    if (old && old->count > 0) {
+        atomic_store_explicit(&g_methods, gdblood_new_methods(old, old->capacity), memory_order_release);
+    }
+    gdblood_unlock(&g_methods_lock);
+}
+
+static void gdblood_sync_thread_caches(void) {
     if (g_sn_cache.epoch != g_rt.epoch) {
         for (size_t i = 0; i < GDBLOOD_STRING_NAME_CACHE_CAP; ++i) {
             if (g_sn_cache.entries[i].occupied) {
@@ -484,14 +583,12 @@ void gdblood_sys_reset_thread_caches(void) {
     g_last_utf8_heap = NULL;
     g_last_utf8_len = 0;
     memset(&g_last_pod, 0, sizeof(g_last_pod));
-    memset(&g_mb_cache, 0, sizeof(g_mb_cache));
     for (size_t i = 0; i < GDBLOOD_STRING_NAME_CACHE_CAP; ++i) {
         if (g_sn_cache.entries[i].occupied) {
             gdblood_destroy_string_name_safe(&g_sn_cache.entries[i].sn);
         }
     }
     memset(&g_sn_cache, 0, sizeof(g_sn_cache));
-    g_mb_cache.epoch = g_rt.epoch;
     g_sn_cache.epoch = g_rt.epoch;
 }
 
@@ -801,6 +898,7 @@ uint8_t gdblood_sys_init(
     }
 
     gdblood_sync_thread_caches();
+    gdblood_forget_methods();
 
     GDExtensionInitialization *init = (GDExtensionInitialization *)r_initialization;
     init->minimum_initialization_level = (GDExtensionInitializationLevel)min_level;
@@ -823,13 +921,15 @@ uint32_t gdblood_sys_godot_version_minor(void) { return g_rt.version.minor; }
 uint32_t gdblood_sys_godot_version_patch(void) { return g_rt.version.patch; }
 
 uint64_t gdblood_sys_method_bind_cache_size(void) {
-    gdblood_sync_thread_caches();
-    return g_mb_cache.count;
+    gdblood_lock(&g_methods_lock);
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_relaxed);
+    uint64_t count = methods ? methods->count : 0;
+    gdblood_unlock(&g_methods_lock);
+    return count;
 }
 
 uint64_t gdblood_sys_method_bind_cache_hits(void) {
-    gdblood_sync_thread_caches();
-    return g_mb_cache.hits;
+    return g_method_hits;
 }
 
 void gdblood_sys_print(const uint8_t *utf8, size_t len) {
@@ -1219,27 +1319,16 @@ void *gdblood_sys_get_method_bind(
     if (!g_rt.classdb_get_method_bind || !g_rt.string_name_new_utf8 || !class_name || !method_name) {
         return NULL;
     }
-    gdblood_sync_thread_caches();
-
-    int cacheable = (class_len < GDBLOOD_MAX_NAME_BYTES && method_len < GDBLOOD_MAX_NAME_BYTES);
-    uint64_t slot = 0;
-    if (cacheable) {
-        uint64_t h = gdblood_hash_bytes(class_name, class_len, (uint64_t)hash);
-        h = gdblood_hash_bytes(method_name, method_len, h);
-        slot = h % GDBLOOD_METHOD_BIND_CACHE_CAP;
-        for (size_t probe = 0; probe < GDBLOOD_METHOD_BIND_CACHE_CAP; ++probe) {
-            gdblood_mb_cache_entry_t *e = &g_mb_cache.entries[(slot + probe) % GDBLOOD_METHOD_BIND_CACHE_CAP];
-            if (!e->occupied) {
-                slot = (slot + probe) % GDBLOOD_METHOD_BIND_CACHE_CAP;
-                break;
-            }
-            if (e->hash == hash && e->class_len == class_len && e->method_len == method_len &&
-                memcmp(e->class_name, class_name, class_len) == 0 &&
-                memcmp(e->method_name, method_name, method_len) == 0) {
-                g_mb_cache.hits++;
-                return e->method_bind;
-            }
-        }
+    uint64_t name_hash = gdblood_hash_bytes(class_name, class_len, (uint64_t)hash);
+    name_hash = gdblood_hash_bytes(method_name, method_len, name_hash);
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
+    const gdblood_method_t *known = methods
+        ? atomic_load_explicit(gdblood_method_slot(
+            methods, name_hash, hash, class_name, class_len, method_name, method_len), memory_order_acquire)
+        : NULL;
+    if (known) {
+        g_method_hits++;
+        return known->method_bind;
     }
 
     gdblood_string_name_t cls_sn = {{0}};
@@ -1250,19 +1339,8 @@ void *gdblood_sys_get_method_bind(
     gdblood_destroy_string_name_safe(&cls_sn);
     gdblood_destroy_string_name_safe(&mth_sn);
 
-    if (cacheable && mb) {
-        int fits = g_mb_cache.count < GDBLOOD_METHOD_BIND_CACHE_CAP && !g_mb_cache.entries[slot].occupied;
-        gdblood_mb_cache_entry_t *e = fits ? &g_mb_cache.entries[slot] : &g_uncached_bind;
-        e->occupied = 1;
-        e->class_len = class_len;
-        e->method_len = method_len;
-        memcpy(e->class_name, class_name, class_len);
-        e->class_name[class_len] = '\0';
-        memcpy(e->method_name, method_name, method_len);
-        e->method_name[method_len] = '\0';
-        e->hash = hash;
-        e->method_bind = mb;
-        g_mb_cache.count += fits;
+    if (mb) {
+        gdblood_remember_method(name_hash, hash, class_name, class_len, method_name, method_len, mb);
     }
     return mb;
 }
@@ -1312,17 +1390,17 @@ uint8_t gdblood_sys_object_is_alive(uint64_t object_id) {
 // method that made the call as its source.
 static void gdblood_report_refused_call(const void *method_bind, const char *problem) {
     char text[2 * GDBLOOD_MAX_NAME_BYTES + 96];
-    const gdblood_mb_cache_entry_t *found = NULL;
-    for (size_t i = 0; method_bind && i < GDBLOOD_METHOD_BIND_CACHE_CAP && !found; ++i) {
-        if (g_mb_cache.entries[i].occupied && g_mb_cache.entries[i].method_bind == method_bind) {
-            found = &g_mb_cache.entries[i];
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
+    const gdblood_method_t *found = NULL;
+    for (size_t i = 0; method_bind && methods && i < methods->capacity && !found; ++i) {
+        const gdblood_method_t *method = atomic_load_explicit(&methods->slots[i], memory_order_acquire);
+        if (method && method->method_bind == method_bind) {
+            found = method;
         }
     }
-    if (!found && method_bind && g_uncached_bind.method_bind == method_bind) {
-        found = &g_uncached_bind;
-    }
     if (found) {
-        snprintf(text, sizeof(text), "`%s.%s` %s", found->class_name, found->method_name, problem);
+        snprintf(text, sizeof(text), "`%.*s.%.*s` %s", (int)found->class_len, found->names,
+            (int)found->method_len, found->names + found->class_len, problem);
     } else {
         snprintf(text, sizeof(text), "method %s", problem);
     }
@@ -3263,14 +3341,6 @@ static atomic_flag g_kept_lock = ATOMIC_FLAG_INIT;
 static gdblood_kept_t *g_kept[GDBLOOD_KEPT_BUCKETS];
 // References the state let go of, until the state is back and their objects may be freed.
 static _Thread_local gdblood_references_t g_dropped;
-
-static void gdblood_yield(void) {
-#ifdef _WIN32
-    SwitchToThread();
-#else
-    sched_yield();
-#endif
-}
 
 static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
     if (list->count == list->capacity) {

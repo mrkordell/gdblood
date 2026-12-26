@@ -9,6 +9,7 @@
 
 #include <assert.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,7 +65,8 @@ static GDObjectInstanceID mock_get_instance_id(GDExtensionConstObjectPtr object)
 }
 
 // Interned mock StringName table so pointer identity matches Godot 4.8 semantics.
-#define MOCK_SN_CAP 128
+#define MOCK_SN_CAP 256
+static pthread_mutex_t g_sn_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_sn_table[MOCK_SN_CAP][256];
 static int g_sn_count = 0;
 
@@ -171,6 +173,7 @@ static void mock_string_name_new_utf8(
     GDExtensionUninitializedStringNamePtr r_dest, const char *p_contents, GDExtensionInt p_size) {
     size_t n = p_size < 255 ? (size_t)p_size : 255;
     char *entry = NULL;
+    pthread_mutex_lock(&g_sn_lock);
     for (int i = 0; i < g_sn_count; ++i) {
         if (strlen(g_sn_table[i]) == n && memcmp(g_sn_table[i], p_contents, n) == 0) {
             entry = g_sn_table[i];
@@ -185,6 +188,7 @@ static void mock_string_name_new_utf8(
     }
     memcpy(r_dest, &entry, sizeof(entry));
     g_live_string_names++;
+    pthread_mutex_unlock(&g_sn_lock);
 }
 
 static void mock_destroy_string_name(GDExtensionTypePtr p_self) {
@@ -193,7 +197,9 @@ static void mock_destroy_string_name(GDExtensionTypePtr p_self) {
     if (p) {
         p = NULL;
         memcpy(p_self, &p, sizeof(p));
+        pthread_mutex_lock(&g_sn_lock);
         g_live_string_names--;
+        pthread_mutex_unlock(&g_sn_lock);
     }
 }
 
@@ -589,7 +595,9 @@ static GDExtensionObjectPtr mock_construct_object3(GDExtensionConstStringNamePtr
 static GDExtensionMethodBindPtr mock_get_method_bind(
     GDExtensionConstStringNamePtr cls, GDExtensionConstStringNamePtr mth, GDExtensionInt hash) {
     (void)cls; (void)mth;
+    pthread_mutex_lock(&g_sn_lock);
     g_get_method_bind_calls++;
+    pthread_mutex_unlock(&g_sn_lock);
     return (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
 }
 static char g_registered_class[64];
@@ -1057,6 +1065,44 @@ static void test_reload(GDExtensionInitialization *init) {
     g_resource_references[0] = 0;
 }
 
+#define MANY_METHODS 3000
+
+// 60 classes with 50 methods each, half of them under a long class name.
+static void *look_up_many_methods(void *first) {
+    for (int64_t i = (int64_t)(intptr_t)first; i < MANY_METHODS; ++i) {
+        char class_name[200], method_name[16];
+        int class_len = snprintf(class_name, sizeof(class_name), "%0*d", i % 2 ? 150 : 3, (int)(i / 50));
+        int method_len = snprintf(method_name, sizeof(method_name), "m%d", (int)(i % 50));
+        void *found = gdblood_sys_get_method_bind(
+            (const uint8_t *)class_name, (size_t)class_len, (const uint8_t *)method_name, (size_t)method_len, i);
+        assert(found == (void *)(uintptr_t)(0x2000 + (i & 0xff)));
+    }
+    return NULL;
+}
+
+// Godot is asked for each method once, however many there are and whichever thread calls them.
+static void test_many_methods(void) {
+    look_up_many_methods(NULL);
+    int calls = g_get_method_bind_calls;
+    look_up_many_methods(NULL);
+    assert(g_get_method_bind_calls == calls);
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, look_up_many_methods, NULL) == 0 && pthread_join(thread, NULL) == 0);
+    assert(g_get_method_bind_calls == calls);
+}
+
+// Threads that find and add methods while the list grows.
+static void test_methods_from_many_threads(void) {
+    pthread_t threads[8];
+    for (intptr_t i = 0; i < 8; ++i) {
+        assert(pthread_create(&threads[i], NULL, look_up_many_methods, (void *)(i * 100)) == 0);
+    }
+    for (int i = 0; i < 8; ++i) {
+        assert(pthread_join(threads[i], NULL) == 0);
+    }
+    assert(gdblood_sys_method_bind_cache_size() == MANY_METHODS);
+}
+
 static void test_blood_classes(void) {
     GDExtensionInitialization init;
     memset(&init, 0, sizeof(init));
@@ -1384,7 +1430,13 @@ int main(void) {
     // 17. Classes written in Blood go through one dispatch export.
     test_blood_classes();
 
-    // 18. Reset thread caches releases interned StringNames, Variants, Strings, and values left
+    // 18. Methods are found once, and again after the extension starts anew.
+    test_many_methods();
+    assert(gdblood_sys_init((void *)mock_get_proc_address, NULL, &init, 2, NULL, NULL) == 1);
+    assert(gdblood_sys_method_bind_cache_size() == 0);
+    test_methods_from_many_threads();
+
+    // 19. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();

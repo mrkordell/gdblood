@@ -185,13 +185,13 @@ its engine half and gets a new struct through `recreate_instance_func`.
 - The replaced build refuses every call from then on. Its records of objects are kept, since another thread may
   still be reading one.
 
-### Thread-local caching and interning
+### Caching and interning
 
 To avoid locking and eliminate per-call allocations on hot paths:
 
 - `gdblood_sys_get_method_bind` caches `(class_name, method_name, hash) ->
-  MethodBind*` in a `_Thread_local` open-addressed table (512 entries,
-  epoch-invalidated on re-init or `CORE` deinit).
+  MethodBind*` in one hash table for all threads, which grows with the methods a
+  game uses and is read without a lock. An extension that starts again starts it anew.
 - `gdblood_sys_string_name_equals_utf8` interns queried names in a
   `_Thread_local` cache (64 entries) so repeated comparisons check the 8-byte
   opaque `StringName` handle directly, falling back to a 256-byte stack buffer

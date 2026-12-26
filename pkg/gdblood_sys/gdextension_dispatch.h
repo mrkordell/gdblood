@@ -78,6 +78,7 @@ uint32_t gdblood_sys_godot_version_minor(void);
 uint32_t gdblood_sys_godot_version_patch(void);
 
 // Diagnostics / cache observability (useful for unit tests and profiling).
+// The size is of the table all threads share; the hits are this thread's.
 uint64_t gdblood_sys_method_bind_cache_size(void);
 uint64_t gdblood_sys_method_bind_cache_hits(void);
 void gdblood_sys_reset_thread_caches(void);

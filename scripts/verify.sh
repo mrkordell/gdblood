@@ -28,7 +28,7 @@ for godot_dump in third_party/godot/*/; do
     -I"$godot_dump" \
     pkg/gdblood_sys/gdextension_dispatch.c \
     pkg/gdblood_sys/tests/dispatch_mock_test.c \
-    -lm \
+    -lm -pthread \
     -o "$work/dispatch_mock_test"
   "$work/dispatch_mock_test"
 done
