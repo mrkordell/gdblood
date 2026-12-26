@@ -734,6 +734,48 @@ static GDExtensionObjectPtr mock_get_singleton(GDExtensionConstStringNamePtr nam
     return (GDExtensionObjectPtr)(uintptr_t)0x3000;
 }
 
+static int g_utility_lookups = 0;
+static void mock_utility_sum(GDExtensionTypePtr ret, const GDExtensionConstTypePtr *args, int count) {
+    double sum = 0.0;
+    for (int i = 0; i < count; ++i) {
+        sum += *(const double *)args[i];
+    }
+    memcpy(ret, &sum, sizeof(sum));
+}
+// Returns the last of its values, as a String for `last_text`.
+static void mock_utility_last(GDExtensionTypePtr ret, const GDExtensionConstTypePtr *args, int count) {
+    mock_variant_destroy(ret);
+    mock_variant_new_copy(ret, args[count - 1]);
+}
+static void mock_utility_last_text(GDExtensionTypePtr ret, const GDExtensionConstTypePtr *args, int count) {
+    (void)args;
+    assert(count == 20);
+    mock_destroy_string(ret);
+    mock_string_new_utf8(ret, "twenty", 6);
+}
+// Calls back into the library, which stages calls of its own, before it looks at its own arguments.
+static void mock_utility_nested(GDExtensionTypePtr ret, const GDExtensionConstTypePtr *args, int count) {
+    void *sum = gdblood_sys_get_utility_function((const uint8_t *)"sum", 3, 5);
+    gdblood_sys_ptrcall_begin_utility(sum);
+    gdblood_sys_ptrcall_push_f64(100.0);
+    assert(gdblood_sys_ptrcall_commit_f64() == 100.0);
+    gdblood_sys_value_push_i64(5);
+    gdblood_sys_variant_box_free(gdblood_sys_utility_call_values(
+        gdblood_sys_get_utility_function((const uint8_t *)"last", 4, 5), 1, 0));
+    mock_utility_last(ret, args, count);
+}
+static GDExtensionPtrUtilityFunction mock_get_utility(GDExtensionConstStringNamePtr p_name, GDExtensionInt hash) {
+    const char *name = NULL;
+    memcpy(&name, p_name, sizeof(name));
+    g_utility_lookups++;
+    if (hash != 5) return NULL;
+    if (strcmp(name, "sum") == 0) return mock_utility_sum;
+    if (strcmp(name, "last") == 0) return mock_utility_last;
+    if (strcmp(name, "nested") == 0) return mock_utility_nested;
+    if (strcmp(name, "last_text") == 0) return mock_utility_last_text;
+    return NULL;
+}
+
 #define MOCK_FN(fn) ((GDExtensionInterfaceFunctionPtr)(uintptr_t)(fn))
 
 static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name) {
@@ -745,6 +787,7 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "string_new_with_utf8_chars_and_len2") == 0) return MOCK_FN(mock_string_new_utf8);
     if (strcmp(p_name, "string_to_utf8_chars") == 0) return MOCK_FN(mock_string_to_utf8);
     if (strcmp(p_name, "string_name_new_with_utf8_chars_and_len") == 0) return MOCK_FN(mock_string_name_new_utf8);
+    if (strcmp(p_name, "variant_get_ptr_utility_function") == 0) return MOCK_FN(mock_get_utility);
     if (strcmp(p_name, "variant_get_ptr_destructor") == 0) return MOCK_FN(mock_get_destructor);
     if (strcmp(p_name, "variant_new_nil") == 0) return MOCK_FN(mock_variant_new_nil);
     if (strcmp(p_name, "variant_new_copy") == 0) return MOCK_FN(mock_variant_new_copy);
@@ -996,6 +1039,84 @@ static void test_freed_objects(void) {
     gdblood_sys_ptrcall_void_f64(set_x, MOCK_NODE, 1.0);
     assert(g_ptrcalls == calls + 2);
     assert(g_live_variants == 0 && g_live_strings == 0);
+}
+
+static void *find_utility(const char *name) {
+    return gdblood_sys_get_utility_function((const uint8_t *)name, strlen(name), 5);
+}
+
+// `lerp`, `print` and their like: found once by name, called with no object.
+static void test_utility_functions(void) {
+    void *sum = find_utility("sum"), *last = find_utility("last"), *last_text = find_utility("last_text");
+    int lookups = g_utility_lookups;
+    assert(sum && last && last_text && find_utility("sum") == sum && g_utility_lookups == lookups);
+    gdblood_sys_ptrcall_begin_utility(sum);
+    gdblood_sys_ptrcall_push_f64(1.5);
+    gdblood_sys_ptrcall_push_f64(2.0);
+    assert(gdblood_sys_ptrcall_commit_f64() == 3.5);
+
+    // As many values as the caller likes.
+    for (int i = 0; i < 20; ++i) gdblood_sys_value_push_i64(i);
+    void *box = gdblood_sys_utility_call_values(last, 20, 0);
+    assert(gdblood_sys_variant_to_i64(box) == 19);
+    gdblood_sys_variant_box_free(box);
+    for (int i = 0; i < 20; ++i) gdblood_sys_value_push_i64(i);
+    box = gdblood_sys_utility_call_values(last_text, 20, GDEXTENSION_VARIANT_TYPE_STRING);
+    assert(gdblood_sys_variant_read_utf8(box) == 6);
+    gdblood_sys_variant_box_free(box);
+
+    // A function that calls back keeps the arguments it was given.
+    gdblood_sys_value_push_i64(1);
+    gdblood_sys_value_push_i64(2);
+    box = gdblood_sys_utility_call_values(find_utility("nested"), 2, 0);
+    assert(gdblood_sys_variant_to_i64(box) == 2);
+    gdblood_sys_variant_box_free(box);
+
+    // An unknown function and a freed object are reported.
+    assert(!find_utility("missing"));
+    gdblood_sys_ptrcall_begin_utility(NULL);
+    gdblood_sys_ptrcall_push_f64(1.0);
+    assert(gdblood_sys_ptrcall_commit_f64() == 0.0);
+    expect_refused("method not found in the running Godot version");
+    g_node_freed = 1;
+    gdblood_sys_value_push_object(MOCK_NODE);
+    gdblood_sys_variant_box_free(gdblood_sys_utility_call_values(last, 1, 0));
+    expect_refused("`last` not called: an argument holds a freed object");
+    g_node_freed = 0;
+    assert(g_live_variants == 0 && g_live_strings == 0 && gdblood_sys_live_variant_boxes() == 0);
+}
+
+static void change(void *box, const uint8_t *method, size_t method_len, int64_t arg_count) {
+    gdblood_sys_variant_box_free(gdblood_sys_variant_box_call(box, method, method_len, arg_count));
+}
+
+// A box shares its array with everybody who has it, so a change in it is one for all.
+static void test_changes_in_place(void) {
+    gdblood_sys_value_push_i64(7);
+    gdblood_sys_value_push_array(1);
+    gdblood_sys_ptrcall_begin((void *)(uintptr_t)(0x2000 + 0x60), MOCK_NODE);
+    gdblood_sys_ptrcall_push_value(GDEXTENSION_VARIANT_TYPE_ARRAY);
+    void *list = gdblood_sys_ptrcall_commit_value(GDEXTENSION_VARIANT_TYPE_ARRAY);
+    gdblood_sys_value_push_i64(8);
+    change(list, (const uint8_t *)"push_back", 9, 1);
+    void *added = gdblood_sys_variant_index_box(list, 1);
+    assert(gdblood_sys_variant_to_i64(added) == 8);
+    change(list, (const uint8_t *)"fly", 3, 0);
+    expect_refused("`fly` on a held value did nothing: it has no such method, or not for these arguments");
+    // Godot would end the program over an index that is not there.
+    const int64_t missing[] = {2, -1, INT64_C(1) << 32};
+    for (size_t i = 0; i < 3; ++i) {
+        gdblood_sys_value_push_i64(missing[i]);
+        gdblood_sys_value_push_i64(9);
+        change(list, (const uint8_t *)"set", 3, 2);
+        expect_refused("`set` on a held value did nothing: the Array has no item with this index");
+    }
+    gdblood_sys_value_push_i64(9);
+    change(added, (const uint8_t *)"push_back", 9, 1);
+    expect_refused("`push_back` on a held value did nothing: it is no Array or Dictionary");
+    gdblood_sys_variant_box_free(added);
+    gdblood_sys_variant_box_free(list);
+    assert(g_live_variants == 0 && g_live_lists == 0);
 }
 
 // The resources in an object's state are referenced from here, whatever happens to the state.
@@ -1496,6 +1617,8 @@ int main(void) {
     mock_variant_destroy(&nil_slot);
 
     test_freed_objects();
+    test_utility_functions();
+    test_changes_in_place();
 
     // 17. Classes written in Blood go through one dispatch export.
     test_blood_classes();

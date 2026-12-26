@@ -146,6 +146,7 @@ void *gdblood_sys_get_method_bind(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *method_name, size_t method_len,
     int64_t hash);
+void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int64_t hash);
 uint64_t gdblood_sys_construct_object(const uint8_t *class_name, size_t class_len);
 void gdblood_sys_object_destroy(uint64_t object_id);
 uint8_t gdblood_sys_object_is_alive(uint64_t object_id);
@@ -195,6 +196,7 @@ int64_t gdblood_sys_ptrcall_commit_string_name_last(void);
 // Staged generic ptrcall (supports multi-arg, static, String, StringName, Object, Color).
 void gdblood_sys_ptrcall_begin(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_begin_static(void *method_bind);
+void gdblood_sys_ptrcall_begin_utility(void *utility);
 void gdblood_sys_ptrcall_push_bool(uint8_t value);
 void gdblood_sys_ptrcall_push_i64(int64_t value);
 void gdblood_sys_ptrcall_push_f64(double value);
@@ -375,6 +377,8 @@ void gdblood_sys_variant_box_free(void *box);
 int64_t gdblood_sys_live_variant_boxes(void);
 void *gdblood_sys_ptrcall_commit_value(int32_t variant_type);
 void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int64_t arg_count);
+void *gdblood_sys_utility_call_values(void *utility, int64_t arg_count, int32_t return_type);
+void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t method_len, int64_t arg_count);
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type);
 int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);

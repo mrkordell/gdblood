@@ -180,7 +180,7 @@ typedef struct {
     char names[];  // The class's name, then the method's.
 } gdblood_method_t;
 
-// Every method the extension has used, found by its names. All threads share it, so that a new thread
+// Every method and utility function the extension has used, by name. All threads share it, so that a new thread
 // does not ask Godot again. Looking up takes no lock: a full table is replaced by one of twice the
 // size and stays for whoever is reading it, which keeps less than the new one takes.
 typedef struct gdblood_methods {
@@ -300,6 +300,7 @@ typedef struct {
     int64_t arg_count;
     uint8_t overflowed;
     uint8_t is_static;
+    uint8_t is_utility;
     gdblood_ptarg_t args[GDBLOOD_MAX_STAGED_ARGS];
 } gdblood_ptrcall_stage_t;
 
@@ -455,6 +456,7 @@ static void gdblood_reset_ptrcall_stage(void) {
     g_ptrcall_stage.arg_count = 0;
     g_ptrcall_stage.overflowed = 0;
     g_ptrcall_stage.is_static = 0;
+    g_ptrcall_stage.is_utility = 0;
 }
 
 static void gdblood_clear_ptrcall_stage(void) {
@@ -502,6 +504,16 @@ static _Atomic(gdblood_method_t *) *gdblood_method_slot(
             return slot;
         }
     }
+}
+
+static const gdblood_method_t *gdblood_known_method(
+    uint64_t name_hash, int64_t hash,
+    const void *class_name, size_t class_len, const void *method_name, size_t method_len) {
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
+    return methods
+        ? atomic_load_explicit(gdblood_method_slot(
+            methods, name_hash, hash, class_name, class_len, method_name, method_len), memory_order_acquire)
+        : NULL;
 }
 
 // An empty table to put in place of `old`.
@@ -1405,11 +1417,8 @@ void *gdblood_sys_get_method_bind(
     }
     uint64_t name_hash = gdblood_hash_bytes(class_name, class_len, (uint64_t)hash);
     name_hash = gdblood_hash_bytes(method_name, method_len, name_hash);
-    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
-    const gdblood_method_t *known = methods
-        ? atomic_load_explicit(gdblood_method_slot(
-            methods, name_hash, hash, class_name, class_len, method_name, method_len), memory_order_acquire)
-        : NULL;
+    const gdblood_method_t *known =
+        gdblood_known_method(name_hash, hash, class_name, class_len, method_name, method_len);
     if (known) {
         g_method_hits++;
         return known->method_bind;
@@ -1427,6 +1436,26 @@ void *gdblood_sys_get_method_bind(
         gdblood_remember_method(name_hash, hash, class_name, class_len, method_name, method_len, mb);
     }
     return mb;
+}
+
+// A utility function, such as `sin` or `print`, is kept beside the methods, under a class with no name.
+void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int64_t hash) {
+    if (!g_rt.variant_get_ptr_utility_function || !g_rt.string_name_new_utf8 || !name) {
+        return NULL;
+    }
+    uint64_t name_hash = gdblood_hash_bytes(name, name_len, (uint64_t)hash);
+    const gdblood_method_t *known = gdblood_known_method(name_hash, hash, "", 0, name, name_len);
+    if (known) {
+        return known->method_bind;
+    }
+    gdblood_string_name_t name_sn = {{0}};
+    g_rt.string_name_new_utf8(&name_sn, (const char *)name, (GDExtensionInt)name_len);
+    void *function = (void *)g_rt.variant_get_ptr_utility_function(&name_sn, (GDExtensionInt)hash);
+    gdblood_destroy_string_name_safe(&name_sn);
+    if (function) {
+        gdblood_remember_method(name_hash, hash, "", 0, name, name_len, function);
+    }
+    return function;
 }
 
 static void *gdblood_construct_object(const uint8_t *class_name, size_t class_len) {
@@ -1470,8 +1499,8 @@ uint8_t gdblood_sys_object_is_alive(uint64_t object_id) {
     return gdblood_find_object(object_id) != NULL;
 }
 
-// `problem` completes a sentence that starts with "`Class.method`". The report names the Blood
-// method that made the call as its source.
+// `problem` completes a sentence that starts with "`Class.method`" or "`function`". The report
+// names the Blood method that made the call as its source.
 static void gdblood_report_refused_call(const void *method_bind, const char *problem) {
     char text[2 * GDBLOOD_MAX_NAME_BYTES + 96];
     gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
@@ -1483,8 +1512,8 @@ static void gdblood_report_refused_call(const void *method_bind, const char *pro
         }
     }
     if (found) {
-        snprintf(text, sizeof(text), "`%.*s.%.*s` %s", (int)found->class_len, found->names,
-            (int)found->method_len, found->names + found->class_len, problem);
+        snprintf(text, sizeof(text), "`%.*s%s%.*s` %s", (int)found->class_len, found->names,
+            found->class_len > 0 ? "." : "", (int)found->method_len, found->names + found->class_len, problem);
     } else {
         snprintf(text, sizeof(text), "method %s", problem);
     }
@@ -1698,6 +1727,22 @@ static uint8_t gdblood_find_staged_objects(gdblood_ptrcall_stage_t *stage) {
     return 1;
 }
 
+// Whether printing or converting the value can run a script, such as an object's `_to_string`.
+static uint8_t gdblood_may_run_script(const gdblood_variant_t *value) {
+    GDExtensionVariantType type = g_rt.variant_get_type(value);
+    return type == GDEXTENSION_VARIANT_TYPE_OBJECT || type == GDEXTENSION_VARIANT_TYPE_ARRAY ||
+        type == GDEXTENSION_VARIANT_TYPE_DICTIONARY;
+}
+
+// Unlike a method, a utility function may be called inside `edit`, unless a script can run in it.
+static void gdblood_call_utility(
+    void *utility, const GDExtensionConstTypePtr *args, int64_t arg_count, uint8_t may_run_script, void *ret) {
+    if (may_run_script) {
+        gdblood_check_state_released();
+    }
+    ((GDExtensionPtrUtilityFunction)utility)(ret, args, (int)arg_count);
+}
+
 static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
     // The engine can call back into Blood while this call runs (add_child runs
     // _ready), and that callback stages its own calls. Detach the arguments from
@@ -1714,17 +1759,26 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
     if (call.overflowed) {
         gdblood_report_internal_error(
             "staged ptrcall arguments do not fit (GDBLOOD_MAX_STAGED_ARGS)", "gdblood_ptrcall");
-    } else if (call.is_static && !call.method_bind) {
+    } else if ((call.is_static || call.is_utility) && !call.method_bind) {
         gdblood_report_refused_call(NULL, "not found in the running Godot version");
-    } else if (!call.is_static && !(object = gdblood_callee(call.method_bind, call.object_id))) {
+    } else if (!call.is_static && !call.is_utility && !(object = gdblood_callee(call.method_bind, call.object_id))) {
         // Reported.
     } else if (freed_value) {
         gdblood_report_refused_call(call.method_bind, "not called: an argument holds a freed object");
     } else if (gdblood_find_staged_objects(&call)) {
         GDExtensionConstTypePtr arg_ptrs[GDBLOOD_MAX_STAGED_ARGS];
         gdblood_ptrcall_build_arg_ptrs(&call, arg_ptrs);
-        gdblood_engine_ptrcall(
-            call.method_bind, object, call.arg_count > 0 ? arg_ptrs : NULL, ret_ptr);
+        if (call.is_utility) {
+            uint8_t may_run_script = 0;
+            for (int64_t i = 0; i < call.arg_count; ++i) {
+                may_run_script |= call.args[i].kind == GDBLOOD_PTARG_VARIANT &&
+                    gdblood_may_run_script(&call.args[i].data.var);
+            }
+            gdblood_call_utility(call.method_bind, arg_ptrs, call.arg_count, may_run_script, ret_ptr);
+        } else {
+            gdblood_engine_ptrcall(
+                call.method_bind, object, call.arg_count > 0 ? arg_ptrs : NULL, ret_ptr);
+        }
         called = 1;
     }
     gdblood_destroy_ptrcall_args(&call);
@@ -1741,6 +1795,12 @@ void gdblood_sys_ptrcall_begin_static(void *method_bind) {
     gdblood_clear_ptrcall_stage();
     g_ptrcall_stage.method_bind = method_bind;
     g_ptrcall_stage.is_static = 1;
+}
+
+void gdblood_sys_ptrcall_begin_utility(void *utility) {
+    gdblood_clear_ptrcall_stage();
+    g_ptrcall_stage.method_bind = utility;
+    g_ptrcall_stage.is_utility = 1;
 }
 
 void gdblood_sys_ptrcall_push_bool(uint8_t value) {
@@ -2954,6 +3014,17 @@ static void gdblood_values_free(gdblood_variant_t *values, int64_t count) {
     free(values);
 }
 
+static const void **gdblood_values_pointers(const gdblood_variant_t *values, int64_t count) {
+    const void **pointers = (const void **)malloc((size_t)(count > 0 ? count : 1) * sizeof(void *));
+    if (!pointers) {
+        abort();
+    }
+    for (int64_t i = 0; i < count; ++i) {
+        pointers[i] = &values[i];
+    }
+    return pointers;
+}
+
 static void gdblood_variant_construct(
     int32_t variant_type, gdblood_variant_t *out, const gdblood_variant_t *args, int32_t arg_count) {
     GDExtensionConstVariantPtr arg_ptrs[2] = {NULL, NULL};
@@ -3236,13 +3307,7 @@ void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int6
         gdblood_values_free(args, arg_count);
         return gdblood_box_new_nil();
     }
-    const void **arg_ptrs = (const void **)malloc((size_t)(arg_count > 0 ? arg_count : 1) * sizeof(void *));
-    if (!arg_ptrs) {
-        abort();
-    }
-    for (int64_t i = 0; i < arg_count; ++i) {
-        arg_ptrs[i] = &args[i];
-    }
+    const void **arg_ptrs = gdblood_values_pointers(args, arg_count);
     gdblood_variant_t *box = gdblood_box_new();
     if (gdblood_sys_object_call(method_bind, object, arg_ptrs, arg_count, box) !=
         (int32_t)GDEXTENSION_CALL_OK) {
@@ -3251,6 +3316,108 @@ void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int6
     free(arg_ptrs);
     gdblood_values_free(args, arg_count);
     return box;
+}
+
+// Calls a utility function with the top `arg_count` values. `return_type` is String, or 0 for a function
+// that returns a Variant or nothing. The boxed result is nil after a call that was refused.
+void *gdblood_sys_utility_call_values(void *utility, int64_t arg_count, int32_t return_type) {
+    gdblood_variant_t *args = gdblood_values_detach(arg_count);
+    uint8_t freed_value = gdblood_take_freed_value();
+    if (!utility || freed_value) {
+        gdblood_report_refused_call(utility,
+            utility ? "not called: an argument holds a freed object" : "not found in the running Godot version");
+    }
+    if (!args || !utility || freed_value) {
+        gdblood_values_free(args, arg_count);
+        return gdblood_box_new_nil();
+    }
+    uint8_t may_run_script = 0;
+    for (int64_t i = 0; i < arg_count; ++i) {
+        may_run_script |= gdblood_may_run_script(&args[i]);
+    }
+    const void **arg_ptrs = gdblood_values_pointers(args, arg_count);
+    gdblood_variant_t *box = NULL;
+    if (return_type == GDEXTENSION_VARIANT_TYPE_STRING) {
+        gdblood_string_t text = {{0}};
+        gdblood_call_utility(utility, arg_ptrs, arg_count, may_run_script, &text);
+        box = gdblood_box_new();
+        g_rt.from_type[return_type](box, &text);
+        gdblood_destroy_string_safe(&text);
+    } else {
+        box = gdblood_box_new_nil();
+        gdblood_call_utility(utility, arg_ptrs, arg_count, may_run_script, box);
+    }
+    free(arg_ptrs);
+    gdblood_values_free(args, arg_count);
+    return box;
+}
+
+// Why `method` cannot be called on `box`, or NULL. Godot ends the program when `Array.get` or `Array.set` gets
+// an index that the array does not have.
+static const char *gdblood_box_call_problem(
+    const void *box, const char *method, const gdblood_variant_t *args, int64_t arg_count) {
+    GDExtensionVariantType type = g_rt.variant_get_type(box);
+    if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY) {
+        return NULL;
+    }
+    if (type != GDEXTENSION_VARIANT_TYPE_ARRAY) {
+        return "it is no Array or Dictionary";
+    }
+    if (arg_count > 0 && (strcmp(method, "set") == 0 || strcmp(method, "get") == 0)) {
+        if (g_rt.variant_get_type(&args[0]) != GDEXTENSION_VARIANT_TYPE_INT) {
+            return "the index of an Array is a whole number";
+        }
+        gdblood_variant_t *size = (gdblood_variant_t *)gdblood_sys_variant_call_box(box, (const uint8_t *)"size", 4);
+        int64_t count = gdblood_sys_variant_to_i64(size);
+        gdblood_sys_variant_box_free(size);
+        int64_t index = gdblood_sys_variant_to_i64(&args[0]);
+        if (index < 0 || index >= count) {
+            return "the Array has no item with this index";
+        }
+    }
+    return NULL;
+}
+
+// Calls a method of the Array or Dictionary in `box`, which shares it with everybody who has it, with the top
+// `arg_count` values. The boxed result is nil after a call that was refused.
+void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t method_len, int64_t arg_count) {
+    char name[GDBLOOD_MAX_NAME_BYTES];
+    gdblood_copy_bounded(name, sizeof(name), method, method_len, NULL);
+    // The method can call back into Blood, through a Callable or an object that it frees.
+    gdblood_check_state_released();
+    gdblood_variant_t *args = gdblood_values_detach(arg_count);
+    uint8_t freed_value = gdblood_take_freed_value();
+    gdblood_variant_t *result = gdblood_box_new_nil();
+    if (!args) {
+        return result;
+    }
+    const char *problem = freed_value ? "an argument holds a freed object"
+        : gdblood_box_call_problem(box, name, args, arg_count);
+    if (!problem) {
+        const void **arg_ptrs = gdblood_values_pointers(args, arg_count);
+        gdblood_string_name_t method_sn = {{0}};
+        g_rt.string_name_new_utf8(&method_sn, name, (GDExtensionInt)strlen(name));
+        gdblood_variant_t answer = {{0}};
+        GDExtensionCallError err;
+        memset(&err, 0, sizeof(err));
+        g_rt.variant_call(box, &method_sn, arg_ptrs, arg_count, &answer, &err);
+        if (err.error == GDEXTENSION_CALL_OK) {
+            gdblood_destroy_variant_safe(result);
+            *result = answer;
+        } else {
+            gdblood_destroy_variant_safe(&answer);
+            problem = "it has no such method, or not for these arguments";
+        }
+        gdblood_destroy_string_name_safe(&method_sn);
+        free(arg_ptrs);
+    }
+    if (problem) {
+        char text[GDBLOOD_MAX_NAME_BYTES + 96];
+        snprintf(text, sizeof(text), "`%s` on a held value did nothing: %s", name, problem);
+        gdblood_report_in_caller(text);
+    }
+    gdblood_values_free(args, arg_count);
+    return result;
 }
 
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type) {
