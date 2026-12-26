@@ -122,6 +122,19 @@ sed -i 's/Clicked once/Clicked one time/' "$source"
 gdblood/gdblood build
 [[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
+echo "A release library with a path of its own is replaced with the debug one, and no other architecture's is"
+extension="$(cat godot/space_race.gdextension)"
+release="$game/godot/bin/release/libspace_race.so"
+sed -i 's|^\(linux\.release\.x86_64 = \).*|\1"res://bin/release/libspace_race.so"\nlinux.release.arm64 = "res://bin/arm64.so"|' \
+  godot/space_race.gdextension
+gdblood/gdblood build
+cmp "$library" "$release" || fail "the release library was not written"
+sed -i 's/Clicked one time/Clicked another time/' "$source"
+gdblood/gdblood build
+cmp "$library" "$release" || fail "the release library is an old one"
+[[ ! -e godot/bin/arm64.so ]] || fail "this machine's library was written for another architecture"
+printf '%s\n' "$extension" > godot/space_race.gdextension
+
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
 #!/usr/bin/env bash

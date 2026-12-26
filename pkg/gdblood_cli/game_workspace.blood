@@ -19,8 +19,9 @@ pub struct Game {
     pub project_folder: str
     /// `res://my_game.gdextension`.
     pub extension: str
-    /// The library that file names, from the workspace's folder.
-    pub library: str
+    /// The libraries that file names for this kind of machine, from the workspace's folder. The first is
+    /// the one for a debug build, which the editor loads.
+    pub libraries: Vec<str>
 }
 
 pub struct GameWorkspace {
@@ -198,27 +199,55 @@ priv fn GameWorkspace.add_game(mut workspace: GameWorkspace, folder: str, file_n
         project = (try std.path.parent(project)).ok() ?? ""
         if project == "." { project = "" }
     }
-    let library = library_path(read_file(std.path.join(workspace.root, path))?) ?? fail Stopped {
-        reason: "$path names no library. It needs a line such as `$LIBRARY_KEY.x86_64 = \"res://bin/lib$name.so\"`."
-    }
     let resource = if project == "" { path.clone() } else { path[project.len() + 1..path.len()].clone() }
+    let libraries: Vec<str> = []
+    for library in library_paths(read_file(std.path.join(workspace.root, path))?, (try std.path.parent(resource)).ok() ?? "") {
+        libraries.push(std.path.join(project, library))
+    }
+    if libraries.is_empty() {
+        fail Stopped { reason: "$path names no library. It needs a line such as `$LIBRARY_KEY.x86_64 = \"res://bin/lib$name.so\"`." }
+    }
     workspace.games.push(Game {
         package: name
         project_folder: project.clone()
         extension: "res://$resource"
-        library: std.path.join(project, library)
+        libraries
     })
 }
 
-/// The library for a debug build, from the project's folder.
-priv fn library_path(extension_file: str) -> Option<str> {
+/// The library for a debug build, then each other one Godot could load on the same kind of machine, such
+/// as the one of an exported game. Both `folder`, where the file is, and the paths are from the project's folder.
+priv fn library_paths(extension_file: str, folder: str) -> Vec<str> {
+    let entries: Vec<(Vec<str>, str)> = []
+    let debug: Option<u64> = .None
     for line in extension_file.lines() {
         let halves = line.split("=")
-        if halves.len() != 2 || !halves[0].trim().starts_with(LIBRARY_KEY) { continue }
+        if halves.len() != 2 { continue }
+        let key: str = halves[0].trim()
+        // What the library depends on is listed under the same keys, in braces.
+        if !key.starts_with("linux.") || !halves[1].trim().starts_with("\"") { continue }
         let value = unquoted(halves[1].trim())
-        if value.starts_with("res://") { return .Some(value["res://".len()..value.len()].clone()) }
+        if value == "" || value.starts_with("/") || value.starts_with("user://") { continue }
+        // Godot takes a path without `res://` from the folder of the `.gdextension` file.
+        let path = if value.starts_with("res://") { value["res://".len()..value.len()].clone() } else { std.path.normalize(std.path.join(folder, value)) }
+        if debug is .None && key.starts_with(LIBRARY_KEY) { debug = .Some(entries.len()) }
+        let tags: Vec<str> = []
+        for tag in key.split(".") { if tag != "linux" && tag != "debug" && tag != "release" { tags.push(tag.clone()) } }
+        entries.push((tags, path))
     }
-    .None
+    let first = debug ?? return []
+    let paths: Vec<str> = [entries[first].1.clone()]
+    for entry in entries {
+        // `linux.release` fits `linux.debug.x86_64`, and `linux.release.arm64` does not.
+        let fits = has_all(entry.0, entries[first].0) || has_all(entries[first].0, entry.0)
+        if fits && !paths.contains(entry.1) { paths.push(entry.1.clone()) }
+    }
+    paths
+}
+
+priv fn has_all(tags: Vec<str>, wanted: Vec<str>) -> bool {
+    for tag in wanted { if !tags.contains(tag) { return false } }
+    true
 }
 
 /// The game called `name`; without a name, the only one or the one `folder` is in.

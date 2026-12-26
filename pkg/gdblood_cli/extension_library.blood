@@ -4,7 +4,7 @@ namespace gdblood_cli
 pub struct BuiltGame {
     pub game: Game
     pub root: str
-    /// Whether the library differs from the one that was there.
+    /// Whether a library differs from the one that was there.
     pub is_new: bool
 }
 
@@ -30,7 +30,7 @@ priv const MAX_TRIES: u64 = 10
 
 priv const SUPERSEDED: str = "superseded by a newer owner"
 
-/// Writes the generated files, builds the library and puts it where the `.gdextension` file says.
+/// Writes the generated files, builds the library and puts it wherever the `.gdextension` file says.
 ///
 /// The library changes in one step and only when the build worked, so a game or an editor that has
 /// the old one loaded keeps running.
@@ -66,7 +66,7 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
 
     // Blood skips the work when nothing changed since it wrote this file, so it stays where it is. It only
     // remembers the last library it built: two games in one workspace link again whenever they take turns.
-    let library = std.path.join(root, ".gdblood/${file_name(game.library)}")
+    let library = std.path.join(root, ".gdblood/${file_name(game.libraries[0])}")
     try {
         std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
@@ -88,13 +88,15 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
 
 priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { std.sys.Fs } fails { Stopped } {
     let game = compiled.game.clone()
-    let library = std.path.join(root, game.library)
     try {
         list_extension(std.path.join(root, game.project_folder), game.extension)?
         let bytes = std.sys.Fs.read(compiled.library)?
-        let is_new = !exists(library) || std.sys.Fs.read(library)?.view_of() != bytes.view_of()
-        if is_new {
-            std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => root.clone() })?
+        let is_new = false
+        for named in game.libraries {
+            let library = std.path.join(root, named)
+            if exists(library) && std.sys.Fs.read(library)?.view_of() == bytes.view_of() { continue }
+            is_new = true
+            std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
             std.sys.Fs.write_atomic(library, bytes.view_of())?
         }
         BuiltGame { game, root: root.clone(), is_new }
@@ -112,7 +114,8 @@ pub fn build_and_say(start: str, name: str) -> BuiltGame needs {
     let begin = std.sys.Clock.now()
     let built = build_game(start, name)?
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
-    let what = if built.is_new { "built ${built.game.library}" } else { "${built.game.library} is up to date" }
+    let libraries = std.text.join(built.game.libraries, " and ")
+    let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
     std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
     built
 }

@@ -7,10 +7,15 @@ test "a folder's name becomes a package's" {
     assert title_of("space_race_2") == "Space Race 2"
 }
 
-test "the library is the one for a debug build" {
-    let file = "[libraries]\nlinux.release.x86_64 = \"res://bin/a.so\"\nlinux.debug.x86_64 = \"res://bin/b.so\"\n"
-    assert library_path(file) == .Some("bin/b.so")
-    assert library_path("[libraries]") is .None
+test "the libraries are the one for a debug build and those that go with it" {
+    let debug = "linux.debug.x86_64 = \"res://bin/b.so\"\n"
+    assert library_paths("[libraries]\nlinux.release.x86_64 = \"res://bin/a.so\"\n$debug", "") == ["bin/b.so", "bin/a.so"]
+    assert library_paths("${debug}linux.release = \"res://bin/a.so\"\n", "") == ["bin/b.so", "bin/a.so"]
+    assert library_paths("${debug}linux.release.x86_64 = \"res://bin/b.so\"\n", "") == ["bin/b.so"]
+    assert library_paths("${debug}linux.release.arm64 = \"res://bin/a.so\"\nwindows.release.x86_64 = \"res://a.dll\"\n", "") == ["bin/b.so"]
+    assert library_paths("${debug}linux.release.x86_64 = \"a.so\"\n", "addons/x") == ["bin/b.so", "addons/x/a.so"]
+    assert library_paths("${debug}[dependencies]\nlinux.release.x86_64 = {}\n", "") == ["bin/b.so"]
+    assert library_paths("linux.release.x86_64 = \"res://bin/a.so\"\n", "").is_empty()
 }
 
 test "a package allows a symbol by name or by its start" {
