@@ -2,6 +2,8 @@
 // Standalone C11 unit test harness for gdextension_dispatch.c using a mock
 // Godot 4.8 GDExtensionInterfaceGetProcAddress table.
 
+#define _POSIX_C_SOURCE 200809L  // For nanosleep.
+
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -10,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static int g_live_strings = 0;
 static int g_live_string_names = 0;
@@ -1184,6 +1187,15 @@ static void test_blood_classes(void) {
         gdblood_sys_state_copied(adder, 5, now += 3000000u, 100000u);
     }
     assert(g_warnings == warnings + 1 && strstr(g_last_warning, "state of `Adder` 100 times within a second, which took 10 ms"));
+    // Time that a thread waited is not time spent on a copy, and copies are measured only after a long one.
+    assert(gdblood_sys_state_copy_begins(now) == 0);
+    assert(gdblood_sys_state_copy_ends(now, 0, 10000u) == 0);
+    uint64_t begun = gdblood_sys_state_copy_begins(now + 1000000u);
+    assert(begun != 0);
+    assert(nanosleep(&(struct timespec){0, 20000000}, NULL) == 0);
+    assert(gdblood_sys_state_copy_ends(now + 21000000u, begun, 10000000u) == 0);
+    assert(gdblood_sys_state_copy_ends(now + 21000000u, 1, 10000u) > 10000u);
+    assert(gdblood_sys_state_copy_begins(now + 120000000u) != 0 && gdblood_sys_state_copy_begins(now + 121000000u) == 0);
     // A resource made by a method lives until its result is Godot's, and not past a trap.
     gdblood_variant_t made;
     GDExtensionCallError made_error;

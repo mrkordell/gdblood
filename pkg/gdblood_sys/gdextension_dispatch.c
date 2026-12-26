@@ -1,6 +1,10 @@
 // Copyright 2026 gdblood authors.
 // Minimal C11 dispatch layer over Godot's gdextension_interface.h (4.7+).
 
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
+
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -12,6 +16,7 @@
 #include <windows.h>
 #else
 #include <sched.h>
+#include <time.h>
 #endif
 
 // Method hash constants from third_party/godot/4.7-stable/extension_api.json.
@@ -4241,6 +4246,35 @@ void gdblood_sys_state_release(void) {
     if (g_held_count > 0) {
         --g_held_count;
     }
+}
+
+// Time this thread has run, which stands still while others have the processor. Windows counts that in
+// steps of 15 ms, so there it is the time on the clock.
+static uint64_t gdblood_thread_ns(uint64_t now_ns) {
+#ifdef _WIN32
+    return now_ns;
+#else
+    struct timespec run;
+    return clock_gettime(CLOCK_THREAD_CPUTIME_ID, &run) == 0
+        ? (uint64_t)run.tv_sec * 1000000000u + (uint64_t)run.tv_nsec : now_ns;
+#endif
+}
+
+// Asking for a thread's time costs more than most edits. So a copy is only measured with it when this
+// thread made one that looked long less than 100 ms ago: 20 in a second leave 50 ms between them.
+#define GDBLOOD_COPIES_MEASURED_NS 100000000u
+static _Thread_local uint64_t g_measure_copies_until;
+
+uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns) {
+    return now_ns < g_measure_copies_until ? gdblood_thread_ns(now_ns) : 0;
+}
+
+uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns) {
+    uint64_t spent_ns = begun_ns ? gdblood_thread_ns(now_ns) - begun_ns : 0;
+    if (!begun_ns || spent_ns >= long_ns) {
+        g_measure_copies_until = now_ns + GDBLOOD_COPIES_MEASURED_NS;
+    }
+    return spent_ns >= long_ns ? spent_ns : 0;
 }
 
 void gdblood_sys_state_copied(

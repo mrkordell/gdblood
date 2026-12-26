@@ -204,11 +204,16 @@ priv const LONG_COPY_NS: u64 = 10000
 /// `own_state` for an `edit`, which warns an author who copies a long list again and again.
 priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move shared: Shared<T>) -> T needs { Godot } {
     let begin = std.perf.now_ns()
+    let begun = gdblood_sys.GdExtensionDispatch.state_copy_begins(begin)
     let state = own_state<T>(move shared)
     let end = std.perf.now_ns()
+    // On a busy machine the thread may only have waited for its turn.
     if end - begin >= LONG_COPY_NS {
-        let name = Class.class_name<T>()
-        gdblood_sys.GdExtensionDispatch.state_copied(std.bytes.of_str(name).view_of(), end, end - begin)
+        let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
+        if spent != 0 {
+            let name = Class.class_name<T>()
+            gdblood_sys.GdExtensionDispatch.state_copied(std.bytes.of_str(name).view_of(), end, spent)
+        }
     }
     state
 }

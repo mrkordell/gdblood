@@ -102,7 +102,8 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
   from another thread's turn (wait). A waiting thread looks 200 times, then sleeps 0.1 ms between looks,
   and traps after five seconds, since the two may be waiting for each other.
 - `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
-  of a second.
+  of a second. That is the time the thread ran, so a busy machine does not count against an author. As that
+  clock is slow to read, it is used only for 100 ms after a copy that looked long.
 - C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
 - The methods for single fields are written by the `gdblood` command: a trait for each class, because that is

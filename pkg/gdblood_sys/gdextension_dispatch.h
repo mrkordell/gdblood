@@ -429,6 +429,11 @@ void gdblood_sys_frame_report(const uint8_t *utf8, size_t len);
 // has no old values to go back to.
 void gdblood_sys_state_hold(uint64_t handle, uint64_t object_id, uint8_t in_place);
 void gdblood_sys_state_release(void);
+// Around the copy an `edit` makes. The first returns what the second wants as `begun_ns`. The second is
+// only for a copy that took `long_ns` on the clock. It returns the time the thread itself spent on it, or
+// 0 when that was less than `long_ns` or was not measured.
+uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns);
+uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns);
 // Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
 void gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
