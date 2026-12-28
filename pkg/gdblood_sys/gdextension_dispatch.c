@@ -448,8 +448,12 @@ static void gdblood_clear_emit_args(gdblood_emit_stage_t *stage) {
     memset(stage, 0, sizeof(*stage));
 }
 
+// Destroying a value can free an object of a Blood class, which then stages calls of its own. So what is left is
+// taken out of the stage first, here and below.
 static void gdblood_clear_emit_stage(void) {
-    gdblood_clear_emit_args(&g_emit_stage);
+    gdblood_emit_stage_t left = g_emit_stage;
+    memset(&g_emit_stage, 0, sizeof(g_emit_stage));
+    gdblood_clear_emit_args(&left);
 }
 
 static void gdblood_destroy_ptrcall_args(gdblood_ptrcall_stage_t *stage) {
@@ -477,7 +481,13 @@ static void gdblood_reset_ptrcall_stage(void) {
 }
 
 static void gdblood_clear_ptrcall_stage(void) {
-    gdblood_destroy_ptrcall_args(&g_ptrcall_stage);
+    if (g_ptrcall_stage.arg_count > 0) {
+        gdblood_ptrcall_stage_t left;
+        memcpy(&left, &g_ptrcall_stage,
+            offsetof(gdblood_ptrcall_stage_t, args) + (size_t)g_ptrcall_stage.arg_count * sizeof(gdblood_ptarg_t));
+        g_ptrcall_stage.arg_count = 0;
+        gdblood_destroy_ptrcall_args(&left);
+    }
     gdblood_reset_ptrcall_stage();
 }
 
@@ -3949,7 +3959,8 @@ static int64_t gdblood_run_frame(
         // free an object of a Blood class. The values below are for a call further out. A stage may be
         // too, and the next call clears it anyway, so only the outermost frame does it here.
         while (g_values.count > outer_values) {
-            gdblood_destroy_variant_safe(&g_values.items[--g_values.count]);
+            gdblood_variant_t left = gdblood_value_pop();
+            gdblood_destroy_variant_safe(&left);
         }
         if (!g_frame) {
             gdblood_clear_ptrcall_stage();

@@ -282,7 +282,15 @@ static void mock_variant_new_copy(GDExtensionUninitializedVariantPtr r_dest, GDE
     }
 }
 
+// Runs once, in the middle of destroying a value, as when that frees an object of a Blood class.
+static void (*g_on_variant_destroy)(void);
+
 static void mock_variant_destroy(GDExtensionVariantPtr p_self) {
+    if (g_on_variant_destroy) {
+        void (*run)(void) = g_on_variant_destroy;
+        g_on_variant_destroy = NULL;
+        run();
+    }
     mock_variant_t *mv = NULL;
     memcpy(&mv, p_self, sizeof(mv));
     if (mv) {
@@ -1365,6 +1373,51 @@ static void test_copies_of_many_threads(void) {
     assert(counted_ns >= 39u * 2000000u);
 }
 
+static int g_calls_while_destroying;
+
+static void call_while_destroying(void) {
+    for (int i = 0; i < 100; ++i) {
+        gdblood_sys_value_push_i64(i);
+    }
+    for (int i = 0; i < 100; ++i) {
+        gdblood_variant_t value = {{0}};
+        mock_variant_new_nil(&value);
+        gdblood_sys_value_pop_into(&value, GDEXTENSION_VARIANT_TYPE_NIL);
+        mock_variant_destroy(&value);
+    }
+    gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
+    gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"inner", 5);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"added", 5);
+    gdblood_sys_emit_signal_push_i64(1);
+    gdblood_sys_emit_signal_commit();
+    g_calls_while_destroying++;
+}
+
+// Letting go of what a trap left can free an object of a Blood class, which makes calls of its own.
+static void test_calls_while_a_trap_is_cleaned_up(void) {
+    int variants = g_live_variants, strings = g_live_strings;
+    g_on_variant_destroy = call_while_destroying;
+    g_last_method_ptrcall_fn((void *)(intptr_t)6, g_last_instance, NULL, NULL);
+    // Again for what is left in a stage, which holds the value itself.
+    for (int stage = 0; stage < 2; ++stage) {
+        if (stage == 0) {
+            gdblood_sys_value_push_i64(1);
+            gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
+            gdblood_sys_ptrcall_push_value(GDEXTENSION_VARIANT_TYPE_NIL);
+            g_on_variant_destroy = call_while_destroying;
+            gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
+        } else {
+            gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"added", 5);
+            gdblood_sys_emit_signal_push_i64(1);
+            g_on_variant_destroy = call_while_destroying;
+            gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"added", 5);
+            gdblood_sys_emit_signal_commit();
+        }
+    }
+    assert(g_calls_while_destroying == 3 && g_live_variants == variants && g_live_strings == strings);
+}
+
 // Threads that find and add methods while the list grows.
 static void test_methods_from_many_threads(void) {
     pthread_t threads[8];
@@ -1610,6 +1663,7 @@ static void test_blood_classes(void) {
     gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
     assert(gdblood_sys_ptrcall_commit_void() == 1);
 
+    test_calls_while_a_trap_is_cleaned_up();
     test_kept_resources(class_tag);
     assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
     test_reload(&init);
