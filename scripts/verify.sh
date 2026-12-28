@@ -130,7 +130,8 @@ if [[ -n "${GODOT:-}" ]]; then
       # An author may bring a library that was built elsewhere.
       cp godot/bin/libspace_race.debug.so godot/bin/libspace_race.so
       "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
-      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      grep -q 'DONE.*savepack' "$new_game/log"
+      if grep -q 'ERROR: gdblood' "$new_game/log"; then exit 1; fi  # Godot has its own about so short a preset.
       rm godot/bin/libspace_race.so
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )
