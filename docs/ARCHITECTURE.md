@@ -169,6 +169,26 @@ A notification is an event of its own. C asks for it only when the class listed
 - **The library is replaced in one step**, after a good build, and only if it differs. A running game or
   editor keeps the one it has loaded.
 
+### Tapes
+
+[Replaying a session](REPLAY.md) is for authors. Inside:
+
+- **Where it records.** Blood reaches Godot only through its `extern service` functions, and Godot reaches Blood only
+  through `gdblood_dispatch`. `scripts/generate_call_tape.py` reads those declarations and writes a wrapper for each,
+  under the name Blood calls. `call_tape.c` records with them, and `call_tape_player.c` answers with them. After a change
+  to `gdextension_dispatch.h` or its `extern service`, run the script; `verify.sh` fails if you forget.
+- **Absent, not switched off.** The wrappers exist only with `-DGDBLOOD_RECORDER`. A manifest cannot set a flag for one
+  build, so the command points `BLOOD_CC` at `scripts/recorder_clang.sh`.
+- **What identifies things.** Classes and functions go by name, objects by Godot's instance id. How gdblood stores the
+  state of an object is not on the tape: the functions that serve it are in `NOT_TAPED` in the script, and the player
+  answers them itself. New ones have to go there too. An event a tool sends, rather than the game, stays off the tape
+  because `kind_of` in `call_tape.c` does not list it.
+- **A crash loses nothing** because the file is mapped into memory: each record is stored before the call is made.
+- **A tape without its beginning** starts with the state of every object, saved by field name as for a reload
+  (`state_snapshot.blood`). That is only possible while no Blood code runs on any thread.
+- **Threads.** Outer events are numbered as they begin and end, and so is each `edit`. The player puts an event where its
+  last edit ended.
+
 ### Reloading in the editor
 
 Godot reloads an extension by closing the library and opening the same path again. Each open object keeps

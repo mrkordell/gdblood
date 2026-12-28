@@ -39,9 +39,12 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
+- `scripts/generate_call_tape.py` — Writes `pkg/gdblood_sys/generated/`, the wrappers that record and replay calls
+  (see "Tapes" in `docs/ARCHITECTURE.md`). Run it after changing a function that Blood calls in C.
+- `scripts/replay_test.sh` — Records a game and replays it, with and without changes.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
-- `docs/GETTING_STARTED.md` and `docs/RULES.md` — For authors of extensions.
+- `docs/GETTING_STARTED.md`, `docs/RULES.md` and `docs/REPLAY.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
 ## Rules
@@ -58,7 +61,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/check_invariants.py`
    - `python3 scripts/check_signatures.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`,
-     and the same for `library_builds.c`
+     and the same for the other C files there, with and without `-DGDBLOOD_RECORDER`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
    - `./gdblood generate`, without which Blood cannot load this workspace
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`

@@ -48,15 +48,15 @@ priv fn SavedObjects.find(mut objects: SavedObjects, id: u64, class_name: str, i
     new
 }
 
-priv fn SavedObjects.ask_godot(mut objects: SavedObjects) needs { Godot } {
+priv fn SavedObjects.ask_godot(mut objects: SavedObjects, is_exact: bool) needs { Godot } {
     let ids = objects.by_id.keys()
     for id in ids {
         let known = objects.by_id.lookup(id) ?? []
         for object in mut known {
             if object.is_blood {
                 object.handle = gdblood_sys.GdExtensionDispatch.object_state(id, object.class_name)
-                object.fits = object.handle != 0
-            } else {
+                object.fits = is_exact || object.handle != 0
+            } else if !is_exact {
                 object.fits = fits_class(.Object(Object { id }), object.class_name)
             }
         }
@@ -316,12 +316,22 @@ pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
         reload_note("the state of a `$class_name` was not saved, and starts from its defaults")
         return
     }
-    let fields = SavedFields { type_name: class_name.clone(), entries: entries.clone() }
+    fill_state<T>(me, SavedFields { type_name: class_name.clone(), entries: entries.clone() }, false)
+}
+
+/// Loads `fields` into the state of `me`, and reports what does not fit. For a tape, which `is_exact`, no
+/// object is asked for its class: what the state held was right, also if it was freed since.
+priv fn fill_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    fields: SavedFields,
+    is_exact: bool,
+) needs { Godot } {
+    let fields = fields.clone()
     let objects = SavedObjects {}
     let trial = Class.create<T>(Object.none())
     let trial_fields = fields.clone()
     Class.load<T>(mut trial, mut trial_fields, mut objects)
-    objects.ask_godot()
+    objects.ask_godot(is_exact)
     let key = Class.box_key<T>()
     let (state, found) = take_state<T>(me, key, true)
     Class.load<T>(mut state, mut fields, mut objects)

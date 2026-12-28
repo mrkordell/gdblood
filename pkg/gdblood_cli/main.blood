@@ -9,7 +9,12 @@ priv const USAGE: str = """
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code and run its tests
+      replay TAPE [GAME]              play what a debug build recorded, without Godot
       generate                        only write `gdblood_generated/`, for `blood check` or an editor
+
+    `build`, `run` and `watch` take --with-recorder, which puts the recorder of tapes in the release library too.
+    `replay` takes --until N to stop before event N, --events or --calls to list what happens, --from N and
+    --function Player._process to list less, and --json.
 
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     """
@@ -17,7 +22,7 @@ priv const USAGE: str = """
 /// `--gdblood FOLDER` comes first and is added by the script that starts this program.
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     let arguments = std.os.args()
-    try { run_command(arguments)? } catch {
+    try { provide { TapePlayer } { run_command(arguments)? } } catch {
         Stopped { reason } => {
             std.sys.Stdio.eprintln("gdblood: $reason")
             1
@@ -29,12 +34,17 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
     }
 }
 
+priv const REPLAY_OPTIONS: Vec<str> = ["--until", "--from", "--function", "--events", "--calls", "--json"]
+
 priv struct Arguments {
     command: str = ""
     /// The game, or the folder of a new one.
     name: str = ""
     gdblood: str = ""
     is_build_only: bool = false
+    with_recorder: bool = false
+    replay: ReplayOptions = ReplayOptions {}
+    is_for_replay: bool = false
     /// What follows `--`.
     passed_on: Vec<str> = []
 }
@@ -53,10 +63,32 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
+        } else if word == "--with-recorder" {
+            read.with_recorder = true
+        } else if REPLAY_OPTIONS.contains(word) {
+            read.is_for_replay = true
+            match word {
+                "--events" => read.replay.lists_events = true
+                "--calls" => read.replay.lists_calls = true
+                "--json" => read.replay.is_json = true
+                _ => {
+                    if i >= words.len() { fail Stopped { reason: "$word needs a value" } }
+                    let value = words[i].clone()
+                    i += 1
+                    if word == "--function" { read.replay.function = value } else {
+                        for at in 0..value.len() {
+                            if !is_digit(value.byte(at)) { fail Stopped { reason: "$word needs the number of an event" } }
+                        }
+                        if word == "--until" { read.replay.until = value } else { read.replay.from = value }
+                    }
+                }
+            }
         } else if word.starts_with("-") && word != "--help" && word != "-h" {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
             read.command = word
+        } else if read.command == "replay" && read.replay.tape == "" {
+            read.replay.tape = word
         } else if read.name == "" {
             read.name = word
         } else {
@@ -65,6 +97,9 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     }
     let takes_more = read.command == "run" || read.command == "watch" || read.command == "test"
     if !read.passed_on.is_empty() && !takes_more { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
+    let builds = read.command == "build" || read.command == "run" || read.command == "watch"
+    if read.with_recorder && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --with-recorder" } }
+    if read.is_for_replay && read.command != "replay" { fail Stopped { reason: "that option is for `replay`" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
 }
@@ -76,9 +111,11 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Process
     std.sys.Signals
     std.sys.Stdio
+    TapePlayer
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
     let here = std.sys.Fs.resolve(".")?
+    let recorder = Recorder { gdblood: arguments.gdblood.clone(), is_in_release: arguments.with_recorder }
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
@@ -86,13 +123,17 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             0
         }
         "build" => {
-            let _ = build_and_say(here, arguments.name)?
+            let _ = build_and_say(here, arguments.name, recorder)?
             0
         }
-        "run" => run_game(build_and_say(here, arguments.name)?, arguments.passed_on)?
+        "run" => run_game(build_and_say(here, arguments.name, recorder)?, arguments.passed_on)?
         "watch" => {
-            watch_game(here, arguments.name, !arguments.is_build_only, arguments.passed_on)?
+            watch_game(here, arguments.name, recorder, !arguments.is_build_only, arguments.passed_on)?
             0
+        }
+        "replay" => {
+            if arguments.replay.tape == "" { fail Stopped { reason: "name the tape: `gdblood replay FILE`. A debug build prints where it keeps one" } }
+            replay_tape(here, arguments.name, arguments.gdblood, arguments.replay)?
         }
         "generate" => {
             if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }

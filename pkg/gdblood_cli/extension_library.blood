@@ -38,11 +38,11 @@ priv const SUPERSEDED: str = "superseded by a newer owner"
 ///
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
 /// the generated files would be wrong without an error. Such a build does not count.
-pub fn build_game(start: str, name: str) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn build_game(start: str, name: str, recorder: Recorder) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(start)?
     for _try in 0..MAX_TRIES {
         let before = source_state(root)
-        let tried = try compile_game(root, start, name)
+        let tried = try compile_game(root, start, name, recorder)
         if source_state(root) != before {
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
@@ -56,24 +56,67 @@ pub fn build_game(start: str, name: str) -> BuiltGame needs { std.sys.Env, std.s
 priv struct CompiledGame {
     game: Game
     libraries: ChosenLibraries
-    library: str
+    /// Without the recorder, for the paths a release loads; empty if there are none.
+    library: str = ""
+    /// With it, for the others; empty if there are none.
+    recorded_library: str = ""
 }
 
-priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+/// Whether the recorder of docs/REPLAY.md goes into a library.
+pub struct Recorder {
+    /// gdblood's folder, which has the script that adds it.
+    pub gdblood: str
+    /// Whether a release gets it too.
+    pub is_in_release: bool = false
+}
+
+priv fn compile_game(root: str, start: str, name: str, recorder: Recorder) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, start)?
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
-    let blood = blood_program()?
+    if recorder.is_in_release { libraries.debug_only = libraries.paths.clone() }
     let unread = ""
     let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
 
-    // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-    let library = std.path.join(root, ".gdblood/${file_name(libraries.paths[0])}")
+    let compiled = CompiledGame { game, libraries }
+    let library_file = file_name(compiled.libraries.paths[0])
+    // The library for the editor and for debug builds first: it is the one the author waits for if it has a mistake.
+    if !compiled.libraries.debug_only.is_empty() {
+        compiled.recorded_library = std.path.join(root, ".gdblood/recorded/$library_file")
+        run_build(workspace, compiled.game, plan, compiled.recorded_library, [], recorder.gdblood)?
+    }
+    if compiled.libraries.debug_only.len() < compiled.libraries.paths.len() {
+        compiled.library = std.path.join(root, ".gdblood/$library_file")
+        run_build(workspace, compiled.game, plan, compiled.library, [], "")?
+    }
+    if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
+    compiled
+}
+
+/// Builds the library of `game` at `library`. Blood skips the work when nothing changed since it wrote that
+/// file, so it stays where it is. With the folder of gdblood in `recorder`, the recorder goes in.
+priv fn run_build(
+    workspace: GameWorkspace,
+    game: Game,
+    plan: GeneratedPlan,
+    library: str,
+    options: Vec<str>,
+    recorder: str,
+) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let blood = blood_program()?
+    let arguments: Vec<str> = []
+    if recorder != "" {
+        if std.sys.Env.var("BLOOD_CC") is .Some(compiler) { arguments.push("GDBLOOD_RECORDER_CC=$compiler") }
+        arguments.push("BLOOD_CC=${std.path.join(recorder, "scripts/recorder_clang.sh")}")
+        arguments.push(blood.clone())
+    }
+    for argument in ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()] { arguments.push(argument.clone()) }
+    for option in options { arguments.push(option.clone()) }
     try {
-        std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
+        std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
-        let command = command_in(root, blood, ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()])
+        let command = command_in(workspace.root, if recorder != "" { "env" } else { blood }, arguments)
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !output.stderr.contains(SUPERSEDED) { break }
@@ -85,17 +128,29 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
-    CompiledGame { game, libraries, library }
+}
+
+/// Builds the game for `gdblood replay` and returns its library, which is not the one in the project.
+pub fn build_for_replay(start: str, name: str, gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let root = find_workspace(start)?
+    let workspace = GameWorkspace.open(root)?
+    let game = workspace.choose_game(name, start)?
+    let unread = ""
+    let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
+    let library = std.path.join(root, ".gdblood/replay/lib${game.package}.so")
+    // Only a `--dev` build has the author's `dbg` in it.
+    run_build(workspace, game, plan, library, ["--dev"], gdblood)?
+    library
 }
 
 priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { std.sys.Fs } fails { Stopped } {
     let game = compiled.game.clone()
     try {
         list_extension(std.path.join(root, game.project_folder), game.extension)?
-        let bytes = std.sys.Fs.read(compiled.library)?
         let is_new = false
         for named in compiled.libraries.paths {
+            let is_recorded = compiled.libraries.debug_only.contains(named)
+            let bytes = std.sys.Fs.read(if is_recorded { compiled.recorded_library } else { compiled.library })?
             let library = std.path.join(root, named)
             if exists(library) && std.sys.Fs.read(library)?.view_of() == bytes.view_of() { continue }
             is_new = true
@@ -107,7 +162,7 @@ priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { 
 }
 
 /// Builds, and prints how long it took.
-pub fn build_and_say(start: str, name: str) -> BuiltGame needs {
+pub fn build_and_say(start: str, name: str, recorder: Recorder) -> BuiltGame needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
@@ -115,12 +170,16 @@ pub fn build_and_say(start: str, name: str) -> BuiltGame needs {
     std.sys.Stdio
 } fails { Stopped } {
     let begin = std.sys.Clock.now()
-    let built = build_game(start, name)?
+    let built = build_game(start, name, recorder)?
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
     let libraries = std.text.join(built.libraries.paths, " and ")
     let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
     std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
     for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
+    if built.libraries.debug_only.is_empty() {
+        let hint = "debug and release builds share one library, so it keeps no tape for `gdblood replay`. Give them two names in ${built.game.extension}"
+        std.sys.Stdio.eprintln("gdblood: $hint")
+    }
     built
 }
 

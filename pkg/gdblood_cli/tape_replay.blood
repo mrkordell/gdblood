@@ -1,0 +1,45 @@
+namespace gdblood_cli
+
+extern service TapePlayer {
+    fn set_variable(name: [u8], value: [u8]) = "gdblood_cli_set_variable"
+    fn play_tape(library: [u8]) = "gdblood_cli_play_tape"
+}
+
+priv fn set_variable(name: str, value: str) needs { TapePlayer } {
+    TapePlayer.set_variable(std.bytes.of_str(name).view_of(), std.bytes.of_str(value).view_of())
+}
+
+/// What `gdblood replay` is asked for.
+pub struct ReplayOptions {
+    pub tape: str = ""
+    /// Stop before this event; 0 for none.
+    pub until: str = ""
+    /// Say nothing of the events before this one.
+    pub from: str = ""
+    /// Only list events of this function, such as `Player._process`.
+    pub function: str = ""
+    pub lists_events: bool = false
+    pub lists_calls: bool = false
+    pub is_json: bool = false
+}
+
+/// Builds the game as it is now and plays the tape with it, without Godot. Ends the program.
+pub fn replay_tape(start: str, name: str, gdblood: str, options: ReplayOptions) -> u8 needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+    TapePlayer
+} fails { Stopped, std.sys.IoError } {
+    if !exists(options.tape) { fail Stopped { reason: "there is no tape ${options.tape}" } }
+    let tape = std.sys.Fs.resolve(options.tape)?
+    let library = build_for_replay(start, name, gdblood)?
+    set_variable("GDBLOOD_REPLAY", tape)
+    set_variable("GDBLOOD_REPLAY_UNTIL", options.until)
+    set_variable("GDBLOOD_REPLAY_FROM", options.from)
+    set_variable("GDBLOOD_REPLAY_FUNCTION", options.function)
+    set_variable("GDBLOOD_REPLAY_TRACE", if options.lists_calls { "2" } else if options.lists_events { "1" } else { "0" })
+    set_variable("GDBLOOD_REPLAY_JSON", if options.is_json { "1" } else { "0" })
+    TapePlayer.play_tape(std.bytes.of_str(library).view_of())
+    1
+}

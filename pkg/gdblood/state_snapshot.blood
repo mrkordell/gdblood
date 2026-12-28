@@ -1,0 +1,348 @@
+/// The state of an object as bytes, for a tape (docs/REPLAY.md). A tape of the last minutes begins with the
+/// state of every object, and `gdblood replay` makes them again from it.
+///
+/// It uses the names of the fields, as a reload does (state_saving.blood), so a tape still fits after a
+/// field was added. Unlike a reload it asks Godot nothing, and keeps every bit: the number of an object that was
+/// freed is still that number.
+namespace gdblood
+
+/// Hands the state to the recorder.
+@cold
+pub fn snapshot_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+    let .Some(shared) = share_state<T>(me) else { return }
+    let fields: Vec<DictionaryEntry> = []
+    Shared.with(shared) { state => Class.save<T>(state, mut fields) }
+    Shared.release(move shared)
+    let out = std.bytes.Bytes.new()
+    put_entries(mut out, fields)
+    gdblood_sys.GdExtensionDispatch.snapshot_state(out.view_of())
+}
+
+/// Fills the state of a new object with what the tape has for it.
+@cold
+pub fn rebuild_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+    let len = gdblood_sys.GdExtensionDispatch.snapshot_len()
+    let bytes: Vec<u8> = Vec.filled(len.to_u64(), 0)
+    let _ = gdblood_sys.GdExtensionDispatch.snapshot_copy(mut bytes)
+    let reader = StateReader { bytes: move bytes }
+    let entries = reader.take_entries()
+    // Godot, which restores exported fields after a reload, is not here.
+    for entry in mut entries { if entry.key is .StringName(name) { entry.key = .String(name.clone()) } }
+    fill_state<T>(me, SavedFields { type_name: Class.class_name<T>(), entries: move entries }, true)
+}
+
+// The numbers in front of the values are Godot's own for its types: `gdblood_sys.VariantType`.
+
+priv fn put_entries(mut out: std.bytes.Bytes, entries: Vec<DictionaryEntry>) {
+    put_count(mut out, entries.len())
+    for entry in entries {
+        put_variant(mut out, entry.key)
+        put_variant(mut out, entry.value)
+    }
+}
+
+priv fn put_count(mut out: std.bytes.Bytes, count: u64) { out.push_u32_le(count.to_u32()) }
+
+priv fn put_text(mut out: std.bytes.Bytes, text: str) {
+    put_count(mut out, text.len())
+    out.push_str(text)
+}
+
+priv fn put_floats(mut out: std.bytes.Bytes, tag: u8, values: Vec<f32>) {
+    out.push_byte(tag)
+    for value in values { out.push_u32_le(value.to_bits()) }
+}
+
+priv fn put_ints(mut out: std.bytes.Bytes, tag: u8, values: Vec<i32>) {
+    out.push_byte(tag)
+    for value in values { out.push_u32_le(value.cast_unsigned()) }
+}
+
+priv fn put_named(mut out: std.bytes.Bytes, tag: u8, object: Object, name: str) {
+    out.push_byte(tag)
+    out.push_u64_le(object.id)
+    put_text(mut out, name)
+}
+
+priv fn put_many<T>(mut out: std.bytes.Bytes, tag: u8, items: Vec<T>, put: |mut std.bytes.Bytes, T| -> ()) {
+    out.push_byte(tag)
+    put_count(mut out, items.len())
+    for item in items { put(mut out, item) }
+}
+
+// Not with `put_many`: Blood 0.0.25 refuses a closure in a function that calls itself through it.
+priv fn put_variants(mut out: std.bytes.Bytes, items: Vec<Variant>) {
+    put_count(mut out, items.len())
+    for item in items { put_variant(mut out, item) }
+}
+
+priv fn put_variant(mut out: std.bytes.Bytes, value: Variant) {
+    match value {
+        .Nil => out.push_byte(0)
+        .Bool(x) => {
+            out.push_byte(1)
+            out.push_byte(if x { 1 } else { 0 })
+        }
+        .Int(x) => {
+            out.push_byte(2)
+            out.push_u64_le(x.cast_unsigned())
+        }
+        .Float(x) => {
+            out.push_byte(3)
+            out.push_u64_le(x.to_bits())
+        }
+        .String(x) => {
+            out.push_byte(4)
+            put_text(mut out, x)
+        }
+        .Vector2(v) => put_floats(mut out, 5, [v.x, v.y])
+        .Vector2i(v) => put_ints(mut out, 6, [v.x, v.y])
+        .Rect2(r) => put_floats(mut out, 7, [r.position.x, r.position.y, r.size.x, r.size.y])
+        .Rect2i(r) => put_ints(mut out, 8, [r.position.x, r.position.y, r.size.x, r.size.y])
+        .Vector3(v) => put_floats(mut out, 9, [v.x, v.y, v.z])
+        .Vector3i(v) => put_ints(mut out, 10, [v.x, v.y, v.z])
+        .Transform2D(t) => put_floats(mut out, 11, [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y])
+        .Vector4(v) => put_floats(mut out, 12, [v.x, v.y, v.z, v.w])
+        .Vector4i(v) => put_ints(mut out, 13, [v.x, v.y, v.z, v.w])
+        .Plane(p) => put_floats(mut out, 14, [p.normal.x, p.normal.y, p.normal.z, p.d])
+        .Quaternion(q) => put_floats(mut out, 15, [q.x, q.y, q.z, q.w])
+        .AABB(b) => put_floats(mut out, 16, [b.position.x, b.position.y, b.position.z, b.size.x, b.size.y, b.size.z])
+        .Basis(b) => put_floats(mut out, 17, floats_of_basis(b))
+        .Transform3D(t) => {
+            put_floats(mut out, 18, floats_of_basis(t.basis))
+            for x in [t.origin.x, t.origin.y, t.origin.z] { out.push_u32_le(x.to_bits()) }
+        }
+        .Projection(p) => {
+            put_floats(mut out, 19, [])
+            for v in [p.x, p.y, p.z, p.w] { for x in [v.x, v.y, v.z, v.w] { out.push_u32_le(x.to_bits()) } }
+        }
+        .Color(c) => put_floats(mut out, 20, [c.r, c.g, c.b, c.a])
+        .StringName(x) => {
+            out.push_byte(21)
+            put_text(mut out, x)
+        }
+        .NodePath(x) => {
+            out.push_byte(22)
+            put_text(mut out, x)
+        }
+        .RID(x) => {
+            out.push_byte(23)
+            out.push_u64_le(x.id.cast_unsigned())
+        }
+        .Object(x) => {
+            out.push_byte(24)
+            out.push_u64_le(x.id)
+        }
+        .Callable(x) => {
+            put_named(mut out, 25, x.object, x.method)
+            put_variants(mut out, x.bound)
+        }
+        .Signal(x) => put_named(mut out, 26, x.object, x.name)
+        .Dictionary(entries) => {
+            out.push_byte(27)
+            put_entries(mut out, entries)
+        }
+        .Array(items) => {
+            out.push_byte(28)
+            put_variants(mut out, items)
+        }
+        .PackedByteArray(items) => put_many(mut out, 29, items) { mut to, x => to.push_byte(x) }
+        .PackedInt32Array(items) => put_many(mut out, 30, items) { mut to, x => to.push_u32_le(x.cast_unsigned()) }
+        .PackedInt64Array(items) => put_many(mut out, 31, items) { mut to, x => to.push_u64_le(x.cast_unsigned()) }
+        .PackedFloat32Array(items) => put_many(mut out, 32, items) { mut to, x => to.push_u32_le(x.to_bits()) }
+        .PackedFloat64Array(items) => put_many(mut out, 33, items) { mut to, x => to.push_u64_le(x.to_bits()) }
+        .PackedStringArray(items) => put_many(mut out, 34, items) { mut to, x => put_text(mut to, x) }
+        .PackedVector2Array(items) => put_many(mut out, 35, items) { mut to, v =>
+            for x in [v.x, v.y] { to.push_u32_le(x.to_bits()) }
+        }
+        .PackedVector3Array(items) => put_many(mut out, 36, items) { mut to, v =>
+            for x in [v.x, v.y, v.z] { to.push_u32_le(x.to_bits()) }
+        }
+        .PackedColorArray(items) => put_many(mut out, 37, items) { mut to, c =>
+            for x in [c.r, c.g, c.b, c.a] { to.push_u32_le(x.to_bits()) }
+        }
+        .PackedVector4Array(items) => put_many(mut out, 38, items) { mut to, v =>
+            for x in [v.x, v.y, v.z, v.w] { to.push_u32_le(x.to_bits()) }
+        }
+    }
+}
+
+priv fn floats_of_basis(b: Basis) -> Vec<f32> {
+    [b.row_x.x, b.row_x.y, b.row_x.z, b.row_y.x, b.row_y.y, b.row_y.z, b.row_z.x, b.row_z.y, b.row_z.z]
+}
+
+/// Reads what the functions above wrote. A tape that is damaged ends in a trap, and the replay says so.
+priv struct StateReader {
+    bytes: Vec<u8>
+    at: u64 = 0
+}
+
+priv fn StateReader.take_byte(mut r: StateReader) -> u8 {
+    r.at += 1
+    r.bytes[r.at - 1]
+}
+
+priv fn StateReader.take_u32(mut r: StateReader) -> u32 {
+    let value: u32 = 0
+    for shift in [0u32, 8, 16, 24] { value |= r.take_byte().to_u32() << shift }
+    value
+}
+
+priv fn StateReader.take_u64(mut r: StateReader) -> u64 {
+    let low = r.take_u32().to_u64()
+    low | (r.take_u32().to_u64() << 32)
+}
+
+priv fn StateReader.take_f32(mut r: StateReader) -> f32 { f32.from_bits(r.take_u32()) }
+
+priv fn StateReader.take_i32(mut r: StateReader) -> i32 { r.take_u32().cast_signed() }
+
+priv fn StateReader.take_text(mut r: StateReader) -> str {
+    let len = r.take_u32().to_u64()
+    r.at += len
+    std.text.from_utf8_lossy(r.bytes[r.at - len..r.at])
+}
+
+priv fn StateReader.take_many<T>(mut r: StateReader, take: |mut StateReader| -> T) -> Vec<T> {
+    let items: Vec<T> = []
+    for _ in 0..r.take_u32() { items.push(take(mut r)) }
+    items
+}
+
+priv fn StateReader.take_entries(mut r: StateReader) -> Vec<DictionaryEntry> {
+    let entries: Vec<DictionaryEntry> = []
+    for _ in 0..r.take_u32() {
+        let key = r.take_variant()
+        entries.push(DictionaryEntry { key: move key, value: r.take_variant() })
+    }
+    entries
+}
+
+priv fn StateReader.take_variants(mut r: StateReader) -> Vec<Variant> {
+    let items: Vec<Variant> = []
+    for _ in 0..r.take_u32() { items.push(r.take_variant()) }
+    items
+}
+
+priv fn StateReader.take_vector2(mut r: StateReader) -> Vector2 {
+    let x = r.take_f32()
+    Vector2 { x, y: r.take_f32() }
+}
+
+priv fn StateReader.take_vector2i(mut r: StateReader) -> Vector2i {
+    let x = r.take_i32()
+    Vector2i { x, y: r.take_i32() }
+}
+
+priv fn StateReader.take_vector3(mut r: StateReader) -> Vector3 {
+    let x = r.take_f32()
+    let y = r.take_f32()
+    Vector3 { x, y, z: r.take_f32() }
+}
+
+priv fn StateReader.take_vector4(mut r: StateReader) -> Vector4 {
+    let x = r.take_f32()
+    let y = r.take_f32()
+    let z = r.take_f32()
+    Vector4 { x, y, z, w: r.take_f32() }
+}
+
+priv fn StateReader.take_color(mut r: StateReader) -> Color {
+    let v = r.take_vector4()
+    Color { r: v.x, g: v.y, b: v.z, a: v.w }
+}
+
+priv fn StateReader.take_basis(mut r: StateReader) -> Basis {
+    let row_x = r.take_vector3()
+    let row_y = r.take_vector3()
+    Basis { row_x, row_y, row_z: r.take_vector3() }
+}
+
+priv fn StateReader.take_variant(mut r: StateReader) -> Variant {
+    match r.take_byte() {
+        0 => .Nil
+        1 => .Bool(r.take_byte() != 0)
+        2 => .Int(r.take_u64().cast_signed())
+        3 => .Float(f64.from_bits(r.take_u64()))
+        4 => .String(r.take_text())
+        5 => .Vector2(r.take_vector2())
+        6 => .Vector2i(r.take_vector2i())
+        7 => {
+            let position = r.take_vector2()
+            .Rect2(Rect2 { position, size: r.take_vector2() })
+        }
+        8 => {
+            let position = r.take_vector2i()
+            .Rect2i(Rect2i { position, size: r.take_vector2i() })
+        }
+        9 => .Vector3(r.take_vector3())
+        10 => {
+            let xy = r.take_vector2i()
+            .Vector3i(Vector3i { x: xy.x, y: xy.y, z: r.take_i32() })
+        }
+        11 => {
+            let x = r.take_vector2()
+            let y = r.take_vector2()
+            .Transform2D(Transform2D { x, y, origin: r.take_vector2() })
+        }
+        12 => .Vector4(r.take_vector4())
+        13 => {
+            let xy = r.take_vector2i()
+            let zw = r.take_vector2i()
+            .Vector4i(Vector4i { x: xy.x, y: xy.y, z: zw.x, w: zw.y })
+        }
+        14 => {
+            let normal = r.take_vector3()
+            .Plane(Plane { normal, d: r.take_f32() })
+        }
+        15 => {
+            let v = r.take_vector4()
+            .Quaternion(Quaternion { x: v.x, y: v.y, z: v.z, w: v.w })
+        }
+        16 => {
+            let position = r.take_vector3()
+            .AABB(AABB { position, size: r.take_vector3() })
+        }
+        17 => .Basis(r.take_basis())
+        18 => {
+            let basis = r.take_basis()
+            .Transform3D(Transform3D { basis, origin: r.take_vector3() })
+        }
+        19 => {
+            let x = r.take_vector4()
+            let y = r.take_vector4()
+            let z = r.take_vector4()
+            .Projection(Projection { x, y, z, w: r.take_vector4() })
+        }
+        20 => .Color(r.take_color())
+        21 => .StringName(r.take_text())
+        22 => .NodePath(r.take_text())
+        23 => .RID(RID { id: r.take_u64().cast_signed() })
+        24 => .Object(Object { id: r.take_u64() })
+        25 => {
+            let object = Object { id: r.take_u64() }
+            let method = r.take_text()
+            .Callable(Callable { object, method: move method, bound: r.take_variants() })
+        }
+        26 => {
+            let object = Object { id: r.take_u64() }
+            .Signal(BoundSignal { object, name: r.take_text() })
+        }
+        27 => .Dictionary(r.take_entries())
+        28 => .Array(r.take_variants())
+        29 => .PackedByteArray(r.take_many() { mut from => from.take_byte() })
+        30 => .PackedInt32Array(r.take_many() { mut from => from.take_i32() })
+        31 => .PackedInt64Array(r.take_many() { mut from => from.take_u64().cast_signed() })
+        32 => .PackedFloat32Array(r.take_many() { mut from => from.take_f32() })
+        33 => .PackedFloat64Array(r.take_many() { mut from => f64.from_bits(from.take_u64()) })
+        34 => .PackedStringArray(r.take_many() { mut from => from.take_text() })
+        35 => .PackedVector2Array(r.take_many() { mut from => from.take_vector2() })
+        36 => .PackedVector3Array(r.take_many() { mut from => from.take_vector3() })
+        37 => .PackedColorArray(r.take_many() { mut from => from.take_color() })
+        38 => .PackedVector4Array(r.take_many() { mut from => from.take_vector4() })
+        _ => {
+            assert false
+            .Nil
+        }
+    }
+}

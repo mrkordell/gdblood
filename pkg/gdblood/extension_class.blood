@@ -238,13 +238,21 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             restore_state<T>(running_instance(ext.instance, ext.object))
             .None
         }
+        .Snapshot => {
+            snapshot_state<T>(running_instance(ext.instance, ext.object))
+            .None
+        }
+        .Rebuild => {
+            rebuild_state<T>(running_instance(ext.instance, ext.object))
+            .None
+        }
         .Explain => {
             explain_trap(ext.instance)
             .None
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
         .Describe | .Call if ext.member < 0 => {
-            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object) } else { explain("property accessor") }
+            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object) } else { describe_accessor<T>(ext.member) }
             .None
         }
         .Describe => .Some(Members { pass: .Describe, member: ext.member })
@@ -280,6 +288,14 @@ priv fn explain(text: str) needs { Godot } {
 // Property accessors share the member numbers below zero, two for each property.
 priv fn setter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 1) }
 priv fn getter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 2) }
+
+/// Names the accessor for an error report or a tape, and says nothing if there is none.
+priv fn describe_accessor<T: Class>(member: i64) needs { Godot } {
+    let number = (- member - 1).to_u64()
+    let properties: Vec<Property> = []
+    Class.properties<T>(mut properties)
+    if number / 2 < properties.len() { explain("${if number % 2 == 0 { "set" } else { "get" }}_${properties[number / 2].name}") }
+}
 
 priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     let properties: Vec<Property> = []

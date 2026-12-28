@@ -22,6 +22,15 @@ test "a build writes the editor's library, then those of exported games for the 
     assert (try written("linux.release.x86_64 = \"res://a.so\"\n")).is_err()
 }
 
+test "the recorder only goes into a library that no release loads" {
+    let debug = "[libraries]\nlinux.debug = \"res://b.so\"\nlinux.debug.x86_64 = \"res://c.so\"\n"
+    for release in ["", "linux.release = \"res://a.so\"\n"] {
+        assert choose_libraries(read_libraries("$debug$release")?, "x86_64", "", "a.gdextension")?.debug_only == ["b.so", "c.so"]
+    }
+    let shared = read_libraries("${debug}linux.template_release = \"res://b.so\"\n")?
+    assert choose_libraries(shared, "x86_64", "", "a.gdextension")?.debug_only == ["c.so"]
+}
+
 test "a build names the lines for Linux whose library it is not" {
     for key in ["linux.release.arm64", "linux.release.x86_64.double", "linux.release.demo", "release.x86_64", "Linux.release"] {
         let file = "[libraries]\nlinux.debug = \"res://b.so\"\n$key = \"res://a.so\"\nwindows.release = \"res://a.dll\"\n"

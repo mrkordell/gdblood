@@ -25,6 +25,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only |
+| `gdblood/gdblood replay TAPE` | Play what a debug build [recorded](REPLAY.md), without Godot |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
@@ -426,6 +427,10 @@ for the line of a caller. [Rules and limits](RULES.md#when-something-goes-wrong)
 
 An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A
 second line also follows "no method `.rows`": it says which methods the field has.
+
+A debug build also prints where it keeps a tape of its last minutes. `gdblood/gdblood replay` plays it with your code, without
+Godot, so you can add a `dbg` and look at the same mistake again. A tape can hold what a player typed.
+[Replaying a session](REPLAY.md) says more.
 
 ## Several games in one workspace
 

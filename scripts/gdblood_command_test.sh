@@ -38,6 +38,7 @@ cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 gdblood/gdblood test
+[[ -x gdblood/scripts/recorder_clang.sh ]] || fail "\`new\` did not copy the script for debug builds"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 good="$(cat "$source")"
 
@@ -60,6 +61,17 @@ sed -i '$d' space_race/package.blood
 { grep '^    ffi: Ffi {' -A2 "$work/log"; echo "}"; } >> space_race/package.blood
 gdblood/gdblood build
 [[ "$(cat space_race/package.blood)" == "$manifest" ]] || fail "the lines to add are not those \`new\` writes"
+
+echo "One library for debug and release builds has no recorder, unless the author wants it"
+extension="$(cat godot/space_race.gdextension)"
+sed -i 's/space_race\.debug\.so/space_race.so/' godot/space_race.gdextension
+gdblood/gdblood build 2>"$work/log"
+grep -q "it keeps no tape" "$work/log" || fail "the build did not say that there is no recorder"
+if grep -qa "keeps a tape" "$library"; then fail "a release library has the recorder"; fi
+gdblood/gdblood build --with-recorder
+grep -qa "keeps a tape" "$library" || fail "--with-recorder left the recorder out"
+printf '%s\n' "$extension" > godot/space_race.gdextension
+gdblood/gdblood build
 
 echo "CRLF line endings change neither the generated files nor the library"
 list="$(cat space_race/gdblood_generated/*)"
@@ -147,11 +159,15 @@ linuxbsd.template_release.$cpu = "res://bin/bsd.so"
 linux.release.$cpu.double = "res://bin/double.so"
 windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
+rm godot/bin/*
 sed -i 's/Clicked one time/Clicked another time/' "$source"
 gdblood/gdblood build 2>&1 | tee "$work/log"
-for release in "my rel/a=b;c.so" bin/bsd.so; do
-  cmp "$library" "godot/$release" || fail "the library at $release is not the new one"
+for each in bin/libspace_race.so "my rel/a=b;c.so" bin/bsd.so; do
+  grep -qa "Clicked another time" "godot/$each" || fail "the library at $each is not the new one"
 done
+cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "the libraries of exported games differ"
+grep -qa "keeps a tape" "$library" || fail "the library for debug builds has no recorder"
+if grep -qa "keeps a tape" godot/bin/bsd.so; then fail "a release library has the recorder"; fi
 for left in other double; do
   [[ ! -e "godot/bin/$left.so" ]] || fail "wrote a library this build cannot make: $left.so"
 done

@@ -12,6 +12,8 @@ pub struct NamedLibrary {
 pub struct ChosenLibraries {
     /// From the workspace's folder. The first is the one the editor loads.
     pub paths: Vec<str> = []
+    /// Those of `paths` that a release does not load, which get the recorder.
+    pub debug_only: Vec<str> = []
     /// The lines for Linux whose library this build is not, with the reason.
     pub left_alone: Vec<str> = []
 }
@@ -189,7 +191,9 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: s
     let paths: Vec<str> = []
     for path in for_editor { if !paths.contains(path) { paths.push(path.clone()) } }
     for path in others { if !paths.contains(path) { paths.push(path.clone()) } }
-    ChosenLibraries { paths, left_alone }
+    let debug_only: Vec<str> = []
+    for path in for_editor { if !others.contains(path) && !debug_only.contains(path) { debug_only.push(path.clone()) } }
+    ChosenLibraries { paths, debug_only, left_alone }
 }
 
 /// What Godot calls the processor `blood build` builds for.

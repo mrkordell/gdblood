@@ -10,15 +10,18 @@ trap 'rm -rf "$work"' EXIT
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
 python3 scripts/check_signatures.py
+python3 scripts/generate_call_tape.py --check
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  for source in gdextension_dispatch library_builds; do
-    clang -std=c11 -Wall -Wextra -Werror -fPIC \
-      -Ipkg/gdblood_sys \
-      -I"$godot_dump" \
-      -c "pkg/gdblood_sys/$source.c" \
-      -o "$work/$source.o"
+  for source in gdextension_dispatch library_builds call_tape call_tape_player generated/call_tape_wrappers; do
+    for recorder in -UGDBLOOD_RECORDER -DGDBLOOD_RECORDER; do
+      clang -std=c11 -Wall -Wextra -Werror -fPIC "$recorder" \
+        -Ipkg/gdblood_sys \
+        -I"$godot_dump" \
+        -c "pkg/gdblood_sys/$source.c" \
+        -o "$work/object.o"
+    done
   done
 done
 
@@ -68,6 +71,9 @@ scripts/gdblood_command_test.sh "$work/new_game"
 scripts/live_reload_test.sh build "$work/reload"
 
 if [[ -n "${GODOT:-}" ]]; then
+  # Debug builds keep their tapes there.
+  export XDG_DATA_HOME="$work/data"
+  mkdir "$XDG_DATA_HOME"
   IFS=: read -ra godot_binaries <<<"$GODOT"
   for godot in "${godot_binaries[@]}"; do
     echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
@@ -91,6 +97,7 @@ if [[ -n "${GODOT:-}" ]]; then
       if grep -q ERROR "$work/new_game/log"; then exit 1; fi
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
+    scripts/replay_test.sh "$(mktemp -d "$work/replay.XXXXXX")" "$(realpath "$(command -v "$godot")")"
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

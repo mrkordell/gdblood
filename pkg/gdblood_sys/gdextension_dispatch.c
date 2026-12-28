@@ -5,6 +5,11 @@
 #define _GNU_SOURCE
 #endif
 
+#ifdef GDBLOOD_RECORDER
+// Blood then calls the wrappers of the tape, and they call what is here.
+#include "generated/call_tape_names.h"
+#include "call_tape.h"
+#endif
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -4165,6 +4170,16 @@ void gdblood_sys_state_release_dropped(void) {
     gdblood_references_release(&g_dropped);
 }
 
+// What Blood calls a member, which the caller frees, or NULL.
+static char *gdblood_member_name(int64_t class_id, int64_t member) {
+    gdblood_frame_t asking = {0};
+    asking.prev = g_frame;
+    g_frame = &asking;
+    gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, class_id, member, 0, 0);
+    g_frame = asking.prev;
+    return asking.text;
+}
+
 // Reports `message` against "Class.member", asking Blood for the member's name.
 static void gdblood_print_in_frame(
     GDExtensionInterfacePrintError print, const char *message, const gdblood_frame_t *frame) {
@@ -4178,17 +4193,11 @@ static void gdblood_print_in_frame(
         print(message, "gdblood extension", "gdblood", 0, 0);
         return;
     }
-    gdblood_frame_t asking = {0};
-    if (frame->event == GDBLOOD_EVENT_CALL) {
-        asking.prev = g_frame;
-        g_frame = &asking;
-        gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, frame->class_id, frame->member, 0, 0);
-        g_frame = asking.prev;
-    }
+    char *member = frame->event == GDBLOOD_EVENT_CALL ? gdblood_member_name(frame->class_id, frame->member) : NULL;
     char function[2 * GDBLOOD_MAX_NAME_BYTES];
-    snprintf(function, sizeof(function), asking.text ? "%s.%s" : "%s", class_name, asking.text);
+    snprintf(function, sizeof(function), member ? "%s.%s" : "%s", class_name, member);
     print(message, function, "gdblood", 0, 0);
-    free(asking.text);
+    free(member);
 }
 
 static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
@@ -4278,6 +4287,9 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     g_bad_value = NULL;
     // Before Blood runs again, which replaces the message.
     char *message = gdblood_trap_message(frame);
+#ifdef GDBLOOD_RECORDER
+    gdblood_tape_explain_trap(message);
+#endif
     while (g_held_count > g_held_base) {
         message = gdblood_recover_edit(g_held[--g_held_count], message);
     }
@@ -4646,12 +4658,91 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
         gdblood_can_serve_slow(instance));
 }
 
+// ---------------------------------------------------------------------------
+// The state of every object, for the tape
+// ---------------------------------------------------------------------------
+
+void gdblood_sys_snapshot_state(const uint8_t *fields, size_t len) {
+#ifdef GDBLOOD_RECORDER
+    gdblood_tape_fields(fields, len);
+#else
+    (void)fields;
+    (void)len;
+#endif
+}
+
+// Only a tape that is played has an answer to these.
+int64_t gdblood_sys_snapshot_len(void) { return 0; }
+int64_t gdblood_sys_snapshot_copy(uint8_t *out_buf, size_t max_len) {
+    (void)out_buf;
+    (void)max_len;
+    return 0;
+}
+
+#ifdef GDBLOOD_RECORDER
+
+// Has Blood hand the state of an object to gdblood_sys_snapshot_state.
+static void gdblood_ask_state(int64_t class_id, uint64_t handle, uint64_t object_id) {
+    gdblood_instance_t instance = {.class_id = class_id, .handle = handle, .object_id = object_id};
+    gdblood_frame_t frame = {0};
+    frame.instance = &instance;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_SNAPSHOT, class_id, 0);
+}
+
+static const char *gdblood_class_name_of(int64_t class_id) {
+    return g_classes[class_id].registered ? g_classes[class_id].name : NULL;
+}
+
+static uint8_t gdblood_is_quiet(void) {
+    return g_is_main_thread && !g_restoring && atomic_load(&g_build_phase) == GDBLOOD_BUILD_RUNS;
+}
+
+static void gdblood_report_tape(const char *message) { g_rt.print_warning(message, "gdblood", "gdblood", 0, 0); }
+
+// Calls a method without arguments of a singleton and copies its text, or returns whether it is true.
+static uint8_t gdblood_ask_singleton(const char *singleton, const char *method, char *out, size_t capacity) {
+    gdblood_variant_t object;
+    gdblood_variant_from_object(&object, gdblood_find_singleton((const uint8_t *)singleton, strlen(singleton)));
+    void *answer = gdblood_sys_variant_call_box(&object, (const uint8_t *)method, strlen(method));
+    gdblood_destroy_variant_safe(&object);
+    uint8_t is_true = 0;
+    if (out) {
+        const int64_t len = gdblood_sys_variant_to_utf8_copy(answer, (uint8_t *)out, capacity - 1);
+        out[len > 0 && (size_t)len < capacity ? len : 0] = 0;
+    } else {
+        is_true = gdblood_sys_variant_to_bool(answer);
+    }
+    gdblood_sys_variant_box_free(answer);
+    return is_true;
+}
+
+static void gdblood_start_tape(void) {
+    // The editor runs the same library, and its objects are the author's work and no game.
+    if (gdblood_ask_singleton("Engine", "is_editor_hint", NULL, 0)) {
+        return;
+    }
+    static const gdblood_tape_host_t host = {
+        gdblood_ask_state, gdblood_member_name, gdblood_class_name_of, gdblood_is_quiet, gdblood_report_tape};
+    char folder[4096] = "";
+    char godot[64];
+    gdblood_ask_singleton("OS", "get_user_data_dir", folder, sizeof(folder));
+    snprintf(godot, sizeof(godot), "%u.%u.%u", gdblood_sys_godot_version_major(), gdblood_sys_godot_version_minor(),
+        gdblood_sys_godot_version_patch());
+    const char *name = strrchr(folder, '/');
+    gdblood_tape_start(&host, folder, name ? name + 1 : "game", godot);
+}
+
+#endif
+
 static void gdblood_blood_init_level(int32_t level) {
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
         gdblood_frame_t frame = {0};
         gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
         gdblood_take_saved_from_engine();
+#ifdef GDBLOOD_RECORDER
+        gdblood_start_tape();
+#endif
     }
 }
 
@@ -4660,6 +4751,9 @@ static void gdblood_blood_deinit_level(int32_t level) {
         return;
     }
     g_is_main_thread = 1;
+#ifdef GDBLOOD_RECORDER
+    gdblood_tape_stop();
+#endif
     gdblood_forget_saved();
     atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
     // In a reload, Godot frees the struct of every object of a class as the class goes.

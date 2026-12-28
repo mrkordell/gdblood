@@ -1,0 +1,175 @@
+// Copyright 2026 gdblood authors.
+// The tape: everything Blood hears from Godot, written down so that the same can be played again without
+// Godot (docs/REPLAY.md).
+//
+// Blood keeps no state that Godot does not cause. It is only ever called through the export `gdblood_dispatch`, and
+// asks for everything else through the `gdblood_sys_*` functions, which its effects declare. So a tape has each
+// event, and in it each call with what it was answered. Playing calls the same events, checks that Blood asks the
+// same, and answers from the tape.
+//
+// All of this is only compiled with GDBLOOD_RECORDER. Without it the wrappers do not exist and Blood
+// calls the C layer directly.
+
+#ifndef GDBLOOD_SYS_CALL_TAPE_H_
+#define GDBLOOD_SYS_CALL_TAPE_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "generated/call_tape_calls.h"
+
+// A letter for each value of a call: b u8, i i32, u u32, l i64, q u64, f float, d double, p pointer, m a method of
+// Godot's, o object id, h the state of a Blood object, H a hash that only Godot cares about. After a size in bytes:
+// T text, M the name of the method that is called, X bytes, I i32, L i64, Q u64, F floats, D doubles.
+typedef struct {
+    const char *name;
+    const char *takes;
+    const char *answers;
+} gdblood_tape_call_t;
+extern const gdblood_tape_call_t gdblood_tape_calls[GDBLOOD_TAPE_CALL_COUNT];
+
+// What is longer in a call is on the tape as its beginning and a hash.
+#define GDBLOOD_TAPE_LONG_BYTES 256u
+// So this is enough for what any call takes.
+#define GDBLOOD_TAPE_MOST_TAKEN 2048u
+
+// A thread that runs a recorded or a played event.
+typedef struct {
+    uint32_t depth;   // Events that run inside each other.
+    uint32_t paused;  // Above 0 while Blood is asked for something that is no part of the game.
+    uint8_t plays;
+    uint8_t trapped;  // The last event that was recorded, if nothing says why yet.
+    // The call that is being put together.
+    uint16_t call;
+    uint8_t takes[GDBLOOD_TAPE_MOST_TAKEN];
+    size_t takes_len;
+    // Recording: the piece of the file this thread writes to, and the last end of another thread's event it knows of.
+    uint8_t *piece;
+    uint32_t piece_at;
+    uint32_t piece_number;
+    uint32_t segment;
+    uint32_t part;
+    uint32_t number;
+    uint64_t seen_end;
+} gdblood_tape_thread_t;
+
+extern _Thread_local gdblood_tape_thread_t gdblood_tape_this;
+
+// Whether the call that Blood is making belongs to an event of the tape.
+static inline gdblood_tape_thread_t *gdblood_tape_on(void) {
+    gdblood_tape_thread_t *t = &gdblood_tape_this;
+    return t->depth && !t->paused ? t : NULL;
+}
+
+// The steps of a wrapper. `ask` says whether the real function has to run.
+void gdblood_tape_call(gdblood_tape_thread_t *t, uint16_t call);
+void gdblood_tape_value(gdblood_tape_thread_t *t, const void *value, size_t size);
+void gdblood_tape_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size);
+uint8_t gdblood_tape_ask(gdblood_tape_thread_t *t);
+void gdblood_tape_answers(gdblood_tape_thread_t *t);
+void gdblood_tape_answer(gdblood_tape_thread_t *t, void *value, size_t size);
+void gdblood_tape_answer_bytes(gdblood_tape_thread_t *t, void *bytes, size_t size);
+// On the tape there is only whether the object has a state. Where that is differs in every run.
+void gdblood_tape_answer_handle(gdblood_tape_thread_t *t, uint64_t object_id, uint64_t *handle);
+void gdblood_tape_answered(gdblood_tape_thread_t *t);
+// An edit of an object begins, which others then wait for, or it is done.
+void gdblood_tape_edit(gdblood_tape_thread_t *t, uint8_t begins);
+// While playing: how to call the pointer that Godot found a method under, and a loss that Blood reports.
+void gdblood_tape_name_method(
+    gdblood_tape_thread_t *t, const void *method, const uint8_t *class_name, size_t class_len, const uint8_t *name, size_t len);
+void gdblood_tape_note(const uint8_t *utf8, size_t len);
+
+// The records of a tape. Each begins with one of these letters.
+//   E what u8, class u16, member i32, object u64, and for one that is in no other: begin u64
+//   C call u16, what it takes          A what it is answered
+//   T end u64: events of other threads up to this one have ended by now
+//   H when u64: the edit of an object begins    G when u64: it is done
+//   R trapped u8, result i64, [text of the trap], and for one that is in no other: end u64
+//   X text: what the trap of the event before it means, where Blood's own words do not say it
+//   O class u16, object u64, its fields    Z
+// O is how each object was when the segment began, up to Z. The first segment has none.
+//
+// An object goes by the number that Godot gave it, which no other object ever gets. How gdblood keeps its state is
+// not on the tape, so that this can change.
+#define GDBLOOD_TAPE_OUTER 0x80  // Added to E and R of an event that is in no other.
+
+// What happens in an event. The numbers of GDBLOOD_EVENT_* may change.
+enum {
+    GDBLOOD_TAPE_CREATES = 1,
+    GDBLOOD_TAPE_FREES = 2,
+    GDBLOOD_TAPE_RUNS = 3,
+    GDBLOOD_TAPE_RECOVERS = 4,
+};
+
+// The Blood objects that are alive, by Godot's number: where their state is now, and their class.
+typedef struct {
+    uint64_t object_id;
+    uint64_t handle;
+    int64_t class_id;
+} gdblood_tape_live_t;
+
+typedef struct {
+    gdblood_tape_live_t *items;  // Open addressing; one without a number is free.
+    size_t capacity;
+    size_t count;
+} gdblood_tape_objects_t;
+
+gdblood_tape_live_t *gdblood_tape_find(const gdblood_tape_objects_t *objects, uint64_t object_id);
+void gdblood_tape_add(gdblood_tape_objects_t *objects, gdblood_tape_live_t live);
+void gdblood_tape_drop(gdblood_tape_objects_t *objects, uint64_t object_id);
+
+// The file is in pieces of this size. The first says what the file is. A piece belongs to a thread and to a
+// segment, of which the oldest is given up when there are enough: each begins with all objects as they were.
+#define GDBLOOD_TAPE_PIECE_BYTES (256u * 1024u)
+#define GDBLOOD_TAPE_TEXT_BYTES 4096u
+#define GDBLOOD_TAPE_MAGIC 0x31706174646f6c62ULL  // "blodtap1"
+#define GDBLOOD_TAPE_NAMES 0xffffffffu  // The segment with the names of classes and functions, which is never given up.
+
+typedef struct {
+    uint64_t magic;
+    uint32_t version;
+    _Atomic uint32_t first_segment;  // The oldest that is whole.
+    _Atomic uint32_t closed;         // The game ended by itself.
+} gdblood_tape_head_t;  // After GDBLOOD_TAPE_TEXT_BYTES of text for whoever opens the file.
+
+typedef struct {
+    _Atomic uint32_t segment;  // 0 while nobody has the piece.
+    uint32_t thread;
+    uint32_t part;
+    _Atomic uint32_t used;  // Bytes, with this.
+} gdblood_tape_piece_t;
+
+// For gdextension_dispatch.c.
+typedef struct {
+    // Has Blood call gdblood_sys_snapshot_state for an object.
+    void (*ask_state)(int64_t class_id, uint64_t handle, uint64_t object_id);
+    // The name of a member, which the caller frees, or NULL if there is none.
+    char *(*describe)(int64_t class_id, int64_t member);
+    const char *(*class_name)(int64_t class_id);
+    uint8_t (*is_quiet)(void);  // On Godot's main thread, and not in a reload.
+    void (*report)(const char *message);
+} gdblood_tape_host_t;
+
+void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, const char *game, const char *godot);
+void gdblood_tape_stop(void);
+// After an event that trapped.
+void gdblood_tape_explain_trap(const char *message);
+void gdblood_tape_fields(const uint8_t *fields, size_t len);
+// Between these two Blood is asked for something that is no part of the game.
+void gdblood_tape_pause(void);
+void gdblood_tape_resume(void);
+
+// Between the two files of the tape.
+uint8_t gdblood_tape_play_ask(gdblood_tape_thread_t *t);
+void gdblood_tape_play_answers(gdblood_tape_thread_t *t);
+void gdblood_tape_play_answer(gdblood_tape_thread_t *t, void *value, size_t size);
+void gdblood_tape_play_answer_bytes(gdblood_tape_thread_t *t, void *bytes, size_t size);
+void gdblood_tape_play_answered(gdblood_tape_thread_t *t);
+uint64_t gdblood_tape_play_handle(uint64_t object_id);
+void gdblood_tape_play_edited(void);
+void gdblood_tape_play_dropped(void);
+uint64_t gdblood_tape_play_object(void);
+int64_t gdblood_tape_play_fields(uint8_t *out, size_t max_len);
+int gdblood_tape_play(const char *path);
+
+#endif  // GDBLOOD_SYS_CALL_TAPE_H_

@@ -403,6 +403,8 @@ enum {
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
     GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
+    GDBLOOD_EVENT_SNAPSHOT = 20,  // Hand the state of `instance` to gdblood_sys_snapshot_state, unchanged.
+    GDBLOOD_EVENT_REBUILD = 21,   // Fill the state of `instance` with what gdblood_sys_snapshot_copy has.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -451,6 +453,10 @@ void gdblood_sys_state_save(void);
 void *gdblood_sys_state_saved_box(void);
 // Says once, after the reload, what became of the objects of the class being served.
 void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
+// The state of an object as bytes that only Blood understands, for a tape (call_tape.h).
+void gdblood_sys_snapshot_state(const uint8_t *fields, size_t len);
+int64_t gdblood_sys_snapshot_len(void);
+int64_t gdblood_sys_snapshot_copy(uint8_t *out_buf, size_t max_len);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
 void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);

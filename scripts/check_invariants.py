@@ -45,6 +45,7 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     "docs/ARCHITECTURE.md",
     "docs/CODEGEN.md",
+    "docs/REPLAY.md",
     "workspace.blood",
     "pkg/gdblood_sys/package.blood",
     "pkg/gdblood_codegen/package.blood",

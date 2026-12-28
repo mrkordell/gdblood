@@ -150,6 +150,7 @@ Godot's import, names that clash with Godot's, threads, and resources.
 
 - [Getting started](docs/GETTING_STARTED.md): commands, markers, fields, screens and lists
 - [Rules and limits](docs/RULES.md): what to watch for, and what happens when something goes wrong
+- [Replaying a session](docs/REPLAY.md): find a mistake with what a debug build recorded
 - [Using a Blood extension from C#](docs/CSHARP.md)
 - [Platforms](docs/PLATFORMS.md): Linux, Steam, Windows, macOS and live reload
 - [Code generation](docs/CODEGEN.md): what each Godot type becomes in Blood, and choosing classes

@@ -139,6 +139,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_generated_names(classes, mut plan)
     source.check_constant_uses(classes, mut plan)
     source.warn_unused(classes, mut plan)
+    source.warn_hidden_clock(mut plan)
 
     plan.class_count = classes.len()
     source.write_namespaces(classes, mut plan)
@@ -167,6 +168,18 @@ priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
         for problem in plan.problems { if problem.path != file.path { others.push(problem.clone()) } }
         plan.problems = others
         plan.report(file, 1, "the file needs a namespace. Make its first line `namespace ${file.package}`.")
+    }
+}
+
+/// Reports `std.perf.now_ns()`. Blood keeps the other clocks out of a method, but lets this one into any
+/// function. Its answer is not on a tape, so a game that acts on it may part from its replay (docs/REPLAY.md).
+priv fn Source.warn_hidden_clock(source: Source, mut plan: GeneratedPlan) {
+    for file in source.files {
+        if file.is_test() || file.package.starts_with("gdblood") { continue }
+        for i in 2..file.tokens.len() {
+            if !file.token_is(i, "now_ns") || !file.token_is(i - 1, ".") || !file.token_is(i - 2, "perf") { continue }
+            plan.report(file, file.tokens[i].line, "a replay cannot know what `std.perf.now_ns()` answered. Use `gdblood.Time.get_ticks_usec()` for anything the game acts on.", true)
+        }
     }
 }
 
