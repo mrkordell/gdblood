@@ -798,25 +798,35 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-Write a trait for the states. It has no engine in it, so you can test it without Godot. A function of the class uses it
-and does what needs the engine:
+Write a trait for the states. It has no engine in it, so you can test it without Godot. One function for all the classes
+uses it and does what needs the engine:
 
 ```blood
 pub trait Hittable {
     fn weaken(mut s: Self, power: i64)
     fn is_broken(s: Self) -> bool
+    fn body(s: Self) -> gdblood.Node2D
+}
+
+/// Whether `target` is broken now.
+pub fn strike<S: Hittable, H: gdblood.HandleOf<S>>(target: H, power: i64) -> bool needs { gdblood.Godot } {
+    let (body, broken) = gdblood.edit(target) { mut s: S =>
+        s.weaken(power)
+        (s.body(), s.is_broken())
+    }
+    body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+    broken
 }
 
 impl Hittable for Barrel.State {
     fn weaken(mut s: Barrel.State, power: i64) { s.strength -= power }
     fn is_broken(s: Barrel.State) -> bool { s.strength <= 0 }
+    fn body(s: Barrel.State) -> gdblood.Node2D { s.node }
 }
 
 /// @method
 pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } {
-    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
-    flash(me.node())                        // a function for any gdblood.Node2D
-    if broken { me.node().queue_free() }
+    if strike(me, power) { me.node().queue_free() }
 }
 
 test "a barrel breaks" {
@@ -826,31 +836,30 @@ test "a barrel breaks" {
 }
 ```
 
-A method of a trait cannot use the engine, nor the fields of an object.
+`H` is the object, such as a `Barrel`, and `S` its state. `gdblood.edit(target)` is `target.edit()` for any class. It needs
+the `S` in `mut s: S`. A method of a trait cannot use the engine, nor the fields of an object.
 [Rules and limits](RULES.md#traits) says what else to know.
 
 **A list of different things that can be hit** is a list of an enum. Blood has none for "whatever is `Hittable`":
 
 ```blood
-@derive(Copy)
+@derive(Copy, gdblood.OneOf)
 pub enum Target {
     Barrel(Barrel)
     Gate(Gate)
 }
 
-pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
-    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
-    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
-    .None
-}
-
 pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
     match target {
-        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
-        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
     }
 }
 ```
+
+`gdblood.OneOf` writes `Target.of(object)`, which is the object as a `Target` or `.None`, and `target.as_object()`. The
+first variant that fits counts. A variant can also hold an engine class, such as `Wall(gdblood.StaticBody2D)`.
 
 For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothing checks before the game runs:
 `if object.has_method("hit") { object.call("hit", [.Int(power)]).release() }`.

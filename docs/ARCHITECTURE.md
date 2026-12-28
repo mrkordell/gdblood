@@ -156,6 +156,13 @@ function. That is why `read` and `Frozen.read` still have it: only `Shared.with`
 closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
 that runs may read the same object.
 
+### One function for several classes
+
+`gdblood.edit(target)` works on any class with one short bound, `H: gdblood.HandleOf<S>`. The bounds that the box of a state
+needs are in the `impl` that the `gdblood` command writes for each class, where the type is known. But a trait's method
+cannot use the engine, and taking a state out asks the C layer several things on the way. So these steps get a closure that asks
+(`StateStep`). `me.edit()` runs the same steps. That costs it nothing that could be measured, about 0.2 µs either way.
+
 ### Nodes of the scene
 
 A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.
@@ -240,10 +247,9 @@ destructors, and drops nothing that a stack still holds.
 
 ### What `needs` on traits would give
 
-A trait for the states says how a hit changes a `Barrel`, but not how a broken one leaves the scene. That is in each class's
-own `hit`, which repeats the order of the steps: `edit`, `flash`, and then its own end. With
-`fn end(me: Self) needs { gdblood.Godot }` in a trait for the objects, that would be written once for all of them. A derive could
-also list a class's methods without the export having to name each one.
+`strike` in `shared_behaviour.blood` serves every class that can be hit, but it cannot say how a broken one leaves the scene. That is in
+each class's own `hit`. With `fn end(me: Self) needs { gdblood.Godot }` in a trait for the objects, `strike` could call it.
+`HandleOf` would need no closure for the engine. A derive could also list a class's methods without the export having to name each one.
 
 It would not give a list of different things that can be hit. For that, Blood would need values of different types behind
 one trait.

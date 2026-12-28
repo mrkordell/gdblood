@@ -109,6 +109,30 @@ pub fn end_edit<T: Class + std.Storable + std.Portable + std.Shareable>(me: Obje
     if found { return_state<T>(me, Class.box_key<T>(), move state) }
 }
 
+/// A handle whose state is an `S`, for a function that serves several classes:
+/// `fn strike<S: Hittable, H: gdblood.HandleOf<S>>(target: H, power: i64)`. `gdblood` writes it for each class.
+pub trait HandleOf<S> {
+    fn take(me: Self, engine: |StateStep| -> u64) -> (S, bool)
+    fn give(me: Self, move state: S, engine: |StateStep| -> u64)
+}
+
+/// `target.edit()` for a `target` of any class. Name the type of the state, as in `gdblood.edit(target) { mut s: S => .. }`.
+@inline(always)
+pub fn edit<S, H: HandleOf<S>, R>(target: H, body: |mut S| -> R) -> R needs { Godot } {
+    let (state, found) = begin_edit_of(target)
+    let result = body(mut state)
+    end_edit_of(target, move state, found)
+    result
+}
+
+pub fn begin_edit_of<S, H: HandleOf<S>>(target: H) -> (S, bool) needs { Godot } {
+    HandleOf.take(target) { step => step.ask() }
+}
+
+pub fn end_edit_of<S, H: HandleOf<S>>(target: H, move state: S, found: bool) needs { Godot } {
+    if found { HandleOf.give(target, move state) { step => step.ask() } }
+}
+
 /// The key of the box of a class. Called by derived and generated code.
 pub fn state_key<T: Class + std.Storable + std.Portable + std.Shareable>() -> std.hot.BoxKey<StateBlock<T>> {
     std.hot.box_key<StateBlock<T>>()
@@ -323,29 +347,89 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     release_guard(move guard)
 }
 
-/// Starts an edit: the state to work on, and false if it is a blank one because the object no longer
-/// exists.
+/// What the steps on a state ask the C layer. The steps themselves need no engine, because a trait's method cannot, and
+/// `HandleOf` does them.
+pub enum StateStep {
+    Hold { block: u64, object: u64, in_place: bool }
+    Release
+    Report(str)
+    CopyBegins(u64)
+    CopyEnds { now: u64, begun: u64 }
+    Copied { class_name: str, now: u64, spent: u64 }
+    Keeps(u64, Vec<u64>)
+    Prepare(Vec<u64>)
+    Exchange(u64)
+    ReleaseDropped
+}
+
+/// The answer, or 0 where there is none.
+@inline(always)
+priv fn StateStep.ask(step: StateStep) -> u64 needs { Godot } {
+    match step {
+        .Hold { block, object, in_place } => gdblood_sys.GdExtensionDispatch.state_hold(block, object, if in_place { 1 } else { 0 })
+        .Release => gdblood_sys.GdExtensionDispatch.state_release()
+        .Report(text) => gdblood_sys.GdExtensionDispatch.frame_report(text)
+        .CopyBegins(now) => return gdblood_sys.GdExtensionDispatch.state_copy_begins(now)
+        .CopyEnds { now, begun } => return gdblood_sys.GdExtensionDispatch.state_copy_ends(now, begun, LONG_COPY_NS)
+        .Copied { class_name, now, spent } => gdblood_sys.GdExtensionDispatch.state_copied(class_name, now, spent)
+        .Keeps(cell, ids) => return gdblood_sys.GdExtensionDispatch.state_keeps(cell, ids.view_of()).to_u64()
+        .Prepare(ids) => gdblood_sys.GdExtensionDispatch.state_prepare(ids.view_of())
+        .Exchange(cell) => gdblood_sys.GdExtensionDispatch.state_exchange(cell)
+        .ReleaseDropped => gdblood_sys.GdExtensionDispatch.state_release_dropped()
+    }
+    0
+}
+
 priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     in_place: bool,
 ) -> (T, bool) needs { Godot } {
+    take_with<T>(me, key, in_place) { step => step.ask() }
+}
+
+priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    move state: T,
+) needs { Godot } {
+    return_with<T>(me, key, move state) { step => step.ask() }
+}
+
+priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    move state: Shared<T>,
+    ends_edit: bool,
+) needs { Godot } {
+    put_with<T>(me, key, move state, ends_edit) { step => step.ask() }
+}
+
+/// Starts an edit: the state to work on, and false if it is a blank one because the object no longer
+/// exists.
+pub fn take_with<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    in_place: bool,
+    engine: |StateStep| -> u64,
+) -> (T, bool) {
     let wait = ThreadWait {}
     loop {
         // Before the cell says so: from then on, only the C layer can end the edit after a trap.
-        gdblood_sys.GdExtensionDispatch.state_hold(me.block, me.object.id, if in_place { 1 } else { 0 })
+        let _ = engine(.Hold { block: me.block, object: me.object.id, in_place })
         let .Some(opened) = open_cell<T>(me, key) else {
-            gdblood_sys.GdExtensionDispatch.state_release()
-            return (blank_state<T>(me), false)
+            let _ = engine(.Release)
+            let _ = engine(.Report(gone_text(me.object, Class.class_name<T>())))
+            return (Class.create<T>(Object.none()), false)
         }
         if opened.editor() == 0 {
             if (if in_place { opened.swap_state(.None) } else { opened.share_state() }) is .Some(shared) {
                 opened.set_editor(std.perf.thread_id())
                 opened.close()
-                return (if in_place { own_state<T>(move shared) } else { copy_state<T>(move shared) }, true)
+                return (if in_place { own_state<T>(move shared) } else { copy_state<T>(move shared, engine) }, true)
             }
         }
-        gdblood_sys.GdExtensionDispatch.state_release()
+        let _ = engine(.Release)
         close_and_wait<T>(me, key, move opened, mut wait, Class.class_name<T>())
     }
 }
@@ -354,18 +438,15 @@ priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 priv const LONG_COPY_NS: u64 = 10000
 
 /// `own_state` for an `edit`, which warns an author who copies a long list again and again.
-priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move shared: Shared<T>) -> T needs { Godot } {
+priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move shared: Shared<T>, engine: |StateStep| -> u64) -> T {
     let begin = std.perf.now_ns()
-    let begun = gdblood_sys.GdExtensionDispatch.state_copy_begins(begin)
+    let begun = engine(.CopyBegins(begin))
     let state = own_state<T>(move shared)
     let end = std.perf.now_ns()
     // On a busy machine the thread may only have waited for its turn.
     if end - begin >= LONG_COPY_NS {
-        let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
-        if spent != 0 {
-            let name = Class.class_name<T>()
-            gdblood_sys.GdExtensionDispatch.state_copied(name, end, spent)
-        }
+        let spent = engine(.CopyEnds { now: end, begun })
+        if spent != 0 { let _ = engine(.Copied { class_name: Class.class_name<T>(), now: end, spent }) }
     }
     state
 }
@@ -385,37 +466,39 @@ priv fn own_state<T: Class + std.Storable + std.Portable + std.Shareable>(move s
 }
 
 /// Ends an edit. If the object was freed meanwhile, its last state goes with it.
-priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+pub fn return_with<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
-) needs { Godot } {
-    put_state<T>(me, key, Shared.new(move state), true)
+    engine: |StateStep| -> u64,
+) {
+    put_with<T>(me, key, Shared.new(move state), true, engine)
 }
 
 /// Puts `state` in the cell of an object that this thread is changing, and makes the object keep the resources
 /// in it.
-priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+priv fn put_with<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: Shared<T>,
     ends_edit: bool,
-) needs { Godot } {
-    let is_prepared = Class.holds_resources<T>() && prepare_resources<T>(me, key, state)
+    engine: |StateStep| -> u64,
+) {
+    let is_prepared = Class.holds_resources<T>() && prepare_resources<T>(me, key, state, engine)
     let old: Option<Shared<T>> = .Some(move state)
     match open_cell<T>(me, key) {
         .Some(opened) => {
             old = opened.swap_state(move old)
             opened.set_editor(0)
-            if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
+            if is_prepared { let _ = engine(.Exchange(opened.name())) }
             opened.close()
         }
         .None => {}
     }
-    if ends_edit { gdblood_sys.GdExtensionDispatch.state_release() }
+    if ends_edit { let _ = engine(.Release) }
     release_state<T>(move old)
     // Letting go can free an object, whose last words may reach this one.
-    if is_prepared { gdblood_sys.GdExtensionDispatch.state_release_dropped() }
+    if is_prepared { let _ = engine(.ReleaseDropped) }
 }
 
 /// Takes references to the resources in `state`, or returns false if the object keeps just those already.
@@ -423,14 +506,17 @@ priv fn prepare_resources<T: Class + std.Storable + std.Portable + std.Shareable
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     state: Shared<T>,
-) -> bool needs { Godot } {
+    engine: |StateStep| -> u64,
+) -> bool {
     let ids: Vec<u64> = []
     Shared.with(state) { s => Class.resources<T>(s, mut ids) }
     let .Some(opened) = open_cell<T>(me, key) else { return false }
-    let keeps = gdblood_sys.GdExtensionDispatch.state_keeps(opened.name(), ids.view_of()) != 0
+    let step: StateStep = .Keeps(opened.name(), move ids)
+    let keeps = engine(step) != 0
     opened.close()
-    if !keeps { gdblood_sys.GdExtensionDispatch.state_prepare(ids.view_of()) }
-    !keeps
+    if keeps { return false }
+    if move step is .Keeps(_, ids) { let _ = engine(.Prepare(move ids)) }
+    true
 }
 
 priv fn release_state<T: std.Portable + std.Shareable>(move state: Option<Shared<T>>) {

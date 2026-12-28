@@ -1,15 +1,22 @@
 /// One behaviour for two classes. What a hit does to a state is a trait for the states. It has no engine in it, so it
-/// can be tested without Godot. What the player sees of a hit is a function for any node.
+/// can be tested without Godot. `strike` is the rest of a hit, once for all of them.
 namespace callback_checks
 
 pub trait Hittable {
     /// Its name is not that of the method for Godot, `hit`.
     fn weaken(mut s: Self, power: i64)
     fn is_broken(s: Self) -> bool
+    fn body(s: Self) -> gdblood.Node2D
 }
 
-pub fn flash(body: gdblood.Node2D) needs { gdblood.Godot } {
+/// Whether `target` is broken now.
+pub fn strike<S: Hittable, H: gdblood.HandleOf<S>>(target: H, power: i64) -> bool needs { gdblood.Godot } {
+    let (body, broken) = gdblood.edit(target) { mut s: S =>
+        s.weaken(power)
+        (s.body(), s.is_broken())
+    }
     body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+    broken
 }
 
 @derive(gdblood.Class)
@@ -21,13 +28,12 @@ pub struct Barrel.State {
 impl Hittable for Barrel.State {
     fn weaken(mut s: Barrel.State, power: i64) { s.strength -= power }
     fn is_broken(s: Barrel.State) -> bool { s.strength <= 0 }
+    fn body(s: Barrel.State) -> gdblood.Node2D { s.node }
 }
 
 /// @method
 pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } {
-    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
-    flash(me.node())
-    if broken { me.node().queue_free() }
+    if strike(me, power) { me.node().queue_free() }
 }
 
 @derive(gdblood.Class)
@@ -40,33 +46,26 @@ pub struct Gate.State {
 impl Hittable for Gate.State {
     fn weaken(mut s: Gate.State, power: i64) { s.planks -= power / 10 }
     fn is_broken(s: Gate.State) -> bool { s.planks <= 0 }
+    fn body(s: Gate.State) -> gdblood.Node2D { s.node }
 }
 
 /// @method
 pub fn Gate.hit(me: Gate, power: i64) needs { gdblood.Godot } {
-    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
-    flash(me.node())
-    if broken { me.node().set_name("OpenGate") }
+    if strike(me, power) { me.node().set_name("OpenGate") }
 }
 
-/// Everything that can be hit, for a list of different ones.
-@derive(Copy)
+/// Everything that can be hit, for a list of different ones. A new class is a line here, and Blood asks for one in `hit`.
+@derive(Copy, gdblood.OneOf)
 pub enum Target {
     Barrel(Barrel)
     Gate(Gate)
 }
 
-/// The object as a target, if it is one. A new class needs a line here too.
-pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
-    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
-    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
-    .None
-}
-
 pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
     match target {
-        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
-        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
     }
 }
 

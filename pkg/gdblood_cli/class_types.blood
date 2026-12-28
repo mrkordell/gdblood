@@ -88,6 +88,15 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
             fn place_of(me: $name) -> gdblood.ObjectPlace { me.place }
         }
 
+        impl gdblood.HandleOf<$state> for $name {
+            fn take(me: $name, engine: |gdblood.StateStep| -> u64) -> ($state, bool) {
+                gdblood.take_with<$state>(me.place, gdblood.Class.box_key<$state>(), false, engine)
+            }
+            fn give(me: $name, move state: $state, engine: |gdblood.StateStep| -> u64) {
+                gdblood.return_with<$state>(me.place, gdblood.Class.box_key<$state>(), move state, engine)
+            }
+        }
+
         /// Looks at the state, without copying it. The engine may be called inside.
         pub fn $name.read<R>(me: $name, body: |$state| -> R) -> R needs { gdblood.Godot } {
             gdblood.read_state<$state, R>(me.place, body)

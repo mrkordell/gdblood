@@ -1,0 +1,85 @@
+/// An object of one of several classes, for a list of different things.
+namespace gdblood
+
+/// For an enum with an object of one class in each variant, whether written in Blood or an engine class:
+///
+/// ```blood
+/// @derive(Copy, gdblood.OneOf)
+/// pub enum Target {
+///     Barrel(Barrel)
+///     Gate(Gate)
+/// }
+/// ```
+///
+/// It writes two functions. `Target.of(object)` is the object as the first variant whose class it has, or `.None`.
+/// `target.as_object()` is the object, whatever its class.
+@deriver(
+    gdblood.derive_one_of,
+    uses: [
+        gdblood.Object,
+        gdblood.object_into,
+        gdblood.object_in,
+        gdblood_sys.GdExtensionDispatch,
+        std.Option,
+    ],
+    outputs: ["fn {T}.of", "fn {T}.as_object"],
+)
+pub trait OneOf {}
+
+/// The object as a `T`, if it is one. Called by derived code.
+pub fn object_into<T: GodotType + IsObject>(object: Object) -> Option<T> needs { Godot } {
+    if object.is_null() { return .None }
+    GodotType.from_godot<T>(.Object(object)) { part, class_name, kind => find_object(part, class_name, kind) }
+}
+
+/// Called by derived code.
+pub fn object_in<T: GodotType + IsObject>(value: T) -> Object { IsObject.to_object<T>(value) }
+
+pub fn derive_one_of(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_one_of(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_one_of(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let .Enum { variants, .. } = std.meta.def_info(s, s.target).shape else {
+        fail refuse("", "`gdblood.OneOf` is for an enum, with an object of another class in each variant")
+    }
+    let b = std.meta.builder(s)
+    let option = std.meta.declared_use(s, "std.Option")?
+    let object = std.meta.push_ty(mut b, .Named { def: use_fn(s, "Object")?, args: [] })
+    let target = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let answer = std.meta.push_ty(mut b, .Named { def: option, args: [target] })
+    let godot = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood_sys.GdExtensionDispatch")?, args: [] })
+    let given = std.meta.param(mut b, 0)
+
+    let found = std.meta.enum_unit(mut b, option, "None")
+    let arms: Vec<std.meta.MatchArm> = []
+    for i in 0..variants.len() {
+        // From the last to the first, because each one goes around those after it.
+        let v = variants[variants.len() - 1 - i]
+        if v.fields.len() != 1 {
+            fail refuse("", "each variant needs one object, as in `Barrel(Barrel)`, but `${v.name}` has ${if v.fields.is_empty() { "none" } else { "several values" }}")
+        }
+        let field = v.fields[0].clone()
+        let is_object = if type_node(b, field.ty) is .Named { args, .. } { args.is_empty() } else { false }
+        if !is_object { fail refuse("", "`${v.name}` needs an object: of a class of yours, or of one of the engine such as `gdblood.Area2D`") }
+        let known = std.meta.Field { name: "value", ..field.clone() }
+        let value = std.meta.local(mut b, "found_value")
+        let some = std.meta.variant_bind_pat(mut b, option, "Some", "found_", [known])
+        let made = std.meta.positional_variant(mut b, s.target, v.name, [std.meta.FieldInit { name: field.name.clone(), value }])
+        let whole = std.meta.positional_variant(mut b, option, "Some", [std.meta.FieldInit { name: "value", value: made }])
+        let tried = call_fn(s, mut b, "object_into", [field.ty], [std.meta.read_arg(given)])?
+        let otherwise = std.meta.wild_pat(mut b)
+        found = std.meta.match_expr(mut b, tried, [std.meta.arm(mut b, some, whole), std.meta.arm(mut b, otherwise, found)])
+
+        let held = std.meta.local(mut b, "held_${field.name}")
+        let pattern = std.meta.variant_bind_pat(mut b, s.target, v.name, "held_", v.fields)
+        let inside = call_fn(s, mut b, "object_in", [field.ty], [std.meta.read_arg(held)])?
+        arms.push(std.meta.arm(mut b, pattern, inside))
+    }
+    let name = std.meta.def_info(s, s.target).name
+    let as_object = std.meta.match_expr(mut b, given, arms)
+    std.meta.items(b, [
+        .Fn { name: "$name.of", params: [parameter("object", object, .Read)], return_type: answer, needs: [godot], overflow: .Default, body: found }
+        state_function("$name.as_object", [parameter("target", target, .Read)], object, as_object)
+    ])
+}

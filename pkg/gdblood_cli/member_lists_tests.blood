@@ -621,6 +621,15 @@ test "a function with the name of a trait's method on the same type is refused" 
     assert only_says(plan_with("pub trait Named { fn title(s: Self) -> str }\nimpl Named for Counter { fn title(s: Counter) -> str { \"\" } }\npub fn Counter.title(me: Counter) -> str { \"\" }"), "`Counter` also has `title` from")
 }
 
+test "a trait's method with the name of one that gdblood writes for the object is refused" {
+    let named = "pub trait Named { fn NAME(s: Self) -> i64 }\nimpl Named for Counter { fn NAME(s: Counter) -> i64 { 0 } }"
+    assert only_says(plan_with(named.replace("NAME", "count")), "`Counter` already has a `.count(..)`, which gdblood writes for the field `count`.")
+    assert only_says(plan_with(named.replace("NAME", "is_alive")), "`Counter` already has a `.is_alive(..)`, which gdblood writes for every object of a class.")
+    assert problems_of(plan_with(named.replace("NAME", "total"))) == ""
+    // The state has its fields and none of these methods.
+    assert problems_of(plan_with(named.replace("NAME", "count").replace("Counter", "Counter.State"))) == ""
+}
+
 test "a marker in a trait or an impl says what to mark" {
     let text = "a method of a trait cannot have the marker `@method`. Mark a function of the class that calls it"
     assert only_says(plan_with("impl Hittable for Counter.State {\n/// @method\nfn weaken(mut s: Counter.State) {}\n}"), text)
@@ -702,4 +711,11 @@ test "only a class with a function that needs the rest of the system has it" {
     // Godot does not call these two.
     assert needs_of("pub fn Counter.save(me: Counter) needs { std.sys.Fs } {}\n/// @background\npub fn work(n: i64) -> i64 needs { std.sys.Fs } { n }") == "engine"
     assert needs_of("pub fn Counter._ready(me: Counter) needs { gdblood.Godot, std.sys.Fs } {}") == "system"
+}
+
+test "too many calls of `edit` are explained before Blood speaks of recursion" {
+    let error = "[access] rejected block_expand: shop.Counter.edit takes a block and reaches itself; a recursive .. (shop:shop.Counter.fill) at shop/counter.blood:261:5 (expr 2561)"
+    assert (explain_many_edits(error) ?? "").starts_with("shop/counter.blood:261: error: this function calls `edit` too often")
+    assert explain_many_edits(error.replace(".edit takes", ".edit_in_place takes")) is .Some(_)
+    assert explain_many_edits(error.replace(".edit takes", ".visit takes")) is .None
 }

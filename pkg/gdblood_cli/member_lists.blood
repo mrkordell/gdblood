@@ -236,7 +236,6 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.list_scene_fields(mut classes, mut plan)
     source.check_shared_names(classes, mut plan)
     source.check_generated_names(classes, mut plan)
-    source.check_trait_names(mut plan)
     source.check_constant_uses(classes, mut plan)
     source.warn_unused(classes, mut plan)
 
@@ -244,6 +243,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.write_members(classes, mut plan)
     source.write_jobs(jobs, mut plan)
     source.write_fields(classes, mut plan)
+    source.check_trait_names(classes, mut plan)
     source.write_state_parts(classes, mut plan)
     for game in games {
         source.write_entry(classes, jobs, game, mut plan)
@@ -1364,12 +1364,22 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
 
 /// Refuses a function of a class with the name of a method that a trait gives the same type. Blood takes the function
 /// for `s.weaken(..)` and says nothing. In that function itself, `s.weaken(..)` was meant to be the trait's, and never ends.
-priv fn Source.check_trait_names(source: Source, mut plan: GeneratedPlan) {
+/// The same goes for a function that gdblood writes for an object or its fields, so this comes after those.
+priv fn Source.check_trait_names(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     // The functions of the states and the objects of classes, by type and name.
     let functions: Map<str, u64> = Map.new()
     for i in 0..source.declared.functions.len() {
         let found = source.declared.functions[i]
         if found.owner != "" { functions.insert("${full_name(found.namespace_name, found.owner)}.${found.name}", i) }
+    }
+    // What the ones that gdblood writes are for, by the same names.
+    let written_ones: Map<str, str> = Map.new()
+    for class in classes {
+        let declared = source.declared.types[class.class]
+        for name in class.object_members() { written_ones.insert("${full_name(declared.namespace_name, declared.name)}.$name", "every object of a class") }
+    }
+    for offer in plan.offers {
+        for field in offer.fields { for method in field.methods { written_ones.insert("${offer.path}.$method", "the field `${field.name}`") } }
     }
     for written in source.declared.traits {
         if written.target == "" { continue }
@@ -1378,18 +1388,27 @@ priv fn Source.check_trait_names(source: Source, mut plan: GeneratedPlan) {
         let declared = source.declared.types[class]
         if !has_derive(declared, "Class") { continue }
         let owner = if class_of_state(written.target) is .Some(_) { state_type(declared.name) } else { object_type(declared.name) }
-        let methods = written.methods.clone()
-        for other in source.declared.traits {
-            // An `impl` may be in another namespace than the trait, and then has its whole name.
-            let is_same = full_name(other.namespace_name, other.name) == full_name(written.namespace_name, written.name) || full_name(other.namespace_name, other.name) == written.name
-            if other.target == "" && is_same { for name in other.methods { if !methods.contains(name) { methods.push(name.clone()) } } }
-        }
-        for name in methods {
-            let found = functions.get_cloned("${full_name(declared.namespace_name, owner)}.$name") ?? continue
-            let function = source.declared.functions[found]
-            plan.report(source.files[function.file], function.line, "`$owner` also has `$name` from the trait `${written.name}`. Blood would take this function for every `.$name(..)` without a word, also in the function itself, which then never ends. Rename one of the two.")
+        for name in source.methods_of_impl(written) {
+            let path = "${full_name(declared.namespace_name, owner)}.$name"
+            if functions.get_cloned(path) is .Some(found) {
+                let function = source.declared.functions[found]
+                plan.report(source.files[function.file], function.line, "`$owner` also has `$name` from the trait `${written.name}`. Blood would take this function for every `.$name(..)` without a word, also in the function itself, which then never ends. Rename one of the two.")
+            } else if written_ones.get_cloned(path) is .Some(reason) {
+                plan.report(source.files[written.file], written.line, "`$owner` already has a `.$name(..)`, which gdblood writes for $reason. Blood would take that one every time, and never `$name` of the trait `${written.name}`. Give the trait's method another name.")
+            }
         }
     }
+}
+
+/// The methods an `impl` gives its type: those written there, and those with a body in the trait.
+priv fn Source.methods_of_impl(source: Source, written: TraitDeclaration) -> Vec<str> {
+    let methods = written.methods.clone()
+    for other in source.declared.traits {
+        // An `impl` may be in another namespace than the trait, and then has its whole name.
+        let is_same = full_name(other.namespace_name, other.name) == full_name(written.namespace_name, written.name) || full_name(other.namespace_name, other.name) == written.name
+        if other.target == "" && is_same { for name in other.methods { if !methods.contains(name) { methods.push(name.clone()) } } }
+    }
+    methods
 }
 
 priv fn shared_name_text(class_name: str, name: str) -> str {

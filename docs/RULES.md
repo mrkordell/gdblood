@@ -17,7 +17,7 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   cannot see this. So Godot's log gets an error each time, which names the class, method and line.
   Every `gdblood` command also warns of the plainest cases before the game runs. The engine call still runs, but a call
   back into the object fails. Engine calls inside `read` are fine: it keeps the values it began with.
-- **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and
+- **At most 256 calls of `edit`, `edit_in_place` and `gdblood.edit` in one function.** With more, Blood says that `edit` "takes a block and
   reaches itself". Change several fields in one `edit`, or use a loop.
 - **Every field needs a default value**, because Godot creates objects without arguments. Only a field with
   `node: ".."` takes its value from the scene. The compiler tells you
@@ -69,10 +69,12 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 
 - **Write a trait for the states**: `impl Hittable for Barrel.State`. A method of a trait cannot call the engine or use
   the fields of an object, because Blood does not let it declare `needs`. A function of the class does that, such as
-  `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
+  `Barrel.hit`, and can have a marker. A method in an `impl` cannot. For one function that serves all the classes there is
+  `gdblood.HandleOf<S>`: see [Sharing behaviour between classes](GETTING_STARTED.md#sharing-behaviour-between-classes).
 - **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
   `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
-  without a word. In that function itself the call would never end. gdblood refuses such a pair.
+  without a word. In that function itself the call would never end. gdblood refuses such a pair, and also a trait for the
+  object whose method has the name of one that gdblood writes, such as `level` for the field `level`.
 - **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
   my_game.Barrel.State`. Otherwise Blood 0.0.25 says that the second `impl` is a duplicate definition.
 - **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
