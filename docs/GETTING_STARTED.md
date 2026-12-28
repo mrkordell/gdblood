@@ -264,8 +264,9 @@ pub fn TeamScreen.player_picked(me: gdblood.Instance<TeamScreen>, picked: Rating
   `gdblood.Instance.downcast<RatingsChart>(object)` finds the Blood object behind an engine object.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
-  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces. The other rules are in
-  [Rules and limits](RULES.md).
+  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
+  `gdblood.print` and `gdblood.str_to_var` count too, since both can run a script; `gdblood.lerp` and its like do not.
+  The other rules are in [Rules and limits](RULES.md).
 
 ## Reading and changing fields
 
@@ -386,6 +387,7 @@ pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEnt
 - **`.to<T>()` gives `.None`** for a missing key and for a value of another type, and converts nothing: numbers
   read from JSON are `f64`. `has_key` tells a missing key from a null.
 - **`.to<Map<str, i64>>()`** is `.None` if a single entry does not fit, so `?? Map.new()` drops the others too.
+  It is also `.None` if the same text is there as a `String` and as a `StringName` key.
 - **A container that contains itself**, or is nested over 100 deep, reads as null and logs an error. Blood values
   nested that deep are not passed to Godot either.
 - **An object that has been freed** reads as null: `.to<gdblood.Object>()` gives one that is not `is_alive()`.

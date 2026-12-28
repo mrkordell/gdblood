@@ -1504,18 +1504,23 @@ uint8_t gdblood_sys_object_is_alive(uint64_t object_id) {
     return gdblood_find_object(object_id) != NULL;
 }
 
+// The method or utility function at that address, or NULL.
+static const gdblood_method_t *gdblood_method_at(const void *method_bind) {
+    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
+    for (size_t i = 0; method_bind && methods && i < methods->capacity; ++i) {
+        const gdblood_method_t *method = atomic_load_explicit(&methods->slots[i], memory_order_acquire);
+        if (method && method->method_bind == method_bind) {
+            return method;
+        }
+    }
+    return NULL;
+}
+
 // `problem` completes a sentence that starts with "`Class.method`" or "`function`". The report
 // names the Blood method that made the call as its source.
 static void gdblood_report_refused_call(const void *method_bind, const char *problem) {
     char text[2 * GDBLOOD_MAX_NAME_BYTES + 96];
-    gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_acquire);
-    const gdblood_method_t *found = NULL;
-    for (size_t i = 0; method_bind && methods && i < methods->capacity && !found; ++i) {
-        const gdblood_method_t *method = atomic_load_explicit(&methods->slots[i], memory_order_acquire);
-        if (method && method->method_bind == method_bind) {
-            found = method;
-        }
-    }
+    const gdblood_method_t *found = gdblood_method_at(method_bind);
     if (found) {
         snprintf(text, sizeof(text), "`%.*s%s%.*s` %s", (int)found->class_len, found->names,
             found->class_len > 0 ? "." : "", (int)found->method_len, found->names + found->class_len, problem);
@@ -1745,11 +1750,27 @@ static uint8_t gdblood_may_run_script(const gdblood_variant_t *value) {
         type == GDEXTENSION_VARIANT_TYPE_DICTIONARY;
 }
 
+// Whether a utility function can run a script whatever it is given. What Godot prints goes to every `Logger` too,
+// and the others make objects.
+static uint8_t gdblood_always_may_run_script(const void *utility) {
+    static const char *const names[] = {"print", "push_", "str_to_var", "bytes_to_var_with_objects"};
+    const gdblood_method_t *function = gdblood_method_at(utility);
+    for (size_t i = 0; function && i < sizeof(names) / sizeof(names[0]); ++i) {
+        size_t len = strlen(names[i]);
+        // The first two stand for all functions that begin with them.
+        if ((i < 2 ? function->method_len >= len : function->method_len == len) &&
+            memcmp(function->names, names[i], len) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // Unlike a method, a utility function may be called inside `edit`, unless a script can run in it.
 static void gdblood_call_utility(
     void *utility, const GDExtensionConstTypePtr *args, int64_t arg_count, uint8_t may_run_script, void *ret) {
-    if (may_run_script) {
-        gdblood_check_state_released();
+    if (g_held_count > g_held_base && (may_run_script || gdblood_always_may_run_script(utility))) {
+        gdblood_report_engine_call_in_closure();
     }
     ((GDExtensionPtrUtilityFunction)utility)(ret, args, (int)arg_count);
 }

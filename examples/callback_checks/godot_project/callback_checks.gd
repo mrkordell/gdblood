@@ -419,6 +419,8 @@ func _check_containers() -> void:
 	_expect(node.as_map({"a": 1, 2: 2}) == "no map", "a number among the keys gave " + node.as_map({"a": 1, 2: 2}))
 	_expect(node.same_key_twice() == "no map", "the same key twice gave " + node.same_key_twice())
 	_expect_errors([], "dictionaries as maps")
+	node.print_inside_edit()
+	_expect_errors(["engine call inside `edit`", "engine call inside `edit`"], "printing inside edit")
 	holder.free()
 	node.free()
 
