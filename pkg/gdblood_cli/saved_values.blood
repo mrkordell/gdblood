@@ -75,6 +75,12 @@ pub fn Source.doubt_about(source: Source, class: TypeDeclaration, functions: Vec
     ""
 }
 
+/// Whether a script, or a scene with a script in it, may take a value of any name.
+pub fn takes_any_name(text: str) -> bool {
+    for hook in ["func _set(", "func _get_property_list(", "bool _Set(", " _GetPropertyList("] { if text.contains(hook) { return true } }
+    false
+}
+
 /// Whether a script, or a scene with a script in it, declares a variable of this name that a scene can save.
 pub fn declares_variable(path: str, text: str, name: str) -> bool {
     let is_csharp = path.ends_with(".cs")
@@ -105,7 +111,9 @@ priv fn Source.kind_of_type(source: Source, namespace_name: str, type_text: str,
     if type_text.starts_with("gdblood.") { return value_kind(type_text["gdblood.".len()..type_text.len()]) }
     let declared = source.declared.types[source.find_type(namespace_name, type_text) ?? return .None]
     if declared.is_alias { return if declared.mentions.is_empty() { .None } else { source.kind_of_type(declared.namespace_name, declared.mentions[0], depth + 1) } }
-    if declared.is_struct { .None } else { .Some(.Number) }
+    // An enum that converts itself may be saved as anything.
+    let is_number = !declared.is_struct && declared.derives.any({ derived => derived == "gdblood.GodotType" })
+    if is_number { .Some(.Number) } else { .None }
 }
 
 /// A value that has no place.
@@ -120,7 +128,7 @@ pub struct LostValue {
 }
 
 /// The values in a file that their objects have no known place for. `gone` has the fields, as `Hero.health`, that are
-/// known to have been there. Their values are surely lost, whatever else may take a value.
+/// known to have been there. Such a name is no property of Godot's, however it looks.
 pub fn lost_values(text: str, objects: Vec<SavedObject>, classes: Map<str, ClassOffer>, gone: Set<str>) -> Vec<LostValue> {
     let headers: Map<u64, SavedObject> = Map.new()
     for object in objects { if classes.contains(object.class_name) { headers.insert(object.line, object.clone()) } }
@@ -148,7 +156,7 @@ pub fn lost_values(text: str, objects: Vec<SavedObject>, classes: Map<str, Class
             let class = classes.get_cloned(object.class_name) ?? continue
             if name == "script" {
                 here = .Some(SavedObject { line: object.line, class_name: object.class_name.clone(), may_have_script: true })
-                for i in 0..unknown.len() { if unknown[i].doubt == "" && !gone.contains("${unknown[i].class_name}.${unknown[i].field}") { unknown[i].doubt = SCRIPT_DOUBT.clone() } }
+                for i in 0..unknown.len() { if unknown[i].doubt == "" { unknown[i].doubt = SCRIPT_DOUBT.clone() } }
             }
             let value = LostValue { line: number, class_name: object.class_name.clone(), field: name.clone() }
             if class.saved_named(name) is .Some(field) {
@@ -158,7 +166,7 @@ pub fn lost_values(text: str, objects: Vec<SavedObject>, classes: Map<str, Class
                 }
             } else if !class.engine_names.contains(name) {
                 let is_known = gone.contains("${object.class_name}.$name")
-                if !is_known { value.doubt = if class.doubt == "" && object.may_have_script { SCRIPT_DOUBT.clone() } else { class.doubt.clone() } }
+                value.doubt = if class.doubt == "" && object.may_have_script { SCRIPT_DOUBT.clone() } else { class.doubt.clone() }
                 // Names such as `theme_override_colors/font_color` and `_edit_lock_` are the engine's.
                 if is_known || (after_word(name, 0) == name.len() && !name.starts_with("_") && class.engine_class != "") { unknown.push(value) }
             }

@@ -156,8 +156,14 @@ priv fn GameWorkspace.find_uses(workspace: GameWorkspace, project: str, classes:
         }
         // By name, the place in `found`: one problem for each field of a file is enough.
         let named: Map<str, u64> = Map.new()
-        for value in lost_values(text, scenes.objects_in(path, text), classes, gone_names) {
+        for lost in lost_values(text, scenes.objects_in(path, text), classes, gone_names) {
+            let value = lost.clone()
             let name = "${value.class_name}.${value.field}"
+            if value.doubt == SCRIPT_DOUBT {
+                let scripts = workspace.find_scripts_for(project, value.field)?
+                if scripts is .Declare { continue }
+                if scripts is .Lack && gone_names.contains(name) { value.doubt = "" }
+            }
             if value.type_text == "" { used.insert(name.clone()) }
             if named.get_cloned(name) is .Some(at) {
                 found[at].lines.push(value.line)
@@ -178,7 +184,6 @@ priv fn GameWorkspace.find_uses(workspace: GameWorkspace, project: str, classes:
                     let or_delete = if old.new_name == "" { ". If you do not need the value, delete the line" } else { "" }
                     problem.fix = "${old.cure()} before you open the file: the next save there drops the value$or_delete"
                 } else {
-                    if value.doubt == SCRIPT_DOUBT && (declares_variable(path, text, value.field) || workspace.has_script_with(project, value.field)?) { continue }
                     problem.kind = "note"
                     problem.message.push("${if meant.is_empty() { "." } else { "" }} This is not certain, because ${value.doubt}")
                     problem.fix = "if it was a field of yours, run `${old.rename_command()}`"
@@ -193,10 +198,24 @@ priv fn GameWorkspace.find_uses(workspace: GameWorkspace, project: str, classes:
     kept
 }
 
-/// Whether any script of the project declares the variable. Which script an object has may be up to another scene.
-priv fn GameWorkspace.has_script_with(workspace: GameWorkspace, project: str, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
-    for path in workspace.project_files(project, [".gd", ".cs"])? { if declares_variable(path, read_file(std.path.join(workspace.root, path))?, name) { return true } }
-    false
+/// What the scripts of a project say about a value that the class has no field for.
+@derive(Copy)
+priv enum ScriptAnswer {
+    Declare
+    /// One has a function that takes a value of any name.
+    MayTake
+    Lack
+}
+
+/// Asks all scripts, with those inside scenes. Which one an object has may be up to another scene.
+priv fn GameWorkspace.find_scripts_for(workspace: GameWorkspace, project: str, name: str) -> ScriptAnswer needs { std.sys.Fs } fails { Stopped } {
+    let answer = ScriptAnswer.Lack
+    for path in workspace.project_files(project, [".gd", ".cs", ".tscn", ".tres"])? {
+        let text = read_file(std.path.join(workspace.root, path))?
+        if declares_variable(path, text, name) { return .Declare }
+        if takes_any_name(text) { answer = .MayTake }
+    }
+    answer
 }
 
 priv fn KnownName.cure(old: KnownName) -> str { "${if old.new_name == "" { "if you renamed it" } else { "if it is `${old.new_name}` now" }}, run `${old.rename_command()}`" }

@@ -611,7 +611,9 @@ priv fn follows_from(problem: Problem, earlier: Vec<Problem>) -> bool {
     let says = problem.message
     if says.starts_with("Failed to load") || says.starts_with("Failed loading") || says.starts_with("Error loading") { return true }
     if says.starts_with("Node ") && says.contains(" of type ") { return true }
-    causes[0].message.contains("does not exist") && says.contains("nonexistent signal")
+    let has_unknown_class = causes.any({ found => found.kind == "class_gone" || found.message.contains("Cannot get class") })
+    // Godot puts a plain `Node` in its place.
+    has_unknown_class && ((says.contains("Object of type 'Node'") && says.contains("nonexistent signal")) || says.contains("callable is not valid: 'Node::"))
 }
 
 pub fn describe_crash(output: std.sys.Output) -> Problem {

@@ -27,6 +27,8 @@ pub struct Bindings {
     priv enums: EngineEnums = EngineEnums {}
     /// The properties, signals and methods of each engine class, without those it inherits.
     priv member_names: Map<str, Set<str>> = Map.new()
+    /// Names that the class takes and lists nowhere, by class: `frames` of `AnimatedSprite2D`, which was its name in Godot 3.
+    priv unlisted_names: Map<str, Set<str>> = Map.new()
     /// The classes whose objects also have properties that Godot lists nowhere, without a slash in the name. Only some of those are in `member_names`.
     priv making_up: Set<str> = Set.new()
     /// Godot's other names for types, such as `Color` and `Key`.
@@ -60,6 +62,10 @@ pub fn Bindings.parse(text: str) -> Bindings {
             let names: Set<str> = Set.new()
             for name in columns[1].split(" ") { names.insert(name.clone()) }
             list.member_names.insert(class_name.clone(), names)
+        } else if columns[0] == "takes" && columns.len() == 2 {
+            let names: Set<str> = Set.new()
+            for name in columns[1].split(" ") { names.insert(name.clone()) }
+            list.unlisted_names.insert(class_name.clone(), names)
         } else if columns[0] == "makes_up" {
             list.making_up.insert(class_name.clone())
         } else if columns[0] == "type" && columns.len() == 2 {
@@ -117,12 +123,14 @@ pub fn Bindings.maker_of_properties(list: Bindings, class_name: str) -> Option<s
     .None
 }
 
-/// The names of all properties, signals and methods of the class, as far as they are known.
+/// The names of all properties, signals and methods of the class, as far as they are known, and every other name that it
+/// takes a value for.
 pub fn Bindings.names_of(list: Bindings, class_name: str) -> Set<str> {
     let all: Set<str> = Set.new()
     let current = class_name.clone()
     while current != "" {
         if list.member_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
+        if list.unlisted_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
         current = list.parents.lookup(current) ?? ""
     }
     all

@@ -113,6 +113,18 @@ test "two games may each have a class of the same name" {
     assert race.parents.lookup("Player") == .Some("Node2D") && race.making.lookup("Player") == .Some(.Early)
 }
 
+test "a scene that code may put in later hides no missing node" {
+    let later = "$MAIN\n[node name=\"Later\" parent=\"Screen\" instance_placeholder=\"res://gone.tscn\"]\n"
+    assert faults("Screen", "Panel/Baar", "ProgressBar", later).contains("only `Bar`")
+    assert faults("Screen", "Later/Bar", "ProgressBar", later) == ""
+    assert faults("Screen", "Panel/Baar", "ProgressBar", later, .Never, false, true) == ""
+}
+
+test "a unique name that no node has is found" {
+    assert faults("Screen", "%Bar", "ProgressBar") == ""
+    assert faults("Screen", "%Baar", "ProgressBar").contains("no node has the unique name `%Baar`")
+}
+
 test "a call for a node is compared with the scenes, unless code may add nodes at any time" {
     let missing = faults("Screen", "Panel/Baar", "ProgressBar", MAIN, .Never, false, true)
     assert missing.contains("`Panel` has no `Baar`, only `Bar`") && !missing.contains("_ready")

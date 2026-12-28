@@ -13,6 +13,12 @@ var limit: RefCounted
 var watch: RefCounted
 # Godot has said that something does not open, which may be the script of a node.
 var is_broken := false
+# The connections of scenes that Godot could not make, and the methods that this script has reported about them. Godot
+# says it again for each scene that has an instance of the one with the mistake, and names no line.
+var unmade_connections: Array[Dictionary] = []
+var missing_methods := {}
+# This script gives an object a value to see if it takes it, and what Godot says to that is no news.
+var is_asking := false
 # The author's Blood classes, each with its function that takes properties of any name, if it has one: "Moth Walker/_set".
 # Of a class of another extension, nobody here knows.
 var blood_classes := OS.get_environment("GDBLOOD_CLASSES").split(" ")
@@ -54,6 +60,9 @@ func _process(_delta: float) -> bool:
 func _finalize() -> void:
 	# What Godot says from here on is about closing, not about the game.
 	during = "end"
+	for error in unmade_connections:
+		if not missing_methods.has(missing_method_in(error)):
+			write(error)
 	write({"done": true, "scenes": opened_scenes, "main_scene": ProjectSettings.get_setting("application/run/main_scene", ""), "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
 	OS.remove_logger(catcher)
 	watch.stop()
@@ -67,10 +76,22 @@ func write(line: Dictionary) -> void:
 
 
 func tell(error: Dictionary) -> void:
-	if during != "end":
-		is_broken = is_broken or error.kind in ["error", "script"]
-		error.during = during
+	if during == "end" or is_asking:
+		return
+	is_broken = is_broken or error.kind in ["error", "script"]
+	error.during = during
+	if missing_method_in(error) and not error.scripts and not error.blood:
+		lock.lock()
+		unmade_connections.append(error)
+		lock.unlock()
+	else:
 		write(error)
+
+
+# `hit` in "Cannot connect to 'timeout': the provided callable is not valid: 'Hero::hit'.", or nothing.
+func missing_method_in(error: Dictionary) -> String:
+	var parts: PackedStringArray = error.message.split("callable is not valid: '")
+	return parts[1].get_slice("::", 1).get_slice("'", 0) if parts.size() == 2 else ""
 
 
 # What this script found itself.
@@ -108,12 +129,17 @@ func check_connections(path: String, state: SceneState, made: Node) -> void:
 	for i in state.get_connection_count():
 		var from := made.get_node_or_null(state.get_connection_source(i))
 		var to := made.get_node_or_null(state.get_connection_target(i))
-		if not from or not to:
+		if not from or not to or is_stand_in(state, from, made) or is_stand_in(state, to, made):
 			continue
 		var method := str(state.get_connection_method(i))
 		var signal_name := str(state.get_connection_signal(i))
 		if not to.has_method(method):
-			tell_connection(path, "the signal `%s` is connected to `%s.%s`, and %s has no such method" % [signal_name, to.name, method, to.name], signal_name, method)
+			var best := ""
+			for described in to.get_method_list():
+				if method.similarity(described.name) > maxf(0.5, method.similarity(best)):
+					best = described.name
+			missing_methods[method] = true
+			tell_connection(path, "the signal `%s` is connected to `%s.%s`, and %s has no such method%s" % [signal_name, to.name, method, to.name, ". Did you mean `%s`?" % best if best else ""], signal_name, method)
 			continue
 		var gives := -1
 		for described in from.get_signal_list():
@@ -128,13 +154,25 @@ func check_connections(path: String, state: SceneState, made: Node) -> void:
 			break
 
 
+# Whether Godot made this node in place of one whose class it does not know. That was reported, and the rest follows.
+func is_stand_in(state: SceneState, node: Node, made: Node) -> bool:
+	for i in state.get_node_count():
+		if made.get_node_or_null(state.get_node_path(i)) != node:
+			continue
+		if state.get_node_type(i):
+			return not ClassDB.class_exists(state.get_node_type(i))
+		var inner := state.get_node_instance(i)
+		if inner:
+			return is_stand_in(inner.get_state(), node, node)
+	return is_broken and node.get_class() == "Node" and not node.get_script()
+
+
 # Nor about a value for a property that the node does not have, or that cannot hold it. The next save drops the value.
 # Where code may take the value all the same, that is a note, which says why it is not certain.
 func check_properties(path: String, state: SceneState, made: Node) -> void:
 	for i in state.get_node_count():
 		var node := made.get_node_or_null(state.get_node_path(i))
-		# Godot has complained about a class that it does not know.
-		if not node or node.is_class("MissingNode"):
+		if not node or node.is_class("MissingNode") or is_stand_in(state, node, made):
 			continue
 		for p in state.get_node_property_count(i):
 			var property := str(state.get_node_property_name(i, p))
@@ -150,11 +188,27 @@ func check_properties(path: String, state: SceneState, made: Node) -> void:
 				message = "%s has no property `%s`, so Godot leaves its value out%s" % [node.name, property, ". Did you mean `%s`?" % best if best else ""]
 			elif group_of(typeof(wanted)) != group_of(typeof(node.get(property))) and wanted != null and node.get(property) != null:
 				message = "`%s` of %s is a %s, and the scene gives it a %s" % [property, node.name, type_string(typeof(node.get(property))), type_string(typeof(wanted))]
+			# It takes names that it lists nowhere, as those of Godot 3.
+			if message and will_take(node, property, wanted):
+				continue
 			if message:
 				var reason := why_unsure(node)
 				if reason:
 					message += "%s This is not certain, because %s" % ["" if message.ends_with("?") else ".", reason]
 				tell_property(path, state, i, property, "note" if reason else "property", message)
+
+
+func will_take(object: Object, property: String, value: Variant) -> bool:
+	is_asking = true
+	# A refusal ends the called function with an error, and then it gives nothing.
+	var is_taken: bool = takes(object, property, value) == true
+	is_asking = false
+	return is_taken
+
+
+static func takes(object: Object, property: StringName, value: Variant) -> bool:
+	object[property] = value
+	return true
 
 
 # Why the node may take values that it does not show, or nothing if it cannot.
