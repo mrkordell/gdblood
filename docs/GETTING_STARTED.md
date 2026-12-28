@@ -188,6 +188,9 @@ pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs
 Compare with `was`, the state shown last. `changed` also runs at the start, where `was` is empty and nobody has clicked, and
 after a change to any other field. A label can be set again without harm, but whoever hears `Counted` would count too often.
 
+When Godot's call into Blood returns, everything that it changed is shown, in other objects too. Until then `b.put(..)` in your
+`changed`, or in any other Blood function, has given `b` its new state, while its label is still the old one.
+
 The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
 the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/Main.svg` in the
 Godot project becomes the icon of that class. The editor reads both when it opens, and again when it reloads the library.

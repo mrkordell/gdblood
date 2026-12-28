@@ -17,7 +17,7 @@ pub struct ScoreBoard.State {
     @gdblood.Class(export) pub bonus: i64 = 0
     @gdblood.Class(export) pub weather: Weather = .Sunny
     /// What `changed` does besides: "trap", "free", "circle", "property", "note", "itself", "settle", "settle late",
-    /// "slow", "emit", "mutual", "pass on" or "call on".
+    /// "slow", "emit", "mutual", "pass on", "call on" or "row".
     pub trouble: str = ""
     pub frames: i64 = 0
     pub other: ScoreBoard = ScoreBoard.none()
@@ -174,6 +174,11 @@ pub fn ScoreBoard.changed(me: ScoreBoard, s: ScoreBoard.State) needs { gdblood.G
         "itself" => me.set_score(s.score + 1)
         "mutual" => s.other.set_score(s.score + 1)
         "pass on" => if !s.other.is_null() { s.other.set_score(s.score) }
+        "row" => {
+            let row = ScoreBoard.new()
+            node.add_child(row)
+            row.node().as_object().call("follow", [.Int(8)]).release()
+        }
         "call on" => if !s.other.is_null() { s.other.node().as_object().call("follow", [.Int(s.score)]).release() }
         "emit" => me.emit(ScoreBoard.Shown { score: s.score })
         _ => {}

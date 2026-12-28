@@ -139,7 +139,7 @@ func _check_all() -> void:
 	await process_frame
 	_expect_no_error("the frames after a circle")
 	var rounds := _log_of(board).split(";", false)
-	_expect(rounds.size() in [16, 24, 32, 40, 48] and Array(rounds) == range(18, 18 + rounds.size()).map(str), "after a circle it showed %s" % [rounds])
+	_expect(rounds.size() >= 16 and rounds.size() <= 64 and rounds.size() % 8 == 0 and Array(rounds) == range(18, 18 + rounds.size()).map(str), "after a circle it showed %s" % [rounds])
 	await _settle(board)
 	board.add(-board.total())
 	_log_of(board)
@@ -194,7 +194,7 @@ func _check_all() -> void:
 	board.end_trouble()
 	_log_of(board)
 
-	# Another object, or another thread, that changes this one: the next frame finds it.
+	# Another object that changes this one: it is shown before the call returns. After another thread it takes a frame.
 	var other := ScoreBoard.new()
 	root.add_child(other)
 	_log_of(other)
@@ -202,9 +202,7 @@ func _check_all() -> void:
 	_log_of(board)
 	board.change_other(77)
 	_expect_shown(board, "", "after a change of another object")
-	for i in 3:
-		await process_frame
-	_expect_shown(other, "77;", "by the next frame")
+	_expect_shown(other, "77;", "when another object changed it")
 	var threads: Array[Thread] = []
 	for i in 4:
 		var thread := Thread.new()
@@ -281,6 +279,7 @@ func _check_all() -> void:
 	for each in chain:
 		each.free()
 	await _check_long_chains(board)
+	await _check_drawing()
 
 	# Freed by its own `changed`, and freed while the list of changed objects waits.
 	other.begin_trouble("free")
@@ -380,7 +379,58 @@ func _check_long_chains(board: ScoreBoard) -> void:
 	_log_of(board)
 
 
-# One that ran eight times is shown again after the frame.
+# No frame shows one object before a call and another after it.
+func _check_drawing() -> void:
+	var first := ScoreBoard.new()
+	var second := ScoreBoard.new()
+	root.add_child(first)
+	root.add_child(second)
+	first.join(second)
+	first.begin_trouble("pass on")
+	var label: Label = second.get_child(0)
+	var drawn := [label.text, 0]
+	label.draw.connect(func() -> void: drawn[0] = label.text)
+	var look := func() -> void:
+		drawn[1] += 1
+		for each: ScoreBoard in [first, second]:
+			var text: String = each.get_child(0).text
+			_expect(text.ends_with("%d;" % each.total()), "a frame was drawn with \"%s\" for %d" % [text, each.total()])
+		_expect(drawn[0] == label.text, "the label with \"%s\" was drawn as \"%s\"" % [label.text, drawn[0]])
+	await process_frame
+	RenderingServer.frame_pre_draw.connect(look)
+	# Without a display Godot draws nothing. Timers come last in a frame, and what they defer is called just before it draws.
+	var look_last := func() -> void:
+		create_timer(0).timeout.connect(func() -> void: look.call_deferred())
+	for i in 5:
+		look_last.call()
+		first.add(1)
+		_expect(second.total() == first.total() and label.text.ends_with("%d;" % first.total()), "a neighbour was shown after the call")
+		await process_frame
+	for i in 5:
+		var thread := Thread.new()
+		thread.start(func() -> void: second.add(10))
+		thread.wait_to_finish()
+		look_last.call()
+		await process_frame
+	first.begin_trouble("row")
+	var row: Node = first.get_child(-1)
+	_expect(row is ScoreBoard and row.get_child(0).text == "0;8;", "a new row showed " + row.get_child(0).text)
+	await process_frame
+	RenderingServer.frame_pre_draw.disconnect(look)
+	_expect(drawn[1] >= 10, "only %d frames were looked at" % drawn[1])
+
+	# A call that puts an endless one right is shown at once.
+	first.begin_trouble("")
+	second.begin_trouble("circle")
+	_expect_error("`changed` ran 8 times", "the last circle")
+	second.end_trouble()
+	_expect(label.text.ends_with("%d;" % second.total()), "a call that put it right was not shown at once")
+	first.free()
+	second.free()
+	_expect_no_error("drawing")
+
+
+# Nothing is left for a later frame.
 func _settle(board: ScoreBoard) -> void:
 	board.end_trouble()
 	await process_frame

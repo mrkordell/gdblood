@@ -24,7 +24,8 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   `_ready`: `changed` first runs after its first call, or in the next frame.
 - **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
   only a node in the tree has, such as `get_tree()`, a tween or the focus.
-- **When another object or another thread changes the state**, `changed` runs in the same or the next frame.
+- **When another object changes the state**, `changed` runs before the outermost call returns to Godot. When another thread does, it
+  runs before the next frame is drawn, or the one after if the thread keeps changing it.
 - **Only the object's own fields count.** If a field holds a `Resource` or another object, a change inside that one is not a change
   of yours. Connect its signal, such as `changed` of a `Resource`, to a `@handler` that shows it.
 - **A function that changes the state still sees the old screen**, until it has ended. To do something with what `changed` will make,
@@ -41,10 +42,11 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **In `_process` it is the same**: at most once after each frame's call, and only if that changed something. A counter that grows
   in every frame is a change. Compare with `was`, below, if showing costs much.
 - **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
-  times in a row gdblood logs an error, which names the function that keeps changing the object, and goes on after the next frame
-  or call. Two objects whose `changed` change each other get an error too. A long chain, in which each changes the next, is fine.
-- **Another object that `changed` changes** is shown right after this frame's calls, not inside your `changed`. Only a node that you
-  add is shown at once.
+  times in a row gdblood logs an error, which names the function that keeps changing the object, and goes on before the next
+  frame is drawn, or at the next call. Two objects whose `changed` change each other get an error too. A long chain, in which each changes the next, is fine.
+- **Another object that you change** has its new state at once, and its new label when Godot's call into Blood returns. So in a Blood
+  function, `b.put(..)` followed by a look at `b`'s label finds the old text. In GDScript, `b.put(..)` is such a call, and the
+  label is new right after it, except in what a `changed` calls: there it is new when that `changed` is done.
 - **After a mistake in `changed`** the change stays, and `changed` runs again after the next one.
 - **Showing only what differs.** With a third parameter `changed` also gets the state it last showed to its end:
   ```blood
