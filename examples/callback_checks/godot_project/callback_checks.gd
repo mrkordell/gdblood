@@ -577,9 +577,11 @@ func _check_traps() -> void:
 	_expect(node.bump() == 2 and other.bump() == 1, "a trap in nested edits left wrong values")
 	_expect(node.edit_around(other) == 4 and node.bump() == 5 and other.bump() == 2, "an inner trap ended the outer edit")
 	_expect_errors(["engine call inside `edit`", "keeps the values from before it"], "a trap in another object's method")
+	_expect(node.leave_edits_early(other) == 603 and node.bump() == 7 and other.bump() == 4, "a return in an edit")
+	_expect_errors([], "a return in an edit")
 	var bumper := Bumper.new()
 	bumper.target = node
-	_expect(node.poke_in_read(bumper) and node.bump() == 7, "an engine call inside read")
+	_expect(node.poke_in_read(bumper) and node.bump() == 9, "an engine call inside read")
 	_expect_errors([], "an engine call inside read")
 	bumper.free()
 	other.free()

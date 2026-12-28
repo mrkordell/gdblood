@@ -142,6 +142,20 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   and a trap skips cleanup. A class whose fields cannot hold an object skips this.
 - C counts live objects and warns at unload if any were never freed.
 
+### Functions that take a closure
+
+`me.edit() { .. }` is written into the caller: `edit` and `edit_in_place` are `@inline(always)` and call the closure
+themselves, between `begin_edit` and `end_edit`. This is for the author's builds. After a small change Blood 0.0.25 usually
+keeps its plan of what the library needs. But a closure counts as new when it, or something before it in the same function, changes, and so
+does every function made for it. Then Blood reads the whole program again. With 300 classes, one changed line in an `edit` took
+3.6 GB, and 1.6 GB with this.
+
+So a function of gdblood that takes a closure from the author is `@inline(always)`, calls the closure directly, and leaves
+the rest to functions that do not get it. Handing the closure on brings the cost back, even to another inlined
+function. That is why `read` and `Frozen.read` still have it: only `Shared.with` can look into a `Shared`, and it wants a
+closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
+that runs may read the same object.
+
 ### Nodes of the scene
 
 A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.

@@ -64,6 +64,9 @@ priv fn Source.has_function(source: Source, namespace_name: str, owner: str, nam
 }
 
 /// The type for the objects of a class, and what each object has whatever its fields are.
+///
+/// `edit` calls its closure itself and is always inlined, which keeps builds small. ARCHITECTURE.md says why, in
+/// "Functions that take a closure".
 pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: GeneratedFile) {
     let declared = source.declared.types[class.class]
     let name = declared.name.clone()
@@ -92,13 +95,21 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
 
         /// Changes the state. Call the engine and emit signals after the closure, not in it: Godot may call this object
         /// back. If the closure traps, the object keeps the values it had.
+        @inline(always)
         pub fn $name.edit<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
-            gdblood.edit_state<$state, R>(me.place, body)
+            let (state, found) = gdblood.begin_edit<$state>(me.place, false)
+            let result = body(mut state)
+            gdblood.end_edit<$state>(me.place, move state, found)
+            result
         }
 
         /// `edit` without a copy, for a large state. If the closure traps, the object goes back to its defaults.
+        @inline(always)
         pub fn $name.edit_in_place<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
-            gdblood.edit_state_in_place<$state, R>(me.place, body)
+            let (state, found) = gdblood.begin_edit<$state>(me.place, true)
+            let result = body(mut state)
+            gdblood.end_edit<$state>(me.place, move state, found)
+            result
         }
 
         /// Emits `signal` from the object. Every handler has run when this returns.

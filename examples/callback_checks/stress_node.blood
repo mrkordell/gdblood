@@ -84,6 +84,26 @@ pub fn StressNode.edit_around(me: StressNode, other: gdblood.Object) -> i64 need
     }
 }
 
+/// A `return` in a closure leaves only the closure, so both edits end as usual.
+///
+/// @method
+pub fn StressNode.leave_edits_early(me: StressNode, object: gdblood.Object) -> i64 needs { gdblood.Godot } {
+    let other = StressNode.downcast(object) ?? me
+    let inner = me.edit() { mut s =>
+        s.ticks += 1
+        let got = other.edit_in_place() { mut o =>
+            o.ticks += 1
+            if o.ticks > 0 { return o.ticks }
+            o.ticks += 100
+            -1
+        }
+        if got > 0 { return got }
+        s.ticks += 100
+        -1
+    }
+    me.ticks() * 100 + inner
+}
+
 /// `read` sees the state as it was when it began, whatever the engine calls do to it.
 ///
 /// @method

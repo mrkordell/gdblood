@@ -92,28 +92,21 @@ pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me:
     result
 }
 
-/// `me.edit()`: changes the state. Resources it now holds are kept alive, and those it no longer holds are
-/// let go.
+/// The first half of `me.edit()` and `me.edit_in_place()`: the state for the closure to work on, and whether it is the
+/// object's. For a freed object it is a blank one.
 ///
-/// `body` works on a copy. If it traps, the object keeps the values it had before. The copy costs
-/// next to nothing for numbers and handles, and time for long lists of strings or structs; see
-/// `edit_state_in_place`.
-pub fn edit_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |mut T| -> R) -> R needs { Godot } {
-    let key = Class.box_key<T>()
-    let (state, found) = take_state<T>(me, key, false)
-    let result = body(mut state)
-    if found { return_state<T>(me, key, move state) }
-    result
+/// `edit` works on a copy, so the object keeps its values if the closure traps. The copy costs next to nothing for
+/// numbers and handles, and time for long lists of strings or structs. With `in_place` there is no copy, for a large
+/// state that changes many times a frame. After a trap the object then has its default values, because the old ones are gone.
+///
+/// Generated code calls the closure between the two halves. See "Functions that take a closure" in ARCHITECTURE.md.
+pub fn begin_edit<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, in_place: bool) -> (T, bool) needs { Godot } {
+    take_state<T>(me, Class.box_key<T>(), in_place)
 }
 
-/// `me.edit_in_place()`: `edit` without the copy, for a large state that changes many times a frame. If
-/// `body` traps, the object goes back to its default values, because the old ones are gone.
-pub fn edit_state_in_place<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |mut T| -> R) -> R needs { Godot } {
-    let key = Class.box_key<T>()
-    let (state, found) = take_state<T>(me, key, true)
-    let result = body(mut state)
-    if found { return_state<T>(me, key, move state) }
-    result
+/// The second half. Resources the state now holds are kept alive, and those it no longer holds are let go.
+pub fn end_edit<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: T, found: bool) needs { Godot } {
+    if found { return_state<T>(me, Class.box_key<T>(), move state) }
 }
 
 /// The key of the box of a class. Called by derived and generated code.
