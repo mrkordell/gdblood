@@ -234,9 +234,13 @@ destructors, and drops nothing that a stack still holds.
 
 ### What `needs` on traits would give
 
-With `fn die(me: Self) needs { gdblood.Godot }` in a trait, the two function parameters in
-`hit(me, me.node(), power, Barrel.weaken, Barrel.burst)` would go, and a class would say once how it weakens and how it
-dies. A derive could list a class's methods without the export having to name each one.
+A trait for the states says how a hit changes a `Barrel`, but not how a broken one leaves the scene. That is in each class's
+own `hit`, which repeats the order of the steps: `edit`, `flash`, and then its own end. With
+`fn end(me: Self) needs { gdblood.Godot }` in a trait for the objects, that would be written once for all of them. A derive could
+also list a class's methods without the export having to name each one.
+
+It would not give a list of different things that can be hit. For that, Blood would need values of different types behind
+one trait.
 
 ### The `gdblood` command
 

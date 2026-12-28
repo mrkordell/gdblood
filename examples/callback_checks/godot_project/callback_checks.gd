@@ -175,6 +175,16 @@ func _check_shared_behaviour() -> void:
 	_expect(gate.modulate.g == 0.5 and gate.name == "OpenGate", "a gate opens")
 	gate.free()
 
+	var bomb := Bomb.new()
+	var near: Array[Node2D] = [Barrel.new(), Gate.new(), Barrel.new()]
+	_expect(near.all(bomb.touch) and not bomb.touch(bomb), "a bomb finds what can be hit")
+	near[2].free()
+	bomb.explode(50)
+	_expect(near[0].is_queued_for_deletion() and near[1].name == "OpenGate", "a bomb hits different things")
+	_expect_errors([], "a bomb leaves out what was freed")
+	near[1].free()
+	bomb.free()
+
 
 func _wait_until(condition: Callable) -> bool:
 	var end := Time.get_ticks_msec() + 60000

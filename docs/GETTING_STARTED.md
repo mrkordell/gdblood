@@ -639,28 +639,65 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-Write one function that does the work. What differs between the classes goes to it as functions:
+Write a trait for the states. It has no engine in it, so you can test it without Godot. A function of the class uses it
+and does what needs the engine:
 
 ```blood
-pub fn hit<T>(target: T, body: gdblood.Node2D, power: i64, weaken: (T, i64) -> i64, end: T -> ()) needs { gdblood.Godot } {
-    let left = weaken(target, power)
-    body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
-    if left <= 0 { end(target) }
+pub trait Hittable {
+    fn weaken(mut s: Self, power: i64)
+    fn is_broken(s: Self) -> bool
+}
+
+impl Hittable for Barrel.State {
+    fn weaken(mut s: Barrel.State, power: i64) { s.strength -= power }
+    fn is_broken(s: Barrel.State) -> bool { s.strength <= 0 }
 }
 
 /// @method
-pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } { hit(me, me.node(), power, Barrel.weaken, Barrel.burst) }
+pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } {
+    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
+    flash(me.node())                        // a function for any gdblood.Node2D
+    if broken { me.node().queue_free() }
+}
 
-pub fn Barrel.weaken(me: Barrel, power: i64) -> i64 needs { gdblood.Godot } {
-    me.add_strength(-power)
-    me.strength()
+test "a barrel breaks" {
+    let barrel = Barrel.State.blank()
+    barrel.weaken(2)
+    assert barrel.is_broken()
 }
 ```
 
-A trait is no help here: its methods cannot have `needs`, which calls of the engine and the fields of an object take. It
-can be for the states, as in `impl Breakable for Barrel.State`, for what needs only the fields.
-[`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child
-node with a class of its own, such as `Health`, is simpler.
+A method of a trait cannot use the engine, nor the fields of an object.
+[Rules and limits](RULES.md#traits) says what else to know.
+
+**A list of different things that can be hit** is a list of an enum. Blood has none for "whatever is `Hittable`":
+
+```blood
+@derive(Copy)
+pub enum Target {
+    Barrel(Barrel)
+    Gate(Gate)
+}
+
+pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
+    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
+    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
+    .None
+}
+
+pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    match target {
+        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
+        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
+    }
+}
+```
+
+For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothing checks before the game runs:
+`if object.has_method("hit") { object.call("hit", [.Int(power)]).release() }`.
+
+[`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child node with a class
+of its own, such as `Health`, is simpler.
 
 ## Arrays and dictionaries
 

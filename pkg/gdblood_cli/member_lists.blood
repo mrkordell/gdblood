@@ -108,6 +108,15 @@ pub struct GeneratedPlan {
     pub problems: Vec<Problem> = []
     /// To compare with the scenes, which are read later.
     pub scene_classes: SceneClasses = SceneClasses {}
+    /// Where the author's traits and `impl`s are, to explain Blood's errors in them.
+    pub traits: Vec<TraitPlace> = []
+}
+
+pub struct TraitPlace {
+    pub path: str
+    pub line: u64
+    pub last_line: u64
+    pub name: str
 }
 
 /// Whether the files of `package` would be wrong.
@@ -179,6 +188,9 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings }
 
     let plan = GeneratedPlan {}
+    for written in source.declared.traits {
+        plan.traits.push(TraitPlace { path: source.files[written.file].path.clone(), line: written.line, last_line: written.last_line, name: written.name.clone() })
+    }
     let jobs = source.find_jobs(mut plan)
     let classes = source.find_classes(mut plan)
     source.report_old_names(mut plan)
@@ -190,6 +202,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.list_scene_fields(mut classes, mut plan)
     source.check_shared_names(classes, mut plan)
     source.check_generated_names(classes, mut plan)
+    source.check_trait_names(mut plan)
     source.check_constant_uses(classes, mut plan)
     source.warn_unused(classes, mut plan)
 
@@ -362,7 +375,13 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
 }
 
 priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
-    for stray in source.declared.stray_markers { source.report_misplaced(stray.file, stray.marker, mut plan) }
+    for stray in source.declared.stray_markers {
+        if stray.is_in_trait && is_marker_word(stray.marker.word) {
+            plan.report(source.files[stray.file], stray.marker.line, "a method of a trait cannot have the marker `@${stray.marker.word}`. Mark a function of the class that calls it, such as `pub fn ClickCounter.press(me: ClickCounter)`.")
+        } else {
+            source.report_misplaced(stray.file, stray.marker, mut plan)
+        }
+    }
     for declared in source.declared.types {
         for marker in declared.markers {
             if marker.word != "tool" || !has_derive(declared, "Class") {
@@ -1206,6 +1225,36 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
         let name = "${found.owner}.${found.name}"
         if needed.lookup(full_name(found.namespace_name, name)) is .Some(what) {
             plan.report(source.files[found.file], found.line, "$what $refuse `$name`. Rename this one.")
+        }
+    }
+}
+
+/// Refuses a function of a class with the name of a method that a trait gives the same type. Blood takes the function
+/// for `s.weaken(..)` and says nothing. In that function itself, `s.weaken(..)` was meant to be the trait's, and never ends.
+priv fn Source.check_trait_names(source: Source, mut plan: GeneratedPlan) {
+    // The functions of the states and the objects of classes, by type and name.
+    let functions: Map<str, u64> = Map.new()
+    for i in 0..source.declared.functions.len() {
+        let found = source.declared.functions[i]
+        if found.owner != "" { functions.insert("${full_name(found.namespace_name, found.owner)}.${found.name}", i) }
+    }
+    for written in source.declared.traits {
+        if written.target == "" { continue }
+        let class_name = class_of_state(written.target) ?? written.target.clone()
+        let class = source.find_type(written.namespace_name, class_name) ?? continue
+        let declared = source.declared.types[class]
+        if !has_derive(declared, "Class") { continue }
+        let owner = if class_of_state(written.target) is .Some(_) { state_type(declared.name) } else { object_type(declared.name) }
+        let methods = written.methods.clone()
+        for other in source.declared.traits {
+            // An `impl` may be in another namespace than the trait, and then has its whole name.
+            let is_same = full_name(other.namespace_name, other.name) == full_name(written.namespace_name, written.name) || full_name(other.namespace_name, other.name) == written.name
+            if other.target == "" && is_same { for name in other.methods { if !methods.contains(name) { methods.push(name.clone()) } } }
+        }
+        for name in methods {
+            let found = functions.get_cloned("${full_name(declared.namespace_name, owner)}.$name") ?? continue
+            let function = source.declared.functions[found]
+            plan.report(source.files[function.file], function.line, "`$owner` also has `$name` from the trait `${written.name}`. Blood would take this function for every `.$name(..)` without a word, also in the function itself, which then never ends. Rename one of the two.")
         }
     }
 }

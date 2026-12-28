@@ -124,19 +124,19 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         }
         "warm" => {
             if arguments.name == "" { fail Stopped { reason: "name the other copy of this game: `gdblood warm ../my-game`" } }
-            warm_store(generate_only(here)?, arguments.name)?
+            warm_store(generate_only(here)?.0, arguments.name)?
             0
         }
         "test" => {
-            let workspace = generate_only(here)?
+            let (workspace, plan) = generate_only(here)?
             let game = workspace.choose_game(arguments.name, here)?
             // Without names Blood reuses what it knows of the whole workspace, which is much faster. With several games
             // the others' mistakes are not this one's.
             let packages = if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) }
             // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
             // wants a quick answer.
-            let checked = if arguments.passed_on.is_empty() { run_blood(workspace, "check", packages, [])? } else { 0 }
-            if checked == 0 { run_blood(workspace, "test", packages, arguments.passed_on)? } else { checked }
+            let checked = if arguments.passed_on.is_empty() { run_blood(workspace, plan, "check", packages, [])? } else { 0 }
+            if checked == 0 { run_blood(workspace, plan, "test", packages, arguments.passed_on)? } else { checked }
         }
         "" | "help" | "--help" | "-h" => {
             std.sys.Stdio.write_out("$USAGE\n")?
@@ -146,15 +146,17 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     }
 }
 
-/// Runs `blood VERB PACKAGES ARGUMENTS`, with its output shown to the author. Returns its exit status.
+/// Runs `blood VERB PACKAGES ARGUMENTS`, with its output shown to the author, and its errors explained. Returns
+/// its exit status.
 ///
 /// `--update` writes into the source, so that runs in the author's workspace and not in the copy.
 priv fn run_blood(
     workspace: GameWorkspace,
+    plan: GeneratedPlan,
     verb: str,
     packages: Vec<str>,
     passed_on: Vec<str>,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let blood_arguments: Vec<str> = [verb.clone()]
     for package in packages { blood_arguments.push(package.clone()) }
     // A file by its full path is the one in the copy.
@@ -163,12 +165,15 @@ priv fn run_blood(
     refuse_foreign_store(folder, passed_on)?
     let command = command_in(folder, blood_program()?, blood_arguments)
     command.stdout = .Inherit
-    command.stderr = .Inherit
-    if std.sys.Process.run_status(command)?.status is .Code { code } { code } else { 1 }
+    let output = std.sys.Process.run_status(command)?
+    explain_first(plan, output.stderr)
+    if output.stderr != "" { std.sys.Stdio.eprintln(output.stderr.trim()) }
+    explain_errors(workspace, plan, output.stderr)
+    if output.status is .Code { code } { code } else { 1 }
 }
 
 /// Writes the generated files of the whole workspace.
-priv fn generate_only(here: str) -> GameWorkspace needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+priv fn generate_only(here: str) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let unread = ""
     let every: Vec<str> = []
@@ -177,5 +182,5 @@ priv fn generate_only(here: str) -> GameWorkspace needs { std.sys.Fs, std.sys.St
     if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
     let _ = update_build_workspace(workspace)?
     std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
-    workspace
+    (workspace, plan)
 }

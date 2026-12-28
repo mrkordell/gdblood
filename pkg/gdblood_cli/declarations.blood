@@ -106,6 +106,22 @@ pub struct ExportDeclaration {
 pub struct StrayMarker {
     pub file: u64
     pub marker: Marker
+    /// Whether it is in a trait or an `impl`, where it may well be above a function.
+    pub is_in_trait: bool = false
+}
+
+/// A trait, or its `impl` for a type.
+pub struct TraitDeclaration {
+    pub file: u64
+    pub line: u64
+    pub last_line: u64
+    pub namespace_name: str
+    /// The name of the trait, as it is written there.
+    pub name: str
+    /// The type of an `impl`; empty for the trait itself.
+    pub target: str = ""
+    /// The methods written there. Of a trait itself, those with a body, which an `impl` may leave out.
+    pub methods: Vec<str> = []
 }
 
 pub struct Declarations {
@@ -115,6 +131,7 @@ pub struct Declarations {
     pub constant_uses: Vec<ConstantUse> = []
     pub exports: Vec<ExportDeclaration> = []
     pub stray_markers: Vec<StrayMarker> = []
+    pub traits: Vec<TraitDeclaration> = []
     /// Types with an `impl gdblood.GodotType` written by hand, as they are named there.
     pub converted_types: Vec<str> = []
     /// Types with an `impl` of `std.Hash` or `std.Eq` written by hand, which a `Map` calls for its keys.
@@ -198,16 +215,27 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
             }
             "impl" => {
                 let next = at + 1
+                let target = ""
                 while next < file.tokens.len() && !file.token_is(next, "{") {
                     if file.token_is(next + 1, "for") {
                         let (name, _) = read_path(file, next + 2)
+                        target = name.clone()
                         if file.token_is(next, "GodotType") { d.converted_types.push(name.clone()) }
                         if file.token_is(next, "Hash") || file.token_is(next, "Eq") { d.hashed_types.push(name) }
                     }
                     next += 1
                 }
                 d.report_stray(index, above)
-                at = next
+                let first = if file.token_is(at + 1, "<") { after_brackets(file, at + 1) } else { at + 1 }
+                let (name, _) = read_path(file, first)
+                at = d.read_trait(file, index, namespace_name, at, next, name, target)
+                above = Preamble {}
+            }
+            "trait" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                while next < file.tokens.len() && !file.token_is(next, "{") { next += 1 }
+                at = d.read_trait(file, index, namespace_name, at, next, name, "")
                 above = Preamble {}
             }
             _ => {
@@ -620,6 +648,50 @@ priv fn Declarations.read_body(
             break
         }
     }
+    end
+}
+
+/// Adds a trait, or an `impl` of one for `target`. Its keyword is at `keyword` and its body at `opening`.
+priv fn Declarations.read_trait(
+    mut d: Declarations,
+    file: SourceFile,
+    index: u64,
+    namespace_name: str,
+    keyword: u64,
+    opening: u64,
+    name: str,
+    target: str,
+) -> u64 {
+    if opening >= file.tokens.len() { return opening }
+    let first_marker = d.stray_markers.len()
+    let end = d.read_body(file, index, namespace_name, opening)
+    for i in first_marker..d.stray_markers.len() { d.stray_markers[i].is_in_trait = true }
+    let methods: Vec<str> = []
+    let open = ""
+    let at = opening + 1
+    while at < end {
+        if file.token_is(at, "fn") && file.kind_at(at + 1) is .Some(.Name) {
+            open = file.token_text(at + 1)
+            if target != "" { methods.push(open.clone()) }
+            at += 2
+        } else if file.token_is(at, "{") {
+            // The braces of `needs { .. }` and `fails { .. }` are no body.
+            let is_body = !file.token_is(at - 1, "needs") && !file.token_is(at - 1, "fails")
+            if target == "" && is_body && open != "" { methods.push(open.clone()) }
+            at = after_brackets(file, at)
+        } else {
+            at += 1
+        }
+    }
+    d.traits.push(TraitDeclaration {
+        file: index
+        line: file.tokens[keyword].line
+        last_line: file.tokens[end - 1].line
+        namespace_name: namespace_name.clone()
+        name: name.clone()
+        target: target.clone()
+        methods
+    })
     end
 }
 

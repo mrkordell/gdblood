@@ -94,6 +94,30 @@ priv fn class_of_fields_file(file_name: str) -> str {
     names[names.len() - 1].clone()
 }
 
+/// Says what has to be read before Blood's own errors, because they advise the wrong thing.
+pub fn explain_first(plan: GeneratedPlan, output: str) needs { std.sys.Stdio } {
+    let said: Set<str> = Set.new()
+    for line in output.lines() {
+        let text = plan.explain_engine_in_trait(line) ?? continue
+        if said.insert(text.clone()) { std.sys.Stdio.eprintln(text) }
+    }
+}
+
+/// What to say before Blood does about Godot in a method of a trait. Blood advises to add `needs`, and then refuses that.
+/// Reads "rejected service_wiring: this call needs .. (shop.Hittable_for_Barrel_State) at shop/barrel.blood:14:5".
+pub fn GeneratedPlan.explain_engine_in_trait(plan: GeneratedPlan, line: str) -> Option<str> {
+    if !line.contains("service_wiring") || !line.contains("gdblood") { return .None }
+    let parts = line.split(" at ")
+    let place = parts[parts.len() - 1].split(":")
+    if parts.len() < 2 || place.len() < 2 { return .None }
+    let number = std.num.parse_u64(place[1]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    for found in plan.traits {
+        if found.path != place[0] || number < found.line || number > found.last_line { continue }
+        return .Some("${found.path}:$number: error: a method of the trait `${found.name}` cannot use Godot, nor the fields of an object. Do not add `needs`, as Blood says below. Change only the state here, and call Godot in the function of the class that calls this.")
+    }
+    .None
+}
+
 /// Says what Blood's errors mean for the author where Blood cannot know: those in a generated file, and
 /// those about a method that `me` does not have.
 pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str) needs { std.sys.Stdio } {

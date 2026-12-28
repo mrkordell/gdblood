@@ -562,3 +562,45 @@ test "a field for a node of the scene is listed with its line" {
     assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")
     assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
 }
+
+priv const HITTABLE: str = """
+    pub trait Hittable {
+        fn weaken(mut s: Self, power: i64)
+        fn left(s: Self) -> i64 fails { NotFound }
+        fn is_broken(s: Self) -> bool { true }
+    }
+    impl Hittable for Counter.State {
+        fn weaken(mut s: Counter.State, power: i64) { for i in 0..power { s.count -= 1 } }
+        fn left(s: Counter.State) -> i64 { s.count }
+    }
+    """
+
+test "a function with the name of a trait's method on the same type is refused" {
+    assert problems_of(plan_with("$HITTABLE\npub fn Counter.State.add(mut s: Counter.State) {}\npub fn Counter.weaken(me: Counter) {}")) == ""
+    let problem = "shop/counter.blood:20: error: `Counter.State` also has `weaken` from the trait `Hittable`."
+    assert only_says(plan_with("$HITTABLE\npub fn Counter.State.weaken(mut s: Counter.State, power: i64) { s.weaken(power) }"), problem)
+    // The `impl` leaves this one to the trait.
+    assert only_says(plan_with("$HITTABLE\npub fn Counter.State.is_broken(s: Counter.State) -> bool { true }"), "also has `is_broken` from the trait")
+    // One without a body in the trait is only the `impl`'s.
+    assert problems_of(plan_with("pub trait Named { fn title(s: Self) -> str }\npub fn Counter.State.title(s: Counter.State) -> str { \"\" }")) == ""
+    let elsewhere = plan_files([
+        ("shop/counter.blood", "shop", "$COUNTER\nimpl rules.Hittable for Counter.State {}\npub fn Counter.State.break_up(mut s: Counter.State) {}")
+        ("shop/rules.blood", "shop", "namespace rules\npub trait Hittable { fn break_up(mut s: Self) {} }")
+    ])
+    assert only_says(elsewhere, "from the trait `rules.Hittable`")
+    assert only_says(plan_with("pub trait Named { fn title(s: Self) -> str }\nimpl Named for Counter { fn title(s: Counter) -> str { \"\" } }\npub fn Counter.title(me: Counter) -> str { \"\" }"), "`Counter` also has `title` from")
+}
+
+test "a marker in a trait or an impl says what to mark" {
+    let text = "a method of a trait cannot have the marker `@method`. Mark a function of the class that calls it"
+    assert only_says(plan_with("impl Hittable for Counter.State {\n/// @method\nfn weaken(mut s: Counter.State) {}\n}"), text)
+    assert only_says(plan_with("pub trait Hittable {\n/// @method\nfn weaken(mut s: Self)\n}"), text)
+}
+
+test "Godot in a method of a trait is explained before Blood advises `needs`" {
+    let plan = plan_with(HITTABLE)
+    let error = "[check] rejected service_wiring: this call needs `gdblood_sys.GdExtensionDispatch`, which .. (shop.Hittable_for_Counter_State) at shop/counter.blood:18:9 (expr 8)"
+    assert (plan.explain_engine_in_trait(error) ?? "").starts_with("shop/counter.blood:18: error: a method of the trait `Hittable` cannot use Godot, nor the fields of an object. Do not add `needs`")
+    assert plan.explain_engine_in_trait(error.replace(":18:", ":21:")) is .None
+    assert plan.explain_engine_in_trait(error.replace("gdblood_sys.GdExtensionDispatch", "std.sys.Fs")) is .None
+}

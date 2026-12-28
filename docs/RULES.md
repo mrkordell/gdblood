@@ -60,6 +60,18 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 
+## Traits
+
+- **Write a trait for the states**: `impl Hittable for Barrel.State`. A method of a trait cannot call the engine or use
+  the fields of an object, because Blood does not let it declare `needs`. A function of the class does that, such as
+  `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
+- **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
+  `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
+  without a word. In that function itself the call would never end. gdblood refuses such a pair.
+- **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
+  my_game.Barrel.State`. Otherwise Blood 0.0.25 says that the second `impl` is a duplicate definition.
+- **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
+
 ## Exported fields
 
 - **A value of the wrong kind changes nothing.** The Inspector does not offer one. When code sets one, Godot's log says
@@ -130,11 +142,8 @@ type. It calls this a trap.
   file again.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
-
 - **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.25 has fibers, but in a built library
   one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
-- **A trait's method cannot call the engine or use the fields of an object**, because Blood does not let it declare `needs`.
-  [This pattern](GETTING_STARTED.md#sharing-behaviour-between-classes) works.
 
 ## When Godot's import crashes
 

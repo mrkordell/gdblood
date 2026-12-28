@@ -163,6 +163,15 @@ expect_refusal "expected 1 argument, got 2"  # The author's own `set_button` is 
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
+pub trait Resettable { fn reset_all(mut s: Self) }
+impl Resettable for ClickCounter.State { fn reset_all(mut s: ClickCounter.State) { s.button.set_text("0") } }
+BLOOD
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of Godot in a trait"; fi
+grep -qF "space_race/click_counter.blood:$(wc -l < "$source"): error: a method of the trait \`Resettable\` cannot use Godot" "$work/log" ||
+  fail "\`test\` did not explain Blood's error: $(cat "$work/log")"
+printf '%s\n' "$good" > "$source"
+cat >> "$source" <<'BLOOD'
+
 pub struct Badge { pub number: i64, pub icon: gdblood.Texture2D }
 impl std.Eq for Badge { fn eq(a: Badge, b: Badge) -> bool { a.number == b.number } }
 impl std.Hash for Badge { fn hash(x: Badge) -> u64 { 0 } }
