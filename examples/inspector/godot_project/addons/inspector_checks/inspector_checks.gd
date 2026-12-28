@@ -53,6 +53,9 @@ func _run() -> void:
 
 func _check_all() -> void:
 	await _check_lifecycle()
+	_check_property_list()
+	_check_editors()
+	await _check_exported_values()
 	_is_finished = true
 
 
@@ -73,6 +76,9 @@ func _edit_new(classes: Array[StringName]) -> Node:
 	scene.pack(root)
 	ResourceSaver.save(scene, SCENE)
 	root.free()
+	if EditorInterface.get_open_scenes().has(SCENE):
+		EditorInterface.close_scene()
+		await get_tree().process_frame
 	return await _open()
 
 
@@ -115,3 +121,97 @@ func _check_lifecycle() -> void:
 	var ran := _ran()
 	_expect(ran.has("PreviewMarker._ready 8.0"), "a tool class runs: %s" % [ran])
 	_expect(not "\n".join(ran).contains("GameTimer"), "nothing else runs: %s" % [ran])
+
+
+# Name, type, class, hint, text of the hint.
+const HERO_PROPERTIES := [
+	["rarity", TYPE_INT, &"", PROPERTY_HINT_ENUM, "Common,Rare,Very Rare"],
+	["rarities", TYPE_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "2/2:Common,Rare,Very Rare"],
+	["weapon", TYPE_OBJECT, &"Item", PROPERTY_HINT_RESOURCE_TYPE, "Item"],
+	["bag", TYPE_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "24/17:Item"],
+	["icons", TYPE_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "24/17:Texture2D"],
+	["goal", TYPE_OBJECT, &"Waypoint", PROPERTY_HINT_NODE_TYPE, "Waypoint"],
+	["route", TYPE_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "24/34:Node2D"],
+	["prices", TYPE_DICTIONARY, &"", PROPERTY_HINT_TYPE_STRING, "4:;2:"],
+	["Looks", TYPE_NIL, &"", PROPERTY_HINT_NONE, ""],
+	["tint", TYPE_COLOR, &"", PROPERTY_HINT_COLOR_NO_ALPHA, ""],
+	["story", TYPE_STRING, &"", PROPERTY_HINT_MULTILINE_TEXT, ""],
+	["nickname", TYPE_STRING, &"", PROPERTY_HINT_PLACEHOLDER_TEXT, "Nobody"],
+	["Files", TYPE_NIL, &"", PROPERTY_HINT_NONE, ""],
+	["stats_file", TYPE_STRING, &"", PROPERTY_HINT_FILE, "*.json"],
+	["voice_folder", TYPE_STRING, &"", PROPERTY_HINT_DIR, ""],
+	["extra_files", TYPE_PACKED_STRING_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "4/13:"],
+	["Fighting", TYPE_NIL, &"", PROPERTY_HINT_NONE, ""],
+	["elements", TYPE_INT, &"", PROPERTY_HINT_FLAGS, "Fire,Water,Earth"],
+	["hits", TYPE_INT, &"", PROPERTY_HINT_LAYERS_2D_PHYSICS, ""],
+	["level", TYPE_INT, &"", PROPERTY_HINT_RANGE, "0,255"],
+	["odds", TYPE_PACKED_FLOAT64_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "3/1:0,1,0.05"],
+]
+
+
+func _check_property_list() -> void:
+	var listed := ClassDB.class_get_property_list("Hero", true).filter(
+			func(p: Dictionary) -> bool: return p.name != "Hero")
+	_expect_equal(listed.size(), HERO_PROPERTIES.size(), "number of properties")
+	for i in mini(listed.size(), HERO_PROPERTIES.size()):
+		var p: Dictionary = listed[i]
+		_expect_equal([p.name, p.type, StringName(p["class_name"]), p.hint, p.hint_string], HERO_PROPERTIES[i], "property %d" % i)
+	_expect_equal(listed[8].usage, PROPERTY_USAGE_GROUP, "a group")
+	_expect_equal(listed[12].usage, PROPERTY_USAGE_SUBGROUP, "a subgroup")
+
+
+# Which control the inspector makes for a property, and what the picker in it accepts.
+func _check_editors() -> void:
+	var hero: Object = ClassDB.instantiate("Hero")
+	var expected := {
+		"rarity": "EditorPropertyEnum", "rarities": "EditorPropertyArray", "weapon": "EditorPropertyResource",
+		"bag": "EditorPropertyArray", "goal": "EditorPropertyNodePath", "prices": "EditorPropertyDictionary",
+		"tint": "EditorPropertyColor", "story": "EditorPropertyMultilineText", "stats_file": "EditorPropertyPath",
+		"voice_folder": "EditorPropertyPath", "elements": "EditorPropertyFlags", "hits": "EditorPropertyLayers",
+		"level": "EditorPropertyInteger",
+	}
+	for p in hero.get_property_list():
+		if not expected.has(p.name):
+			continue
+		var editor := EditorInspector.instantiate_property_editor(hero, p.type, p.name, p.hint, p.hint_string, p.usage)
+		_expect_equal(editor.get_class(), expected[p.name], "the inspector's control for `%s`" % p.name)
+		if p.name == "weapon":
+			var picker: EditorResourcePicker = editor.find_children("*", "EditorResourcePicker", true, false)[0]
+			_expect_equal(picker.base_type, "Item", "what the picker offers")
+		editor.free()
+	hero.free()
+
+
+func _check_exported_values() -> void:
+	var root := await _edit_new([&"Hero", &"Waypoint"])
+	var hero := root.get_node(^"Hero")
+	_expect_equal(hero.get("rarity"), 1, "the default of an enum")
+	_expect(not is_instance_valid(hero.get("goal")), "the default of an object is null")
+	var sword: Resource = ClassDB.instantiate("Item")
+	_expect_equal(sword.get("title"), "Item", "the default of a resource's field")
+	sword.set("title", "Sword")
+	sword.set("rarity", 2)
+	hero.set("rarity", 2)
+	hero.set("weapon", sword)
+	var bag: Array = hero.get("bag")
+	_expect(bag.is_typed() and bag.get_typed_class_name() == &"Item", "the list only takes an Item: %s" % bag.get_typed_class_name())
+	bag = bag.duplicate()
+	bag.append(sword)
+	hero.set("bag", bag)
+	hero.set("goal", root.get_node(^"Waypoint"))
+	hero.set("route", [root.get_node(^"Waypoint")])
+	hero.set("prices", {"rope": 3})
+	hero.set("extra_files", PackedStringArray(["res://main.tscn"]))
+	var saved := _save()
+	for part in ['type="Item"', 'title = "Sword"', "rarity = 2", "Array[Item]([", 'goal = NodePath("../Waypoint")',
+			'route = [NodePath("../Waypoint")]', '"rope": 3', 'PackedStringArray("res://main.tscn")']:
+		_expect(saved.contains(part), "the scene has `%s`: %s" % [part, saved])
+	EditorInterface.close_scene()
+	await get_tree().process_frame
+	hero = (await _open()).get_node(^"Hero")
+	_expect_equal(hero.get("weapon").get("title"), "Sword", "a resource after opening the scene again")
+	_expect_equal(hero.get("bag")[0], hero.get("weapon"), "the same resource in a list")
+	_expect_equal(hero.get("goal"), hero.get_node(^"../Waypoint"), "a node after opening the scene again")
+	GDExtensionManager.reload_extension(EXTENSION)
+	_expect_equal(hero.get("bag")[0].get("title"), "Sword", "a list of resources after a reload")
+	_expect_equal(hero.get("rarity"), 2, "an enum after a reload")

@@ -6,8 +6,12 @@ pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls }
 /// A Blood type that can be an exported property, a method argument or result, a signal argument, or
 /// a value for `Handler.with`.
 ///
-/// `@derive(gdblood.GodotType)` does it for a small struct of your own, which Godot sees as an array of
-/// the fields. A field cannot be an engine object, whose class nobody would check.
+/// `@derive(gdblood.GodotType)` does it for two kinds of type of your own:
+///
+/// - A small struct, which Godot sees as an array of the fields. A field cannot be an engine object, whose
+///   class nobody would check.
+/// - An enum whose variants hold nothing. Godot sees the variant's number, counted from 0, and the inspector
+///   shows a list of the names. Scenes save the number, so add new variants at the end.
 @deriver(
     gdblood.derive_godot_type,
     uses: [
@@ -16,13 +20,22 @@ pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls }
         gdblood.array_of,
         gdblood.value_in_array,
         gdblood.found_value,
+        gdblood.enum_type,
+        gdblood.enum_shape,
+        gdblood.enum_value,
+        gdblood.is_enum_value,
+        gdblood.no_value,
     ],
 )
 pub trait GodotType {
     /// The type Godot shows and checks, or `.None` for a value of any type.
     fn variant_type() -> Option<gdblood_sys.VariantType>
-    /// The engine class an object has to be of, checked before a value reaches Blood.
+    /// The class an object has to be of, checked before a value reaches Blood.
     fn object_class() -> str { "" }
+    /// All that Godot can know about the type.
+    fn shape() -> TypeShape {
+        TypeShape { variant_type: GodotType.variant_type<Self>(), object_class: GodotType.object_class<Self>() }
+    }
     fn to_variant(move x: Self) -> Variant
     /// The value, or `.None` if it does not fit. Only for values without objects: whether an object fits takes the
     /// engine, so this stops the callback at any object of an engine class, also at a right one. Inside a
@@ -33,6 +46,15 @@ pub trait GodotType {
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
+
+    /// The type of a list of these, if it is not an `Array`.
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .None }
+    fn pack(move items: Vec<Self>) -> Variant {
+        let values: Vec<Variant> = []
+        for item in move items { values.push(GodotType.to_variant<Self>(move item)) }
+        .Array(move values)
+    }
+    fn unpack(move value: Variant) -> Option<Vec<Self>> { .None }
 }
 
 /// What a class name stands for: a class of the engine, or a struct of this extension.
@@ -51,8 +73,9 @@ priv fn checked_object(value: Variant, class_name: str, find: |Object, str, Obje
 
 /// `find` where the engine cannot be asked. It stops the callback, because an object that nobody checked
 /// must not get any further, and one that is missing without a word would be hard to notice.
-priv fn cannot_check(_object: Object, class_name: str, _kind: ObjectKind) -> u64 {
-    trap_with("the class of an object can only be checked with the engine: read it with `to<gdblood.$class_name>()` or, in a `GodotType` of your own, with `from_godot`, not with `from_variant`")
+priv fn cannot_check(_object: Object, class_name: str, kind: ObjectKind) -> u64 {
+    let wanted = if kind is .Blood { "gdblood.Instance<$class_name>" } else { "gdblood.$class_name" }
+    trap_with("the class of an object can only be checked with the engine: read it with `to<$wanted>()` or, in a `GodotType` of your own, with `from_godot`, not with `from_variant`")
     0
 }
 
@@ -65,7 +88,56 @@ priv fn find_object(object: Object, class_name: str, kind: ObjectKind) -> u64 ne
     }
 }
 
-/// Called by derived code, like the four below.
+/// A type as the inspector, GDScript and the help have to know it.
+pub struct TypeShape {
+    /// `.None` for a value of any type.
+    pub variant_type: Option<gdblood_sys.VariantType>
+    pub object_class: str = ""
+    /// The names of an enum's values, such as `Common,Rare`.
+    pub choices: str = ""
+    /// The smallest and the largest number that fits, such as `0,255`.
+    pub range: str = ""
+    /// The type of a list's items, or the two of a dictionary's keys and values.
+    pub parts: Vec<TypeShape> = []
+}
+
+/// How the type reads in an error.
+pub fn TypeShape.describe(shape: TypeShape) -> str {
+    if shape.object_class != "" { return shape.object_class.clone() }
+    if shape.choices != "" { return "one of ${shape.choices.replace(",", ", ")}" }
+    if shape.range != "" { return "an int from ${shape.range.replace(",", " to ")}" }
+    let kind = match shape.variant_type ?? .Nil {
+        .Bool => "bool"
+        .Int => "int"
+        .Float => "float"
+        .String => "String"
+        .Object => "Object"
+        .Array => "Array"
+        .Dictionary => "Dictionary"
+        _ => "Variant"
+    }
+    if shape.parts.is_empty() { return kind }
+    let parts: Vec<str> = []
+    for part in shape.parts { parts.push(part.describe()) }
+    "$kind[${std.text.join(parts, ", ")}]"
+}
+
+/// Called by derived code, like the ones below.
+pub fn enum_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+
+pub fn enum_shape(choices: str) -> TypeShape { TypeShape { variant_type: .Some(.Int), choices: choices.clone() } }
+
+pub fn enum_value(number: u64) -> Variant { .Int(number.to_i64()) }
+
+pub fn is_enum_value(value: Variant, number: u64) -> bool {
+    match value {
+        .Int(v) => v == number.to_i64()
+        _ => false
+    }
+}
+
+pub fn no_value<T>() -> Option<T> { .None }
+
 pub fn array_type() -> Option<gdblood_sys.VariantType> { .Some(.Array) }
 
 pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Variant> {
@@ -95,6 +167,14 @@ impl GodotType for Variant {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .None }
     fn to_variant(move x: Variant) -> Variant { move x }
     fn from_variant(move value: Variant) -> Option<Variant> { .Some(move value) }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.Array) }
+    fn pack(move items: Vec<Variant>) -> Variant { .Array(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<Variant>> {
+        match move value {
+            .Array(items) => .Some(move items)
+            _ => .None
+        }
+    }
 }
 
 /// Refuses a Godot integer that does not fit instead of cutting it down.
@@ -104,6 +184,67 @@ impl GodotType for i32 {
     fn from_variant(move value: Variant) -> Option<i32> {
         if value is .Int(v) && v.to_i32().to_i64() == v { .Some(v.to_i32()) } else { .None }
     }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt32Array) }
+    fn pack(move items: Vec<i32>) -> Variant { .PackedInt32Array(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<i32>> {
+        match move value {
+            .PackedInt32Array(items) => .Some(move items)
+            _ => .None
+        }
+    }
+}
+
+impl GodotType for u8 {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), range: "0,255" } }
+    fn to_variant(move x: u8) -> Variant { .Int(x.to_i64()) }
+    fn from_variant(move value: Variant) -> Option<u8> {
+        if value is .Int(v) && v >= 0 && v <= 255 { .Some(v.to_u8()) } else { .None }
+    }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedByteArray) }
+    fn pack(move items: Vec<u8>) -> Variant { .PackedByteArray(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<u8>> {
+        match move value {
+            .PackedByteArray(items) => .Some(move items)
+            _ => .None
+        }
+    }
+}
+
+impl GodotType for i8 {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), range: "-128,127" } }
+    fn to_variant(move x: i8) -> Variant { .Int(x.to_i64()) }
+    fn from_variant(move value: Variant) -> Option<i8> {
+        if value is .Int(v) && v >= -128 && v <= 127 { .Some(v.to_i8()) } else { .None }
+    }
+}
+
+impl GodotType for u16 {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), range: "0,65535" } }
+    fn to_variant(move x: u16) -> Variant { .Int(x.to_i64()) }
+    fn from_variant(move value: Variant) -> Option<u16> {
+        if value is .Int(v) && v >= 0 && v <= 65535 { .Some(v.to_u16()) } else { .None }
+    }
+}
+
+impl GodotType for i16 {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), range: "-32768,32767" } }
+    fn to_variant(move x: i16) -> Variant { .Int(x.to_i64()) }
+    fn from_variant(move value: Variant) -> Option<i16> {
+        if value is .Int(v) && v >= -32768 && v <= 32767 { .Some(v.to_i16()) } else { .None }
+    }
+}
+
+impl GodotType for u32 {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), range: "0,4294967295" } }
+    fn to_variant(move x: u32) -> Variant { .Int(x.to_i64()) }
+    fn from_variant(move value: Variant) -> Option<u32> {
+        if value is .Int(v) && v >= 0 && v <= 4294967295 { .Some(v.to_u32()) } else { .None }
+    }
 }
 
 impl GodotType for f32 {
@@ -111,6 +252,14 @@ impl GodotType for f32 {
     fn to_variant(move x: f32) -> Variant { .Float(x.to_f64()) }
     fn from_variant(move value: Variant) -> Option<f32> {
         if value is .Float(v) { .Some(v.to_f32()) } else { .None }
+    }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat32Array) }
+    fn pack(move items: Vec<f32>) -> Variant { .PackedFloat32Array(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<f32>> {
+        match move value {
+            .PackedFloat32Array(items) => .Some(move items)
+            _ => .None
+        }
     }
 }
 
@@ -134,6 +283,14 @@ impl GodotType for i64 {
             _ => .None
         }
     }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt64Array) }
+    fn pack(move items: Vec<i64>) -> Variant { .PackedInt64Array(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<i64>> {
+        match move value {
+            .PackedInt64Array(items) => .Some(move items)
+            _ => .None
+        }
+    }
 }
 
 impl GodotType for f64 {
@@ -145,6 +302,14 @@ impl GodotType for f64 {
             _ => .None
         }
     }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat64Array) }
+    fn pack(move items: Vec<f64>) -> Variant { .PackedFloat64Array(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<f64>> {
+        match move value {
+            .PackedFloat64Array(items) => .Some(move items)
+            _ => .None
+        }
+    }
 }
 
 impl GodotType for str {
@@ -153,6 +318,14 @@ impl GodotType for str {
     fn from_variant(move value: Variant) -> Option<str> {
         match move value {
             .String(v) => .Some(move v)
+            _ => .None
+        }
+    }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedStringArray) }
+    fn pack(move items: Vec<str>) -> Variant { .PackedStringArray(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<str>> {
+        match move value {
+            .PackedStringArray(items) => .Some(move items)
             _ => .None
         }
     }
@@ -178,16 +351,6 @@ impl<T> GodotType for Ref<T> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
     fn to_variant(move x: Ref<T>) -> Variant { .Object(Object { id: unwrap_ref(move x) }) }
     fn from_variant(move value: Variant) -> Option<Ref<T>> { .None }
-    fn hands_over_reference() -> bool { true }
-}
-
-/// The same, or null.
-impl<T> GodotType for Option<Ref<T>> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
-    fn to_variant(move x: Option<Ref<T>>) -> Variant {
-        if move x is .Some(owned) { .Object(Object { id: unwrap_ref(move owned) }) } else { .Nil }
-    }
-    fn from_variant(move value: Variant) -> Option<Option<Ref<T>>> { .None }
     fn hands_over_reference() -> bool { true }
 }
 
@@ -224,135 +387,92 @@ impl GodotType for BoundSignal {
     }
 }
 
-impl GodotType for Vec<DictionaryEntry> {
+/// One entry is a `Dictionary` with only that in it, and a list of entries is a whole `Dictionary`.
+impl GodotType for DictionaryEntry {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
-    fn to_variant(move x: Vec<DictionaryEntry>) -> Variant { .Dictionary(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<DictionaryEntry>> {
+    fn to_variant(move x: DictionaryEntry) -> Variant { .Dictionary([move x]) }
+    fn from_variant(move value: Variant) -> Option<DictionaryEntry> {
+        let .Dictionary(entries) = move value else { return .None }
+        if entries.len() == 1 { entries.get_cloned(0) } else { .None }
+    }
+    fn packed_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
+    fn pack(move items: Vec<DictionaryEntry>) -> Variant { .Dictionary(move items) }
+    fn unpack(move value: Variant) -> Option<Vec<DictionaryEntry>> {
         match move value {
-            .Dictionary(v) => .Some(move v)
+            .Dictionary(items) => .Some(move items)
             _ => .None
         }
     }
 }
 
-impl GodotType for Vec<Variant> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Array) }
-    fn to_variant(move x: Vec<Variant>) -> Variant { .Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<Variant>> {
-        match move value {
-            .Array(v) => .Some(move v)
-            _ => .None
+/// A list: one of Godot's packed arrays if it has one for these items, or else an `Array` that only takes
+/// them, such as `Array[Texture2D]`.
+impl<T: GodotType> GodotType for Vec<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> {
+        if GodotType.packed_type<T>() is .Some(packed) { .Some(packed) } else { .Some(.Array) }
+    }
+    fn shape() -> TypeShape {
+        TypeShape { variant_type: GodotType.variant_type<Vec<T>>(), parts: [GodotType.shape<T>()] }
+    }
+    fn to_variant(move x: Vec<T>) -> Variant { GodotType.pack<T>(move x) }
+    fn from_variant(move value: Variant) -> Option<Vec<T>> {
+        if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
+        let .Array(values) = move value else { return .None }
+        let items: Vec<T> = Vec.with_capacity(values.len())
+        for one in move values {
+            let .Some(item) = GodotType.from_variant<T>(move one) else { return .None }
+            items.push(move item)
         }
+        .Some(move items)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Vec<T>> {
+        if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
+        let .Array(values) = move value else { return .None }
+        let items: Vec<T> = Vec.with_capacity(values.len())
+        for one in move values {
+            let .Some(item) = GodotType.from_godot<T>(move one, find) else { return .None }
+            items.push(move item)
+        }
+        .Some(move items)
     }
 }
 
-impl GodotType for Vec<u8> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedByteArray) }
-    fn to_variant(move x: Vec<u8>) -> Variant { .PackedByteArray(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<u8>> {
-        match move value {
-            .PackedByteArray(v) => .Some(move v)
-            _ => .None
+/// A value or null. For an object Godot knows the class all the same. Any other type may be anything to
+/// Godot, which has no number or text that can also be null; a value of the wrong type is refused when it
+/// arrives.
+impl<T: ?Discard + GodotType> GodotType for Option<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> {
+        if GodotType.variant_type<T>() is .Some(.Object) { .Some(.Object) } else { .None }
+    }
+    fn object_class() -> str { GodotType.object_class<T>() }
+    fn to_variant(move x: Option<T>) -> Variant {
+        match move x {
+            .Some(value) => GodotType.to_variant<T>(move value)
+            .None => .Nil
         }
     }
-}
-
-impl GodotType for Vec<i32> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt32Array) }
-    fn to_variant(move x: Vec<i32>) -> Variant { .PackedInt32Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<i32>> {
-        match move value {
-            .PackedInt32Array(v) => .Some(move v)
-            _ => .None
+    fn from_variant(move value: Variant) -> Option<Option<T>> {
+        if is_nothing(value) { return .Some(.None) }
+        match GodotType.from_variant<T>(move value) {
+            .Some(found) => .Some(.Some(move found))
+            .None => .None
         }
     }
-}
-
-impl GodotType for Vec<i64> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedInt64Array) }
-    fn to_variant(move x: Vec<i64>) -> Variant { .PackedInt64Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<i64>> {
-        match move value {
-            .PackedInt64Array(v) => .Some(move v)
-            _ => .None
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Option<T>> {
+        if is_nothing(value) { return .Some(.None) }
+        match GodotType.from_godot<T>(move value, find) {
+            .Some(found) => .Some(.Some(move found))
+            .None => .None
         }
     }
+    fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }
 
-impl GodotType for Vec<f32> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat32Array) }
-    fn to_variant(move x: Vec<f32>) -> Variant { .PackedFloat32Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<f32>> {
-        match move value {
-            .PackedFloat32Array(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<f64> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedFloat64Array) }
-    fn to_variant(move x: Vec<f64>) -> Variant { .PackedFloat64Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<f64>> {
-        match move value {
-            .PackedFloat64Array(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<str> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedStringArray) }
-    fn to_variant(move x: Vec<str>) -> Variant { .PackedStringArray(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<str>> {
-        match move value {
-            .PackedStringArray(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<Vector2> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector2Array) }
-    fn to_variant(move x: Vec<Vector2>) -> Variant { .PackedVector2Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<Vector2>> {
-        match move value {
-            .PackedVector2Array(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<Vector3> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector3Array) }
-    fn to_variant(move x: Vec<Vector3>) -> Variant { .PackedVector3Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<Vector3>> {
-        match move value {
-            .PackedVector3Array(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<Color> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedColorArray) }
-    fn to_variant(move x: Vec<Color>) -> Variant { .PackedColorArray(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<Color>> {
-        match move value {
-            .PackedColorArray(v) => .Some(move v)
-            _ => .None
-        }
-    }
-}
-
-impl GodotType for Vec<Vector4> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.PackedVector4Array) }
-    fn to_variant(move x: Vec<Vector4>) -> Variant { .PackedVector4Array(move x) }
-    fn from_variant(move value: Variant) -> Option<Vec<Vector4>> {
-        match move value {
-            .PackedVector4Array(v) => .Some(move v)
-            _ => .None
-        }
+priv fn is_nothing(value: Variant) -> bool {
+    match value {
+        .Nil => true
+        .Object(object) => object.is_null()
+        _ => false
     }
 }
 
@@ -396,9 +516,51 @@ priv fn read_frame_variant(index: i64, wanted: Option<gdblood_sys.VariantType>) 
 priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
     let wanted = GodotType.variant_type<A>()
     let .Some(value) = read_frame_variant(index, wanted) else { return .None }
-    let read: Option<A> = GodotType.from_godot<A>(move value) { object, class_name, kind => find_object(object, class_name, kind) }
-    if read is .None { refuse_argument(index, wanted) }
+    let wrong: Option<WrongObject> = .None
+    let read: Option<A> = GodotType.from_godot<A>(move value) { object, class_name, kind =>
+        let known = find_object(object, class_name, kind)
+        if known == 0 { wrong = .Some(WrongObject { object, wanted: class_name.clone() }) }
+        known
+    }
+    if read is .None { refuse_value(index, GodotType.shape<A>(), wrong) }
     read
+}
+
+/// The first object in a value that is of another class than the one wanted there.
+priv struct WrongObject {
+    object: Object
+    wanted: str
+}
+
+/// Logs what does not fit in a value that should be a `shape`. Godot's own error names only the type.
+priv fn report_misfit(shape: TypeShape, wrong: Option<WrongObject>, number: Option<i64>, place: str) needs { Godot } {
+    let expected = shape.describe()
+    let text = ""
+    if wrong is .Some(found) {
+        let class_name = if found.object.is_alive() { "a ${found.object.get_class()}" } else { "a freed object" }
+        text = if shape.object_class != "" {
+            "expected a $expected, got $class_name"
+        } else if shape.parts.is_empty() {
+            "expected a ${found.wanted} in the $expected, got $class_name"
+        } else {
+            "expected $expected, got one with $class_name"
+        }
+        if gdblood_sys.GdExtensionDispatch.class_is_dormant(found.wanted) != 0 {
+            text.push(". `${found.wanted}` does not run in the editor; mark it `/// @tool` to use it there")
+        }
+    } else if number is .Some(value) {
+        text = "expected $expected, got $value"
+    } else {
+        text = "expected $expected, got one with something else in it"
+    }
+    print_error(text, place, "gdblood", 0)
+}
+
+/// Logs a misfit inside an argument, and refuses the argument.
+priv fn refuse_value(index: i64, shape: TypeShape, wrong: Option<WrongObject>) needs { Godot } {
+    // A struct is an `Array` too, but of no one type of item. Of an object Godot names the class itself.
+    if shape.object_class == "" && (wrong is .Some(_) || !shape.parts.is_empty()) { report_misfit(shape, wrong, .None, "gdblood") }
+    refuse_argument(index, shape.variant_type)
 }
 
 priv fn refuse_argument(index: i64, wanted: Option<gdblood_sys.VariantType>) needs { Godot } {
@@ -412,7 +574,8 @@ priv fn refuse_argument(index: i64, wanted: Option<gdblood_sys.VariantType>) nee
 /// Hands `result` back to Godot as the result of the callback being served.
 priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
     let value = GodotType.to_variant(move result)
-    write_declared_result(value, GodotType.variant_type<R>())
+    let declared = GodotType.variant_type<R>()
+    if declared is .Some(.Array) { write_list(value, GodotType.shape<R>()) } else { write_declared_result(value, declared) }
     if GodotType.hands_over_reference<R>() && value is .Object(object) {
         gdblood_sys.GdExtensionDispatch.frame_take_reference(object.id)
     }
@@ -439,6 +602,15 @@ priv fn write_declared_result(value: Variant, declared: Option<gdblood_sys.Varia
             gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(declared))
         }
     }
+}
+
+/// Returns an `Array` that only takes what `shape` says, so that GDScript can keep it in an `Array[Item]`.
+priv fn write_list(value: Variant, shape: TypeShape) needs { Godot } {
+    push_value_variant(value)
+    if shape.parts.get_view(0) is .Some(item) && item.variant_type is .Some(kind) {
+        gdblood_sys.GdExtensionDispatch.value_restrict_array(kind.to_raw_tag(), item.object_class)
+    }
+    gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(shape.variant_type))
 }
 
 priv fn write_floats(kind: gdblood_sys.VariantType, a: f32, b: f32, c: f32, d: f32) needs { Godot } {

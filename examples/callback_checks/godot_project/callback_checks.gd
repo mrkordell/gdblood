@@ -789,7 +789,8 @@ func _check_wrong_objects_inside() -> void:
 		var answer = taker.callv(call[0], [call[1]])
 		_expect(answer == null, "%s took a Gradient: %s" % [call[0], answer])
 		var said := _log.take()
-		_expect(said.size() == 1 and said[0].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
+		_expect(said.size() == 2 and said[0].contains("got") and said[0].contains("a Gradient")
+				and said[1].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
 	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad], good, 7, {"a": good}, null], "map": [{"a": good}, {"a": bad}],
 		"struct": [[{"a": good}, 1], [{"a": bad}, 1]]}
 	for how: String in values:
@@ -808,11 +809,12 @@ func _check_wrong_objects_inside() -> void:
 	taker.loot_found.emit(1, {"a": bad})
 	_expect(taker.take_heard() == "nothing", "a wrong object in a signal")
 	var said := _log.take()
-	_expect(said.size() == 1 and said[0].contains("Cannot convert argument 2"), "a wrong object in a signal said %s" % [said])
+	_expect(said.size() == 2 and said[0].contains("expected Dictionary[String, Texture2D], got one with a Gradient")
+			and said[1].contains("Cannot convert argument 2"), "a wrong object in a signal said %s" % [said])
 
 	taker.icons = {"a": good}
 	taker.set("icons", {"a": bad})
-	_expect_errors(["expected a Texture2D, got a Gradient"], "a wrong object in an exported map")
+	_expect_errors(["expected Dictionary[String, Texture2D], got one with a Gradient"], "a wrong object in an exported map")
 	_expect(taker.icons == {"a": good}, "a wrong object was kept in an exported map: %s" % [taker.icons])
 
 	_expect(taker.read_unchecked(null) == "null", "null without a check")

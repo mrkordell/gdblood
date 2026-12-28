@@ -30,6 +30,7 @@ func _expect_errors(fragments: Array[String], during: String) -> void:
 func _ready() -> void:
 	OS.add_logger(_log)
 	_check_lifecycle()
+	_check_exports()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -41,3 +42,25 @@ func _check_lifecycle() -> void:
 	_expect(ran.has("GameTimer._ready Timer") and ran.has("PreviewMarker._ready 9.0"), "both classes run in the game: %s" % [ran])
 	_expect_equal($Timer.get_doubled(), 9.0, "a value of the scene")
 	_expect_equal($Marker.make_timer(), 3.0, "one class makes an object of the other")
+
+
+func _check_exports() -> void:
+	var hero := $Hero
+	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to Waypoint", "the values of the scene")
+	_expect_equal(hero.get_route(), [$Waypoint] as Array[Node2D], "a list of nodes")
+	_expect_equal(hero.get_prices(), {"rope": 3}, "a dictionary")
+	var bag: Array[Item] = hero.get_bag()
+	_expect_equal(bag.size(), 2, "a list that GDScript keeps as `Array[Item]`")
+	_expect_errors([], "values that fit")
+
+	hero.set("weapon", Resource.new())
+	_expect_errors(["expected a Item, got a Resource"], "an object of another class")
+	hero.set("bag", [bag[0], Resource.new()])
+	_expect_errors(["expected Array[Item], got one with a Resource"], "a list with an object of another class")
+	hero.set("rarity", 3)
+	_expect_errors(["expected one of Common, Rare, Very Rare, got 3"], "a number that the enum does not have")
+	hero.set("level", 256)
+	_expect_errors(["expected an int from 0 to 255, got 256"], "a number that does not fit")
+	_expect_equal([hero.weapon.title, hero.bag.size(), hero.rarity, hero.level], ["Sword", 2, 2, 1], "nothing changed")
+	hero.goal = null
+	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to no goal", "null in an Option")

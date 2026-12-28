@@ -270,7 +270,11 @@ void gdblood_sys_method_spec_begin(
     uint32_t method_flags,
     uint8_t has_return,
     int32_t return_variant_type);
-void gdblood_sys_method_spec_set_return_class(const uint8_t *class_name, size_t class_len);
+void gdblood_sys_method_spec_set_return_class(
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 void gdblood_sys_method_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type);
@@ -291,6 +295,7 @@ void gdblood_sys_register_property(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *prop_name, size_t prop_len,
     int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len,
     uint32_t hint,
     const uint8_t *hint_string, size_t hint_len,
     uint32_t usage,
@@ -298,12 +303,18 @@ void gdblood_sys_register_property(
     const uint8_t *getter_name, size_t getter_len);
 
 // Staged signal registration (avoids raw pointer arrays in Blood callers).
+// A heading in the inspector for the properties registered after it.
+void gdblood_sys_register_property_group(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *title, size_t title_len,
+    uint8_t is_subgroup);
 void gdblood_sys_signal_spec_begin(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *signal_name, size_t signal_len);
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
-    int32_t variant_type);
+    int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len);
 int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).
@@ -363,6 +374,8 @@ void gdblood_sys_value_push_rid(int64_t id);
 void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size_t len);
 void gdblood_sys_value_push_staged_pod(int32_t variant_type);
 void gdblood_sys_value_push_array(int64_t count);
+// Makes the Array on top of the value stack one that only takes this type, and this class if it is Object.
+void gdblood_sys_value_restrict_array(int32_t item_type, const uint8_t *class_name, size_t class_len);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
 void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
@@ -425,6 +438,9 @@ int64_t gdblood_sys_live_instances(void);
 // changed, since Godot answers it without asking the object.
 uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len);
 // Handle of the struct behind an object of the class `class_name`, or 0 if it is not one.
+// Whether a living object belongs to the class. Unlike a method call this may run while a struct is being
+// changed, since Godot answers it without asking the object.
+uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len);
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.

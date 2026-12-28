@@ -68,8 +68,13 @@ pub fn begin_method(
     )
 }
 
-pub fn set_method_return_class(class_name: str) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.method_spec_set_return_class(class_name)
+pub fn set_method_return_class(class_name: str, hint: u32 = 0, hint_string: str = "", usage: u32 = 0) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.method_spec_set_return_class(
+        class_name,
+        hint,
+        hint_string,
+        usage,
+    )
 }
 
 pub fn add_method_arg(arg_name: str, variant_type: gdblood_sys.VariantType) needs { Godot } {
@@ -123,6 +128,7 @@ pub fn register_property_with_usage(
     class_name: str,
     property_name: str,
     variant_type: gdblood_sys.VariantType,
+    object_class: str,
     hint: u32,
     hint_string: str,
     usage: u32,
@@ -133,6 +139,7 @@ pub fn register_property_with_usage(
         class_name,
         property_name,
         variant_type.to_raw_tag(),
+        object_class,
         hint,
         hint_string,
         usage,
@@ -155,11 +162,21 @@ pub fn register_exported_property(
         class_name,
         property_name,
         variant_type,
+        "",
         hint,
         hint_string,
         PROPERTY_USAGE_DEFAULT.to_u32(),
         setter_name,
         getter_name,
+    )
+}
+
+/// Begins a heading in the inspector for the properties registered after it.
+pub fn register_property_group(class_name: str, title: str, is_subgroup: bool) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.register_property_group(
+        class_name,
+        title,
+        if is_subgroup { 1 } else { 0 },
     )
 }
 
@@ -171,10 +188,11 @@ pub fn begin_signal(class_name: str, signal_name: str) needs { Godot } {
     )
 }
 
-pub fn add_signal_arg(arg_name: str, variant_type: gdblood_sys.VariantType) needs { Godot } {
+pub fn add_signal_arg(arg_name: str, variant_type: gdblood_sys.VariantType, object_class: str = "") needs { Godot } {
     gdblood_sys.GdExtensionDispatch.signal_spec_add_arg(
         arg_name,
         variant_type.to_raw_tag(),
+        object_class,
     )
 }
 

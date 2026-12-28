@@ -17,8 +17,6 @@ namespace gdblood
         gdblood.Object,
         gdblood.describe_property,
         gdblood.assign_property,
-        gdblood.describe_object_property,
-        gdblood.assign_object,
         gdblood.push_resource,
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
@@ -70,10 +68,10 @@ pub trait Class {
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
     fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    fn property_shape(index: u64) -> TypeShape
     fn get_property(state: Self, index: u64) -> Variant
+    /// False if the value does not fit. `find` answers what only the engine knows about an object.
     fn set_property(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
-    /// The engine class a property holds, or nothing.
-    fn property_class(index: u64) -> str
     fn holds_resources() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
     /// Hands the fields to the next build when the editor reloads the extension.
@@ -82,59 +80,80 @@ pub trait Class {
     fn load(mut state: Self, mut saved: SavedFields, mut objects: SavedObjects)
 }
 
-/// What `@gdblood.Class(..)` may say about a field.
+/// What `@gdblood.Class(..)` may say about a field. Each word stands for the `@export` of GDScript that has it
+/// in its name. A list takes what its items take.
 ///
 /// - `export`: show the field in the inspector, save it in scenes, and give Godot `get_<field>`
-///   and `set_<field>`. A field such as `gdblood.StyleBox` or `gdblood.Node2D` takes that class.
-/// - `range`: the inspector slider for a number, such as `"0,100,0.1"`.
-/// - `options`: the inspector choices for an integer or a string, such as `"Easy,Hard"`.
+///   and `set_<field>`. A field such as `gdblood.StyleBox`, `gdblood.Instance<Item>` or
+///   `Vec<gdblood.Texture2D>` only takes that class, and an enum with `@derive(gdblood.GodotType)` is a list
+///   of its names.
+/// - `range`: the slider for a number, such as `"0,100,0.1"`.
+/// - `options`: the choices for a whole number or a text, such as `"Easy,Hard"`.
+/// - `flags`: a checkbox for each bit of a whole number, such as `"Fire,Water"`.
+/// - `layers`: the project's layers for a whole number: `"2d_physics"`, `"2d_render"`, `"2d_navigation"`, the
+///   same with `3d`, or `"avoidance"`.
+/// - `file`: a file picker for a text, such as `"*.json"`, or `"*"` for any file.
+/// - `dir`: a folder picker for a text.
+/// - `multiline`: a large box for a text.
+/// - `placeholder`: what an empty text box shows.
+/// - `no_alpha`: a colour without transparency.
+/// - `group`, `subgroup`: a heading above this field and the ones after it, up to the next heading.
 pub struct ClassAttrs {
     pub export: bool = false
     pub range: str = ""
     pub options: str = ""
+    pub flags: str = ""
+    pub layers: str = ""
+    pub file: str = ""
+    pub dir: bool = false
+    pub multiline: bool = false
+    pub placeholder: str = ""
+    pub no_alpha: bool = false
+    pub group: str = ""
+    pub subgroup: str = ""
 }
 
 /// One exported field.
 pub struct Property {
     pub name: str
-    pub variant_type: Option<gdblood_sys.VariantType>
-    pub hint: u32
-    pub hint_string: str
-    /// The class an object has to have, or empty.
-    pub class_name: str = ""
+    pub shape: TypeShape
+    /// What the author asked for, or `PROPERTY_HINT_NONE`.
+    pub hint: PropertyHint
+    /// The headings that begin with this field.
+    pub group: str = ""
+    pub subgroup: str = ""
+}
+
+/// How the inspector edits a value: a `PROPERTY_HINT_` number and the text that goes with it.
+pub struct PropertyHint {
+    pub kind: i64 = PROPERTY_HINT_NONE
+    pub text: str = ""
 }
 
 /// Called by derived code.
-pub fn describe_property<T: GodotType>(mut out: Vec<Property>, name: str, range: str, options: str) {
-    let hint = if range != "" { PROPERTY_HINT_RANGE } else if options != "" { PROPERTY_HINT_ENUM } else { PROPERTY_HINT_NONE }
+pub fn describe_property<T: GodotType>(
+    mut out: Vec<Property>,
+    name: str,
+    hint: u64,
+    hint_text: str,
+    group: str,
+    subgroup: str,
+) {
     out.push(Property {
         name: name.clone()
-        variant_type: GodotType.variant_type<T>()
-        hint: hint.to_u32()
-        hint_string: if range != "" { range.clone() } else { options.clone() }
+        shape: GodotType.shape<T>()
+        hint: PropertyHint { kind: hint.to_i64(), text: hint_text.clone() }
+        group: group.clone()
+        subgroup: subgroup.clone()
     })
-}
-
-/// Called by derived code. The hint depends on what the class inherits, which only Godot knows.
-pub fn describe_object_property(mut out: Vec<Property>, name: str, class_name: str) {
-    out.push(Property {
-        name: name.clone()
-        variant_type: .Some(.Object)
-        hint: PROPERTY_HINT_NONE.to_u32()
-        hint_string: class_name.clone()
-        class_name: class_name.clone()
-    })
-}
-
-/// Called by derived code, after the object's class was checked.
-pub fn assign_object(mut id: u64, move value: Variant) -> bool {
-    let .Some(object) = GodotType.from_variant<Object>(move value) else { return false }
-    id = object.id
-    true
 }
 
 /// Called by derived code.
-pub fn assign_property<T: GodotType>(mut slot: T, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool {
+pub fn assign_property<T: GodotType>(
+    mut slot: T,
+    move value: Variant,
+    find: |Object, str, ObjectKind| -> u64,
+) -> bool {
     let next: Option<T> = GodotType.from_godot<T>(move value, find)
     let .Some(v) = next else { return false }
     slot = v
@@ -309,25 +328,79 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     Class.properties<T>(mut properties)
     let index: u64 = 0
     for p in properties {
-        let hint = object_hint(p.class_name) ?? p.hint
+        if p.group != "" { register_property_group(class_name, p.group, false) }
+        if p.subgroup != "" { register_property_group(class_name, p.subgroup, true) }
         begin_method(class_name, "set_${p.name}", setter_member(index), .None)
-        add_method_arg("value", p.variant_type ?? .Nil)
+        add_shaped_arg("value", p.shape)
         let _ = finish_method()
-        begin_method(class_name, "get_${p.name}", getter_member(index), .Some(p.variant_type ?? .Nil))
+        begin_method(class_name, "get_${p.name}", getter_member(index), .Some(p.shape.variant_type ?? .Nil))
+        set_shaped_return(p.shape)
         let _ = finish_method()
-        register_exported_property(
-            class_name, p.name, p.variant_type ?? .Nil, hint, p.hint_string, "set_${p.name}", "get_${p.name}",
-        )
+        register_shaped_property(class_name, p.name, p.shape, p.hint)
         index += 1
     }
 }
 
-/// The inspector's hint for a property of this class: a resource, a node, or nothing special.
-priv fn object_hint(class_name: str) -> Option<u32> needs { Godot } {
-    if class_name.is_empty() { return .None }
-    if class_inherits(class_name, "Resource") { return .Some(PROPERTY_HINT_RESOURCE_TYPE.to_u32()) }
-    if class_inherits(class_name, "Node") { return .Some(PROPERTY_HINT_NODE_TYPE.to_u32()) }
-    .None
+/// Registers a property with `set_<name>` and `get_<name>`.
+priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: PropertyHint) needs { Godot } {
+    let hint = choose_hint(shape, asked)
+    register_property_with_usage(
+        class_name, name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text,
+        PROPERTY_USAGE_DEFAULT.to_u32(), "set_$name", "get_$name",
+    )
+}
+
+/// The inspector's hint for a value: what the author asked for, or else what follows from the type.
+priv fn choose_hint(shape: TypeShape, asked: PropertyHint) -> PropertyHint needs { Godot } {
+    if !shape.parts.is_empty() {
+        let parts: Vec<str> = []
+        let is_plain = true
+        for part in shape.parts {
+            let hint = choose_hint(part, if shape.parts.len() == 1 { asked } else { PropertyHint {} })
+            if hint.kind != PROPERTY_HINT_NONE { is_plain = false }
+            let kind = variant_tag(part.variant_type)
+            parts.push(if hint.kind == PROPERTY_HINT_NONE { "$kind:" } else { "$kind/${hint.kind}:${hint.text}" })
+        }
+        // A packed array says what is in it by itself.
+        let is_known = shape.variant_type is .Some(.Array) || shape.variant_type is .Some(.Dictionary)
+        if is_plain && !is_known { return PropertyHint {} }
+        return PropertyHint { kind: PROPERTY_HINT_TYPE_STRING, text: std.text.join(parts, ";") }
+    }
+    if asked.kind != PROPERTY_HINT_NONE { return asked.clone() }
+    if shape.choices != "" { return PropertyHint { kind: PROPERTY_HINT_ENUM, text: shape.choices.clone() } }
+    if shape.range != "" { return PropertyHint { kind: PROPERTY_HINT_RANGE, text: shape.range.clone() } }
+    if shape.object_class == "" { return PropertyHint {} }
+    if class_inherits(shape.object_class, "Resource") {
+        return PropertyHint { kind: PROPERTY_HINT_RESOURCE_TYPE, text: shape.object_class.clone() }
+    }
+    if class_inherits(shape.object_class, "Node") {
+        return PropertyHint { kind: PROPERTY_HINT_NODE_TYPE, text: shape.object_class.clone() }
+    }
+    PropertyHint {}
+}
+
+/// Adds an argument with all that Godot's own methods say about theirs, for GDScript to check.
+priv fn add_shaped_arg(name: str, shape: TypeShape) needs { Godot } {
+    let hint = item_hint(shape)
+    add_method_arg_ex(name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+}
+
+priv fn set_shaped_return(shape: TypeShape) needs { Godot } {
+    let hint = item_hint(shape)
+    set_method_return_class(shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+}
+
+/// What makes an argument `Array[Item]` to GDScript.
+priv fn item_hint(shape: TypeShape) -> PropertyHint {
+    if !(shape.variant_type is .Some(.Array)) || shape.parts.is_empty() { return PropertyHint {} }
+    let item = shape.parts[0].clone()
+    if item.object_class != "" { return PropertyHint { kind: PROPERTY_HINT_ARRAY_TYPE, text: item.object_class } }
+    PropertyHint {}
+}
+
+/// Tells GDScript that `Variant` is meant, and not nothing.
+priv fn argument_usage(shape: TypeShape) -> u32 {
+    if shape.variant_type is .None { (PROPERTY_USAGE_DEFAULT + PROPERTY_USAGE_NIL_IS_VARIANT).to_u32() } else { PROPERTY_USAGE_DEFAULT.to_u32() }
 }
 
 priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
@@ -337,20 +410,6 @@ priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
     ) != 0
 }
 
-/// Whether an object property of class `wanted` can take `value`. Reports it if not.
-priv fn is_wanted_class<T: Class>(value: Variant, wanted: str) -> bool needs { Godot } {
-    let .Object(object) = value else { return true }
-    let fits = object.is_null() || find_object(object, wanted, .Engine) != 0
-    if !fits { report_wrong_class<T>(object, wanted) }
-    fits
-}
-
-/// Godot itself only checks what the inspector and typed GDScript pass, and never what is in a Dictionary.
-priv fn report_wrong_class<T: Class>(object: Object, wanted: str) needs { Godot } {
-    let found = if object.is_alive() { "a ${object.get_class()}" } else { "a freed object" }
-    print_error("expected a $wanted, got $found", Class.class_name<T>(), "gdblood", 0)
-}
-
 priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, handle: u64, object: u64) needs { Godot } {
     let number = (- member - 1).to_u64()
     let index = number / 2
@@ -358,24 +417,29 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     if number % 2 == 0 {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
-        if !is_wanted_class<T>(value, Class.property_class<T>(index)) { return }
         let me: Instance<T> = running_instance(handle, object)
+        let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
+        let wrong: Option<WrongObject> = .None
         let key = Class.box_key<T>()
         let (state, found) = take_state<T>(me, key, true)
-        let wrong: Option<(Object, str)> = .None
         let fits = Class.set_property<T>(mut state, index, move value) { part, class_name, kind =>
             let known = find_object(part, class_name, kind)
-            if known == 0 { wrong = .Some((part, class_name.clone())) }
+            if known == 0 { wrong = .Some(WrongObject { object: part, wanted: class_name.clone() }) }
             known
         }
         if found { return_state<T>(me, key, move state) }
         if fits { return }
-        if wrong is .Some(pair) { report_wrong_class<T>(pair.0, pair.1) }
-        refuse_argument(0, variant_type)
+        let shape = Class.property_shape<T>(index)
+        if wrong is .Some(_) || number is .Some(_) || !shape.parts.is_empty() {
+            report_misfit(shape, wrong, number, Class.class_name<T>())
+        } else {
+            refuse_argument(0, variant_type)
+        }
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
         let me: Instance<T> = running_instance(handle, object)
-        write_declared_result(me.read() { state => Class.get_property<T>(state, index) }, variant_type)
+        let value = me.read() { state => Class.get_property<T>(state, index) }
+        if variant_type is .Some(.Array) { write_list(value, Class.property_shape<T>(index)) } else { write_declared_result(value, variant_type) }
     }
 }
 
@@ -428,6 +492,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
         _ => result
     }
     begin_method(m.signals.class_name, name, m.turn, returned)
+    if returned is .Some(_) { set_shaped_return(GodotType.shape<R>()) }
     true
 }
 
@@ -437,7 +502,7 @@ priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs {
     gdblood_sys.GdExtensionDispatch.frame_begin_call(argument_count, result) != 0
 }
 
-priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_method_arg(name, GodotType.variant_type<A>() ?? .Nil) }
+priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(name, GodotType.shape<A>()) }
 
 // `m.method0` to `m.method8` are generated: Blood has no function over any number of type parameters.
 
@@ -506,7 +571,7 @@ pub fn Members.signal_handler_with2<
 priv fn add_signal_arguments<S: Signal>() needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
-    for argument in arguments { add_method_arg(argument.name, argument.variant_type ?? .Nil) }
+    for argument in arguments { add_shaped_arg(argument.name, argument.shape) }
 }
 
 priv fn signal_argument_count<S: Signal>() -> i64 {
@@ -523,13 +588,20 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
     let values: Vec<Variant> = []
     let index: i64 = 0
     for argument in arguments {
-        let .Some(value) = read_frame_variant(index, argument.variant_type) else { return .None }
+        let .Some(value) = read_frame_variant(index, argument.shape.variant_type) else { return .None }
         values.push(move value)
         index += 1
     }
-    try { .Some(Signal.from_values<S>(values) { object, class_name, kind => find_object(object, class_name, kind) }?) } catch {
-        WrongValue { index: wrong } => {
-            refuse_argument(wrong.to_i64(), arguments[wrong].variant_type)
+    let wrong: Option<WrongObject> = .None
+    let result = try Signal.from_values<S>(values) { object, class_name, kind =>
+        let known = find_object(object, class_name, kind)
+        if known == 0 { wrong = .Some(WrongObject { object, wanted: class_name.clone() }) }
+        known
+    }
+    match move result {
+        .Ok(signal) => .Some(move signal)
+        .Err(WrongValue { index: at }) => {
+            refuse_value(at.to_i64(), arguments[at].shape, wrong)
             .None
         }
     }
@@ -539,17 +611,8 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
 /// scenes and tweens can use. `range` is the inspector slider, as in `ClassAttrs`.
 pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) needs { Godot } {
     if !(m.pass is .Register) { return }
-    let object_class = GodotType.object_class<V>()
-    let hint = if range.is_empty() { PROPERTY_HINT_NONE } else { PROPERTY_HINT_RANGE }
-    register_exported_property(
-        m.signals.class_name,
-        name,
-        GodotType.variant_type<V>() ?? .Nil,
-        object_hint(object_class) ?? hint.to_u32(),
-        if range.is_empty() { object_class } else { range },
-        "set_$name",
-        "get_$name",
-    )
+    let asked = if range.is_empty() { PropertyHint {} } else { PropertyHint { kind: PROPERTY_HINT_RANGE, text: range.clone() } }
+    register_shaped_property(m.signals.class_name, name, GodotType.shape<V>(), asked)
 }
 
 /// Receives every notification sent to the object, such as `NODE_NOTIFICATION_PAUSED` or
@@ -613,7 +676,7 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
     begin_signal(signals.class_name, Signal.signal_name<S>())
-    for argument in arguments { add_signal_arg(argument.name, argument.variant_type ?? .Nil) }
+    for argument in arguments { add_signal_arg(argument.name, argument.shape.variant_type ?? .Nil, argument.shape.object_class) }
     let _ = finish_signal()
 }
 
@@ -631,18 +694,12 @@ pub trait Signal {
 
 pub struct SignalArgument {
     pub name: str
-    pub variant_type: Option<gdblood_sys.VariantType>
-    /// The engine class of an object argument, or nothing.
-    pub object_class: str
+    pub shape: TypeShape
 }
 
 /// Called by derived code.
 pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) {
-    out.push(SignalArgument {
-        name: name.clone()
-        variant_type: GodotType.variant_type<T>()
-        object_class: GodotType.object_class<T>()
-    })
+    out.push(SignalArgument { name: name.clone(), shape: GodotType.shape<T>() })
 }
 
 /// Called by derived code.

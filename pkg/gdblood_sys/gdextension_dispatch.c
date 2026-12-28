@@ -28,6 +28,7 @@
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
+#define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_ENGINE_IS_EDITOR_HINT 36873697LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
 
@@ -120,6 +121,8 @@ typedef struct {
     GDExtensionInterfaceClassdbRegisterExtensionClass6 classdb_register_class6;
     GDExtensionInterfaceClassdbRegisterExtensionClassMethod classdb_register_method;
     GDExtensionInterfaceClassdbRegisterExtensionClassProperty classdb_register_property;
+    GDExtensionInterfaceClassdbRegisterExtensionClassPropertyGroup classdb_register_property_group;
+    GDExtensionInterfaceClassdbRegisterExtensionClassPropertySubgroup classdb_register_property_subgroup;
     GDExtensionInterfaceClassdbRegisterExtensionClassSignal classdb_register_signal;
     GDExtensionInterfaceClassdbUnregisterExtensionClass classdb_unregister_class;
 
@@ -250,6 +253,10 @@ typedef struct {
     size_t member_len;
     char return_class_name[GDBLOOD_MAX_NAME_BYTES];
     size_t return_class_len;
+    char return_hint_string[GDBLOOD_MAX_NAME_BYTES];
+    size_t return_hint_len;
+    uint32_t return_hint;
+    uint32_t return_usage;
     int64_t tag;
     uint32_t flags;
     uint8_t has_return;
@@ -1076,6 +1083,8 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.classdb_register_class6, "classdb_register_extension_class6");
     gdblood_load_symbol((void **)&g_rt.classdb_register_method, "classdb_register_extension_class_method");
     gdblood_load_symbol((void **)&g_rt.classdb_register_property, "classdb_register_extension_class_property");
+    gdblood_load_symbol((void **)&g_rt.classdb_register_property_group, "classdb_register_extension_class_property_group");
+    gdblood_load_symbol((void **)&g_rt.classdb_register_property_subgroup, "classdb_register_extension_class_property_subgroup");
     gdblood_load_symbol((void **)&g_rt.classdb_register_signal, "classdb_register_extension_class_signal");
     gdblood_load_symbol((void **)&g_rt.classdb_unregister_class, "classdb_unregister_extension_class");
 
@@ -2788,10 +2797,19 @@ void gdblood_sys_method_spec_begin(
     g_method_stage.return_variant_type = return_variant_type;
 }
 
-void gdblood_sys_method_spec_set_return_class(const uint8_t *class_name, size_t class_len) {
+void gdblood_sys_method_spec_set_return_class(
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage) {
     g_method_stage.return_class_len = gdblood_copy_bounded(
         g_method_stage.return_class_name, sizeof(g_method_stage.return_class_name),
         class_name, class_len, &g_method_stage.overflowed);
+    g_method_stage.return_hint_len = gdblood_copy_bounded(
+        g_method_stage.return_hint_string, sizeof(g_method_stage.return_hint_string),
+        hint_string, hint_len, &g_method_stage.overflowed);
+    g_method_stage.return_hint = hint;
+    g_method_stage.return_usage = usage;
 }
 
 void gdblood_sys_method_spec_add_arg_ex(
@@ -2885,7 +2903,9 @@ int32_t gdblood_sys_method_spec_commit(void) {
             g_method_stage.return_variant_type,
             (const uint8_t *)"", 0,
             (const uint8_t *)g_method_stage.return_class_name, g_method_stage.return_class_len,
-            0, (const uint8_t *)"", 0, 0);
+            g_method_stage.return_hint,
+            (const uint8_t *)g_method_stage.return_hint_string, g_method_stage.return_hint_len,
+            g_method_stage.return_usage);
     }
 
     uint32_t arg_count = g_method_stage.arg_count;
@@ -2947,6 +2967,7 @@ void gdblood_sys_register_property(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *prop_name, size_t prop_len,
     int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len,
     uint32_t hint,
     const uint8_t *hint_string, size_t hint_len,
     uint32_t usage,
@@ -2969,7 +2990,7 @@ void gdblood_sys_register_property(
     g_rt.string_name_new_utf8(&getter_sn, (const char *)(getter_name ? getter_name : (const uint8_t *)""), (GDExtensionInt)getter_len);
     gdblood_init_property_info(
         &info, &prop_name_sn, &prop_cls_sn, &prop_hint_str,
-        variant_type, prop_name, prop_len, (const uint8_t *)"", 0, hint, hint_string, hint_len, usage);
+        variant_type, prop_name, prop_len, object_class, object_class_len, hint, hint_string, hint_len, usage);
 
     g_rt.classdb_register_property(g_rt.library, &cls_sn, &info, &setter_sn, &getter_sn);
 
@@ -2977,6 +2998,29 @@ void gdblood_sys_register_property(
     gdblood_destroy_string_name_safe(&cls_sn);
     gdblood_destroy_string_name_safe(&setter_sn);
     gdblood_destroy_string_name_safe(&getter_sn);
+}
+
+void gdblood_sys_register_property_group(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *title, size_t title_len,
+    uint8_t is_subgroup) {
+    if (!g_rt.classdb_register_property_group || !g_rt.classdb_register_property_subgroup) {
+        return;
+    }
+    gdblood_string_name_t cls_sn = {{0}};
+    gdblood_string_t title_str = {{0}};
+    gdblood_string_t prefix = {{0}};
+    g_rt.string_name_new_utf8(&cls_sn, (const char *)class_name, (GDExtensionInt)class_len);
+    g_rt.string_new_utf8(&title_str, (const char *)title, (GDExtensionInt)title_len);
+    g_rt.string_new_utf8(&prefix, "", 0);
+    if (is_subgroup) {
+        g_rt.classdb_register_property_subgroup(g_rt.library, &cls_sn, &title_str, &prefix);
+    } else {
+        g_rt.classdb_register_property_group(g_rt.library, &cls_sn, &title_str, &prefix);
+    }
+    gdblood_destroy_string_safe(&prefix);
+    gdblood_destroy_string_safe(&title_str);
+    gdblood_destroy_string_name_safe(&cls_sn);
 }
 
 void gdblood_sys_signal_spec_begin(
@@ -2993,7 +3037,8 @@ void gdblood_sys_signal_spec_begin(
 
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
-    int32_t variant_type) {
+    int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len) {
     if (g_signal_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
         g_signal_stage.overflowed = 1;
         return;
@@ -3001,6 +3046,8 @@ void gdblood_sys_signal_spec_add_arg(
     gdblood_staged_arg_t *slot = &g_signal_stage.args[g_signal_stage.arg_count++];
     slot->name_len = gdblood_copy_bounded(
         slot->name, sizeof(slot->name), arg_name, arg_len, &g_signal_stage.overflowed);
+    slot->class_len = gdblood_copy_bounded(
+        slot->class_name, sizeof(slot->class_name), object_class, object_class_len, &g_signal_stage.overflowed);
     slot->variant_type = variant_type;
 }
 
@@ -3034,7 +3081,7 @@ int32_t gdblood_sys_signal_spec_commit(void) {
         gdblood_init_property_info(
             &args_info[i], &arg_name_sns[i], &arg_cls_sns[i], &arg_hint_strs[i],
             arg->variant_type, (const uint8_t *)arg->name, arg->name_len,
-            (const uint8_t *)"", 0, 0, (const uint8_t *)"", 0, 0);
+            (const uint8_t *)arg->class_name, arg->class_len, 0, (const uint8_t *)"", 0, 0);
     }
 
     g_rt.classdb_register_signal(
@@ -3507,8 +3554,8 @@ static const void **gdblood_values_pointers(const gdblood_variant_t *values, int
 
 static void gdblood_variant_construct(
     int32_t variant_type, gdblood_variant_t *out, const gdblood_variant_t *args, int32_t arg_count) {
-    GDExtensionConstVariantPtr arg_ptrs[2] = {NULL, NULL};
-    for (int32_t i = 0; i < arg_count && i < 2; ++i) {
+    GDExtensionConstVariantPtr arg_ptrs[4] = {NULL, NULL, NULL, NULL};
+    for (int32_t i = 0; i < arg_count && i < 4; ++i) {
         arg_ptrs[i] = &args[i];
     }
     GDExtensionCallError err;
@@ -3580,6 +3627,21 @@ void gdblood_sys_value_push_array(int64_t count) {
     }
     gdblood_values_free(items, count);
     *gdblood_value_slot() = array;
+}
+
+// Array(base, type, class_name, script) is the only way to make a typed one from a Variant.
+void gdblood_sys_value_restrict_array(int32_t item_type, const uint8_t *class_name, size_t class_len) {
+    gdblood_variant_t args[4] = {{{0}}};
+    args[0] = gdblood_value_pop();
+    gdblood_sys_variant_from_i64(&args[1], item_type);
+    gdblood_sys_variant_from_string_name_utf8(&args[2], class_name, class_len);
+    g_rt.variant_new_nil(&args[3]);
+    gdblood_variant_t typed = {{0}};
+    gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_ARRAY, &typed, args, 4);
+    for (int i = 0; i < 4; ++i) {
+        gdblood_destroy_variant_safe(&args[i]);
+    }
+    *gdblood_value_slot() = typed;
 }
 
 // Consumes `pair_count` entries pushed as key, value, key, value.
@@ -4513,6 +4575,14 @@ static uint8_t gdblood_copy_saved_from_engine(void) {
     return found;
 }
 
+// Leaves the name of every class in `g_classes`. The list of classes is code, so it takes a run of it.
+static void gdblood_name_classes(void) {
+    g_only_names_classes = 1;
+    gdblood_frame_t frame = {0};
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
+    g_only_names_classes = 0;
+}
+
 // Whether this build can take over from the last one. Godot would turn an open object whose class is
 // gone into a plain engine object, and saving its scene would then lose the class and its values. So
 // a build without the class does not start, and the old one goes on.
@@ -4520,11 +4590,7 @@ static uint8_t gdblood_has_classes_of_open_objects(void) {
     if (!gdblood_copy_saved_from_engine()) {
         return 1;
     }
-    // The list of classes is code. With this set, it only leaves the names in `g_classes`.
-    g_only_names_classes = 1;
-    gdblood_frame_t frame = {0};
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
-    g_only_names_classes = 0;
+    gdblood_name_classes();
     const int64_t missing = gdblood_note_missing_classes(
         0, "Save and close its scene, then choose Project > Reload Current Project to run the new build");
     gdblood_print_notes(1);
@@ -4745,6 +4811,8 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
 static void gdblood_blood_init_level(int32_t level) {
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
+        // A property may hold a class that comes later in the list.
+        gdblood_name_classes();
         gdblood_frame_t frame = {0};
         gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
         gdblood_take_saved_from_engine();
@@ -5106,11 +5174,29 @@ static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len)
     return gdblood_sys_ptrcall_commit_bool();
 }
 
+static const gdblood_class_t *gdblood_find_class(const uint8_t *name, size_t len) {
+    for (int64_t i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+        if (g_classes[i].name_len == len && memcmp(g_classes[i].name, name, len) == 0) {
+            return &g_classes[i];
+        }
+    }
+    return NULL;
+}
+
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *ancestor, size_t ancestor_len) {
-    if (class_len == ancestor_len && memcmp(class_name, ancestor, class_len) == 0) {
-        return 1;
+    // Godot may not have a class of this extension yet, so its own list says what that extends.
+    for (;;) {
+        if (class_len == ancestor_len && memcmp(class_name, ancestor, class_len) == 0) {
+            return 1;
+        }
+        const gdblood_class_t *own = gdblood_find_class(class_name, class_len);
+        if (!own) {
+            break;
+        }
+        class_name = (const uint8_t *)own->parent;
+        class_len = own->parent_len;
     }
     uint64_t class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
     void *is_parent_class = gdblood_sys_get_method_bind(
@@ -5126,12 +5212,8 @@ uint8_t gdblood_sys_class_inherits(
 }
 
 uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len) {
-    for (int64_t i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
-        if (g_classes[i].name_len == class_len && memcmp(g_classes[i].name, class_name, class_len) == 0) {
-            return g_classes[i].is_dormant;
-        }
-    }
-    return 0;
+    const gdblood_class_t *cls = gdblood_find_class(class_name, class_len);
+    return cls && cls->is_dormant;
 }
 
 uint8_t gdblood_sys_register_blood_class(

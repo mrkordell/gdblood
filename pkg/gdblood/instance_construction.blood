@@ -66,7 +66,21 @@ priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
 }
 
 priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
-    let class_name = std.bytes.of_str(Class.class_name<T>())
-    let handle = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
+    let handle = gdblood_sys.GdExtensionDispatch.object_state(object.id, Class.class_name<T>())
     if handle == 0 { Instance.none() } else { Instance { handle, object } }
+}
+
+/// An object of a Blood class, as an exported property, a method argument or a signal argument. Godot knows
+/// the class, so the inspector and GDScript only offer objects that fit. Null is `Instance.none()`.
+impl<T: Class> GodotType for Instance<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn object_class() -> str { Class.class_name<T>() }
+    fn to_variant(move x: Instance<T>) -> Variant { .Object(x.object) }
+    fn from_variant(move value: Variant) -> Option<Instance<T>> { GodotType.from_godot<Instance<T>>(move value, cannot_check) }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Instance<T>> {
+        if is_nothing(value) { return .Some(Instance.none()) }
+        let .Object(object) = value else { return .None }
+        let handle = find(object, Class.class_name<T>(), .Blood)
+        if handle == 0 { .None } else { .Some(Instance { handle, object }) }
+    }
 }

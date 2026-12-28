@@ -29,8 +29,16 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
 - **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
   `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`
-  hides `Node.name`. Only names you give to Godot matter: a function without a marker, such as
+  hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give to Godot matter: a function without a marker, such as
   `Roster.hide(me)`, is free.
+
+## Exported fields
+
+- **A value of the wrong kind changes nothing.** The Inspector does not offer one. When code sets one, Godot's log says
+  what the field takes.
+- **An exported enum is saved as a number**, counted from 0. Add new variants at the end, or old scenes change their
+  meaning.
+- **An object of another Blood class needs `/// @tool` on both**, if a `@tool` class is to use it in the editor.
 
 ## Freed objects and resources
 

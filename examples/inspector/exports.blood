@@ -1,0 +1,60 @@
+/// Every kind of field that the inspector can edit.
+namespace inspector
+
+@derive(gdblood.GodotType, Copy, Eq)
+pub enum Rarity { Common, Rare, VeryRare }
+
+/// Something a hero carries, which an author saves as a file of its own.
+@derive(gdblood.Class)
+pub struct Item {
+    pub node: gdblood.Resource
+    @gdblood.Class(export) pub title: str = "Item"
+    @gdblood.Class(export) pub rarity: Rarity = .Common
+}
+
+/// A part of a scene that another node points at.
+@derive(gdblood.Class)
+pub struct Waypoint {
+    pub node: gdblood.Node2D
+}
+
+@derive(gdblood.Class)
+pub struct Hero {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub rarity: Rarity = .Rare
+    @gdblood.Class(export) pub rarities: Vec<Rarity> = []
+    @gdblood.Class(export) pub weapon: gdblood.Instance<Item> = gdblood.Instance.none()
+    @gdblood.Class(export) pub bag: Vec<gdblood.Instance<Item>> = []
+    @gdblood.Class(export) pub icons: Vec<gdblood.Texture2D> = []
+    @gdblood.Class(export) pub goal: Option<gdblood.Instance<Waypoint>> = .None
+    @gdblood.Class(export) pub route: Vec<gdblood.Node2D> = []
+    @gdblood.Class(export) pub prices: Map<str, i64> = Map.new()
+
+    @gdblood.Class(export, group: "Looks", no_alpha) pub tint: gdblood.Color = gdblood.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
+    @gdblood.Class(export, multiline) pub story: str = ""
+    @gdblood.Class(export, placeholder: "Nobody") pub nickname: str = ""
+    @gdblood.Class(export, subgroup: "Files", file: "*.json") pub stats_file: str = ""
+    @gdblood.Class(export, dir) pub voice_folder: str = ""
+    @gdblood.Class(export, file: "*") pub extra_files: Vec<str> = []
+
+    @gdblood.Class(export, group: "Fighting", flags: "Fire,Water,Earth") pub elements: i64 = 0
+    @gdblood.Class(export, layers: "2d_physics") pub hits: u32 = 1
+    @gdblood.Class(export) pub level: u8 = 1
+    @gdblood.Class(export, range: "0,1,0.05") pub odds: Vec<f64> = []
+}
+
+/// What the game sees of the values that the editor saved.
+///
+/// @method
+pub fn Hero.describe(me: gdblood.Instance<Hero>) -> str needs { gdblood.Godot } {
+    let titles: Vec<str> = []
+    for item in me.bag_copy() { titles.push(if item.is_null() { "nothing" } else { item.title() }) }
+    let weapon = if me.weapon().is_null() { "no weapon" } else { me.weapon().title() }
+    let rarity = match me.rarity() {
+        .Common => "common"
+        .Rare => "rare"
+        .VeryRare => "very rare"
+    }
+    let goal = if me.goal() is .Some(there) { there.node().get_name() } else { "no goal" }
+    "$rarity hero with $weapon and [${std.text.join(titles, ", ")}] on the way to $goal"
+}

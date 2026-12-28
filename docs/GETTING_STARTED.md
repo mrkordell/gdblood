@@ -327,6 +327,53 @@ Every field of a class has methods:
 - **Names.** `gdblood` refuses a field whose methods cannot exist, and names its line: `rows` beside
   `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`.
 
+## Fields in the Inspector
+
+`export` shows a field in the Inspector and saves it in scenes and resource files. The type says what fits:
+
+```blood
+namespace my_game
+
+@derive(gdblood.GodotType, Copy)
+pub enum Rarity { Common, Rare, Epic }
+
+@derive(gdblood.Class)
+pub struct Item {
+    pub node: gdblood.Resource
+    @gdblood.Class(export) pub title: str = ""
+    @gdblood.Class(export) pub rarity: Rarity = .Common
+}
+
+@derive(gdblood.Class)
+pub struct Hero {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub weapon: gdblood.Instance<Item> = gdblood.Instance.none()
+    @gdblood.Class(export) pub icons: Vec<gdblood.Texture2D> = []
+    @gdblood.Class(export) pub target: Option<gdblood.Node2D> = .None
+    @gdblood.Class(export, group: "Fighting", range: "0,100") pub health: i64 = 100
+    @gdblood.Class(export, flags: "Fire,Water") pub elements: i64 = 0
+}
+```
+
+The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be saved as a `.tres` file, as in GDScript.
+
+| GDScript | Blood |
+|---|---|
+| `@export var speed := 200.0` | `@gdblood.Class(export) pub speed: f64 = 200.0` |
+| `@export var rarity: Rarity` | the same, with `@derive(gdblood.GodotType)` on the enum |
+| `@export var bag: Array[Item]` | `pub bag: Vec<gdblood.Instance<Item>> = []` |
+| `@export_range(0, 1, 0.05)` | `range: "0,1,0.05"` |
+| `@export_enum("Easy", "Hard")` | `options: "Easy,Hard"` |
+| `@export_flags("Fire", "Water")` | `flags: "Fire,Water"` |
+| `@export_flags_2d_physics` | `layers: "2d_physics"` |
+| `@export_file("*.json")`, `@export_dir` | `file: "*.json"`, `dir` |
+| `@export_multiline`, `@export_placeholder("Name")` | `multiline`, `placeholder: "Name"` |
+| `@export_color_no_alpha` | `no_alpha` |
+| `@export_group("Fighting")`, `@export_subgroup("Magic")` | `group: "Fighting"`, `subgroup: "Magic"` |
+
+A group goes on until the next field that begins one. An `Option` can only hold an object here: the Inspector has no
+empty number or text.
+
 ## Building a list
 
 A button in a row has to say which row it is in. Name that argument after `with`, and give the value
