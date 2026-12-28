@@ -963,6 +963,12 @@ gdblood: my_game is build 58fc1e8f3aaec703
 The lines are those of the source it was built from, which may not be what you have now. `gdblood/gdblood source godot.log` says
 whether it is, or which commit had it. So commit before you export: only git can bring back the source of an old build.
 
+Without the setting `application/run/flush_stdout_on_print`, Godot writes what an exported game prints only now and then, or
+at an error, and a crash loses the lines that lead up to it. `gdblood new` turns it on; a game you already had needs it in
+Project Settings (with Advanced Settings on) under Application > Run. Then every `print` waits for a write to the log file. A few
+prints now and then do not matter. Turn it off if your exported game prints in every frame, or better, stop
+printing there.
+
 ### Stopping at a line
 
 In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The
