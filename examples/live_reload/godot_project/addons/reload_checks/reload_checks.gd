@@ -244,11 +244,11 @@ func _run_rounds(rounds: int) -> void:
 func _check_jobs() -> void:
 	for build: String in ["after", "before"]:
 		_stage.call(&"take_heard")
-		_stage.call(&"start_job")
+		_stage.call(&"begin_job")
 		while _stage.call(&"job_progress") == 0.0:
 			await get_tree().process_frame
 		for i in 19:
-			_stage.call(&"start_job")
+			_stage.call(&"begin_job")
 		_reload(build)
 		var old := "before" if build == "after" else "after"
 		var cancelled: PackedStringArray = []
@@ -257,7 +257,7 @@ func _check_jobs() -> void:
 		_expect_equal(_stage.call(&"take_heard"), cancelled, "jobs that a reload came into")
 		_expect_equal(_stage.call(&"job_progress"), 0.0, "the new build has no job")
 		# Steps that wait go on in the new build.
-		_stage.call(&"start_steps")
+		_stage.call(&"begin_steps")
 		_reload(old)
 		await get_tree().process_frame
 		_reload(build)

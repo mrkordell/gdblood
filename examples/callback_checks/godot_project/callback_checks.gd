@@ -202,7 +202,7 @@ func _check_waiting() -> void:
 
 	# All the kinds of wait, a loop and a jump.
 	waiter.start()
-	_expect(waiter.take_heard() == PackedStringArray(["0"]) and waiter.is_waiting(), "the first step runs at once")
+	_expect(waiter.take_heard() == PackedStringArray(["0"]) and waiter.waits(), "the first step runs at once")
 	heard.clear()
 	await _wait_until(func() -> bool:
 		heard.append_array(waiter.take_heard())
@@ -211,7 +211,7 @@ func _check_waiting() -> void:
 	waiter.knock()
 	waiter.knock()
 	_expect(waiter.take_heard() == PackedStringArray(["2"]), "a signal with arguments goes on once")
-	_expect(await _wait_until(func() -> bool: return not waiter.is_waiting()), "the steps end")
+	_expect(await _wait_until(func() -> bool: return not waiter.waits()), "the steps end")
 	heard = waiter.take_heard()
 	_expect(heard == PackedStringArray(["3", "3", "3", "10"]), "a loop and a jump: %s" % heard)
 
@@ -227,7 +227,7 @@ func _check_waiting() -> void:
 	_expect(waiter.take_heard() == PackedStringArray(["2"]), "one run is left")
 	waiter.stop_cycle()
 	await _frames(5)
-	_expect(waiter.take_heard().is_empty() and not waiter.is_waiting(), "a stopped run is over")
+	_expect(waiter.take_heard().is_empty() and not waiter.waits(), "a stopped run is over")
 
 	# A copy, and a scene saved meanwhile, have no wait of their own and can start.
 	waiter.start_at(1)
@@ -235,13 +235,13 @@ func _check_waiting() -> void:
 	_expect(scene.pack(waiter) == OK, "a waiting object is packed")
 	for copy: Waiter in [waiter.duplicate(), scene.instantiate()]:
 		add_child(copy)
-		_expect(not copy.is_waiting(), "a copy does not wait")
+		_expect(not copy.waits(), "a copy does not wait")
 		copy.start_at(1)
-		_expect(copy.is_waiting() and copy.take_heard() == PackedStringArray(["1"]), "a copy starts")
+		_expect(copy.waits() and copy.take_heard() == PackedStringArray(["1"]), "a copy starts")
 		copy.knock()
 		_expect(copy.take_heard() == PackedStringArray(["2"]), "a copy goes on")
 		copy.free()
-	_expect(waiter.is_waiting() and waiter.take_heard() == PackedStringArray(["1"]), "the original still waits")
+	_expect(waiter.waits() and waiter.take_heard() == PackedStringArray(["1"]), "the original still waits")
 	_expect(waiter.get_meta_list().is_empty(), "nothing of the steps is in the metadata")
 	waiter.stop_cycle()
 
@@ -249,16 +249,16 @@ func _check_waiting() -> void:
 	_expect_errors([], "steps")
 	waiter.start_wrong()
 	await _frames(4)
-	_expect(waiter.take_heard() == PackedStringArray(["wrong 0", "wrong 1"]) and not waiter.is_waiting(), "a trap is the last step")
+	_expect(waiter.take_heard() == PackedStringArray(["wrong 0", "wrong 1"]) and not waiter.waits(), "a trap is the last step")
 	_expect(_log.take().size() == 1, "a trap in a step is reported once")
 	waiter.start_early(0)
 	await _frames(4)
-	_expect(waiter.take_heard() == PackedStringArray(["early 0"]) and not waiter.is_waiting(), "a step stops its run")
+	_expect(waiter.take_heard() == PackedStringArray(["early 0"]) and not waiter.waits(), "a step stops its run")
 	waiter.start_early(20)
 	await _frames(4)
 	_expect(waiter.take_heard() == PackedStringArray(["early 20", "early 30", "early 31"]), "a step starts another run")
 	waiter.start_early(50)
-	_expect(not waiter.is_waiting(), "nothing waits for a signal that is not there")
+	_expect(not waiter.waits(), "nothing waits for a signal that is not there")
 	_expect_errors(["cannot wait for `no_such_signal`"], "a signal that is not there")
 
 	# Freed while it waits: by others, and by itself.
@@ -508,11 +508,11 @@ func _check_dial() -> void:
 	dial.poke_child()
 	_expect_seen(dial, ["poked"], "a child that calls back")
 
-	# The mistake the closures exist to prevent: the edit survives, the call back does not.
+	# The mistake the closures exist to prevent: the edit survives, the call back does not. The child also
+	# calls `measure`, which only uses `me.node()`, and that needs no state.
 	dial.poke_child_inside_edit()
 	_expect_errors([
 		"engine call inside `edit`",
-		"closure is still running further up",
 		"closure is still running further up",
 	], "an engine call inside edit")
 	_expect_seen(dial, ["edit_finished"], "an engine call inside edit")
@@ -1256,7 +1256,7 @@ func _check_fields() -> void:
 	_expect_errors(["`Inventory.count` used after it was freed"], "changing a field of a freed object")
 	other = Inventory.new()
 	_expect(other.use_none() == 0, "use_none")
-	_expect_errors(["`Inventory.rows` used through `Instance.none()`"], "a field of no object")
+	_expect_errors(["`Inventory.rows` used through `none()`"], "a field of no object")
 
 	# Each thread adds 20000 to one number while the others do, and reads a list that changes.
 	other.fill(3)
@@ -1411,8 +1411,8 @@ func _check_switchboard() -> void:
 	_expect(after.toggle_lamp() == 1, "the board did not survive a failing typed call")
 
 	# Like a freed engine object, a freed Blood object is reported and the caller carries on.
-	_expect(after.use_no_lamp() == 0, "a call through `Instance.none()` gave no default")
-	_expect_errors(["`Lamp.times` used through `Instance.none()`"], "calling no object")
+	_expect(after.use_no_lamp() == 0, "a call through `none()` gave no default")
+	_expect_errors(["`Lamp.times` used through `none()`"], "calling no object")
 	_expect(after.free_lamp() == 0, "a call to a freed object gave no default")
 	_expect_errors(["`Lamp.times` used after it was freed"], "calling a freed object")
 	_expect(after.toggle_lamp() == 1, "a change to a freed object did not start from a blank state")
@@ -1435,8 +1435,6 @@ func _check_switchboard() -> void:
 	_expect(references == [1, 2, 1, 2, 1, 0], "references of a counted Blood object: %s" % [references])
 	_expect(not after.cook_by_name(), "a counted object was made without an owner")
 	_expect_errors(["`Recipe` extends RefCounted"], "making a counted object by name")
-	after.cook_uncounted()
-	_expect_errors(["create it with `Instance.new_counted`"], "creating a counted object without its reference")
 	_expect(after.sum(1, 2, 3, 4, 5, 6, 7, 8) == 36, "a method with eight arguments")
 
 	# Godot would pass any object; Blood takes only the declared class.

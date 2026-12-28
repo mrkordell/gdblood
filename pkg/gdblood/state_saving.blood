@@ -132,7 +132,7 @@ pub fn save_godot_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, 
 }
 
 @cold
-pub fn save_instance<T>(value: Instance<T>) -> Variant { .Object(value.object) }
+pub fn save_object<T: ClassHandle>(value: T) -> Variant { .Object(ClassHandle.place_of<T>(value).object) }
 
 @cold
 pub fn add_to_list<T>(mut list: Vec<T>, move item: T) { list.push(move item) }
@@ -266,13 +266,13 @@ pub fn load_number<T: SavedNumber>(value: Variant) -> T fails { NotKept } {
 
 /// Every object has its new struct by now, so this is the cell the new build has it in.
 @cold
-pub fn load_instance<T: Class>(value: Variant, mut objects: SavedObjects) -> Instance<T> fails { NotKept } {
+pub fn load_object<T: ClassHandle>(value: Variant, mut objects: SavedObjects) -> T fails { NotKept } {
     match value {
-        .Nil => Instance.none()
+        .Nil => ClassHandle.at_place<T>(ObjectPlace.none())
         .Object(object) => {
-            let found = objects.find(object.id, Class.class_name<T>(), true)
+            let found = objects.find(object.id, ClassHandle.class_name<T>(), true)
             if !found.fits { fail NotKept {} }
-            Instance { block: found.block, cell: found.cell, object }
+            ClassHandle.at_place<T>(ObjectPlace { block: found.block, cell: found.cell, object })
         }
         _ => fail NotKept {}
     }
@@ -344,7 +344,7 @@ pub fn close_saved(mut outer: SavedFields, inner: SavedFields) {
 
 /// Fills a new struct with what the last build saved for this object.
 @cold
-pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let class_name = Class.class_name<T>()
     let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
     let saved = read_variant(std.ffi.Ptr.as_const(box))

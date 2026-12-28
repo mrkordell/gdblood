@@ -121,6 +121,7 @@ def main() -> int:
         namespace = namespace_of(workspace / symbol["file"])
         name = plain(found[2].replace(".r#", ".")).removeprefix(namespace + ".")
         if found[1] == "Class":
+            name = name.removesuffix(".State")
             classes[f"{namespace}.{name}"] = name
         else:
             signals.add(f"{namespace}.{name}")
@@ -219,25 +220,26 @@ def main() -> int:
 
     # A field is read by a method with its name, or by `rows_copy`, and that has the field's type.
     fields = 0
-    names = sorted(classes)
+    names = [f"{name}.State" for name in sorted(classes)]
     reply = ask_blood(workspace, "show", "--json", *names)
     for item in reply.get("items", [reply]):
+        class_name = item["name"].removesuffix(".State")
         body = item["text"][item["text"].index("{", item["text"].index("pub struct")) + 1 : item["text"].rindex("}")]
         body = re.sub(r"^\s*//.*$", "", body, flags=re.M)
         # Each field for a node of the scene is listed with its line, for the errors about it.
         source = next(s["file"] for s in own if s["name"] == item["name"] and s["kind"] == "struct")
         lines = (workspace / source).read_text(encoding="utf-8").splitlines()
-        first = next(i for i, line in enumerate(lines) if re.search(rf"\bstruct {re.escape(classes[item['name']])}\b", line))
+        first = next(i for i, line in enumerate(lines) if re.search(rf"\bstruct {re.escape(classes[class_name])}\.State\b", line))
         places = []
         for name in re.findall(r"@gdblood\.Class\([^()]*\bnode: [^()]*\)\s*(?:pub|priv)? ?(\S+):", body):
             line = next(i for i in range(first, len(lines)) if re.search(rf"(^|\s){re.escape(name)}:", lines[i]))
             places.append(f"{plain(name)} {line + 1} {source}")
         if places:
-            expected[item["name"], squeeze("m.scene_places(\"" + r"\n".join(places) + "\")")] += 1
+            expected[class_name, squeeze("m.scene_places(\"" + r"\n".join(places) + "\")")] += 1
         for part in split_top_level(re.sub(r"\n", ",", body)):
             field = re.fullmatch(r"(?:@gdblood\.Class\(.*\)\s*)?pub (\S+): (.+?)(?: = .*)?", part)
             if field:
-                expected[item["name"], "field", plain(field[1]), squeeze(field[2])] += 1
+                expected[class_name, "field", plain(field[1]), squeeze(field[2])] += 1
                 fields += 1
 
     actual = collections.Counter()
@@ -258,7 +260,7 @@ def main() -> int:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = join_parts(path.read_text(encoding="utf-8"), misnumbered)
             namespace = namespace_of(path)
-            in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class\((.+)\.godot_members\)$", text, re.M)
+            in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class<.+>\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^                (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
@@ -267,11 +269,13 @@ def main() -> int:
                 if place != name:
                     misnumbered.append(f"class {number} is {place}, but {name} is called")
             entered_jobs.update(re.findall(r"^    (?:    )?call\.job(?:_sharing)?\(.+, \{ (?:frozen, )?move input => (.+?)\(.*\) \}\)", text, re.M))
-            for name, body in re.findall(r"^pub trait (.+)\.Fields \{\n((?:    .*\n)*)\}$", text, re.M):
-                for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
+            if path.name.endswith("_fields.blood"):
+                name = re.search(r"^pub struct (.+) \{ priv place: gdblood\.ObjectPlace \}$", text, re.M)[1]
+                owner = f"{namespace}.{name}"
+                known = {key[2] for key in expected if key[:2] == (owner, "field")}
+                getter = rf"^pub fn {re.escape(name)}\.(\S+)\(me: {re.escape(name)}\) -> (.+?)(?: needs \{{ gdblood\.Godot \}} \{{$| \{{ gdblood\..+\.from_id\(.*$)"
+                for field, declared in re.findall(getter, text, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
-                    owner = f"{namespace}.{name}"
-                    known = {key[2] for key in expected if key[:2] == (owner, "field")}
                     field = plain(field)
                     if field not in known and field.endswith("_len") and declared == "u64":
                         continue

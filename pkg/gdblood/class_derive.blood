@@ -57,6 +57,16 @@ priv fn is_converted_here(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.
     }
 }
 
+/// What Godot calls the class: `ClickCounter` for the state `my_game.ClickCounter.State`.
+priv fn class_of_state(s: std.meta.Schema) -> str fails { std.meta.Refused } {
+    let names = std.meta.def_info(s, s.target).path.split(".")
+    if names.len() < 3 || names[names.len() - 1] != "State" {
+        let name = names[names.len() - 1].clone()
+        fail refuse("", "the struct holds the state of a class, so name it after both: `pub struct $name.State`. `$name` is then the object, which gdblood writes")
+    }
+    names[names.len() - 2].clone()
+}
+
 priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let fields = struct_fields(s, "a Godot class")?
     let b = std.meta.builder(s)
@@ -153,7 +163,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let nil_shape = std.meta.trait_call_typed(mut b, godot_type, "shape", [unit_type], [])
     let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(nothing)])
     let refused = std.meta.bool_lit(mut b, false)
-    let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name)
+    let class_name = std.meta.str_lit(mut b, class_of_state(s)?)
     let base_name = std.meta.str_lit(mut b, std.meta.def_info(s, base).name)
     let properties = std.meta.block_stmts(mut b, describes)
     let property_type = choose(mut b, 0, types, nil_type)
@@ -290,8 +300,8 @@ priv fn check_scene_field(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.F
     let ty = f.ty
     if type_node(b, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
     if engine_class(s, b, ty) is .Some(_) { return }
-    if type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Instance" { return }
-    fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a `gdblood.Instance` of a class of yours, or an `Option` of one")
+    if is_blood_object(s, b, ty) { return }
+    fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a class of yours such as `HealthBar`, or an `Option` of one")
 }
 
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
@@ -299,7 +309,7 @@ priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta
     let .Named { def, args } = type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
     if engine_class(s, b, args[0]) is .Some(_) { return }
-    if type_node(b, args[0]) is .Named { def: inner, .. } && std.meta.def_info(s, inner).path == "gdblood.Instance" { return }
+    if is_blood_object(s, b, args[0]) { return }
     fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
@@ -340,9 +350,31 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     ])
 }
 
+/// For a type that `gdblood` writes. Godot knows the class, so the inspector and GDScript only offer objects
+/// that fit.
+priv fn plan_blood_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let own = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.object_type")?, [])
+    let object_class = std.meta.trait_call_typed(mut b, std.meta.declared_use(s, "gdblood.ClassHandle")?, "class_name", [own], [])
+    let value = std.meta.param(mut b, 0)
+    let find = std.meta.param(mut b, 1)
+    let to_variant = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_to_godot")?, own, [move_arg(value)])
+    let from_variant = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_from_variant")?, own, [move_arg(value)])
+    let from_godot = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_from_godot")?, own, [move_arg(value), std.meta.read_arg(find)])
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("object_class", object_class)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+        member("from_godot", from_godot)
+    ])
+}
+
 priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
+    if holds_only_place(s, fields) { return plan_blood_object(s)? }
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?

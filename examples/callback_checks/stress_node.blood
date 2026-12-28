@@ -9,7 +9,7 @@ pub struct StressNode.Pinged {
 
 /// A node that traps, frees itself and calls others at the worst moments.
 @derive(gdblood.Class)
-pub struct StressNode {
+pub struct StressNode.State {
     pub node: gdblood.Node
     @gdblood.Class(export, options: "Easy,Hard") pub level: i32 = 1
     @gdblood.Class(export) pub tint: gdblood.Color = gdblood.Color { r: 1.0, g: 0.5, b: 0.25, a: 1.0 }
@@ -21,29 +21,29 @@ pub struct StressNode {
 }
 
 /// @method
-pub fn StressNode.fill(me: gdblood.Instance<StressNode>, count: i64) needs { gdblood.Godot } {
+pub fn StressNode.fill(me: StressNode, count: i64) needs { gdblood.Godot } {
     me.edit() { mut s =>
         for i in 0..count.to_u64() { s.numbers.push(i.to_i64()) }
     }
 }
 
 /// @method
-pub fn StressNode.number_at(me: gdblood.Instance<StressNode>, index: i64) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.number_at(me: StressNode, index: i64) -> i64 needs { gdblood.Godot } {
     me.read() { s => s.numbers[index.to_u64()] }
 }
 
 /// @method
-pub fn StressNode.bump(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.bump(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s => s.ticks += 1; s.ticks }
 }
 
 /// @method
-pub fn StressNode.trap_in_edit(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.trap_in_edit(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s => s.ticks += 1; s.numbers[1000000] }
 }
 
 /// @method
-pub fn StressNode.trap_in_edit_in_place(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.trap_in_edit_in_place(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.edit_in_place() { mut s =>
         s.ticks += 1
         s.text = "a third string that is long enough for the heap"
@@ -53,18 +53,18 @@ pub fn StressNode.trap_in_edit_in_place(me: gdblood.Instance<StressNode>) -> i64
 }
 
 /// @method
-pub fn StressNode.trap_in_read(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.trap_in_read(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.read() { s => s.numbers[s.numbers.len()] }
 }
 
 /// @method
-pub fn StressNode.get_text(me: gdblood.Instance<StressNode>) -> str needs { gdblood.Godot } { me.text() }
+pub fn StressNode.get_text(me: StressNode) -> str needs { gdblood.Godot } { me.text() }
 
 /// Two objects are being edited when the trap comes, and one was already done.
 ///
 /// @method
-pub fn StressNode.trap_in_nested_edits(me: gdblood.Instance<StressNode>, object: gdblood.Object) -> i64 needs { gdblood.Godot } {
-    let other = gdblood.Instance.downcast<StressNode>(object) ?? me
+pub fn StressNode.trap_in_nested_edits(me: StressNode, object: gdblood.Object) -> i64 needs { gdblood.Godot } {
+    let other = StressNode.downcast(object) ?? me
     other.edit() { mut s => s.ticks += 100 }
     me.edit() { mut s =>
         s.ticks += 1000
@@ -75,7 +75,7 @@ pub fn StressNode.trap_in_nested_edits(me: gdblood.Instance<StressNode>, object:
 /// Another object's method traps while this one is being edited. Only its own edit is lost.
 ///
 /// @method
-pub fn StressNode.edit_around(me: gdblood.Instance<StressNode>, other: gdblood.Object) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.edit_around(me: StressNode, other: gdblood.Object) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.ticks += 1
         other.call("trap_in_edit").release()
@@ -87,7 +87,7 @@ pub fn StressNode.edit_around(me: gdblood.Instance<StressNode>, other: gdblood.O
 /// `read` sees the state as it was when it began, whatever the engine calls do to it.
 ///
 /// @method
-pub fn StressNode.poke_in_read(me: gdblood.Instance<StressNode>, other: gdblood.Object) -> bool needs { gdblood.Godot } {
+pub fn StressNode.poke_in_read(me: StressNode, other: gdblood.Object) -> bool needs { gdblood.Godot } {
     me.read() { s =>
         let before = s.ticks
         other.notification(NOTIFICATION_POKED)
@@ -96,7 +96,7 @@ pub fn StressNode.poke_in_read(me: gdblood.Instance<StressNode>, other: gdblood.
 }
 
 /// @method
-pub fn StressNode.free_self_in_read(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.free_self_in_read(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.read() { s =>
         gdblood.destroy_object(s.node.as_object())
         s.numbers.len().to_i64()
@@ -104,20 +104,20 @@ pub fn StressNode.free_self_in_read(me: gdblood.Instance<StressNode>) -> i64 nee
 }
 
 /// @method
-pub fn StressNode.trap_outside(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.trap_outside(me: StressNode) -> i64 needs { gdblood.Godot } {
     let empty: Vec<i64> = []
     empty[me.numbers_len()]
 }
 
 /// @method
-pub fn StressNode.free_self(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.free_self(me: StressNode) -> i64 needs { gdblood.Godot } {
     let (object, count) = me.read() { s => (s.node.as_object(), s.numbers.len().to_i64()) }
     gdblood.destroy_object(object)
     count
 }
 
 /// @method
-pub fn StressNode.free_self_in_edit(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.free_self_in_edit(me: StressNode) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s =>
         gdblood.destroy_object(s.node.as_object())
         s.text = "another string that is long enough for the heap"
@@ -126,19 +126,19 @@ pub fn StressNode.free_self_in_edit(me: gdblood.Instance<StressNode>) -> i64 nee
 }
 
 /// @method
-pub fn StressNode.free_then_read(me: gdblood.Instance<StressNode>) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.free_then_read(me: StressNode) -> i64 needs { gdblood.Godot } {
     gdblood.destroy_object(me.read() { s => s.node.as_object() })
     me.read() { s => s.numbers.len().to_i64() }
 }
 
 /// @method
-pub fn StressNode.ping(me: gdblood.Instance<StressNode>, at: gdblood.Vector2) -> gdblood.Vector2 needs { gdblood.Godot } {
-    me.emit(StressNode.Pinged { count: 1, sender: me.object, at })
+pub fn StressNode.ping(me: StressNode, at: gdblood.Vector2) -> gdblood.Vector2 needs { gdblood.Godot } {
+    me.emit(StressNode.Pinged { count: 1, sender: me.as_object(), at })
     at
 }
 
 /// @method
-pub fn StressNode.poke_then_count(me: gdblood.Instance<StressNode>, other: gdblood.Object) -> i64 needs { gdblood.Godot } {
+pub fn StressNode.poke_then_count(me: StressNode, other: gdblood.Object) -> i64 needs { gdblood.Godot } {
     other.notification(NOTIFICATION_POKED)
     me.read() { s => s.numbers.len().to_i64() }
 }
@@ -146,45 +146,45 @@ pub fn StressNode.poke_then_count(me: gdblood.Instance<StressNode>, other: gdblo
 // Conversions between what GDScript passes and what the method declares.
 
 /// @method
-pub fn StressNode.same_object(_me: gdblood.Instance<StressNode>, object: gdblood.Object) -> gdblood.Object needs { gdblood.Godot } {
+pub fn StressNode.same_object(_me: StressNode, object: gdblood.Object) -> gdblood.Object needs { gdblood.Godot } {
     object
 }
 
 /// @method
-pub fn StressNode.mix(_me: gdblood.Instance<StressNode>, red: f32, green: bool, rest: gdblood.Color) -> gdblood.Color needs { gdblood.Godot } {
+pub fn StressNode.mix(_me: StressNode, red: f32, green: bool, rest: gdblood.Color) -> gdblood.Color needs { gdblood.Godot } {
     gdblood.Color { r: red, g: if green { 1.0 } else { 0.0 }, b: rest.b, a: rest.a }
 }
 
 /// @method
-pub fn StressNode.join(_me: gdblood.Instance<StressNode>, parts: Vec<str>, separator: str) -> str needs { gdblood.Godot } {
+pub fn StressNode.join(_me: StressNode, parts: Vec<str>, separator: str) -> str needs { gdblood.Godot } {
     std.text.join(parts, separator)
 }
 
 /// @method
-pub fn StressNode.shift(_me: gdblood.Instance<StressNode>, rect: gdblood.Rect2) -> gdblood.Rect2 needs { gdblood.Godot } {
+pub fn StressNode.shift(_me: StressNode, rect: gdblood.Rect2) -> gdblood.Rect2 needs { gdblood.Godot } {
     let moved = rect
     moved.position.x += 1.0
     moved
 }
 
 /// @method
-pub fn StressNode.lookups_that_found_something(_me: gdblood.Instance<StressNode>) -> Vec<str> needs { gdblood.Godot } {
+pub fn StressNode.lookups_that_found_something(_me: StressNode) -> Vec<str> needs { gdblood.Godot } {
     callback_checks.lookups_that_found_something()
 }
 
 // The last thing an object hears; its state still works.
 
 /// @method
-pub fn StressNode.tell_when_freed(me: gdblood.Instance<StressNode>, witness: gdblood.Object) needs { gdblood.Godot } {
-    StressNode.keep_witness(me, witness)
+pub fn StressNode.tell_when_freed(me: StressNode, witness: gdblood.Object) needs { gdblood.Godot } {
+    me.set_witness(witness)
 }
 
 /// @method
-pub fn StressNode.get_witness(me: gdblood.Instance<StressNode>) -> gdblood.Object needs { gdblood.Godot } {
+pub fn StressNode.get_witness(me: StressNode) -> gdblood.Object needs { gdblood.Godot } {
     me.witness()
 }
 
-pub fn StressNode._notification(me: gdblood.Instance<StressNode>, what: i64) needs { gdblood.Godot } {
+pub fn StressNode._notification(me: StressNode, what: i64) needs { gdblood.Godot } {
     if what == gdblood.OBJECT_NOTIFICATION_PREDELETE {
         let (witness, count) = me.read() { s => (s.witness, s.numbers.len().to_i64()) }
         if !witness.is_null() { witness.call("on_freed", [.Int(count)]).release() }
@@ -196,14 +196,14 @@ pub fn StressNode._notification(me: gdblood.Instance<StressNode>, what: i64) nee
 ///
 /// @method
 pub fn StressNode.comes_first(
-    me: gdblood.Instance<StressNode>,
+    me: StressNode,
     a: gdblood.Variant,
     b: gdblood.Variant,
     list: gdblood.Variant,
 ) -> bool needs { gdblood.Godot } {
     let text = gdblood.str([a.clone(), .String(" before "), b.clone()])
-    me.object.set_meta("last", .Array([.String(text), list.clone()]))
-    let kept = me.object.get_meta("last")
+    me.as_object().set_meta("last", .Array([.String(text), list.clone()]))
+    let kept = me.as_object().get_meta("last")
     kept.push(gdblood.sin(1.0))
     kept.release()
     me.edit() { mut s => s.ticks += 1 }
@@ -213,10 +213,10 @@ pub fn StressNode.comes_first(
 /// Sorts the list in `holder`'s metadata from high to low, and joins it into a text.
 ///
 /// @method
-pub fn StressNode.sort_list(me: gdblood.Instance<StressNode>, holder: gdblood.Object) -> str needs { gdblood.Godot } {
+pub fn StressNode.sort_list(me: StressNode, holder: gdblood.Object) -> str needs { gdblood.Godot } {
     let list = holder.get_meta("list")
     let bound: Vec<gdblood.Variant> = [list.value.clone()]
-    let order = gdblood.Callable { object: me.object, method: "comes_first", bound }
+    let order = gdblood.Callable { object: me.as_object(), method: "comes_first", bound }
     list.call("sort_custom", [.Callable(order)]).release()
     let size = list.call("size", [])
     let count = size.value.to<i64>() ?? 0
@@ -231,7 +231,7 @@ pub fn StressNode.sort_list(me: gdblood.Instance<StressNode>, holder: gdblood.Ob
 /// Every change of a container that cannot be made, each once.
 ///
 /// @method
-pub fn StressNode.change_wrongly(_me: gdblood.Instance<StressNode>, holder: gdblood.Object) needs { gdblood.Godot } {
+pub fn StressNode.change_wrongly(_me: StressNode, holder: gdblood.Object) needs { gdblood.Godot } {
     let freed = gdblood.Object.new()
     gdblood.destroy_object(freed)
     let list = holder.get_meta("list")
@@ -261,7 +261,7 @@ pub fn StressNode.change_wrongly(_me: gdblood.Instance<StressNode>, holder: gdbl
 ///
 /// @method
 pub fn StressNode.wrong_reads_that_found_something(
-    _me: gdblood.Instance<StressNode>,
+    _me: StressNode,
     entries: Vec<gdblood.DictionaryEntry>,
 ) -> Vec<str> needs { gdblood.Godot } {
     let found: Vec<str> = []
@@ -279,7 +279,7 @@ pub fn StressNode.wrong_reads_that_found_something(
 ///
 /// @method
 pub fn StressNode.reads_as_null(
-    _me: gdblood.Instance<StressNode>,
+    _me: StressNode,
     value: gdblood.Variant,
     holder: gdblood.Object,
 ) -> bool needs { gdblood.Godot } {
@@ -293,7 +293,7 @@ pub fn StressNode.reads_as_null(
 ///
 /// @method
 pub fn StressNode.nest(
-    _me: gdblood.Instance<StressNode>,
+    _me: StressNode,
     levels: i64,
     holder: gdblood.Object,
 ) -> gdblood.Variant needs { gdblood.Godot } {
@@ -306,7 +306,7 @@ pub fn StressNode.nest(
 /// The value as a `Map`, written out, or "no map".
 ///
 /// @method
-pub fn StressNode.as_map(_me: gdblood.Instance<StressNode>, value: gdblood.Variant) -> str needs { gdblood.Godot } {
+pub fn StressNode.as_map(_me: StressNode, value: gdblood.Variant) -> str needs { gdblood.Godot } {
     let .Some(map) = value.to<Map<str, i64>>() else { return "no map" }
     let parts: Vec<str> = []
     map.for_each { key, item => parts.push("$key=$item") }
@@ -316,15 +316,15 @@ pub fn StressNode.as_map(_me: gdblood.Instance<StressNode>, value: gdblood.Varia
 /// A dictionary that Blood made can have the same text twice, as a `String` and as a `StringName`.
 ///
 /// @method
-pub fn StressNode.same_key_twice(me: gdblood.Instance<StressNode>) -> str needs { gdblood.Godot } {
+pub fn StressNode.same_key_twice(me: StressNode) -> str needs { gdblood.Godot } {
     let second = gdblood.DictionaryEntry { key: .StringName("a"), value: .Int(2) }
-    StressNode.as_map(me, .Dictionary([gdblood.entry("a", 1i64), move second]))
+    me.as_map(.Dictionary([gdblood.entry("a", 1i64), move second]))
 }
 
 /// Functions of Godot that can run a script whatever they are given: a `Logger`'s, or that of the object they make.
 ///
 /// @method
-pub fn StressNode.print_inside_edit(me: gdblood.Instance<StressNode>) needs { gdblood.Godot } {
+pub fn StressNode.print_inside_edit(me: StressNode) needs { gdblood.Godot } {
     me.edit() { mut s =>
         gdblood.print([.String("printed inside an edit")])
         gdblood.print_godot("printed inside an edit")

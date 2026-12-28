@@ -63,11 +63,11 @@ pub const VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_RPC: u32 = 3673574758
 pub const VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_GET_REMOTE_SENDER_ID: u32 = 3905245786
 pub const VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_OBJECT_CONFIGURATION_ADD: u32 = 1171879464
 pub const VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_OBJECT_CONFIGURATION_REMOVE: u32 = 1171879464
-pub fn MultiplayerAPIExtension.on_peer_connected<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPIExtension, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "peer_connected", me, handler, flags) }
-pub fn MultiplayerAPIExtension.on_peer_disconnected<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPIExtension, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "peer_disconnected", me, handler, flags) }
-pub fn MultiplayerAPIExtension.on_connected_to_server<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPIExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "connected_to_server", me, handler, flags) }
-pub fn MultiplayerAPIExtension.on_connection_failed<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPIExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "connection_failed", me, handler, flags) }
-pub fn MultiplayerAPIExtension.on_server_disconnected<T: Class + std.Storable + std.Portable>(obj: MultiplayerAPIExtension, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "server_disconnected", me, handler, flags) }
+pub fn MultiplayerAPIExtension.on_peer_connected<T: ClassHandle>(obj: MultiplayerAPIExtension, me: T, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "peer_connected", me, handler, flags) }
+pub fn MultiplayerAPIExtension.on_peer_disconnected<T: ClassHandle>(obj: MultiplayerAPIExtension, me: T, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "peer_disconnected", me, handler, flags) }
+pub fn MultiplayerAPIExtension.on_connected_to_server<T: ClassHandle>(obj: MultiplayerAPIExtension, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "connected_to_server", me, handler, flags) }
+pub fn MultiplayerAPIExtension.on_connection_failed<T: ClassHandle>(obj: MultiplayerAPIExtension, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "connection_failed", me, handler, flags) }
+pub fn MultiplayerAPIExtension.on_server_disconnected<T: ClassHandle>(obj: MultiplayerAPIExtension, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPIExtension.as_object(obj), "MultiplayerAPIExtension", "server_disconnected", me, handler, flags) }
 
 // Inherited from MultiplayerAPI.
 pub fn MultiplayerAPIExtension.has_multiplayer_peer(obj: MultiplayerAPIExtension) -> bool needs { Godot } { MultiplayerAPI.has_multiplayer_peer(MultiplayerAPI.from_id(obj.id)) }
@@ -90,37 +90,37 @@ pub fn MultiplayerAPIExtension.get_reference_count(obj: MultiplayerAPIExtension)
 
 /// Overrides `MultiplayerAPIExtension._poll()`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_poll<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_poll<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> i64,
+    body: |T| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell)))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m)))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_poll", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_POLL)
 }
 
 /// Overrides `MultiplayerAPIExtension._set_multiplayer_peer(multiplayer_peer)`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_set_multiplayer_peer<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_set_multiplayer_peer<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, MultiplayerPeer| -> (),
+    body: |T, MultiplayerPeer| -> (),
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = MultiplayerPeer.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
-        body(running_instance(m.instance, m.object, m.cell), _a0)
+        body(running_object(m), _a0)
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_set_multiplayer_peer", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_SET_MULTIPLAYER_PEER)
 }
 
 /// Overrides `MultiplayerAPIExtension._get_multiplayer_peer()`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_get_multiplayer_peer<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_get_multiplayer_peer<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> Option<Ref<MultiplayerPeer>>,
+    body: |T| -> Option<Ref<MultiplayerPeer>>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        if body(running_instance(m.instance, m.object, m.cell)) is .Some(_result) {
+        if body(running_object(m)) is .Some(_result) {
             gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
@@ -130,24 +130,24 @@ pub fn Members.multiplayer_apiextension_get_multiplayer_peer<T: Class + std.Stor
 
 /// Overrides `MultiplayerAPIExtension._get_unique_id()`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_get_unique_id<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_get_unique_id<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> i64,
+    body: |T| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell)))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m)))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_get_unique_id", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_GET_UNIQUE_ID)
 }
 
 /// Overrides `MultiplayerAPIExtension._get_peer_ids()`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_get_peer_ids<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_get_peer_ids<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> Vec<i32>,
+    body: |T| -> Vec<i32>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(running_instance(m.instance, m.object, m.cell))
+        let _result = body(running_object(m))
         push_value_packed_int32_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(30)
     }
@@ -156,9 +156,9 @@ pub fn Members.multiplayer_apiextension_get_peer_ids<T: Class + std.Storable + s
 
 /// Overrides `MultiplayerAPIExtension._rpc(peer, object, method, args)`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_rpc<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_rpc<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, i64, Object, str, Vec<Variant>| -> i64,
+    body: |T, i64, Object, str, Vec<Variant>| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)
@@ -169,51 +169,51 @@ pub fn Members.multiplayer_apiextension_rpc<T: Class + std.Storable + std.Portab
         let _box3 = gdblood_sys.GdExtensionDispatch.frame_arg_box(3, 28)
         let _a3 = read_variant_array(std.ffi.Ptr.as_const(_box3))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box3)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell), _a0, _a1, _a2, _a3))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m), _a0, _a1, _a2, _a3))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_rpc", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_RPC)
 }
 
 /// Overrides `MultiplayerAPIExtension._get_remote_sender_id()`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_get_remote_sender_id<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_get_remote_sender_id<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> i64,
+    body: |T| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell)))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m)))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_get_remote_sender_id", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_GET_REMOTE_SENDER_ID)
 }
 
 /// Overrides `MultiplayerAPIExtension._object_configuration_add(object, configuration)`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_object_configuration_add<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_object_configuration_add<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, Object, Variant| -> i64,
+    body: |T, Object, Variant| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 0)
         let _a1 = read_variant(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell), _a0, _a1))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m), _a0, _a1))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_object_configuration_add", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_OBJECT_CONFIGURATION_ADD)
 }
 
 /// Overrides `MultiplayerAPIExtension._object_configuration_remove(object, configuration)`.
 @inline(always)
-pub fn Members.multiplayer_apiextension_object_configuration_remove<T: Class + std.Storable + std.Portable>(
+pub fn Members.multiplayer_apiextension_object_configuration_remove<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, Object, Variant| -> i64,
+    body: |T, Object, Variant| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(0))
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 0)
         let _a1 = read_variant(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance, m.object, m.cell), _a0, _a1))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m), _a0, _a1))
     }
     match_virtual(mut m, "MultiplayerAPIExtension", "_object_configuration_remove", VIRTUAL_HASH_MULTIPLAYER_APIEXTENSION_OBJECT_CONFIGURATION_REMOVE)
 }

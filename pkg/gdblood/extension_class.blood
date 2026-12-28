@@ -63,7 +63,7 @@ pub trait Class {
 /// in its name. A list takes what its items take.
 ///
 /// - `export`: show the field in the inspector, save it in scenes, and give Godot `get_<field>`
-///   and `set_<field>`. A field such as `gdblood.StyleBox`, `gdblood.Instance<Item>` or
+///   and `set_<field>`. A field such as `gdblood.StyleBox`, `Item` or
 ///   `Vec<gdblood.Texture2D>` only takes that class, and an enum with `@derive(gdblood.GodotType)` is a list
 ///   of its names.
 /// - `range`: the slider for a number, such as `"0,100,0.1"`.
@@ -191,50 +191,50 @@ pub fn member_call<T>(member: i64, instance: u64, object: u64, cell: u64) -> Mem
 
 pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
 
-/// Adds the class `T`; `members` lists its overrides, methods and signals. The `gdblood` command
+/// Adds the class of the objects `H`, whose state is `T`; `members` lists its overrides, methods and signals. The `gdblood` command
 /// writes both lists.
 ///
 /// Inlined, like the checks in `Members`, so that the compiler sees each turn as a constant.
 @inline(always)
-pub fn Extension.class<T: Class + std.Storable + std.Portable + std.Shareable>(
+pub fn Extension.class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<T>| -> (),
+    members: |mut Members<H>| -> (),
 ) needs { Godot } {
     ext.is_tool = false
-    ext.take_turn<T>(members)
+    ext.take_turn<H, T>(members)
 }
 
 /// `class` for one marked `/// @tool`, whose code also runs in the editor. The editor gives the objects of
 /// any other class property values to show and save, but runs none of their code.
 @inline(always)
-pub fn Extension.tool_class<T: Class + std.Storable + std.Portable + std.Shareable>(
+pub fn Extension.tool_class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<T>| -> (),
+    members: |mut Members<H>| -> (),
 ) needs { Godot } {
     ext.is_tool = true
-    ext.take_turn<T>(members)
+    ext.take_turn<H, T>(members)
 }
 
 @inline(always)
-priv fn Extension.take_turn<T: Class + std.Storable + std.Portable + std.Shareable>(
+priv fn Extension.take_turn<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<T>| -> (),
+    members: |mut Members<H>| -> (),
 ) needs { Godot } {
     ext.turn += 1
     if ext.turn == ext.class_id || ext.class_id == 0 {
-        if ext.begin_members<T>(ext.turn) is .Some(pass) {
+        if ext.begin_members<H, T>(ext.turn) is .Some(pass) {
             members(mut pass)
-            ext.finish_members<T>(pass)
+            ext.finish_members<H, T>(pass)
         }
     }
 }
 
 /// Serves the events that do not concern the class's members, or starts a pass over its members.
 /// `ext.class_id` is 0 when Godot loads or unloads the extension, which concerns every class.
-priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Shareable>(
+priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
     class_id: i64,
-) -> Option<Members<T>> needs { Godot } {
+) -> Option<Members<H>> needs { Godot } {
     let .Some(event) = ext.event else { return .None }
     match event {
         .Load => {
@@ -252,11 +252,11 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             .None
         }
         .Create => {
-            ext.answer = create_instance<T>(running_instance(ext.instance, ext.object, ext.cell))
+            ext.answer = create_instance<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .Free => {
-            free_instance<T>(running_instance(ext.instance, ext.object, ext.cell))
+            free_instance<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .FreeBlock => {
@@ -268,15 +268,15 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             .None
         }
         .Recover => {
-            recover_state<T>(running_instance(ext.instance, ext.object, ext.cell))
+            recover_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .Restore => {
-            restore_state<T>(running_instance(ext.instance, ext.object, ext.cell))
+            restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .Fill => {
-            fill_before_ready<T>(running_instance(ext.instance, ext.object, ext.cell))
+            fill_before_ready<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .Explain => {
@@ -301,19 +301,14 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
     }
 }
 
-priv fn Extension.finish_members<T: Class>(mut ext: Extension, pass: Members<T>) needs { Godot } {
+priv fn Extension.finish_members<H: ClassHandle, T: Class>(mut ext: Extension, pass: Members<H>) needs { Godot } {
     if pass.pass is .FindVirtual { ext.answer = pass.found }
     if pass.pass is .Register { register_properties<T>(pass.signals.class_name) }
 }
 
-/// Emits `signal` from the object. Every handler has run when this returns.
-pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Instance<T>, signal: S) needs { Godot } {
-    me.object.emit(signal)
-}
-
 /// The object whose callback is being served.
-priv fn running_instance<T>(block: u64, object: u64, cell: u64) -> Instance<T> {
-    Instance { block, cell, object: Object.from_id(object) }
+priv fn running_place(block: u64, object: u64, cell: u64) -> ObjectPlace {
+    ObjectPlace { block, cell, object: Object.from_id(object) }
 }
 
 /// Ends the callback the way a trap does, with `reason` as the error Godot logs.
@@ -419,7 +414,7 @@ priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
 
 /// Gives the object one property of the state `from`.
 priv fn take_property<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move from: T,
     index: u64,
@@ -436,7 +431,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     if number % 2 == 0 {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
-        let me: Instance<T> = running_instance(block, object, cell)
+        let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
         let wrong: Option<WrongObject> = .None
         let key = Class.box_key<T>()
@@ -463,8 +458,8 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         }
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
-        let me: Instance<T> = running_instance(block, object, cell)
-        let value = me.read() { state => Class.get_property<T>(state, index) }
+        let me = running_place(block, object, cell)
+        let value = read_state<T, Variant>(me) { state => Class.get_property<T>(state, index) }
         if variant_type is .Some(.Array) { write_list(value, Class.property_shape<T>(index)) } else { write_declared_result(value, variant_type) }
     }
 }
@@ -473,8 +468,8 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
 priv enum MemberPass { Register, FindVirtual, Call, Describe }
 
 /// The members of the class `T`, listed by one function per class, which the `gdblood` command
-/// writes from the markers above the author's functions. Each body receives the running object as an
-/// `Instance<T>`, then the arguments.
+/// writes from the markers above the author's functions. Each body receives the running object as a
+/// `T`, then the arguments.
 ///
 /// Like `Extension.class`, the list runs once to register the class and again for each call, when
 /// only the member Godot asked for does anything.
@@ -490,6 +485,12 @@ pub struct Members<T> {
     priv cell: u64 = 0
     /// The default values of the last arguments of the next method.
     priv defaults: Vec<Variant> = []
+}
+
+/// The object whose callback is being served.
+@inline(always)
+priv fn running_object<T: ClassHandle>(m: Members<T>) -> T {
+    ClassHandle.at_place<T>(running_place(m.instance, m.object, m.cell))
 }
 
 /// Whether the class is being registered, and not called.
@@ -607,14 +608,14 @@ priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(n
 /// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
 /// the signal's struct.
 @inline(always)
-pub fn Members.signal_handler<T: Class + std.Storable + std.Portable, S: Signal, R: ?Discard + GodotType>(
+pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: ?Discard + GodotType>(
     mut m: Members<T>,
     handler: Handler<T, S>,
-    body: |Instance<T>, S| -> R,
+    body: |T, S| -> R,
 ) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(0) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal))
+        write_result<R>(body(running_object(m), signal))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -625,15 +626,15 @@ pub fn Members.signal_handler<T: Class + std.Storable + std.Portable, S: Signal,
 /// `signal_handler` for a handler that is connected `with` a value.
 @inline(always)
 pub fn Members.signal_handler_with<
-    T: Class + std.Storable + std.Portable,
+    T: ClassHandle,
     S: Signal,
     X: GodotType,
     R: ?Discard + GodotType,
->(mut m: Members<T>, handler: Handler<T, S, X>, body: |Instance<T>, S, X| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, X>, body: |T, S, X| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(1) else { return }
         let .Some(value) = read_argument<X>(signal_argument_count<S>()) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, value))
+        write_result<R>(body(running_object(m), signal, value))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -645,18 +646,18 @@ pub fn Members.signal_handler_with<
 /// `signal_handler` for a handler that is connected `with2` values.
 @inline(always)
 pub fn Members.signal_handler_with2<
-    T: Class + std.Storable + std.Portable,
+    T: ClassHandle,
     S: Signal,
     X: GodotType,
     Y: GodotType,
     R: ?Discard + GodotType,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |Instance<T>, S, X, Y| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |T, S, X, Y| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(2) else { return }
         let count = signal_argument_count<S>()
         let .Some(first) = read_argument<X>(count) else { return }
         let .Some(second) = read_argument<Y>(count + 1) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second))
+        write_result<R>(body(running_object(m), signal, first, second))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -669,20 +670,20 @@ pub fn Members.signal_handler_with2<
 /// `signal_handler` for a handler that is connected `with3` values.
 @inline(always)
 pub fn Members.signal_handler_with3<
-    T: Class + std.Storable + std.Portable,
+    T: ClassHandle,
     S: Signal,
     X: GodotType,
     Y: GodotType,
     Z: GodotType,
     R: ?Discard + GodotType,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |Instance<T>, S, X, Y, Z| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |T, S, X, Y, Z| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(3) else { return }
         let count = signal_argument_count<S>()
         let .Some(first) = read_argument<X>(count) else { return }
         let .Some(second) = read_argument<Y>(count + 1) else { return }
         let .Some(third) = read_argument<Z>(count + 2) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second, third))
+        write_result<R>(body(running_object(m), signal, first, second, third))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -696,14 +697,14 @@ pub fn Members.signal_handler_with3<
 /// `signal_handler` for a handler that is connected `with4` values.
 @inline(always)
 pub fn Members.signal_handler_with4<
-    T: Class + std.Storable + std.Portable,
+    T: ClassHandle,
     S: Signal,
     X: GodotType,
     Y: GodotType,
     Z: GodotType,
     W: GodotType,
     R: ?Discard + GodotType,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |Instance<T>, S, X, Y, Z, W| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |T, S, X, Y, Z, W| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(4) else { return }
         let count = signal_argument_count<S>()
@@ -711,7 +712,7 @@ pub fn Members.signal_handler_with4<
         let .Some(second) = read_argument<Y>(count + 1) else { return }
         let .Some(third) = read_argument<Z>(count + 2) else { return }
         let .Some(fourth) = read_argument<W>(count + 3) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second, third, fourth))
+        write_result<R>(body(running_object(m), signal, first, second, third, fourth))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -774,11 +775,11 @@ pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) n
 /// `CONTROL_NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
 /// gets none.
 @inline(always)
-pub fn Members.notification<T: Class + std.Storable + std.Portable + std.Shareable>(
+pub fn Members.notification<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, i64| -> (),
+    body: |T, i64| -> (),
 ) needs { Godot } {
-    if take_turn(mut m) { body(running_instance(m.instance, m.object, m.cell), gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
+    if take_turn(mut m) { body(running_object(m), gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
     if !(m.pass is .Call) { m.listen_notifications() }
 }
 
@@ -793,14 +794,14 @@ priv fn Members.listen_notifications<T>(m: Members<T>) needs { Godot } {
 
 /// Answers Godot's question whether the class overrides `name`, a virtual of `class_name`.
 @inline(always)
-priv fn match_virtual<T: Class>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
+priv fn match_virtual<T: ClassHandle>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
     if !(m.pass is .Call) { m.compare_virtual(class_name, name, hash) }
 }
 
-priv fn Members.compare_virtual<T: Class>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
+priv fn Members.compare_virtual<T: ClassHandle>(mut m: Members<T>, class_name: str, name: str, hash: u32) needs { Godot } {
     m.describe(name)
     if m.pass is .Register {
-        let base = Class.base_name<T>()
+        let base = ClassHandle.base_name<T>()
         if !class_inherits(base, class_name) {
             print_error(
                 "`$name` will not run: it belongs to $class_name, and this class extends $base",

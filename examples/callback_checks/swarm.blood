@@ -2,22 +2,22 @@ namespace callback_checks
 
 /// Small, and made by the hundred thousand.
 @derive(gdblood.Class)
-pub struct Mote {
+pub struct Mote.State {
     pub node: gdblood.RefCounted
     pub count: i64 = 0
 }
 
 /// @method
-pub fn Mote.add(me: gdblood.Instance<Mote>, value: i64) -> i64 needs { gdblood.Godot } {
+pub fn Mote.add(me: Mote, value: i64) -> i64 needs { gdblood.Godot } {
     me.add_count(value)
     me.count()
 }
 
 /// @method
-pub fn Mote.get_count(me: gdblood.Instance<Mote>) -> i64 needs { gdblood.Godot } { me.count() }
+pub fn Mote.get_count(me: Mote) -> i64 needs { gdblood.Godot } { me.count() }
 
 /// @method
-pub fn Mote.trap_after_change(me: gdblood.Instance<Mote>, in_place: bool) needs { gdblood.Godot } {
+pub fn Mote.trap_after_change(me: Mote, in_place: bool) needs { gdblood.Godot } {
     let none: Vec<i64> = []
     if in_place {
         me.edit_in_place() { mut s => s.count = none[0] }
@@ -30,12 +30,12 @@ pub fn Mote.trap_after_change(me: gdblood.Instance<Mote>, in_place: bool) needs 
 /// both meanwhile, and one edit in another.
 ///
 /// @method
-pub fn Mote.tangle(me: gdblood.Instance<Mote>, object: gdblood.Object) -> bool needs { gdblood.Godot } {
-    let other = gdblood.Instance.downcast<Mote>(object) ?? me
+pub fn Mote.tangle(me: Mote, object: gdblood.Object) -> bool needs { gdblood.Godot } {
+    let other = Mote.downcast(object) ?? me
     let (mine, others) = (me.count(), other.count())
     let kept = me.read() { s =>
         object.call("add", [.Int(1)]).release()
-        me.object.call("add", [.Int(1)]).release()
+        me.as_object().call("add", [.Int(1)]).release()
         me.add_count(1)
         s.count == mine
     }
@@ -49,7 +49,7 @@ pub fn Mote.tangle(me: gdblood.Instance<Mote>, object: gdblood.Object) -> bool n
 
 /// Not small: it holds a resource, a list and a text.
 @derive(gdblood.Class)
-pub struct Ember {
+pub struct Ember.State {
     pub node: gdblood.RefCounted
     pub style: gdblood.StyleBoxFlat = gdblood.StyleBoxFlat.none()
     pub numbers: Vec<i64> = []
@@ -57,8 +57,8 @@ pub struct Ember {
 }
 
 /// @method
-pub fn Ember.fill(me: gdblood.Instance<Ember>, number: i64, style: gdblood.StyleBoxFlat) needs { gdblood.Godot } {
-    Ember.keep_style(me, style)
+pub fn Ember.fill(me: Ember, number: i64, style: gdblood.StyleBoxFlat) needs { gdblood.Godot } {
+    me.set_style(style)
     me.edit() { mut s =>
         s.numbers.push(number)
         s.text = "ember number $number, with a text too long for the struct"
@@ -66,38 +66,38 @@ pub fn Ember.fill(me: gdblood.Instance<Ember>, number: i64, style: gdblood.Style
 }
 
 /// @method
-pub fn Ember.describe(me: gdblood.Instance<Ember>) -> str needs { gdblood.Godot } {
+pub fn Ember.describe(me: Ember) -> str needs { gdblood.Godot } {
     "${me.numbers_at(0)} ${me.text()} ${me.style().is_null()}"
 }
 
 // Two more classes of the same extension.
 
 @derive(gdblood.Class)
-pub struct Spark {
+pub struct Spark.State {
     pub node: gdblood.RefCounted
     @gdblood.Class(export) pub heat: i64 = 3
 }
 
 @derive(gdblood.Class)
-pub struct SwarmNode {
+pub struct SwarmNode.State {
     pub node: gdblood.Node
     @gdblood.Class(export) pub speed: f64 = 1.5
     pub count: i64 = 0
-    pub leader: gdblood.Instance<SwarmNode> = gdblood.Instance.none()
+    pub leader: SwarmNode = SwarmNode.none()
 }
 
 /// @method
-pub fn SwarmNode.get_count(me: gdblood.Instance<SwarmNode>) -> i64 needs { gdblood.Godot } { me.count() }
+pub fn SwarmNode.get_count(me: SwarmNode) -> i64 needs { gdblood.Godot } { me.count() }
 
 /// @method
-pub fn SwarmNode.follow(me: gdblood.Instance<SwarmNode>, object: gdblood.Object) needs { gdblood.Godot } {
-    me.set_leader(gdblood.Instance.downcast<SwarmNode>(object) ?? gdblood.Instance.none())
+pub fn SwarmNode.follow(me: SwarmNode, object: gdblood.Object) needs { gdblood.Godot } {
+    me.set_leader(SwarmNode.downcast(object) ?? SwarmNode.none())
 }
 
 /// What the object it follows has, although that one may be gone and its place taken.
 ///
 /// @method
-pub fn SwarmNode.read_followed(me: gdblood.Instance<SwarmNode>) -> i64 needs { gdblood.Godot } { me.leader().read() { s => s.count } }
+pub fn SwarmNode.read_followed(me: SwarmNode) -> i64 needs { gdblood.Godot } { me.leader().read() { s => s.count } }
 
 /// @method
-pub fn SwarmNode.add_to_followed(me: gdblood.Instance<SwarmNode>) needs { gdblood.Godot } { me.leader().add_count(5) }
+pub fn SwarmNode.add_to_followed(me: SwarmNode) needs { gdblood.Godot } { me.leader().add_count(5) }

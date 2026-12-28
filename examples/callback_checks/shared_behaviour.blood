@@ -1,51 +1,44 @@
-/// One behaviour for two classes. A method of a trait cannot have `needs`, so the trait only says where things are,
-/// one function does the work with the engine, and what differs is handed to it as a function.
+/// One behaviour for two classes. A method of a trait cannot have `needs`, so it could not even read a field of the
+/// object. One function does the work instead, and what differs between the classes is handed to it as functions.
 namespace callback_checks
 
-pub trait Breakable {
-    /// Not `strength`, which is a method of `me` already in a class with that field.
-    fn strength_left(me: Self) -> i64
-    fn change_strength(me: Self, by: i64)
-    fn body(me: Self) -> gdblood.Node2D
-}
-
-/// Weakens the target, shows it, and lets it `end` in its own way.
-pub fn hit<T: Breakable>(target: T, power: i64, end: T -> ()) needs { gdblood.Godot } {
-    target.change_strength(-power)
-    target.body().set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
-    if target.strength_left() <= 0 { end(target) }
+/// Weakens the target, shows it on `body`, and lets it `end` in its own way once it has no strength left.
+pub fn hit<T>(target: T, body: gdblood.Node2D, power: i64, weaken: (T, i64) -> i64, end: T -> ()) needs { gdblood.Godot } {
+    let left = weaken(target, power)
+    body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+    if left <= 0 { end(target) }
 }
 
 @derive(gdblood.Class)
-pub struct Barrel {
+pub struct Barrel.State {
     pub node: gdblood.Node2D
     pub strength: i64 = 2
 }
 
-impl Breakable for gdblood.Instance<Barrel> {
-    fn strength_left(me: gdblood.Instance<Barrel>) -> i64 { me.strength() }
-    fn change_strength(me: gdblood.Instance<Barrel>, by: i64) { me.add_strength(by) }
-    fn body(me: gdblood.Instance<Barrel>) -> gdblood.Node2D { me.node() }
+/// @method
+pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } { hit(me, me.node(), power, Barrel.weaken, Barrel.burst) }
+
+/// Returns the strength that is left.
+pub fn Barrel.weaken(me: Barrel, power: i64) -> i64 needs { gdblood.Godot } {
+    me.add_strength(-power)
+    me.strength()
 }
 
-/// @method
-pub fn Barrel.hit(me: gdblood.Instance<Barrel>, power: i64) needs { gdblood.Godot } { hit(me, power, Barrel.burst) }
-
-pub fn Barrel.burst(me: gdblood.Instance<Barrel>) needs { gdblood.Godot } { me.node().queue_free() }
+pub fn Barrel.burst(me: Barrel) needs { gdblood.Godot } { me.node().queue_free() }
 
 @derive(gdblood.Class)
-pub struct Gate {
+pub struct Gate.State {
     pub node: gdblood.Node2D
     pub planks: i64 = 5
 }
 
-impl Breakable for gdblood.Instance<Gate> {
-    fn strength_left(me: gdblood.Instance<Gate>) -> i64 { me.planks() * 10 }
-    fn change_strength(me: gdblood.Instance<Gate>, by: i64) { me.add_planks(by / 10) }
-    fn body(me: gdblood.Instance<Gate>) -> gdblood.Node2D { me.node() }
+/// @method
+pub fn Gate.hit(me: Gate, power: i64) needs { gdblood.Godot } { hit(me, me.node(), power, Gate.splinter, Gate.open) }
+
+/// Ten strength for each plank.
+pub fn Gate.splinter(me: Gate, power: i64) -> i64 needs { gdblood.Godot } {
+    me.add_planks(-power / 10)
+    me.planks() * 10
 }
 
-/// @method
-pub fn Gate.hit(me: gdblood.Instance<Gate>, power: i64) needs { gdblood.Godot } { hit(me, power, Gate.open) }
-
-pub fn Gate.open(me: gdblood.Instance<Gate>) needs { gdblood.Godot } { me.node().set_name("OpenGate") }
+pub fn Gate.open(me: Gate) needs { gdblood.Godot } { me.node().set_name("OpenGate") }

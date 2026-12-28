@@ -2,20 +2,20 @@ namespace callback_checks
 
 /// Changed by several threads, one of which takes its time, and large enough that copies show.
 @derive(gdblood.Class)
-pub struct SharedCounter {
+pub struct SharedCounter.State {
     pub node: gdblood.Node
     pub count: i64 = 0
     pub names: Vec<str> = []
 }
 
 /// @method
-pub fn SharedCounter.get_count(me: gdblood.Instance<SharedCounter>) -> i64 needs { gdblood.Godot } { me.count() }
+pub fn SharedCounter.get_count(me: SharedCounter) -> i64 needs { gdblood.Godot } { me.count() }
 
 /// @method
-pub fn SharedCounter.add_one(me: gdblood.Instance<SharedCounter>) needs { gdblood.Godot } { me.add_count(1) }
+pub fn SharedCounter.add_one(me: SharedCounter) needs { gdblood.Godot } { me.add_count(1) }
 
 /// @method
-pub fn SharedCounter.add_ten_slowly(me: gdblood.Instance<SharedCounter>, milliseconds: i64) needs { gdblood.Godot } {
+pub fn SharedCounter.add_ten_slowly(me: SharedCounter, milliseconds: i64) needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.count += 5
         stay_busy(milliseconds)
@@ -24,7 +24,7 @@ pub fn SharedCounter.add_ten_slowly(me: gdblood.Instance<SharedCounter>, millise
 }
 
 /// @method
-pub fn SharedCounter.add_ten_slowly_in_place(me: gdblood.Instance<SharedCounter>, milliseconds: i64) needs { gdblood.Godot } {
+pub fn SharedCounter.add_ten_slowly_in_place(me: SharedCounter, milliseconds: i64) needs { gdblood.Godot } {
     me.edit_in_place() { mut s =>
         s.count += 5
         stay_busy(milliseconds)
@@ -35,8 +35,8 @@ pub fn SharedCounter.add_ten_slowly_in_place(me: gdblood.Instance<SharedCounter>
 /// Two of these on two threads, each with the other's object, wait for each other.
 ///
 /// @method
-pub fn SharedCounter.change_both(me: gdblood.Instance<SharedCounter>, object: gdblood.Object) needs { gdblood.Godot } {
-    let other = gdblood.Instance.downcast<SharedCounter>(object) ?? me
+pub fn SharedCounter.change_both(me: SharedCounter, object: gdblood.Object) needs { gdblood.Godot } {
+    let other = SharedCounter.downcast(object) ?? me
     me.edit() { mut s =>
         s.count += 100
         stay_busy(300)
@@ -45,7 +45,7 @@ pub fn SharedCounter.change_both(me: gdblood.Instance<SharedCounter>, object: gd
 }
 
 /// @method
-pub fn SharedCounter.push_long_names(me: gdblood.Instance<SharedCounter>, count: i64) -> i64 needs { gdblood.Godot } {
+pub fn SharedCounter.push_long_names(me: SharedCounter, count: i64) -> i64 needs { gdblood.Godot } {
     for i in 0..count { me.push_names("a name that is too long to be kept inside the struct, number $i") }
     me.names_len().to_i64()
 }
@@ -53,7 +53,7 @@ pub fn SharedCounter.push_long_names(me: gdblood.Instance<SharedCounter>, count:
 /// What an author should not do, because each `edit` copies all the names.
 ///
 /// @method
-pub fn SharedCounter.edit_often(me: gdblood.Instance<SharedCounter>, times: i64) needs { gdblood.Godot } {
+pub fn SharedCounter.edit_often(me: SharedCounter, times: i64) needs { gdblood.Godot } {
     for _i in 0..times { me.edit() { mut s => s.count += 1 } }
 }
 

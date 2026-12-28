@@ -124,7 +124,7 @@ open object, and a timer, a tween and drawing go on calling it.
 
 What crosses to the new build, by field name:
 
-- Numbers, text, engine values, engine objects, `Instance`s, and options, lists, maps, sets, tuples,
+- Numbers, text, engine values, engine objects, Blood objects, and options, lists, maps, sets, tuples,
   short arrays, structs and enums of those. Resources stay alive.
 - Exported fields, which Godot restores itself. One that nobody changed takes the new default.
 - A new field starts from its default. A field that was removed or renamed, or has another type now, is

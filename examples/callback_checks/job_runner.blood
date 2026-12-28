@@ -11,7 +11,7 @@ pub struct Season { pub days: u64, pub venue: str }
 pub struct Fixtures { pub venues: Vec<str>, pub capacity: Map<str, i64> }
 
 @derive(gdblood.Class)
-pub struct JobRunner {
+pub struct JobRunner.State {
     pub node: gdblood.Node
     pub run: gdblood.Run = gdblood.Run.none()
     /// What the handlers heard, in order.
@@ -89,12 +89,12 @@ pub fn wait_for_cancel() -> i64 needs { gdblood.Progress } {
 }
 
 /// @method
-pub fn JobRunner.play(me: gdblood.Instance<JobRunner>, days: i64) needs { gdblood.Godot } {
+pub fn JobRunner.play(me: JobRunner, days: i64) needs { gdblood.Godot } {
     me.set_run(me.start_job(PLAY_SEASON, Season { days: days.to_u64(), venue: "the old ground by the river" }, JobRunner.SEASON_DONE))
 }
 
 /// @handler
-pub fn JobRunner.season_done(me: gdblood.Instance<JobRunner>, move result: gdblood.JobResult<Vec<Matchday>>) needs { gdblood.Godot } {
+pub fn JobRunner.season_done(me: JobRunner, move result: gdblood.JobResult<Vec<Matchday>>) needs { gdblood.Godot } {
     match move result {
         .Done(days) => {
             let goals: u64 = 0
@@ -109,50 +109,50 @@ pub fn JobRunner.season_done(me: gdblood.Instance<JobRunner>, move result: gdblo
 }
 
 /// @method
-pub fn JobRunner.progress(me: gdblood.Instance<JobRunner>) -> f64 needs { gdblood.Godot } { me.run().progress() }
+pub fn JobRunner.progress(me: JobRunner) -> f64 needs { gdblood.Godot } { me.run().progress() }
 
 /// @method
-pub fn JobRunner.is_running(me: gdblood.Instance<JobRunner>) -> bool needs { gdblood.Godot } { me.run().is_running() }
+pub fn JobRunner.is_running(me: JobRunner) -> bool needs { gdblood.Godot } { me.run().is_running() }
 
 /// @method
-pub fn JobRunner.cancel(me: gdblood.Instance<JobRunner>) needs { gdblood.Godot } { me.run().cancel() }
+pub fn JobRunner.cancel(me: JobRunner) needs { gdblood.Godot } { me.run().cancel() }
 
 /// @method
-pub fn JobRunner.take_heard(me: gdblood.Instance<JobRunner>) -> Vec<str> needs { gdblood.Godot } {
+pub fn JobRunner.take_heard(me: JobRunner) -> Vec<str> needs { gdblood.Godot } {
     me.edit() { mut s => std.mem.take(mut s.heard) }
 }
 
 /// @method
-pub fn JobRunner.trap(me: gdblood.Instance<JobRunner>, index: i64) needs { gdblood.Godot } {
+pub fn JobRunner.trap(me: JobRunner, index: i64) needs { gdblood.Godot } {
     let _ = me.start_job(GO_WRONG, index, JobRunner.NUMBER_DONE.with("trap"))
 }
 
 /// @method
-pub fn JobRunner.freeze(me: gdblood.Instance<JobRunner>, venues: i64) needs { gdblood.Godot } {
+pub fn JobRunner.freeze(me: JobRunner, venues: i64) needs { gdblood.Godot } {
     let fixtures = Fixtures { venues: ["venue $i" for i in 0..venues], capacity: [] }
     for i in 0..venues { fixtures.capacity.insert("venue $i", i) }
-    JobRunner.keep_fixtures(me, gdblood.Frozen.new(move fixtures))
+    me.set_fixtures(gdblood.Frozen.new(move fixtures))
 }
 
 /// @method
-pub fn JobRunner.thaw(me: gdblood.Instance<JobRunner>) needs { gdblood.Godot } { JobRunner.keep_fixtures(me, gdblood.Frozen.none()) }
+pub fn JobRunner.thaw(me: JobRunner) needs { gdblood.Godot } { me.set_fixtures(gdblood.Frozen.none()) }
 
 /// Counts on the main thread.
 ///
 /// @method
-pub fn JobRunner.venues(me: gdblood.Instance<JobRunner>) -> i64 needs { gdblood.Godot } {
+pub fn JobRunner.venues(me: JobRunner) -> i64 needs { gdblood.Godot } {
     let fixtures = me.fixtures()
     // The local variable is good until this call returns, whatever happens to the field.
-    JobRunner.thaw(me)
+    me.thaw()
     let count = fixtures.read() { all => all.venues.len().to_i64() }
-    JobRunner.keep_fixtures(me, fixtures)
+    me.set_fixtures(fixtures)
     count
 }
 
 /// Starts jobs that share the value. The first waits to be cancelled.
 ///
 /// @method
-pub fn JobRunner.count_seats(me: gdblood.Instance<JobRunner>, jobs: i64) needs { gdblood.Godot } {
+pub fn JobRunner.count_seats(me: JobRunner, jobs: i64) needs { gdblood.Godot } {
     for i in 0..jobs {
         let run = me.start_job_sharing(COUNT_SEATS, me.fixtures(), i, JobRunner.SEATS_DONE.with("seats $i"))
         if i == 0 { me.set_run(run) }
@@ -160,24 +160,24 @@ pub fn JobRunner.count_seats(me: gdblood.Instance<JobRunner>, jobs: i64) needs {
 }
 
 /// @handler with label
-pub fn JobRunner.seats_done(me: gdblood.Instance<JobRunner>, move result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
+pub fn JobRunner.seats_done(me: JobRunner, move result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
     me.push_heard(if move result is .Done(seats) { "$label: $seats" } else { "$label: nothing" })
 }
 
 /// How many days the runner keeps.
 ///
 /// @method
-pub fn JobRunner.kept_days(me: gdblood.Instance<JobRunner>) -> i64 needs { gdblood.Godot } { me.days_len().to_i64() }
+pub fn JobRunner.kept_days(me: JobRunner) -> i64 needs { gdblood.Godot } { me.days_len().to_i64() }
 
 /// Starts many at once, each with a value of its own.
 ///
 /// @method
-pub fn JobRunner.count_many(me: gdblood.Instance<JobRunner>, jobs: i64) needs { gdblood.Godot } {
+pub fn JobRunner.count_many(me: JobRunner, jobs: i64) needs { gdblood.Godot } {
     for i in 0..jobs { let _ = me.start_job(SQUARE, i, JobRunner.NUMBER_DONE.with("job $i")) }
 }
 
 /// @handler with label
-pub fn JobRunner.number_done(me: gdblood.Instance<JobRunner>, result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
+pub fn JobRunner.number_done(me: JobRunner, result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
     match result {
         .Done(number) => me.push_heard("$label: $number")
         .Cancelled => me.push_heard("$label cancelled")
@@ -188,29 +188,29 @@ pub fn JobRunner.number_done(me: gdblood.Instance<JobRunner>, result: gdblood.Jo
 }
 
 /// @method
-pub fn JobRunner.write_and_read(me: gdblood.Instance<JobRunner>, path: str) needs { gdblood.Godot } {
+pub fn JobRunner.write_and_read(me: JobRunner, path: str) needs { gdblood.Godot } {
     let _ = me.start_job(WRITE_AND_READ, path.clone(), JobRunner.TEXT_DONE)
 }
 
 /// @handler
-pub fn JobRunner.text_done(me: gdblood.Instance<JobRunner>, result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+pub fn JobRunner.text_done(me: JobRunner, result: gdblood.JobResult<str>) needs { gdblood.Godot } {
     me.push_heard(if result is .Done(text) { text.clone() } else { "nothing" })
 }
 
 /// @method
-pub fn JobRunner.sleep(me: gdblood.Instance<JobRunner>, milliseconds: i64) needs { gdblood.Godot } {
+pub fn JobRunner.sleep(me: JobRunner, milliseconds: i64) needs { gdblood.Godot } {
     me.set_run(me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with("sleeper")))
 }
 
 /// @method
-pub fn JobRunner.wait_for_cancel(me: gdblood.Instance<JobRunner>) needs { gdblood.Godot } {
+pub fn JobRunner.wait_for_cancel(me: JobRunner) needs { gdblood.Godot } {
     me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter")))
 }
 
 /// Several threads in a method that waits for them.
 ///
 /// @method
-pub fn JobRunner.squares(_me: gdblood.Instance<JobRunner>, count: i64) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
+pub fn JobRunner.squares(_me: JobRunner, count: i64) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
     let numbers: Vec<i64> = [i for i in 0..count]
     let sum: i64 = 0
     for square in std.tasks.par_map(numbers, { n => n * n }) { sum += square }
@@ -218,7 +218,7 @@ pub fn JobRunner.squares(_me: gdblood.Instance<JobRunner>, count: i64) -> i64 ne
 }
 
 /// @method
-pub fn JobRunner.trap_in_par_map(_me: gdblood.Instance<JobRunner>) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
+pub fn JobRunner.trap_in_par_map(_me: JobRunner) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
     let short: Vec<i64> = [1]
     std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0]
 }

@@ -143,6 +143,7 @@ pub struct ClassLines {
     class: u64
     constants: Vec<ListLine> = []
     members: Vec<ListLine> = []
+    has_steps: bool = false
 }
 
 /// A function marked `@background`, which belongs to no class.
@@ -167,6 +168,12 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     for i in 0..files.len() { declared.add_file(files[i], i) }
     let types: Map<str, u64> = Map.new()
     for i in 0..declared.types.len() {
+        // From here on a class goes by its own name, which is also the type of its objects.
+        if has_derive(declared.types[i], "Class") && class_of_state(declared.types[i].name) is .Some(name) {
+            types.insert(full_name(declared.types[i].namespace_name, declared.types[i].name), i)
+            declared.types[i].name = name
+            declared.types[i].is_state = true
+        }
         types.insert(full_name(declared.types[i].namespace_name, declared.types[i].name), i)
     }
     let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings }
@@ -252,12 +259,17 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         let declared = source.declared.types[i]
         if !has_derive(declared, "Class") { continue }
         let file = source.files[declared.file]
+        if !declared.is_state {
+            let name = declared.name.clone()
+            plan.report(file, declared.line, "this struct holds the state of a class, so write `pub struct ${state_type(name)}`. `$name` is then the object, which your functions receive as `me: ${object_type(name)}`.")
+            continue
+        }
         if file.is_test() {
             plan.report(file, declared.line, "Blood leaves test files out of a build, so `${declared.name}` would be missing from the game. Move it to another file.")
             continue
         }
         if declared.is_private {
-            plan.report(file, declared.line, "`${declared.name}` has to be `pub`, so that the list of classes can name it")
+            plan.report(file, declared.line, "`${state_type(declared.name)}` has to be `pub`, so that the list of classes can name it")
             continue
         }
         if !is_tool(declared) && !declared.fields.is_empty() && declared.fields[0].type_text.starts_with("gdblood.Editor") {
@@ -399,11 +411,10 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
     plan.scene_classes = found
 }
 
-/// `ProgressBar` for `gdblood.ProgressBar`, and `Hero` for `gdblood.Instance<Hero>`.
+/// `ProgressBar` for `gdblood.ProgressBar`, and `Hero` for the object type `Hero`.
 priv fn Source.node_class(source: Source, namespace_name: str, type_text: str) -> Option<str> {
     if source.engine_class(type_text) is .Some(name) { return .Some(name) }
-    let inner = type_arguments(type_text, "gdblood.Instance") ?? return .None
-    let index = source.find_type(namespace_name, inner[0]) ?? return .None
+    let index = source.class_of_object(namespace_name, type_text) ?? return .None
     .Some(source.declared.types[index].name.clone())
 }
 
@@ -490,9 +501,9 @@ priv fn constant_name_of(variant: str) -> str {
     out.into_str_lossy()
 }
 
-/// The first class in a type that does not run in the editor: `Item` in `Vec<gdblood.Instance<Item>>`.
+/// The first class in a type that does not run in the editor: `Item` in `Vec<Item>`.
 ///
-/// The editor only has a placeholder of such a class, with no Blood state that an `Instance` could name. A
+/// The editor only has a placeholder of such a class, with no Blood state. A
 /// field of a `@tool` class would lose it, and saving the scene would then delete it from the file.
 priv fn Source.game_class_in(source: Source, namespace_name: str, type_text: str, mut seen: Vec<u64>) -> Option<str> {
     for part in names_in_type(type_text) {
@@ -548,13 +559,17 @@ pub fn Source.class_of(source: Source, function: FunctionDeclaration, classes: V
     source.class_named(function.namespace_name, function.owner, classes)
 }
 
-/// Whether the first parameter is the running object: `me: gdblood.Instance<ClickCounter>`.
+/// Whether the first parameter is the running object: `me: ClickCounter`.
 pub fn Source.receives_object(source: Source, function: FunctionDeclaration, class: u64) -> bool {
     if function.parameters.is_empty() { return false }
-    let received = function.parameters[0].type_text
-    if !received.starts_with("gdblood.Instance<") || !received.ends_with(">") { return false }
-    let start: u64 = "gdblood.Instance<".len()
-    source.find_type(function.namespace_name, received[start..received.len() - 1].clone()) == .Some(class)
+    source.class_of_object(function.namespace_name, function.parameters[0].type_text) == .Some(class)
+}
+
+/// Why Godot cannot call a function of the state, such as `Counter.State.add`.
+priv fn refuse_state_function(function: FunctionDeclaration) -> Option<str> {
+    let object = class_of_state(function.owner) ?? return .None
+    let cure = "To receive the object, name it `$object.${function.name}`, with `me: ${object_type(object)}`."
+    .Some("Godot cannot call `${function.owner}.${function.name}`, a function of the state. $cure")
 }
 
 priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
@@ -595,6 +610,10 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
     if found.word == "background" { return }
 
     let name = if function.owner.is_empty() { function.name.clone() } else { "${function.owner}.${function.name}" }
+    if refuse_state_function(function) is .Some(reason) {
+        plan.report(file, function.line, reason)
+        return
+    }
     let .Some(c) = class else {
         plan.report(file, function.line, "`$name` is marked `@${found.word}` but belongs to no class. Name it `Class.${function.name}`, where `Class` is a struct with `@derive(gdblood.Class)`.")
         return
@@ -608,7 +627,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         return
     }
     if !is_member {
-        plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: gdblood.Instance<${function.owner}>`${if found.word == "method" { ". Mark it `@static` if it needs no object." } else { "" }}")
+        plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: ${object_type(function.owner)}`${if found.word == "method" { ". Mark it `@static` if it needs no object." } else { "" }}")
         return
     }
     if source.refuses_shape(function, name, file, mut plan) { return }
@@ -663,7 +682,7 @@ priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker
         "a background job has one input, or a frozen value and an input. Put what `$name` needs in one struct."
     } else if function.parameters.len() == 2 && function.parameters[0].convention != "" {
         "the first of two parameters is a frozen value, which `$name` shares with others and cannot `${function.parameters[0].convention}`"
-    } else if input.contains("gdblood.Instance<") {
+    } else if source.names_object(function.namespace_name, input) {
         "`$name` runs beside the game, so it cannot have the object. Give it a copy of the values it needs."
     } else if !function.parameters.is_empty() && function.parameters[function.parameters.len() - 1].convention == "mut" {
         "nobody would see how `$name` changes `${function.parameters[function.parameters.len() - 1].name}`. Return the new value."
@@ -786,14 +805,11 @@ priv fn Source.refuses_types(source: Source, function: FunctionDeclaration, name
 priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -> Option<str> {
     // Never leaves Blood: Godot only carries the number of the job.
     if type_text.starts_with("gdblood.JobResult<") { return .None }
-    let is_instance = false
     for part in names_in_type(type_text) {
-        // The class in `gdblood.Instance<Item>`.
-        if is_instance { is_instance = false; continue }
-        if part == "gdblood.Instance" { is_instance = true; continue }
+        if source.class_of_object(namespace_name, part) is .Some(_) { continue }
         let index = source.find_type(namespace_name, part) ?? continue
         let declared = source.declared.types[index]
-        if has_derive(declared, "Class") { return .Some("`$part` is a class, and an object of it is a `gdblood.Instance<$part>`") }
+        if has_derive(declared, "Class") { return .Some("`$part` is the state of a class, which stays with its object. Pass the object, a `${object_type(declared.name)}`") }
         if has_derive(declared, "GodotType") || declared.is_alias { continue }
         if source.declared.converted_types.contains(part) || source.declared.converted_types.contains(declared.name) { continue }
         if has_derive(declared, "Signal") { return .Some("`$part` is a signal, which only a `@handler` receives, before any value bound `with` it") }
@@ -965,9 +981,10 @@ priv fn Source.list_steps(source: Source, index: u64, marker: Marker, name: str,
         return
     }
     if function.parameters.len() != 2 || function.parameters[1].type_text != "i64" || function.result != "gdblood.Wait" {
-        plan.report(file, function.line, "`$name` has to be `pub fn $name(me: gdblood.Instance<${function.owner}>, step: i64) -> gdblood.Wait`")
+        plan.report(file, function.line, "`$name` has to be `pub fn $name(me: ${object_type(function.owner)}, step: i64) -> gdblood.Wait`")
         return
     }
+    lines.has_steps = true
     let constant = "${function.owner}.${constant_name(function.name)}"
     lines.constants.push(ListLine {
         sort_key: constant.clone()
@@ -1027,7 +1044,7 @@ priv fn qualified(type_text: str) -> str {
 
 /// The function an author has to write for `engine`.
 priv fn expected_signature(engine: EngineVirtual, owner: str) -> str {
-    let parameters = "me: gdblood.Instance<$owner>"
+    let parameters = "me: ${object_type(owner)}"
     if engine.parameters != "" {
         for parameter in split_parameters(engine.parameters) { parameters.push(", ${parameter.name}: ${qualified(parameter.type_text)}") }
     }
@@ -1097,14 +1114,14 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
         if other.name == "set_$property" && other.owner == getter.owner && other.namespace_name == getter.namespace_name { setter_index = .Some(i) }
     }
     let .Some(at) = setter_index else {
-        plan.report(file, getter.line, "the property `$property` needs `pub fn ${getter.owner}.set_$property(me: gdblood.Instance<${getter.owner}>, value: ${getter.result})`")
+        plan.report(file, getter.line, "the property `$property` needs `pub fn ${getter.owner}.set_$property(me: ${object_type(getter.owner)}, value: ${getter.result})`")
         return
     }
     let setter = source.declared.functions[at]
     let setter_file = source.files[setter.file]
     let setter_name = "${setter.owner}.${setter.name}"
     if setter.parameters.len() != 2 || setter.parameters[1].type_text != getter.result || !source.receives_object(setter, lines.class) {
-        plan.report(setter_file, setter.line, "the property `$property` needs `pub fn $setter_name(me: gdblood.Instance<${setter.owner}>, value: ${getter.result})`")
+        plan.report(setter_file, setter.line, "the property `$property` needs `pub fn $setter_name(me: ${object_type(setter.owner)}, value: ${getter.result})`")
         return
     }
     if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
@@ -1159,15 +1176,17 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
     let needed: Map<str, str> = Map.new()
     for lines in classes {
         let class = source.declared.types[lines.class]
-        for name in [fields_trait(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$STATE_CODE", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
+        for name in [object_type(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$STATE_CODE", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
             needed.insert(full_name(class.namespace_name, name), "gdblood writes something of its own")
         }
+        for name in lines.object_members() { needed.insert(full_name(class.namespace_name, "${class.name}.$name"), "gdblood writes a function of its own") }
         for constant in lines.constants {
             needed.insert(full_name(class.namespace_name, constant.sort_key), "the marker of a function makes a constant")
         }
     }
     let refuse = "with the name"
     for found in source.declared.types {
+        if found.is_state { continue }
         if needed.lookup(full_name(found.namespace_name, found.name)) is .Some(what) {
             plan.report(source.files[found.file], found.line, "$what $refuse `${found.name}`. Rename this one.")
         }
@@ -1435,7 +1454,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         if !game.packages.contains(source.files[declared.file].package) { continue }
         let name = full_name(declared.namespace_name, declared.name)
         let form = if is_tool(declared) { "tool_class" } else { "class" }
-        entered.push("ext.$form($name.$MEMBERS_FUNCTION)")
+        entered.push("ext.$form<${object_type(name)}, ${state_type(name)}>($name.$MEMBERS_FUNCTION)")
         if !has_calls(classes[i]) { continue }
         list.push_line("                ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")
     }

@@ -29,7 +29,7 @@ pub fn describe_scene_field<T: GodotType>(mut out: Vec<SceneField>, name: str, p
 pub fn no_node<T: GodotType>() -> T {
     let nothing: Option<T> = GodotType.from_godot<T>(.Nil) { _object, _class_name, _kind => 0 }
     let .Some(value) = nothing else {
-        trap_with("only a node, an `Instance` or an `Option` of one can come from the scene")
+        trap_with("only a node, an object of a class or an `Option` of one can come from the scene")
         return no_node<T>()
     }
     value
@@ -37,7 +37,7 @@ pub fn no_node<T: GodotType>() -> T {
 
 /// Fills the scene fields just before `_ready`, by which time every node below this one is ready.
 @cold
-priv fn fill_before_ready<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+priv fn fill_before_ready<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     // Godot sends this each time the node enters the tree, and `_ready` only comes the first time.
     if !(Node { id: me.object.id }).is_node_ready() { fill_scene_fields<T>(me, []) }
 }
@@ -45,7 +45,7 @@ priv fn fill_before_ready<T: Class + std.Storable + std.Portable + std.Shareable
 /// Fills the scene fields that have nothing from the last build, in a node that is ready and gets no second
 /// `_ready`. `kept` names those that have.
 @cold
-priv fn fill_after_reload<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>, kept: Vec<str>) needs { Godot } {
+priv fn fill_after_reload<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, kept: Vec<str>) needs { Godot } {
     let fields: Vec<SceneField> = []
     Class.scene_fields<T>(mut fields)
     if fields.is_empty() || !(Node { id: me.object.id }).is_node_ready() { return }
@@ -53,7 +53,7 @@ priv fn fill_after_reload<T: Class + std.Storable + std.Portable + std.Shareable
 }
 
 /// Looks for the node of every scene field but those in `skipped`.
-priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>, skipped: Vec<str>) needs { Godot } {
+priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, skipped: Vec<str>) needs { Godot } {
     let fields: Vec<SceneField> = []
     Class.scene_fields<T>(mut fields)
     let owner = Node { id: me.object.id }

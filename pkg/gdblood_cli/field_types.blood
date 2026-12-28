@@ -52,7 +52,9 @@ pub fn Source.engine_class(source: Source, type_name: str) -> Option<str> {
 
 /// Whether a value is copied by using it, so that it needs neither `move` nor `.clone()`.
 pub fn Source.is_copied(source: Source, namespace_name: str, type_text: str) -> bool {
-    if is_number(type_text) || type_text == "bool" || type_text.starts_with("gdblood.Instance<") || type_text.starts_with("gdblood.Frozen<") { return true }
+    if is_number(type_text) || type_text == "bool" || type_text.starts_with("gdblood.Frozen<") { return true }
+    if source.class_of_object(namespace_name, type_text) is .Some(_) { return true }
+    if source.is_state(namespace_name, type_text) { return false }
     if type_arguments(type_text, "Option") is .Some(inner) { return source.is_copied(namespace_name, inner[0]) }
     if source.engine_class(type_text) is .Some(_) { return true }
     let declared = source.declaration(namespace_name, type_text) ?? return false
@@ -81,8 +83,6 @@ priv fn Source.reaches(source: Source, namespace_name: str, names: Vec<str>, wan
     for name in names {
         match without_std(name) {
             "bool" | "str" | "Vec" | "Map" | "Set" | "Option" | "OrderedMap" | "Box" | "Result" => continue
-            // The class it is an instance of stands beside it.
-            "gdblood.Instance" => continue
             "gdblood.Variant" | "gdblood.Callable" => { return true }
             // Counted like a resource.
             "gdblood.Frozen" => {

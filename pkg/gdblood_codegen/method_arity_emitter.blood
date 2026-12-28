@@ -22,13 +22,13 @@ pub fn emit_method_arities(api: ExtensionApi) -> str {
     out.into_str_lossy()
 }
 
-priv const MEMBER_BOUNDS: str = "T: Class + std.Storable + std.Portable"
+priv const MEMBER_BOUNDS: str = "T: ClassHandle"
 
 priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
     let names = ""
-    let types: Vec<str> = if is_static { [] } else { ["Instance<T>"] }
-    let values: Vec<str> = if is_static { [] } else { ["running_instance(m.instance, m.object, m.cell)"] }
+    let types: Vec<str> = if is_static { [] } else { ["T"] }
+    let values: Vec<str> = if is_static { [] } else { ["running_object(m)"] }
     for i in 0..argc {
         let letter = argument_letter(i)
         bounds.push("${letter}: GodotType")

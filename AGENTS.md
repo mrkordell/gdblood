@@ -14,7 +14,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
   10 top-level schema sections plus the code emitters.
 - `pkg/gdblood/` — Runtime wrappers (`Gd<T>`, `InstanceSlotTable<T>`,
   the `Variant` enum, utility functions, methods of value types, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
-  `extension_class.blood`, `ClassRegistration` helpers, logging) and generated files
+  `extension_class.blood`, the state of objects in `object_state.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
   `gdblood_generated/`, the lists of members and the methods for fields, which is never committed. A

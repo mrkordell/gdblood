@@ -13,16 +13,16 @@ pub struct CounterPanel.CountChanged {
 
 /// Counts button presses. `counter_panel.tscn` has its controls and their looks.
 @derive(gdblood.Class)
-pub struct CounterPanel {
+pub struct CounterPanel.State {
     pub node: gdblood.PanelContainer
     pub count: i64 = 0
     @gdblood.Class(node: "%AddButton") pub add_button: gdblood.Button
     @gdblood.Class(node: "%CountLabel") pub count_label: gdblood.Label
-    @gdblood.Class(node: "%Meter") pub meter: gdblood.Instance<CounterMeter>
+    @gdblood.Class(node: "%Meter") pub meter: CounterMeter
 }
 
 /// @method
-pub fn CounterPanel.get_count(me: gdblood.Instance<CounterPanel>) -> i64 needs { gdblood.Godot } {
+pub fn CounterPanel.get_count(me: CounterPanel) -> i64 needs { gdblood.Godot } {
     me.count()
 }
 
@@ -30,23 +30,23 @@ pub fn clamp_count(count: i64) -> i64 {
     std.num.clamp(count, 0, COUNT_LIMIT)
 }
 
-pub fn CounterPanel._ready(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
+pub fn CounterPanel._ready(me: CounterPanel) needs { gdblood.Godot } {
     me.add_button().on_pressed(me, CounterPanel.ADD_ONE)
     me.meter().on(me, CounterPanel.COUNT_PICKED)
-    CounterPanel.set_count(me, 0)
+    me.set_count(0)
 }
 
 /// @handler
-pub fn CounterPanel.add_one(me: gdblood.Instance<CounterPanel>) needs { gdblood.Godot } {
-    CounterPanel.set_count(me, me.count() + 1)
+pub fn CounterPanel.add_one(me: CounterPanel) needs { gdblood.Godot } {
+    me.set_count(me.count() + 1)
 }
 
 /// @handler
 pub fn CounterPanel.count_picked(
-    me: gdblood.Instance<CounterPanel>,
+    me: CounterPanel,
     picked: CounterMeter.CountPicked,
 ) needs { gdblood.Godot } {
-    CounterPanel.set_count(me, picked.count)
+    me.set_count(picked.count)
 }
 
 /// Animates the meter's `fill` property with a `Tween`.
@@ -62,7 +62,7 @@ priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
 /// Stores the count, updates the label and glides the meter to its new fill.
 ///
 /// @method
-pub fn CounterPanel.set_count(me: gdblood.Instance<CounterPanel>, requested: i64) needs { gdblood.Godot } {
+pub fn CounterPanel.set_count(me: CounterPanel, requested: i64) needs { gdblood.Godot } {
     let count = clamp_count(requested)
     me.edit() { mut s => s.count = count }
     let label = me.count_label()

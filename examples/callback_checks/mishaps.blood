@@ -2,7 +2,7 @@ namespace callback_checks
 
 /// Makes mistakes on purpose, for `author_lines_test.gd`. A class starts at its first comment: // declared: class
 @derive(gdblood.Class)
-pub struct Mishaps {
+pub struct Mishaps.State {
     pub node: gdblood.Node
     @gdblood.Class(export) pub picture: gdblood.Sprite2D = gdblood.Sprite2D.none()
     pub names: Vec<str> = ["Ada", "Bo"]
@@ -11,12 +11,12 @@ pub struct Mishaps {
 }
 
 /// @method
-pub fn Mishaps.begin(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Godot } {
-    Mishaps.make(me, kind) // caller
+pub fn Mishaps.begin(me: Mishaps, kind: str) needs { gdblood.Godot } {
+    me.make(kind) // caller
 }
 
-pub fn Mishaps.make(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Godot } {
-    let nobody: gdblood.Instance<Mishaps> = gdblood.Instance.none()
+pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } {
+    let nobody: Mishaps = Mishaps.none()
     match kind {
         "assert" => {
             assert kind == "" // assert
@@ -42,7 +42,7 @@ pub fn Mishaps.make(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Go
             }
             assert same.len() == 2
         }
-        "recursion" => Mishaps.down(me, 1) // recursion
+        "recursion" => me.down(1) // recursion
         "round" => me.node().as_object().call("begin", [.String("round")]).release() // round
         "missing node" => {
             let found = me.node().get_node("Nope") // missing node
@@ -56,28 +56,28 @@ pub fn pick<T: Clone>(items: Vec<T>, index: u64) -> T {
     items[index].clone() // pick
 }
 
-pub fn Mishaps.down(me: gdblood.Instance<Mishaps>, steps: i64) needs { gdblood.Godot } {
-    if steps == 0 { me.label().set_text("x") } else { Mishaps.down(me, steps - 1) } // down
+pub fn Mishaps.down(me: Mishaps, steps: i64) needs { gdblood.Godot } {
+    if steps == 0 { me.label().set_text("x") } else { me.down(steps - 1) } // down
 }
 
 /// @method
-pub fn Mishaps.take(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take
+pub fn Mishaps.take(me: Mishaps, value: gdblood.Variant) -> bool { value is .Nil } // declared: take
 
 /// @method
-pub fn Mishaps.take_a(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_a
+pub fn Mishaps.take_a(me: Mishaps, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_a
 
 /// @method
-pub fn Mishaps.take_b(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_b
+pub fn Mishaps.take_b(me: Mishaps, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_b
 
 /// @method
-pub fn Mishaps.take_c(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_c
+pub fn Mishaps.take_c(me: Mishaps, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_c
 
 /// @method
-pub fn Mishaps.namesakes(me: gdblood.Instance<Mishaps>) -> i64 { callback_checks.namesake.use_all() }
+pub fn Mishaps.namesakes(me: Mishaps) -> i64 { callback_checks.namesake.use_all() }
 
 /// Lets Godot call another object's method in between.
 /// @method
-pub fn Mishaps.relay(me: gdblood.Instance<Mishaps>, other: gdblood.Node, kind: str) needs { gdblood.Godot } {
+pub fn Mishaps.relay(me: Mishaps, other: gdblood.Node, kind: str) needs { gdblood.Godot } {
     other.as_object().call("begin", [.String(kind.clone())]).release() // relay
 }
 
@@ -88,22 +88,22 @@ pub fn go_wrong_in_job(index: u64) -> i64 {
 }
 
 /// @method
-pub fn Mishaps.begin_job(me: gdblood.Instance<Mishaps>) needs { gdblood.Godot } {
+pub fn Mishaps.begin_job(me: Mishaps) needs { gdblood.Godot } {
     let _ = me.start_job(GO_WRONG_IN_JOB, 5u64, Mishaps.JOB_ENDED)
 }
 
 /// @handler
-pub fn Mishaps.job_ended(me: gdblood.Instance<Mishaps>, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
-    me.object.set_meta("job_failed", .Bool(result is .Failed))
+pub fn Mishaps.job_ended(me: Mishaps, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    me.as_object().set_meta("job_failed", .Bool(result is .Failed))
 }
 
 /// Values for scripts/gdb_blood_values_test.sh, which stops here.
 /// @method
-pub fn Mishaps.look(me: gdblood.Instance<Mishaps>, count: i64) -> i64 needs { gdblood.Godot } {
+pub fn Mishaps.look(me: Mishaps, count: i64) -> i64 needs { gdblood.Godot } {
     let empty = ""
     let short = "short $count"
     let long = "a text that does not fit into its own $count words"
     let names = me.names_copy()
-    let nobody: gdblood.Instance<Mishaps> = gdblood.Instance.none()
+    let nobody: Mishaps = Mishaps.none()
     count + (empty.len() + short.len() + long.len() + names.len()).to_i64() + (if nobody.is_alive() { 1 } else { 0 }) // look
 }

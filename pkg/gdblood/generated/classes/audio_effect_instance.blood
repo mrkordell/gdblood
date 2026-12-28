@@ -65,12 +65,12 @@ pub fn AudioEffectInstance.get_reference_count(obj: AudioEffectInstance) -> i64 
 
 /// Overrides `AudioEffectInstance._process_silence()`.
 @inline(always)
-pub fn Members.audio_effect_instance_process_silence<T: Class + std.Storable + std.Portable>(
+pub fn Members.audio_effect_instance_process_silence<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> bool,
+    body: |T| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance, m.object, m.cell)) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m)) { 1 } else { 0 })
     }
     match_virtual(mut m, "AudioEffectInstance", "_process_silence", VIRTUAL_HASH_AUDIO_EFFECT_INSTANCE_PROCESS_SILENCE)
 }

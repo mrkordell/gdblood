@@ -13,19 +13,19 @@ pub struct CounterMeter.CountPicked {
 
 /// A segmented bar that draws itself and turns clicks into counts.
 @derive(gdblood.Class)
-pub struct CounterMeter {
+pub struct CounterMeter.State {
     pub node: gdblood.Control
     pub fill: f64 = 0.0
     pub draw_count: i64 = 0
 }
 
 /// @property range 0,10,0.1
-pub fn CounterMeter.get_fill(me: gdblood.Instance<CounterMeter>) -> f64 needs { gdblood.Godot } {
+pub fn CounterMeter.get_fill(me: CounterMeter) -> f64 needs { gdblood.Godot } {
     me.fill()
 }
 
 /// @method
-pub fn CounterMeter.get_draw_count(me: gdblood.Instance<CounterMeter>) -> i64 needs { gdblood.Godot } {
+pub fn CounterMeter.get_draw_count(me: CounterMeter) -> i64 needs { gdblood.Godot } {
     me.draw_count()
 }
 
@@ -44,17 +44,17 @@ pub fn count_at(x: f32, width: f32) -> i64 {
     clamp_count((x / width * COUNT_LIMIT.to_f32()).to_i64() + 1)
 }
 
-pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
+pub fn CounterMeter.set_fill(me: CounterMeter, fill: f64) needs { gdblood.Godot } {
     me.edit() { mut s => s.fill = fill }
     me.node().queue_redraw()
 }
 
-pub fn CounterMeter._get_minimum_size(_me: gdblood.Instance<CounterMeter>) -> gdblood.Vector2 needs { gdblood.Godot } {
+pub fn CounterMeter._get_minimum_size(_me: CounterMeter) -> gdblood.Vector2 needs { gdblood.Godot } {
     gdblood.Vector2.new(320.0, 48.0)
 }
 
 /// Draws the segments with a caption below them.
-pub fn CounterMeter._draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
+pub fn CounterMeter._draw(me: CounterMeter) needs { gdblood.Godot } {
     me.add_draw_count(1)
     let control = me.node()
     let fill = me.fill().to_f32()
@@ -91,7 +91,7 @@ pub fn CounterMeter._draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Go
 
 /// A left click picks a count.
 pub fn CounterMeter._gui_input(
-    me: gdblood.Instance<CounterMeter>,
+    me: CounterMeter,
     event: gdblood.InputEvent,
 ) needs { gdblood.Godot } {
     let .Some(click) = gdblood.InputEventMouseButton.downcast(event.as_object()) else {

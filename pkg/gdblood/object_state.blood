@@ -29,7 +29,7 @@ pub linear struct StateCell<T> {
     priv editor: u64 = 0
     /// The thread that lost the state to a trap, if another one put the defaults here before `find_lost` came.
     priv lost_by: u64 = 0
-    /// The id of the object that has the cell, or 0. Godot uses no id twice, so an `Instance` of an object
+    /// The id of the object that has the cell, or 0. Godot uses no id twice, so the handle of an object
     /// that was freed does not fit the one that has the cell now.
     priv owner: u64 = 0
 }
@@ -48,35 +48,40 @@ pub linear struct OpenedCell<T> {
 
 priv const EDIT_IS_RUNNING: str = "this object's `edit` closure is still running further up. Call the engine, emit signals and use the object itself after the closure, not in it."
 
-/// The running object, as its methods and overrides receive it.
-///
-/// ```blood
-/// let (slider, next) = me.edit() { mut s => s.level += 1.0; (s.slider, s.level) }
-/// slider.set_value(next)  // may call `on_value_changed` of this same object
-/// ```
-///
-/// Call the engine and emit signals after an `edit` closure, not in it: Godot may call the object
-/// back, and it cannot be used until the edit is done. Inside `read` they are fine.
-///
-/// Once the object is freed, `read` and `edit` log an error and run the closure on a blank state, so
-/// a caller gets the class's default values and carries on, as it does after a call on a freed
-/// engine object. Ask with `is_alive` first where that is expected.
+/// Where the state of an object is. It is what the type that `gdblood` writes for each class holds.
 @derive(Copy)
-pub struct Instance<T> {
+pub struct ObjectPlace {
     /// The box with the object's block.
     priv block: u64
     /// The C layer's name for the object's cell. The lower 16 bits are its place in the block.
     priv cell: u64
-    /// The object as the engine knows it. `me.read() { state => state.node }` has its base class.
+    /// The object as the engine knows it.
     pub object: Object
 }
 
-/// Looks at the state, without copying it. An `edit` that runs meanwhile, such as one in a signal
-/// handler, does not change what `body` sees.
-pub fn Instance.read<T: Class + std.Storable + std.Portable + std.Shareable, R>(
-    me: Instance<T>,
-    body: |T| -> R,
-) -> R needs { Godot } {
+impl std.Eq for ObjectPlace { fn eq(a: ObjectPlace, b: ObjectPlace) -> bool { a.object.id == b.object.id } }
+
+/// The place of no object.
+pub fn ObjectPlace.none() -> ObjectPlace { ObjectPlace { block: 0, cell: 0, object: Object.none() } }
+
+/// The object of a class written in Blood, such as `ClickCounter` for `ClickCounter.State`.
+///
+/// The `gdblood` command writes one type for each class, and not one `Instance<..>` for all of them,
+/// because Blood looks for a method by the first name of a type. With one name for all, each call of any class
+/// had to look at every class of the game.
+pub trait ClassHandle {
+    fn class_name() -> str
+    fn base_name() -> str
+    fn at_place(place: ObjectPlace) -> Self
+    fn place_of(me: Self) -> ObjectPlace
+}
+
+/// `me.read()`: looks at the state, without copying it. An `edit` that runs meanwhile, such as one in a
+/// signal handler, does not change what `body` sees.
+///
+/// Once the object is freed, this and `edit` log an error and run the closure on a blank state, so a caller
+/// gets the class's default values and carries on, as it does after a call on a freed engine object.
+pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |T| -> R) -> R needs { Godot } {
     let shared = match open_state<T>(me, Class.box_key<T>(), Class.class_name<T>()) {
         .Some(opened) => share_opened<T>(move opened)
         .None => Shared.new(blank_state<T>(me))
@@ -86,15 +91,13 @@ pub fn Instance.read<T: Class + std.Storable + std.Portable + std.Shareable, R>(
     result
 }
 
-/// Changes the state. Resources it now holds are kept alive, and those it no longer holds are let go.
+/// `me.edit()`: changes the state. Resources it now holds are kept alive, and those it no longer holds are
+/// let go.
 ///
 /// `body` works on a copy. If it traps, the object keeps the values it had before. The copy costs
 /// next to nothing for numbers and handles, and time for long lists of strings or structs; see
-/// `edit_in_place`.
-pub fn Instance.edit<T: Class + std.Storable + std.Portable + std.Shareable, R>(
-    me: Instance<T>,
-    body: |mut T| -> R,
-) -> R needs { Godot } {
+/// `edit_state_in_place`.
+pub fn edit_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |mut T| -> R) -> R needs { Godot } {
     let key = Class.box_key<T>()
     let (state, found) = take_state<T>(me, key, false)
     let result = body(mut state)
@@ -102,12 +105,9 @@ pub fn Instance.edit<T: Class + std.Storable + std.Portable + std.Shareable, R>(
     result
 }
 
-/// `edit` without the copy, for a large state that changes many times a frame. If `body` traps, the
-/// object goes back to its default values, because the old ones are gone.
-pub fn Instance.edit_in_place<T: Class + std.Storable + std.Portable + std.Shareable, R>(
-    me: Instance<T>,
-    body: |mut T| -> R,
-) -> R needs { Godot } {
+/// `me.edit_in_place()`: `edit` without the copy, for a large state that changes many times a frame. If
+/// `body` traps, the object goes back to its default values, because the old ones are gone.
+pub fn edit_state_in_place<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |mut T| -> R) -> R needs { Godot } {
     let key = Class.box_key<T>()
     let (state, found) = take_state<T>(me, key, true)
     let result = body(mut state)
@@ -154,7 +154,7 @@ priv fn ThreadWait.is_longer_than(w: ThreadWait, limit_ns: u64) -> bool {
 
 /// Opens the box, waiting while another thread has it. `.None` if the object no longer exists.
 priv fn open_cell<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
 ) -> Option<OpenedCell<T>> {
     let index = me.cell & 0xFFFF
@@ -187,7 +187,7 @@ pub fn OpenedCell.close<T: std.Storable + std.Portable + std.Shareable>(move ope
     std.hot.box_restore<StateBlock<T>>(move lease, move block)
 }
 
-/// The C layer's name for the cell. Not taken from the `Instance`: C reads the parts of that without a lock, so
+/// The C layer's name for the cell. Not taken from the handle: C reads the parts of that without a lock, so
 /// they could be of two objects when one is freed while another thread calls it.
 pub fn OpenedCell.name<T>(opened: OpenedCell<T>) -> u64 { opened.block.first + opened.index }
 
@@ -255,7 +255,7 @@ pub linear struct OpenedState<T> {
 /// Opens the box to look at the state, or returns `.None` if the object no longer exists. While another
 /// thread changes the object, this is the state from before the change if that is still there.
 priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     what: str,
 ) -> Option<OpenedState<T>> {
@@ -286,7 +286,7 @@ priv fn share_opened<T: Class + std.Storable + std.Portable + std.Shareable>(mov
 /// Closes a box whose cell cannot be used as it is, and does something about that: waits for the thread that
 /// has it, ends the callback if that is this one, or puts right what a trap left.
 priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move opened: OpenedCell<T>,
     mut wait: ThreadWait,
@@ -306,7 +306,7 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
 
 /// Makes a cell usable that a trap left. The values from before are kept if they are still there, and are the
 /// class's defaults otherwise.
-priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>, key: std.hot.BoxKey<StateBlock<T>>) {
+priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) {
     let state: Option<Shared<T>> = .Some(Shared.new(Class.create<T>(me.object)))
     let guard: Option<Shared<std.sync.Mutex<bool>>> = .Some(Shared.new_mutex(false))
     match open_cell<T>(me, key) {
@@ -331,7 +331,7 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
 /// Starts an edit: the state to work on, and false if it is a blank one because the object no longer
 /// exists.
 priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     in_place: bool,
 ) -> (T, bool) needs { Godot } {
@@ -391,7 +391,7 @@ priv fn own_state<T: Class + std.Storable + std.Portable + std.Shareable>(move s
 
 /// Ends an edit. If the object was freed meanwhile, its last state goes with it.
 priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
 ) needs { Godot } {
@@ -401,7 +401,7 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 /// Puts `state` in the cell of an object that this thread is changing, and makes the object keep the resources
 /// in it.
 priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: Shared<T>,
     ends_edit: bool,
@@ -425,7 +425,7 @@ priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 
 /// Takes references to the resources in `state`, or returns false if the object keeps just those already.
 priv fn prepare_resources<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     state: Shared<T>,
 ) -> bool needs { Godot } {
@@ -453,19 +453,19 @@ priv fn release_guard(move guard: Option<Shared<std.sync.Mutex<bool>>>) {
 }
 
 /// Reports that `me` is no object, and gives the closure something to work on.
-priv fn blank_state<T: Class>(me: Instance<T>) -> T needs { Godot } {
+priv fn blank_state<T: Class>(me: ObjectPlace) -> T needs { Godot } {
     let text = gone_text(me.object, Class.class_name<T>())
     gdblood_sys.GdExtensionDispatch.frame_report(text)
     Class.create<T>(Object.none())
 }
 
 priv fn gone_text(object: Object, what: str) -> str {
-    if object.is_null() { "`$what` used through `Instance.none()`, which is no object" } else { "`$what` used after it was freed" }
+    if object.is_null() { "`$what` used through `none()`, which is no object" } else { "`$what` used after it was freed" }
 }
 
 /// Makes the struct of a new object, in the cell the C layer chose for it. Returns the box, which is a new
 /// one if there was none.
-priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) -> i64 needs { Godot } {
+priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> i64 needs { Godot } {
     let key = Class.box_key<T>()
     let index = me.cell & 0xFFFF
     let cell: StateCell<T> = StateCell {
@@ -527,7 +527,7 @@ priv const LONGEST_WAIT_IN_RELOAD_NS: u64 = 1000000000
 
 /// Drops the state. A `read` or `edit` that is still running has its own. When the editor reloads the
 /// extension, the state is saved for the next build first.
-priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let key = Class.box_key<T>()
     let saves = gdblood_sys.GdExtensionDispatch.state_is_moving() != 0
     let wait = ThreadWait {}
@@ -575,7 +575,7 @@ priv fn find_lost<T: Class + std.Storable + std.Portable + std.Shareable>(handle
 }
 
 /// Makes the object usable again after a trap ended this thread's edit of it.
-priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: Instance<T>) needs { Godot } {
+priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let key = Class.box_key<T>()
     // The trap may have come just before the references were for this object.
     gdblood_sys.GdExtensionDispatch.state_release_dropped()

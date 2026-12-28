@@ -31,7 +31,7 @@ makes sure that:
 - no engine call can be reached from a `@background` function, nor from a `par_map` closure anywhere;
 - several threads do not write to one variable;
 - the handler is one of the class, and takes what the job returns;
-- no node, resource, `Instance`, `Callable` or other engine object is in a job's input or result, however deep. This is
+- no node, resource, object of a class, `Callable` or other engine object is in a job's input or result, however deep. This is
   `gdblood`'s own check, with the name of the field. A type that it cannot look into, such as a pointer, is refused too;
 - nobody changes a `Frozen` value, and it is there as long as a field, a job or a running method has it.
 
@@ -54,7 +54,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
   `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`
   hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give
-  to Godot matter: a function without a marker, such as `Roster.hide(me)`, is free.
+  to Godot matter: a function without a marker, such as `Roster.hide`, is free.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 
@@ -65,7 +65,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 - **An exported enum is saved as a number**, counted from 0. Add new variants at the end, or old scenes change their
   meaning.
 - **An object of another Blood class needs `/// @tool` on both**, if a `@tool` class is to use it in the editor.
-  The build refuses a `@tool` class that exports a `gdblood.Instance` of a class without it: the editor could not
+  The build refuses a `@tool` class that exports an object of a class without it: the editor could not
   keep the object, and saving the scene would delete it. Or export the engine class it extends, such as
   `gdblood.Resource`.
 
@@ -131,7 +131,7 @@ type. It calls this a trap.
 
 - **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.25 has fibers, but in a built library
   one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
-- **A trait's method cannot call the engine**, because Blood does not let it declare `needs`.
+- **A trait's method cannot call the engine or use the fields of an object**, because Blood does not let it declare `needs`.
   [This pattern](GETTING_STARTED.md#sharing-behaviour-between-classes) works.
 
 ## When Godot's import crashes

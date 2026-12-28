@@ -194,8 +194,9 @@ static size_t gdblood_added_length(const char *name, size_t length) {
     return digits >= 12 && digits < length && name[length - digits - 1] == '_' ? digits + 1 : 0;
 }
 
-// `Player.hurt`, for that function and for a closure in it. NULL for one that a derive wrote, `Class_for_Player_` and
-// digits, and for gdblood's own.
+// `Player.hurt`, for that function and for a closure in it. NULL for one that a derive wrote, such as `Player.Class_for_State_`
+// and digits, and for gdblood's own. Blood cuts these names off, so all that is left of one may be `Player.Cla`, but a
+// function that somebody wrote does not start with a capital.
 static char *gdblood_author_function(const char *symbol) {
     const char *from = strchr(symbol, '$');
     const char *name = from ? strchr(from, '.') : NULL;
@@ -206,7 +207,12 @@ static char *gdblood_author_function(const char *symbol) {
     const size_t length = strcspn(name, "$\n");
     const size_t added = gdblood_added_length(name, length);
     const char *derived = added ? strstr(name, "_for_") : NULL;
-    return derived && derived < name + length ? NULL : strndup(name, length - added);
+    size_t last = length;
+    while (last > 0 && name[last - 1] != '.') {
+        --last;
+    }
+    const int has_capital = last < length && name[last] >= 'A' && name[last] <= 'Z';
+    return has_capital || (derived && derived < name + length) ? NULL : strndup(name, length - added);
 }
 
 // What is known about each address in this library. Starting a program for every error would stop a game that has
@@ -462,6 +468,19 @@ static gdblood_symbols_t gdblood_open_symbols(void) {
     return table;
 }
 
+// Whether `rest` is the end of a symbol such as `blood$game_game.Player.Class_for_State_29699435$`, after the class. Blood
+// fills the name up to this length with digits, and cuts off a longer one.
+#define GDBLOOD_SYMBOL_NAME_LENGTH 64
+static int gdblood_is_derived(const char *symbol, const char *rest) {
+    static const char derived[] = "Class_for_State_";
+    const size_t length = strcspn(rest, "$");
+    if (length >= sizeof(derived) - 1) {
+        return strncmp(rest, derived, sizeof(derived) - 1) == 0;
+    }
+    const int is_cut_off = (size_t)(rest + length - symbol) == strlen("blood$") + GDBLOOD_SYMBOL_NAME_LENGTH;
+    return is_cut_off && length > 0 && strncmp(rest, derived, length) == 0;
+}
+
 // Finds a function that the derive of gdblood.Class wrote for the class. Its symbol starts with the package and the
 // namespace of the class, and `scope_length` becomes their length. NULL if there is none, or if two classes have the name.
 static const ElfW(Sym) *gdblood_find_class(
@@ -469,16 +488,18 @@ static const ElfW(Sym) *gdblood_find_class(
     const ElfW(Sym) *found = NULL;
     for (size_t i = 0; i < table->count; ++i) {
         const char *symbol = table->names + table->symbols[i].st_name;
-        const char *derived = strncmp(symbol, "blood$", 6) == 0 ? strstr(symbol, ".Class_for_") : NULL;
-        if (!derived || table->symbols[i].st_value == 0) {
+        if (table->symbols[i].st_value == 0 || strncmp(symbol, "blood$", 6) != 0) {
             continue;
         }
-        const char *of = derived + strlen(".Class_for_");
-        const size_t whole = strcspn(of, "$");
-        if (whole != length + gdblood_added_length(of, whole) || whole == length || strncmp(of, name, length) != 0) {
+        const char *dot = strchr(symbol, '.');
+        while (dot && !(strncmp(dot + 1, name, length) == 0 && dot[1 + length] == '.' &&
+                        gdblood_is_derived(symbol, dot + length + 2))) {
+            dot = strchr(dot + 1, '.');
+        }
+        if (!dot) {
             continue;
         }
-        const size_t scope = (size_t)(derived - symbol);
+        const size_t scope = (size_t)(dot - symbol);
         if (found && (scope != *scope_length || strncmp(symbol, table->names + found->st_name, scope) != 0)) {
             return NULL;
         }

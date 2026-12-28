@@ -102,9 +102,9 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 - An empty block is freed, except one for each class.
 - On create, C constructs the engine object and asks Blood to fill its cell. If Blood refuses, C destroys the
   object again.
-- A method receives `Instance<T>`: the handle of the box, the cell, and the object's id. The handle carries a
-  generation and type, so a stale or foreign one is rejected. The cell knows the id of its object, so an
-  `Instance` of a freed object does not fit the next one in that cell.
+- A method receives the object, a `ClickCounter`. It holds an `ObjectPlace`: the handle of the box, the cell, and the object's id. The handle carries a
+  generation and type, so a stale or foreign one is rejected. The cell knows the id of its object, so the
+  place of a freed object does not fit the next one in that cell.
 - The cell holds a `Shared` of the struct. `read` takes a second reference to it and `edit` works on a copy
   that replaces it at the end. A trap with the box open would leave it closed for good, with every object in it, and
   other threads wait for it. So nothing allocates, copies, drops or runs an author's code while a box is open: it is
@@ -117,21 +117,21 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   clock is slow to read, it is used only for 100 ms after a copy that looked long, on any thread.
 - C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
-- The methods for single fields are written by the `gdblood` command: a trait for each class, because that is
-  the only way Blood allows `me.rows()` on two classes. A trait's functions cannot use the engine, which has
-  three effects. A field that may hold a resource gets a function of the class instead, so that C can take
-  the reference. A mistake is a trap and not a logged error, also after the object was freed. And the
-  text of that trap travels in a box, whose handle is the wrong index in the trap's message.
+- The type of the object and the methods for single fields are written by the `gdblood` command. All of these methods
+  need `gdblood.Godot`, also those that never call it, so that a function on the state alone cannot depend on an
+  object. A field that may hold a resource is set through `edit`, so that C can take the reference. A mistake is a trap
+  and not a logged error, also after the object was freed. The text of that trap travels in a box, whose handle is the
+  wrong index in the trap's message.
 - A method that changes a field takes the state out, closes the box, makes the change, and puts the state back. It
   needs no copy, unless a `read` is looking at the state. Running out of memory is a trap in the middle of that, and C
-  is not told, because these functions cannot use the engine. So the change runs under a `Mutex` of the cell, which
+  is not told of each change, to keep them cheap. So the change runs under a `Mutex` of the cell, which
   Blood marks as poisoned by a trap. Whoever wants the object next sees that and puts the class's defaults in the cell,
   as after `edit_in_place`. After a trap for lack of memory, and only then, C asks each box which object that is, and
   names it in the error.
 - A push to a full list does not get that far: it puts the state back, gets the memory, and tries again. Adding
   to a map does not, so it can still cost the object its values.
 - C has a record for each object. It attaches that to the object as an
-  instance binding, which is how `Instance.new` and `Instance.downcast` find the cell of an object they were given.
+  instance binding, which is how `Counter.new` and `Counter.downcast` find the cell of an object they were given.
   Records are used again and never freed, because another thread may still be reading one.
 - On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
 - A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
@@ -220,10 +220,9 @@ destructors, and drops nothing that a stack still holds.
 
 ### What `needs` on traits would give
 
-With `fn die(me: Self) needs { gdblood.Godot }` in a trait, the function parameter in `hit(me, power, Barrel.burst)`
-would go, and a class would say once how it dies. The field methods could keep resources alive themselves, so
-`Panel.keep_style(me, style)` would become `me.set_style(style)`, and a derive could list a class's methods without the
-export having to name each one.
+With `fn die(me: Self) needs { gdblood.Godot }` in a trait, the two function parameters in
+`hit(me, me.node(), power, Barrel.weaken, Barrel.burst)` would go, and a class would say once how it weakens and how it
+dies. A derive could list a class's methods without the export having to name each one.
 
 ### The `gdblood` command
 
@@ -232,8 +231,8 @@ export having to name each one.
 
 - **What it writes.** It splits the source of every package a game uses into tokens and finds the marked
   functions and the fields of each class. In each package's `gdblood_generated/` it writes for each class
-  `.._members.blood`, with the lists of members and the handler constants, and `.._fields.blood`, with the methods
-  for its fields. `.._state.blood` stands for a struct or an enum in the state of a class, and `.._jobs.blood` has the
+  `.._members.blood`, with the lists of members and the handler constants, and `.._fields.blood`, with the type
+  of its objects and the methods for its fields. `.._state.blood` stands for a struct or an enum in the state of a class, and `.._jobs.blood` has the
   constants of the background jobs of a namespace. (In one file for all
   classes, a new method or field would move the lines of every class below it,
   and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
@@ -243,7 +242,7 @@ export having to name each one.
   `scripts/compare_lists_with_blood_map.py` checks that both find the same.
 - **Types.** It copies a field's type as written, and only looks into it for two questions: is a copy cheap,
   and may it hold a resource? For a type it cannot find, the answer is the careful one. For gdblood's own
-  types and the methods of `Instance` it reads gdblood's source, so there is no second list of them.
+  types it reads gdblood's source, so there is no second list of them.
 - **Unchanged files are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
 - **Blood does not work in the author's workspace, but in a copy**, `.gdblood/workspace`, whose gdblood has only the engine
@@ -341,7 +340,7 @@ both, so that a game started by the game does not answer too.
 **Methods get a handle, not the state.** Godot often calls an object back while that object is calling Godot.
 `_ready` adds a child whose own `_ready` calls its parent, or a slider is set whose `value_changed` is connected to
 the object. If a method held the state until it returned, those calls would have to be refused. So a method receives
-`Instance<T>` and opens the state only for a moment, and signals arrive at once, as in GDScript and C#. We
+the object and opens the state only for a moment, and signals arrive at once, as in GDScript and C#. We
 decided against:
 
 - **Lending the state back around each engine call**, as `base_mut()` in `godot-rust` does. Every engine line would
@@ -349,6 +348,12 @@ decided against:
 - **Queueing the call** until the method ends. It cannot answer calls that return a value, and it changes the
   order of events without saying so.
 - **A box for each field.** Blood allows 65,535 of them in a library.
+
+**Each class has a type of its own for its objects**, and not one `Instance<ClickCounter>` for all. Blood finds a
+method and an `impl` by the first name of a type. With one name for every class, each `me.clicks()` in the game had to be
+compared with every class, so the memory and the time of a build grew with the square of their number. The struct is
+`ClickCounter.State` because the object is what an author writes most often, and what the name means in Godot. A trait
+`ClassHandle` leads from the object to its state's name and place, so gdblood's own code is written once.
 
 **Objects share boxes only when there are very many.** With a box for each object, a game could have no more than
 65,535 of them. We decided against:

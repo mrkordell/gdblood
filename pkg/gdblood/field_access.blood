@@ -12,7 +12,7 @@ namespace gdblood
 /// Opens the box to look at a number. Between opening and closing nothing may trap or allocate, so all else uses
 /// `share_to_read`.
 pub fn open_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> OpenedState<T> {
@@ -28,7 +28,7 @@ pub fn close_unchanged<T: Class + std.Storable + std.Portable + std.Shareable>(m
 
 /// A reference to the state, to read after its box is closed again.
 pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> Shared<T> {
@@ -38,7 +38,7 @@ pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
 /// Changes a field, with a `value` to put in it. The state is out of its box meanwhile, so a trap in `change` costs only this object its
 /// values, and other objects do not wait for a long copy.
 pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move value: V,
@@ -62,7 +62,7 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
 
 /// `change_field` for a field that may hold a resource, which the object then keeps alive.
 pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move value: V,
@@ -77,7 +77,7 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
 /// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has
 /// to be copied anyway, and the old one is still there after a trap.
 priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> (Shared<T>, Shared<std.sync.Mutex<bool>>) {
@@ -118,7 +118,7 @@ pub struct RefusedElement<E> {
 /// Adds an element to a list. A full one gets the memory for more while the object still has its state, so
 /// running out of it changes nothing.
 pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: std.Storable>(
-    me: Instance<T>,
+    me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move element: E,

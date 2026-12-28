@@ -37,13 +37,13 @@ namespace my_game
 
 /// A button that counts its clicks.
 @derive(gdblood.Class)
-pub struct ClickCounter {
+pub struct ClickCounter.State {
     pub node: gdblood.CenterContainer
     pub clicks: i64 = 0
     pub button: gdblood.Button = gdblood.Button.none()
 }
 
-pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+pub fn ClickCounter._ready(me: ClickCounter) needs { gdblood.Godot } {
     let button = gdblood.Button.new()
     button.set_text("Click me")
     button.on_pressed(me, ClickCounter.CLICKED)
@@ -52,7 +52,7 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 }
 
 /// @handler
-pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+pub fn ClickCounter.clicked(me: ClickCounter) needs { gdblood.Godot } {
     me.set_clicks(me.clicks() + 1)
     me.button().set_text(my_game_rules.click_text(me.clicks()))
 }

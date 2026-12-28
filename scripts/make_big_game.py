@@ -102,33 +102,33 @@ def world(package: str, leagues: int) -> str:
     return f"""namespace {package}
 
 @derive(gdblood.Class)
-pub struct World {{
+pub struct World.State {{
     pub node: gdblood.Node
     pub name: str = ""
     pub score: i64 = 0
 {fields}}}
 
 /// @method
-pub fn World.fill(me: gdblood.Instance<World>) needs {{ gdblood.Godot }} {{
+pub fn World.fill(me: World) needs {{ gdblood.Godot }} {{
     me.edit() {{ mut s =>
 {fill}    }}
     me.set_name("filled")
 }}
 
 /// @method
-pub fn World.points(me: gdblood.Instance<World>) -> i64 needs {{ gdblood.Godot }} {{ me.read() {{ s => count_points(s) }} }}
+pub fn World.points(me: World) -> i64 needs {{ gdblood.Godot }} {{ me.read() {{ s => count_points(s) }} }}
 
 /// The same in what a reload of the extension saves.
 /// @method
-pub fn World.saved_points(me: gdblood.Instance<World>) -> i64 needs {{ gdblood.Godot }} {{
+pub fn World.saved_points(me: World) -> i64 needs {{ gdblood.Godot }} {{
     me.read() {{ s =>
         let entries: Vec<gdblood.DictionaryEntry> = []
-        gdblood.ClassState.save<World>(s, mut entries)
+        gdblood.ClassState.save<World.State>(s, mut entries)
         find_points(.Dictionary(entries))
     }}
 }}
 
-fn count_points(world: World) -> i64 {{ {points} }}
+fn count_points(world: World.State) -> i64 {{ {points} }}
 
 fn find_points(saved: gdblood.Variant) -> i64 {{
     let points: i64 = 0
@@ -151,7 +151,7 @@ def toolbox(package: str, methods: int) -> str:
     text = f"""namespace {package}
 
 @derive(gdblood.Class)
-pub struct Toolbox {{
+pub struct Toolbox.State {{
     pub node: gdblood.Node
     pub score: i64 = 0
 }}
@@ -159,7 +159,7 @@ pub struct Toolbox {{
     for i in range(methods):
         text += f"""
 /// @method
-pub fn Toolbox.tool{i}(me: gdblood.Instance<Toolbox>) -> i64 needs {{ gdblood.Godot }} {{ me.score() + {i} }}
+pub fn Toolbox.tool{i}(me: Toolbox) -> i64 needs {{ gdblood.Godot }} {{ me.score() + {i} }}
 """
     return text
 
@@ -175,7 +175,7 @@ pub struct {name}.Scored {{
 }}
 
 @derive(gdblood.Class)
-pub struct {name} {{
+pub struct {name}.State {{
     pub node: gdblood.Node2D
     @gdblood.Class(export: true, range: "0,100,1") pub health: i64 = 100
     @gdblood.Class(export: true) pub speed: f64 = {i % 90}.5
@@ -189,26 +189,26 @@ pub struct {name} {{
     pub trait{i % 40}: i64 = {i}
 }}
 
-pub fn {name}._ready(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot }} {{
+pub fn {name}._ready(me: {name}) needs {{ gdblood.Godot }} {{
     let label = gdblood.Label.new()
     label.set_text("${{me.name()}} ${{me.title()}}")
     me.set_label(label)
     me.node().add_child(label)
 }}
 
-pub fn {name}._process(me: gdblood.Instance<{name}>, delta: f64) needs {{ gdblood.Godot }} {{
+pub fn {name}._process(me: {name}, delta: f64) needs {{ gdblood.Godot }} {{
     let node = me.node()
     let at = node.get_position()
     node.set_position(gdblood.Vector2 {{ x: at.x + (me.speed() * delta).to_f32(), y: at.y }})
 }}
 
 /// @method
-pub fn {name}.number(me: gdblood.Instance<{name}>) -> i64 needs {{ gdblood.Godot }} {{ me.trait{i % 40}() }}
+pub fn {name}.number(me: {name}) -> i64 needs {{ gdblood.Godot }} {{ me.trait{i % 40}() }}
 """
     for k in range(acts):
         text += f"""
 /// @method
-pub fn {name}.act{k}(me: gdblood.Instance<{name}>, amount: i64) -> i64 needs {{ gdblood.Godot }} {{
+pub fn {name}.act{k}(me: {name}, amount: i64) -> i64 needs {{ gdblood.Godot }} {{
     let total = me.season_copy().stat{k}
     for j in 0..amount {{ if j % {k + 2} == {i % 2} {{ total += j }} }}
     me.push_items("act {k}")
@@ -225,12 +225,12 @@ def mark(namespace: str, i: int) -> str:
     return f"""namespace {namespace}
 
 @derive(gdblood.Class)
-pub struct Mark{i} {{
+pub struct Mark{i}.State {{
     pub node: gdblood.Node
 }}
 
 /// @method
-pub fn Mark{i}.number(_me: gdblood.Instance<Mark{i}>) -> i64 {{ {i} }}
+pub fn Mark{i}.number(_me: Mark{i}) -> i64 {{ {i} }}
 """
 
 
@@ -244,17 +244,17 @@ def screen(namespace: str, i: int, unit_name: str) -> str:
     text = f"""namespace {namespace}
 
 @derive(gdblood.Class)
-pub struct {name} {{
+pub struct {name}.State {{
     pub node: gdblood.VBoxContainer
     pub name: str = "screen {i}"
     pub title: str = ""
     pub items: Vec<str> = []
     pub score: i64 = 0
-    pub unit: gdblood.Instance<{unit_name}> = gdblood.Instance.none()
+    pub unit: {unit_name} = {unit_name}.none()
 {fields}}}
 
-pub fn {name}._ready(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot }} {{
-    let unit = gdblood.Instance.new<{unit_name}>()
+pub fn {name}._ready(me: {name}) needs {{ gdblood.Godot }} {{
+    let unit = {unit_name}.new()
     unit.set_title("of ${{me.name()}}")
     me.set_unit(unit)
     me.node().add_child(unit.node())
@@ -262,11 +262,11 @@ pub fn {name}._ready(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot }} {{
 {rows}}}
 
 /// @method
-pub fn {name}.heading(me: gdblood.Instance<{name}>) -> str needs {{ gdblood.Godot }} {{ "${{me.title()}} ${{me.score()}} ${{me.items_len()}}" }}
+pub fn {name}.heading(me: {name}) -> str needs {{ gdblood.Godot }} {{ "${{me.title()}} ${{me.score()}} ${{me.items_len()}}" }}
 """
     for k in range(ROWS):
         text += f"""
-pub fn {name}.build_row{k}(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot }} {{
+pub fn {name}.build_row{k}(me: {name}) needs {{ gdblood.Godot }} {{
     let row = gdblood.HBoxContainer.new()
     row.add_theme_constant_override("separation", {k + i % 9})
     let label = gdblood.Label.new()
@@ -282,7 +282,7 @@ pub fn {name}.build_row{k}(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot 
 }}
 
 /// @handler
-pub fn {name}.pressed{k}(me: gdblood.Instance<{name}>) needs {{ gdblood.Godot }} {{
+pub fn {name}.pressed{k}(me: {name}) needs {{ gdblood.Godot }} {{
     me.add_score({k + 1})
     me.push_items("row {k}")
     me.label{k}().set_text("Pressed for ${{me.score()}}")

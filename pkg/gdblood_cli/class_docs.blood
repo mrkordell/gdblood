@@ -18,29 +18,30 @@ priv fn Source.class_page(source: Source, lines: ClassLines, class: TypeDeclarat
     let (brief, rest) = split_doc(class.doc)
     let page = "<class name=\"${class.name}\" inherits=\"${source.engine_base(lines)}\"><brief_description>${in_xml(brief)}</brief_description><description>${in_xml(rest)}</description><methods>"
     let properties = ""
+    let home = class.namespace_name.clone()
     for function in source.declared.functions {
         if function.owner != class.name || function.namespace_name != class.namespace_name { continue }
         for marker in function.markers {
             if marker.word == "property" && function.name.starts_with("get_") {
                 let name = function.name[4..function.name.len()].clone()
-                properties.push(MemberPage { name, type_text: function.result.clone(), setter: "set_$name", getter: function.name.clone(), doc: function.doc.clone() }.show())
+                properties.push(source.show_member(home, MemberPage { name, type_text: function.result.clone(), setter: "set_$name", getter: function.name.clone(), doc: function.doc.clone() }))
             }
             // Handlers are for signals; a page of them would only hide what a scene is meant to call.
             if marker.word != "method" && marker.word != "static" { continue }
             let is_static = marker.word == "static"
             let qualifiers = if is_static { " qualifiers=\"static\"" } else { "" }
-            page.push("<method name=\"${function.name}\"$qualifiers><return type=\"${godot_type(function.result)}\" />${parameter_entries(function.parameters, if is_static { 0 } else { 1 })}<description>${in_xml(function.doc)}</description></method>")
+            page.push("<method name=\"${function.name}\"$qualifiers><return type=\"${source.godot_type(home, function.result)}\" />${source.parameter_entries(home, function.parameters, if is_static { 0 } else { 1 })}<description>${in_xml(function.doc)}</description></method>")
         }
     }
     for field in class.fields {
-        if field.is_exported { properties.push(MemberPage { name: plain_name(field.name), type_text: field.type_text.clone(), doc: field.doc.clone() }.show()) }
+        if field.is_exported { properties.push(source.show_member(home, MemberPage { name: plain_name(field.name), type_text: field.type_text.clone(), doc: field.doc.clone() })) }
     }
     page.push("</methods><members>$properties</members><signals>")
     for signal in source.declared.types {
         if !has_derive(signal, "Signal") || !(source.signal_owner(signal) == .Some(lines.class)) { continue }
         let parameters: Vec<Parameter> = []
         for field in signal.fields { parameters.push(Parameter { name: plain_name(field.name), convention: "", type_text: field.type_text.clone() }) }
-        page.push("<signal name=\"${signal_name(split_owner(signal.name).1)}\">${parameter_entries(parameters, 0)}<description>${in_xml(signal.doc)}</description></signal>")
+        page.push("<signal name=\"${signal_name(split_owner(signal.name).1)}\">${source.parameter_entries(home, parameters, 0)}<description>${in_xml(signal.doc)}</description></signal>")
     }
     page.push("</signals></class>\n")
     page
@@ -54,21 +55,21 @@ priv struct MemberPage {
     doc: str
 }
 
-priv fn MemberPage.show(m: MemberPage) -> str {
-    "<member name=\"${m.name}\" type=\"${godot_type(m.type_text)}\" setter=\"${m.setter}\" getter=\"${m.getter}\">${in_xml(m.doc)}</member>"
+priv fn Source.show_member(source: Source, namespace_name: str, m: MemberPage) -> str {
+    "<member name=\"${m.name}\" type=\"${source.godot_type(namespace_name, m.type_text)}\" setter=\"${m.setter}\" getter=\"${m.getter}\">${in_xml(m.doc)}</member>"
 }
 
-priv fn parameter_entries(parameters: Vec<Parameter>, first: u64) -> str {
+priv fn Source.parameter_entries(source: Source, namespace_name: str, parameters: Vec<Parameter>, first: u64) -> str {
     let out = ""
-    for i in first..parameters.len() { out.push("<param index=\"${i - first}\" name=\"${parameters[i].name}\" type=\"${godot_type(parameters[i].type_text)}\" />") }
+    for i in first..parameters.len() { out.push("<param index=\"${i - first}\" name=\"${parameters[i].name}\" type=\"${source.godot_type(namespace_name, parameters[i].type_text)}\" />") }
     out
 }
 
 /// What Godot calls a type.
-priv fn godot_type(type_text: str) -> str {
+priv fn Source.godot_type(source: Source, namespace_name: str, type_text: str) -> str {
     let name = without_std(type_text)
     if is_integer(name) { return "int" }
-    if name.starts_with("gdblood.Instance<") { return split_owner(name["gdblood.Instance<".len()..name.len() - 1].clone()).1.clone() }
+    if source.class_of_object(namespace_name, name) is .Some(class) { return source.declared.types[class].name.clone() }
     if name.starts_with("gdblood.") && !name.contains("<") { return split_owner(name).1.clone() }
     match name {
         "()" => "void"

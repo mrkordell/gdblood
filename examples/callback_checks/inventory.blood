@@ -16,7 +16,7 @@ priv fn no_pair() -> (i64, str) { (0, "") }
 /// Has a field of every kind, and uses each through the methods written for it. `rows` and `node`
 /// are fields of other classes too.
 @derive(gdblood.Class)
-pub struct Inventory {
+pub struct Inventory.State {
     pub node: gdblood.Node
     pub count: i64 = 0
     pub small: u8 = 250
@@ -33,7 +33,7 @@ pub struct Inventory {
     pub seen: Set<i64> = Set.new()
     pub pair: (i64, str) = no_pair()
     pub r#type: str = "plain"
-    pub other: gdblood.Instance<Inventory> = gdblood.Instance.none()
+    pub other: Inventory = Inventory.none()
     pub label: gdblood.Label = gdblood.Label.none()
     pub style: gdblood.StyleBox = gdblood.StyleBox.none()
     pub styles: Vec<gdblood.StyleBox> = []
@@ -43,63 +43,63 @@ pub struct Inventory {
 }
 
 /// @method
-pub fn Inventory.use_all(me: gdblood.Instance<Inventory>) -> str needs { gdblood.Godot } {
+pub fn Inventory.use_all(me: Inventory) -> str needs { gdblood.Godot } {
     std.text.join(use_all_fields(me), ", ")
 }
 
 /// @method
-pub fn Inventory.connect_other(me: gdblood.Instance<Inventory>, other: gdblood.Object) needs { gdblood.Godot } {
-    me.set_other(gdblood.Instance.downcast<Inventory>(other) ?? me)
+pub fn Inventory.connect_other(me: Inventory, other: gdblood.Object) needs { gdblood.Godot } {
+    me.set_other(Inventory.downcast(other) ?? me)
 }
 
 /// @method
-pub fn Inventory.bump(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.bump(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.add_count(1)
     me.count()
 }
 
 /// @method
-pub fn Inventory.get_count(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.get_count(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.count()
 }
 
 /// @method
-pub fn Inventory.get_small(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.get_small(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.small().to_i64()
 }
 
 /// @method
-pub fn Inventory.add_too_much(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.add_too_much(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.add_small(10)
     me.small().to_i64()
 }
 
 /// @method
-pub fn Inventory.fill(me: gdblood.Instance<Inventory>, count: i64) needs { gdblood.Godot } {
+pub fn Inventory.fill(me: Inventory, count: i64) needs { gdblood.Godot } {
     let rows: Vec<i64> = []
     for i in 0..count { rows.push(i) }
     me.set_rows(move rows)
 }
 
 /// @method
-pub fn Inventory.row_at(me: gdblood.Instance<Inventory>, index: i64) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.row_at(me: Inventory, index: i64) -> i64 needs { gdblood.Godot } {
     me.rows_at(index.to_u64())
 }
 
 /// @method
-pub fn Inventory.change_row_at(me: gdblood.Instance<Inventory>, index: i64, value: i64) needs { gdblood.Godot } {
+pub fn Inventory.change_row_at(me: Inventory, index: i64, value: i64) needs { gdblood.Godot } {
     me.set_rows_at(index.to_u64(), value)
 }
 
 /// @method
-pub fn Inventory.get_rows(me: gdblood.Instance<Inventory>) -> Vec<i64> needs { gdblood.Godot } {
+pub fn Inventory.get_rows(me: Inventory) -> Vec<i64> needs { gdblood.Godot } {
     me.rows_copy()
 }
 
 /// An edit is undone, and everything the methods did before it is not.
 ///
 /// @method
-pub fn Inventory.trap_after_changes(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.trap_after_changes(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.set_count(20)
     me.edit() { mut s =>
         s.count = 30
@@ -108,27 +108,27 @@ pub fn Inventory.trap_after_changes(me: gdblood.Instance<Inventory>) -> i64 need
 }
 
 /// @method
-pub fn Inventory.read_in_edit(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.read_in_edit(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s => s.count += 100; me.count() }
 }
 
 /// @method
-pub fn Inventory.set_in_edit(me: gdblood.Instance<Inventory>) needs { gdblood.Godot } {
+pub fn Inventory.set_in_edit(me: Inventory) needs { gdblood.Godot } {
     me.edit() { mut s => s.count += 100; me.set_count(1) }
 }
 
 /// @method
-pub fn Inventory.read_large_in_edit(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.read_large_in_edit(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s => s.count += 100; me.rows_copy().len().to_i64() }
 }
 
 /// @method
-pub fn Inventory.read_in_edit_in_place(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.read_in_edit_in_place(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.edit_in_place() { mut s => s.count += 100; me.count() }
 }
 
 /// @method
-pub fn Inventory.set_in_read(me: gdblood.Instance<Inventory>) -> Vec<i64> needs { gdblood.Godot } {
+pub fn Inventory.set_in_read(me: Inventory) -> Vec<i64> needs { gdblood.Godot } {
     let before = me.read() { s =>
         me.add_count(1)
         me.push_rows(5)
@@ -138,7 +138,7 @@ pub fn Inventory.set_in_read(me: gdblood.Instance<Inventory>) -> Vec<i64> needs 
 }
 
 /// @method
-pub fn Inventory.other_traps_in_edit(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.other_traps_in_edit(me: Inventory) -> i64 needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.count += 100
         me_or(s.other, me).rows_at(1000)
@@ -146,45 +146,45 @@ pub fn Inventory.other_traps_in_edit(me: gdblood.Instance<Inventory>) -> i64 nee
 }
 
 /// @method
-pub fn Inventory.use_after_free(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
-    gdblood.destroy_object(me.object)
+pub fn Inventory.use_after_free(me: Inventory) -> i64 needs { gdblood.Godot } {
+    gdblood.destroy_object(me.as_object())
     me.count()
 }
 
 /// @method
-pub fn Inventory.set_after_free(me: gdblood.Instance<Inventory>) needs { gdblood.Godot } {
-    gdblood.destroy_object(me.object)
+pub fn Inventory.set_after_free(me: Inventory) needs { gdblood.Godot } {
+    gdblood.destroy_object(me.as_object())
     me.set_count(1)
 }
 
 /// @method
-pub fn Inventory.use_none(_me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
-    gdblood.Instance.none<Inventory>().rows_len().to_i64()
+pub fn Inventory.use_none(_me: Inventory) -> i64 needs { gdblood.Godot } {
+    Inventory.none().rows_len().to_i64()
 }
 
 /// @method
-pub fn Inventory.take_style(me: gdblood.Instance<Inventory>, style: gdblood.StyleBox) needs { gdblood.Godot } {
-    Inventory.keep_style(me, style)
+pub fn Inventory.take_style(me: Inventory, style: gdblood.StyleBox) needs { gdblood.Godot } {
+    me.set_style(style)
 }
 
 /// @method
-pub fn Inventory.take_new_style(me: gdblood.Instance<Inventory>) -> i64 needs { gdblood.Godot } {
+pub fn Inventory.take_new_style(me: Inventory) -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new().until_return()
-    Inventory.keep_style(me, style.as_style_box())
+    me.set_style(style.as_style_box())
     me.style().as_object().get_instance_id()
 }
 
 /// @method
-pub fn Inventory.take_styles(me: gdblood.Instance<Inventory>, style: gdblood.StyleBox) needs { gdblood.Godot } {
-    Inventory.keep_styles(me, [style, style])
+pub fn Inventory.take_styles(me: Inventory, style: gdblood.StyleBox) needs { gdblood.Godot } {
+    me.set_styles([style, style])
 }
 
-priv fn me_or(other: gdblood.Instance<Inventory>, me: gdblood.Instance<Inventory>) -> gdblood.Instance<Inventory> {
+priv fn me_or(other: Inventory, me: Inventory) -> Inventory {
     if other.is_null() { me } else { other }
 }
 
 /// Changes and reads every field, and returns the names of those that came back different.
-priv fn use_all_fields(me: gdblood.Instance<Inventory>) -> Vec<str> needs { gdblood.Godot } {
+priv fn use_all_fields(me: Inventory) -> Vec<str> needs { gdblood.Godot } {
     let wrong: Vec<str> = []
     me.set_count(3)
     me.add_count(-5)
@@ -235,7 +235,7 @@ priv fn use_all_fields(me: gdblood.Instance<Inventory>) -> Vec<str> needs { gdbl
     me.set_label(label)
     me.label().set_text("shown")
     if label.get_text() != "shown" { wrong.push("label") }
-    Inventory.keep_anything(me, .Int(5))
+    me.set_anything(.Int(5))
     if !(me.anything_copy() is .Int(5)) { wrong.push("anything") }
     let on = me.read() { s => s.on }
     if on != 7 { wrong.push("on") }

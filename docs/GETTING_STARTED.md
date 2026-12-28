@@ -66,11 +66,13 @@ when you add a node. The name you give `new` becomes the name of the folder with
 
 ## Giving functions to Godot
 
-Every struct with `@derive(gdblood.Class)` becomes a Godot class. Godot calls its own methods, such as `_ready`,
+A class has two types. `ClickCounter.State` is the struct with the fields, which you write with
+`@derive(gdblood.Class)`. `ClickCounter` is the object, which gdblood adds: your functions receive it as `me`, other
+objects keep it in a field, and Godot knows the class by this name. Godot calls its own methods, such as `_ready`,
 `_process`, `_draw`, `_gui_input` and `_notification`, if the class has them:
 
 ```blood
-pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } { .. }
+pub fn ClickCounter._ready(me: ClickCounter) needs { gdblood.Godot } { .. }
 ```
 
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
@@ -101,7 +103,7 @@ pub const ClickCounter.MOST: i64 = 100
 pub enum ClickCounter.Mode { Up, CountDown }
 
 /// @method
-pub fn ClickCounter.add(me: gdblood.Instance<ClickCounter>, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
+pub fn ClickCounter.add(me: ClickCounter, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
 ```
 
 Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
@@ -121,7 +123,7 @@ This function sends it, and GDScript can call it:
 
 ```blood
 /// @method
-pub fn ClickCounter.reset(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
+pub fn ClickCounter.reset(me: ClickCounter) needs { gdblood.Godot } {
     me.set_clicks(0)
     me.emit(ClickCounter.Counted { count: 0 })
 }
@@ -229,7 +231,7 @@ This is `my_game/walker.blood`. It moves with the arrow keys and writes its plac
 namespace my_game
 
 @derive(gdblood.Class)
-pub struct Walker {
+pub struct Walker.State {
     pub node: gdblood.Node2D
     /// Pixels per second. `export` shows it in the Inspector.
     @gdblood.Class(export) pub speed: f64 = 200.0
@@ -237,7 +239,7 @@ pub struct Walker {
     @gdblood.Class(node: "Label") pub label: gdblood.Label
 }
 
-pub fn Walker._process(me: gdblood.Instance<Walker>, delta: f64) needs { gdblood.Godot } {
+pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
     let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     let step = input.scale((me.speed() * delta).to_f32())
     let position = me.node().get_position().add(step)
@@ -250,7 +252,7 @@ After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label
 
 - **`node: "Panel/Bar"` takes the same paths as `get_node` in GDScript**, also `%Bar` for a unique name and `..` for the
   parent. The field is filled just before `_ready`, and needs no default.
-- **The type says what has to be there:** an engine class, or `gdblood.Instance<Gauge>` for a class of yours. If the node is missing or
+- **The type says what has to be there:** an engine class, or `Gauge` for a class of yours. If the node is missing or
   of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
   is no node.
 - **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
@@ -271,38 +273,38 @@ namespace my_game
 pub struct RatingsChart.Picked { pub number: i64 }
 
 @derive(gdblood.Class)
-pub struct RatingsChart { pub node: gdblood.Button }
+pub struct RatingsChart.State { pub node: gdblood.Button }
 
-pub fn RatingsChart._pressed(me: gdblood.Instance<RatingsChart>) needs { gdblood.Godot } {
+pub fn RatingsChart._pressed(me: RatingsChart) needs { gdblood.Godot } {
     me.emit(RatingsChart.Picked { number: 7 })
 }
 
 @derive(gdblood.Class)
-pub struct TeamScreen {
+pub struct TeamScreen.State {
     pub node: gdblood.VBoxContainer
-    pub chart: gdblood.Instance<RatingsChart> = gdblood.Instance.none()
+    pub chart: RatingsChart = RatingsChart.none()
 }
 
-pub fn TeamScreen._ready(me: gdblood.Instance<TeamScreen>) needs { gdblood.Godot } {
+pub fn TeamScreen._ready(me: TeamScreen) needs { gdblood.Godot } {
     let screen = me.node()
     let search = gdblood.LineEdit.new()
     search.set_placeholder("Search")
     search.on_text_changed(me, TeamScreen.SEARCH_CHANGED)
     screen.add_child(search)
 
-    let chart = gdblood.Instance.new<RatingsChart>()
-    screen.add_child(chart.node())
+    let chart = RatingsChart.new()
+    screen.add_child(chart)
     chart.on(me, TeamScreen.PLAYER_PICKED)
     me.set_chart(chart)
 }
 
 /// @handler
-pub fn TeamScreen.search_changed(me: gdblood.Instance<TeamScreen>, text: str) needs { gdblood.Godot } {
+pub fn TeamScreen.search_changed(me: TeamScreen, text: str) needs { gdblood.Godot } {
     gdblood.print_godot("Searching for $text")
 }
 
 /// @handler
-pub fn TeamScreen.player_picked(me: gdblood.Instance<TeamScreen>, picked: RatingsChart.Picked) needs { gdblood.Godot } {
+pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) needs { gdblood.Godot } {
     gdblood.print_godot("Picked ${picked.number}")
 }
 ```
@@ -310,9 +312,10 @@ pub fn TeamScreen.player_picked(me: gdblood.Instance<TeamScreen>, picked: Rating
 - **Signals.** A handler's constant knows its class and its arguments. A misspelled one, one for other
   arguments, and one of another class do not compile. The handler of a Blood class's signal gets the
   signal's struct.
-- **Other Blood classes.** `gdblood.Instance.new<RatingsChart>()` creates one, and its functions are
-  called as they are, without going through Godot: `RatingsChart.show(chart, ratings)`.
-  `gdblood.Instance.downcast<RatingsChart>(object)` finds the Blood object behind an engine object.
+- **Other Blood classes.** `RatingsChart.new()` creates one, and its functions are called as they are, without going
+  through Godot: `chart.show(ratings)`. `RatingsChart.none()` is no object yet. `RatingsChart.downcast(object)` finds
+  the Blood object behind an engine object, and `chart.as_object()` goes the other way. Where the engine wants a node, a
+  Blood object is one.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
   [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
@@ -331,7 +334,7 @@ Every field of a class has methods:
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
-| anything that may hold a resource, such as a `StyleBox` | `Roster.keep_style(me, style)` in place of `me.set_style(..)` |
+| a list or map that may hold a resource, such as a `StyleBox` | to change it, only `me.set_styles(..)` and `me.edit()` |
 | `node` | `me.node()` |
 | `priv` | none |
 
@@ -346,14 +349,17 @@ Every field of a class has methods:
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
   log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
   an error in it puts the object back to its default values.
-- **Your own `set_fill` replaces the written one.** With a function `Meter.set_fill(me, fill)` that also
+- **Your own `set_fill` replaces the written one.** With a function `pub fn Meter.set_fill(me: Meter, fill: f64)` that also
   redraws, there is no `me.set_fill` or `me.add_fill` that would forget to. In it, use `me.edit`.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
   does not. A thread that needs an object which another is editing waits, and gives up with an error after
   five seconds.
 - **A sum that does not fit its type** changes nothing and ends the call with an error.
 - **Names.** `gdblood` refuses a field whose methods cannot exist, and names its line: `rows` beside
-  `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`.
+  `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`. A field and a
+  function cannot share a name either, since both would be `me.level(..)`: call the function `get_level`.
+- **A function that only works on the fields** can take the state: `pub fn Roster.State.cut(mut s: Roster.State, number: i64)`
+  is `s.cut(number)` inside an `edit`. It needs no Godot, so a test can call it with a `Roster.State { .. }` of its own.
 
 ## Fields in the Inspector
 
@@ -366,16 +372,16 @@ namespace my_game
 pub enum Rarity { Common, Rare, Epic }
 
 @derive(gdblood.Class)
-pub struct Item {
+pub struct Item.State {
     pub node: gdblood.Resource
     @gdblood.Class(export) pub title: str = ""
     @gdblood.Class(export) pub rarity: Rarity = .Common
 }
 
 @derive(gdblood.Class)
-pub struct Hero {
+pub struct Hero.State {
     pub node: gdblood.Node2D
-    @gdblood.Class(export) pub weapon: gdblood.Instance<Item> = gdblood.Instance.none()
+    @gdblood.Class(export) pub weapon: Item = Item.none()
     @gdblood.Class(export) pub icons: Vec<gdblood.Texture2D> = []
     @gdblood.Class(export) pub target: Option<gdblood.Node2D> = .None
     @gdblood.Class(export, group: "Fighting", range: "0,100") pub health: i64 = 100
@@ -389,7 +395,7 @@ The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be
 |---|---|
 | `@export var speed := 200.0` | `@gdblood.Class(export) pub speed: f64 = 200.0` |
 | `@export var rarity: Rarity` | the same, with `@derive(gdblood.GodotType)` on the enum |
-| `@export var bag: Array[Item]` | `pub bag: Vec<gdblood.Instance<Item>> = []` |
+| `@export var bag: Array[Item]` | `pub bag: Vec<Item> = []` |
 | `@export_range(0, 1, 0.05)` | `range: "0,1,0.05"` |
 | `@export_enum("Easy", "Hard")` | `options: "Easy,Hard"` |
 | `@export_flags("Fire", "Water")` | `flags: "Fire,Water"` |
@@ -407,7 +413,7 @@ empty number or text.
 These are Godot's own methods:
 
 ```blood
-pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
+pub fn Backpack._get_property_list(me: Backpack) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
     let list: Vec<gdblood.PropertyInfo> = []
     for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
     move list
@@ -420,7 +426,7 @@ pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdbloo
   is to show it now. Return it unchanged for all but the ones you mean. Its name cannot change.
 - **`_property_can_revert`** and **`_property_get_revert`** give the Inspector its button for the default value.
 - **`_to_string(me) -> str`** is what `print` and `str` show.
-- **Never set a property by its own name in its `_set`**, such as `me.object.set("slot_0", value)`. Godot asks `_set` again, and
+- **Never set a property by its own name in its `_set`**, such as `me.as_object().set("slot_0", value)`. Godot asks `_set` again, and
   so on, until the call fails with "Stack overflow" in the log. Change a field of the struct instead.
 - **In the editor they need `/// @tool`**, as all code does. Without it, saving a scene in the editor drops the values that
   only `_set` knows, as with GDScript. `notify_property_list_changed` makes the Inspector ask again.
@@ -438,14 +444,14 @@ namespace my_game
 pub struct Player { pub name: str, pub number: i64 }
 
 @derive(gdblood.Class)
-pub struct Roster {
+pub struct Roster.State {
     pub node: gdblood.VBoxContainer
     pub players: Vec<Player> = [Player { name: "Ada", number: 7 }, Player { name: "Bo", number: 12 }]
 }
 
-pub fn Roster._ready(me: gdblood.Instance<Roster>) needs { gdblood.Godot } { Roster.build_rows(me) }
+pub fn Roster._ready(me: Roster) needs { gdblood.Godot } { me.build_rows() }
 
-pub fn Roster.build_rows(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
+pub fn Roster.build_rows(me: Roster) needs { gdblood.Godot } {
     let list = me.node()
     for old in list.get_children() { old.queue_free() }
     for i in 0..me.players_len() {
@@ -458,12 +464,12 @@ pub fn Roster.build_rows(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
 }
 
 /// @handler with number
-pub fn Roster.cut_player(me: gdblood.Instance<Roster>, number: i64) needs { gdblood.Godot } {
+pub fn Roster.cut_player(me: Roster, number: i64) needs { gdblood.Godot } {
     me.edit() { mut s => s.cut(number) }
-    Roster.build_rows(me)
+    me.build_rows()
 }
 
-pub fn Roster.cut(mut s: Roster, number: i64) {
+pub fn Roster.State.cut(mut s: Roster.State, number: i64) {
     let kept: Vec<Player> = []
     for player in s.players { if player.number != number { kept.push(player.clone()) } }
     s.players = kept
@@ -476,7 +482,7 @@ pub fn Roster.cut(mut s: Roster, number: i64) {
 - **Up to four values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`, or `with3`
   and `with4`.
 - **Which values:** numbers, text, engine objects, and a small struct of your own with
-  `@derive(gdblood.GodotType)`, for more than four. A Blood object is a `gdblood.Instance<Player>`, here and
+  `@derive(gdblood.GodotType)`, for more than four. A Blood object is a `Player`, here and
   in every method and signal.
 - **A resource** given as a value stays alive as long as the connection. A node does not, and the
   handler gets null once it has been freed.
@@ -507,19 +513,19 @@ An object starts it, watches it, and gets the result in a handler:
 
 ```blood
 /// @handler
-pub fn League.play_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } {
+pub fn League.play_pressed(me: League) needs { gdblood.Godot } {
     me.set_run(me.start_job(PLAY_SEASON, me.season_copy(), League.SEASON_DONE))
 }
 
-pub fn League._process(me: gdblood.Instance<League>, _delta: f64) needs { gdblood.Godot } {
+pub fn League._process(me: League, _delta: f64) needs { gdblood.Godot } {
     me.bar().set_value(me.run().progress())
 }
 
 /// @handler
-pub fn League.cancel_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } { me.run().cancel() }
+pub fn League.cancel_pressed(me: League) needs { gdblood.Godot } { me.run().cancel() }
 
 /// @handler
-pub fn League.season_done(me: gdblood.Instance<League>, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } {
+pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } {
     if move result is .Done(table) { me.set_table(move table) }
 }
 ```
@@ -527,7 +533,7 @@ pub fn League.season_done(me: gdblood.Instance<League>, move result: gdblood.Job
 `run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`.
 
 - **A job cannot touch the scene.** An engine call in it, or in anything it calls, does not compile. Give it
-  the values it needs: an input or a result with a node, a resource or an `Instance` anywhere in it does not compile
+  the values it needs: an input or a result with a node, a resource or an object of a class anywhere in it does not compile
   either. The handler runs on the main thread, between two frames.
 - **It can use the rest of the system.** Name what it needs: `std.tasks.Tasks` for `par_map`, `std.sys.Fs` for files, or
   `gdblood.System` for everything.
@@ -584,7 +590,7 @@ For several waits in a row, mark a function `@steps`. It is called once for each
 
 ```blood
 /// @steps
-pub fn Door.cycle(me: gdblood.Instance<Door>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+pub fn Door.cycle(me: Door, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
     let player = me.player()
     match step {
         0 => { player.play("open"); gdblood.Wait.signal(player, "animation_finished") }
@@ -614,7 +620,7 @@ A method can receive a `Callable`, a lambda too, and call, keep, connect or retu
 
 ```blood
 /// @method
-pub fn Roster.count(me: gdblood.Instance<Roster>, filter: gdblood.Callable) -> i64 needs { gdblood.Godot } {
+pub fn Roster.count(me: Roster, filter: gdblood.Callable) -> i64 needs { gdblood.Godot } {
     let count: i64 = 0
     for player in me.players_copy() {
         if filter.call([.String(player.name.clone())]).until_return().to<bool>() ?? false { count += 1 }
@@ -632,30 +638,27 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-A method of a trait cannot have `needs`, so it cannot call the engine. Let the trait say where things are, and write
-one function that does the work. What differs between the classes goes to it as a function:
+Write one function that does the work. What differs between the classes goes to it as functions:
 
 ```blood
-pub trait Breakable {
-    fn strength_left(me: Self) -> i64
-    fn change_strength(me: Self, by: i64)
-    fn body(me: Self) -> gdblood.Node2D
+pub fn hit<T>(target: T, body: gdblood.Node2D, power: i64, weaken: (T, i64) -> i64, end: T -> ()) needs { gdblood.Godot } {
+    let left = weaken(target, power)
+    body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+    if left <= 0 { end(target) }
 }
-
-pub fn hit<T: Breakable>(target: T, power: i64, end: T -> ()) needs { gdblood.Godot } {
-    target.change_strength(-power)
-    target.body().set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
-    if target.strength_left() <= 0 { end(target) }
-}
-
-impl Breakable for gdblood.Instance<Barrel> { .. }
 
 /// @method
-pub fn Barrel.hit(me: gdblood.Instance<Barrel>, power: i64) needs { gdblood.Godot } { hit(me, power, Barrel.burst) }
+pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } { hit(me, me.node(), power, Barrel.weaken, Barrel.burst) }
+
+pub fn Barrel.weaken(me: Barrel, power: i64) -> i64 needs { gdblood.Godot } {
+    me.add_strength(-power)
+    me.strength()
+}
 ```
 
-`me.strength()` and `me.node()` need no engine, so the trait's methods can use them. Give those methods names that no
-field has. [`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child
+A trait is no help here: its methods cannot have `needs`, which calls of the engine and the fields of an object take. It
+can be for the states, as in `impl Breakable for Barrel.State`, for what needs only the fields.
+[`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child
 node with a class of its own, such as `Health`, is simpler.
 
 ## Arrays and dictionaries
@@ -665,12 +668,12 @@ several types there is a list of entries:
 
 ```blood
 /// @method
-pub fn Hero.save(me: gdblood.Instance<Hero>) -> Vec<gdblood.DictionaryEntry> needs { gdblood.Godot } {
+pub fn Hero.save(me: Hero) -> Vec<gdblood.DictionaryEntry> needs { gdblood.Godot } {
     [gdblood.entry("name", me.name()), gdblood.entry("hp", me.hp())]
 }
 
 /// @method
-pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEntry>) needs { gdblood.Godot } {
+pub fn Hero.restore(me: Hero, saved: Vec<gdblood.DictionaryEntry>) needs { gdblood.Godot } {
     me.set_name(saved.value_of("name").to<str>() ?? "Nobody")
     me.set_hp(saved.value_of("hp").to<i64>() ?? 10)
     me.set_spells(saved.value_of("spells").to_list<str>() ?? [])

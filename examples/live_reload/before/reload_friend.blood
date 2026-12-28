@@ -4,14 +4,14 @@ namespace live_reload
 ///
 /// @tool
 @derive(gdblood.Class)
-pub struct ReloadFriend {
+pub struct ReloadFriend.State {
     pub node: gdblood.Node2D
-    pub stage: gdblood.Instance<ReloadStage> = gdblood.Instance.none()
+    pub stage: ReloadStage = ReloadStage.none()
     pub nickname: str = ""
 }
 
 /// @method
-pub fn ReloadFriend.tick_stage(me: gdblood.Instance<ReloadFriend>) -> i64 needs { gdblood.Godot } {
+pub fn ReloadFriend.tick_stage(me: ReloadFriend) -> i64 needs { gdblood.Godot } {
     me.stage().add_ticks(1)
     me.stage().ticks()
 }
@@ -20,27 +20,27 @@ pub fn ReloadFriend.tick_stage(me: gdblood.Instance<ReloadFriend>) -> i64 needs 
 ///
 /// @tool
 @derive(gdblood.Class)
-pub struct ReloadRecipe {
+pub struct ReloadRecipe.State {
     pub node: gdblood.RefCounted
     pub servings: i64 = 4
-    pub goes_with: gdblood.Instance<ReloadRecipe> = gdblood.Instance.none()
+    pub goes_with: ReloadRecipe = ReloadRecipe.none()
 }
 
 /// @method
-pub fn ReloadRecipe.plan(me: gdblood.Instance<ReloadRecipe>, servings: i64, goes_with: gdblood.Object) needs { gdblood.Godot } {
+pub fn ReloadRecipe.plan(me: ReloadRecipe, servings: i64, goes_with: gdblood.Object) needs { gdblood.Godot } {
     me.set_servings(servings)
-    ReloadRecipe.keep_goes_with(me, gdblood.Instance.downcast<ReloadRecipe>(goes_with) ?? gdblood.Instance.none())
+    me.set_goes_with(ReloadRecipe.downcast(goes_with) ?? ReloadRecipe.none())
 }
 
 /// @method
-pub fn ReloadRecipe.serve_both(me: gdblood.Instance<ReloadRecipe>) -> i64 needs { gdblood.Godot } {
+pub fn ReloadRecipe.serve_both(me: ReloadRecipe) -> i64 needs { gdblood.Godot } {
     me.add_servings(1)
     me.servings() + me.goes_with().servings()
 }
 
 /// Values in a file, which can change while the game runs.
 @derive(gdblood.Class)
-pub struct ReloadTuning {
+pub struct ReloadTuning.State {
     pub node: gdblood.Resource
     @gdblood.Class(export) pub speed: f64 = 1.0
     @gdblood.Class(export) pub names: Vec<str> = ["default"]
@@ -49,10 +49,10 @@ pub struct ReloadTuning {
 }
 
 /// @method
-pub fn ReloadTuning.use_speed(me: gdblood.Instance<ReloadTuning>) -> f64 needs { gdblood.Godot } {
+pub fn ReloadTuning.use_speed(me: ReloadTuning) -> f64 needs { gdblood.Godot } {
     me.add_uses(1)
     me.speed()
 }
 
 /// @method
-pub fn ReloadTuning.use_count(me: gdblood.Instance<ReloadTuning>) -> i64 needs { gdblood.Godot } { me.uses() }
+pub fn ReloadTuning.use_count(me: ReloadTuning) -> i64 needs { gdblood.Godot } { me.uses() }

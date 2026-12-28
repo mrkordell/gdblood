@@ -7,39 +7,39 @@ pub struct ScoreKeeper.ScoreChanged {
 }
 
 @derive(gdblood.Class)
-pub struct ScoreKeeper {
+pub struct ScoreKeeper.State {
     pub node: gdblood.Node
     @gdblood.Class(export) pub score: i64 = 0
     @gdblood.Class(export) pub label: str = ""
     pub ready_count: i64 = 0
 }
 
-pub fn ScoreKeeper._ready(me: gdblood.Instance<ScoreKeeper>) needs { gdblood.Godot } {
+pub fn ScoreKeeper._ready(me: ScoreKeeper) needs { gdblood.Godot } {
     me.add_ready_count(1)
 }
 
 /// @method
-pub fn ScoreKeeper.add(_me: gdblood.Instance<ScoreKeeper>, a: i64, b: i64) -> i64 needs { gdblood.Godot } {
+pub fn ScoreKeeper.add(_me: ScoreKeeper, a: i64, b: i64) -> i64 needs { gdblood.Godot } {
     a + b
 }
 
 /// @method
-pub fn ScoreKeeper.ready_count(me: gdblood.Instance<ScoreKeeper>) -> i64 needs { gdblood.Godot } {
+pub fn ScoreKeeper.get_ready_count(me: ScoreKeeper) -> i64 needs { gdblood.Godot } {
     me.ready_count()
 }
 
 /// @method
-pub fn ScoreKeeper.standings_text(_me: gdblood.Instance<ScoreKeeper>, rows: i64) -> str needs { gdblood.Godot } {
+pub fn ScoreKeeper.standings_text(_me: ScoreKeeper, rows: i64) -> str needs { gdblood.Godot } {
     csharp_interop.standings_text(rows)
 }
 
 /// @method
-pub fn ScoreKeeper.standing_field(_me: gdblood.Instance<ScoreKeeper>, row: i64, field: i64) -> f64 needs { gdblood.Godot } {
+pub fn ScoreKeeper.standing_field(_me: ScoreKeeper, row: i64, field: i64) -> f64 needs { gdblood.Godot } {
     csharp_interop.standing_field(row, field)
 }
 
 /// @method
-pub fn ScoreKeeper.add_points(me: gdblood.Instance<ScoreKeeper>, points: i64) -> i64 needs { gdblood.Godot } {
+pub fn ScoreKeeper.add_points(me: ScoreKeeper, points: i64) -> i64 needs { gdblood.Godot } {
     me.add_score(points)
     let score = me.score()
     me.emit(ScoreKeeper.ScoreChanged { score, label: me.label() })
@@ -49,7 +49,7 @@ pub fn ScoreKeeper.add_points(me: gdblood.Instance<ScoreKeeper>, points: i64) ->
 /// C# may leave out the factor too.
 ///
 /// @method
-pub fn ScoreKeeper.add_scaled(me: gdblood.Instance<ScoreKeeper>, points: i64, factor: i64 = 2) -> i64 needs { gdblood.Godot } {
+pub fn ScoreKeeper.add_scaled(me: ScoreKeeper, points: i64, factor: i64 = 2) -> i64 needs { gdblood.Godot } {
     me.add_score(points * factor)
     me.score()
 }
@@ -57,7 +57,7 @@ pub fn ScoreKeeper.add_scaled(me: gdblood.Instance<ScoreKeeper>, points: i64, fa
 /// Asks a C# object for an icon, which may turn out to be something else.
 ///
 /// @method
-pub fn ScoreKeeper.describe_icon_of(_me: gdblood.Instance<ScoreKeeper>, giver: gdblood.Object, wants_icon: bool) -> str needs { gdblood.Godot } {
+pub fn ScoreKeeper.describe_icon_of(_me: ScoreKeeper, giver: gdblood.Object, wants_icon: bool) -> str needs { gdblood.Godot } {
     let answer = giver.call("GiveIcon", [.Bool(wants_icon)])
     let icon = answer.value.to<gdblood.Texture2D>()
     let text = if icon is .Some(found) { "${found.get_width()} wide" } else { "no icon" }

@@ -29,7 +29,7 @@ public partial class Main : Node
         var keeper = (Node)ClassDB.Instantiate("ScoreKeeper").AsGodotObject();
         AddChild(keeper);
         Check("instantiate a Blood class", keeper.GetClass() == "ScoreKeeper");
-        Check("Blood _ready ran", keeper.Call("ready_count").AsInt64() == 1);
+        Check("Blood _ready ran", keeper.Call("get_ready_count").AsInt64() == 1);
         Check("call a method", keeper.Call("add", 2, 40).AsInt64() == 42);
         keeper.Set("score", 5);
         keeper.Set("label", "Zürich 東京");

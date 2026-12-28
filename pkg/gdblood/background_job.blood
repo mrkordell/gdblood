@@ -5,12 +5,12 @@
 /// pub fn play_season(season: Season) -> Table needs { std.tasks.Tasks, gdblood.Progress } { .. }
 ///
 /// /// @handler
-/// pub fn League.play_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } {
+/// pub fn League.play_pressed(me: League) needs { gdblood.Godot } {
 ///     me.set_run(me.start_job(PLAY_SEASON, me.season_copy(), League.SEASON_DONE))
 /// }
 ///
 /// /// @handler
-/// pub fn League.season_done(me: gdblood.Instance<League>, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } { .. }
+/// pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } { .. }
 /// ```
 ///
 /// The job runs under an exported function that provides no engine, so the compiler refuses every job from
@@ -92,7 +92,7 @@ pub fn Run.progress(run: Run) -> f64 needs { Godot } { gdblood_sys.GdExtensionDi
 /// gets `.Cancelled`.
 pub fn Run.cancel(run: Run) needs { Godot } { gdblood_sys.GdExtensionDispatch.job_cancel(run.number) }
 
-/// Runs `job` with `input` on another thread. `handler` gets the result on the main thread, between two
+/// `me.start_job()`: runs `job` with `input` on another thread. `handler` gets the result on the main thread, between two
 /// frames, also while the scene is paused.
 ///
 /// The job belongs to `me`. Once `me` is freed the job is cancelled, no handler is called, and the
@@ -100,31 +100,33 @@ pub fn Run.cancel(run: Run) needs { Godot } { gdblood_sys.GdExtensionDispatch.jo
 ///
 /// Sixteen jobs run at once, and the others wait for their turn. For many small tasks start one job, and use
 /// `std.tasks.par_map` in it.
-pub fn Instance.start_job<T: Class + std.Storable + std.Portable, A: std.Storable + std.Portable, R>(
-    me: Instance<T>,
+pub fn start_job<T: ClassHandle, A: std.Storable + std.Portable, R>(
+    me: T,
     job: Background<A, R>,
     move input: A,
     handler: Handler<T, JobResult<R>>,
 ) -> Run needs { Godot } {
-    if !has_handler(me.object, Class.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    start(me.object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), handler.name, handler.bound)
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
+    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), handler.name, handler.bound)
 }
 
-/// `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
+/// `me.start_job_sharing()`: `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
 /// alive until the job ends, also if every field has another by then.
-pub fn Instance.start_job_sharing<
-    T: Class + std.Storable + std.Portable,
+pub fn start_job_sharing<
+    T: ClassHandle,
     F: std.Storable + std.Portable + std.Shareable,
     A: std.Storable + std.Portable,
     R,
 >(
-    me: Instance<T>,
+    me: T,
     job: BackgroundSharing<F, A, R>,
     frozen: Frozen<F>,
     move input: A,
     handler: Handler<T, JobResult<R>>,
 ) -> Run needs { Godot } {
-    if !has_handler(me.object, Class.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
     let given = SharedInput { shared: frozen.share(), input: move input }
     let box: Option<u64> = match std.hot.try_box_new_shared<SharedInput<F, A>>(move given) {
         .Ok(box) => .Some(box)
@@ -134,7 +136,7 @@ pub fn Instance.start_job_sharing<
             .None
         }
     }
-    start(me.object, job.id, job.name, box, handler.name, handler.bound)
+    start(object, job.id, job.name, box, handler.name, handler.bound)
 }
 
 /// A reference that the job has for itself, and its input.

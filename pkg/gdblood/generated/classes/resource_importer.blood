@@ -60,13 +60,13 @@ pub fn ResourceImporter.get_reference_count(obj: ResourceImporter) -> i64 needs 
 
 /// Overrides `ResourceImporter._get_build_dependencies(path)`.
 @inline(always)
-pub fn Members.resource_importer_get_build_dependencies<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_importer_get_build_dependencies<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> Vec<str>,
+    body: |T, str| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        let _result = body(running_instance(m.instance, m.object, m.cell), _a0)
+        let _result = body(running_object(m), _a0)
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }

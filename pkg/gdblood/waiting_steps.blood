@@ -5,7 +5,7 @@
 /// waits, and it outlasts a reload.
 namespace gdblood
 
-/// Runs a handler of `me` once, in `seconds`.
+/// `me.after()`: runs a handler of `me` once, in `seconds`.
 ///
 /// ```blood
 /// me.after(1.5, Door.CLOSE)
@@ -13,15 +13,15 @@ namespace gdblood
 ///
 /// Nothing happens if `me` is freed before. As with `create_timer` in GDScript, the time also passes while the
 /// scene is paused, unless `while_paused` is false.
-pub fn Instance.after<T: Class + std.Storable + std.Portable>(
-    me: Instance<T>,
+pub fn call_after<T: ClassHandle>(
+    me: T,
     seconds: f64,
     handler: Handler<T, ()>,
-    while_paused: bool = true,
+    while_paused: bool,
 ) needs { Godot } {
-    let class_name = Class.class_name<T>()
-    if !has_handler(me.object, class_name, handler.name, "call it after $seconds seconds") { return }
-    let callable = Callable { object: me.object, method: handler.name.clone(), bound: handler.bound.clone() }
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "call it after $seconds seconds") { return }
+    let callable = Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
     let _ = connect_timer(seconds, while_paused, callable)
 }
 
@@ -32,7 +32,7 @@ pub fn Instance.after<T: Class + std.Storable + std.Portable>(
 ///
 /// ```blood
 /// /// @steps
-/// pub fn Door.cycle(me: gdblood.Instance<Door>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+/// pub fn Door.cycle(me: Door, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
 ///     match step {
 ///         0 => { me.player().play("open"); gdblood.Wait.signal(me.player(), "animation_finished") }
 ///         1 => gdblood.Wait.seconds(1.5)
@@ -82,8 +82,6 @@ pub fn Wait.then(move wait: Wait, next: i64) -> Wait {
     Wait { reason: move reason, next: .Some(next) }
 }
 
-impl<T> IsObject for Instance<T> { fn to_object(x: Instance<T>) -> Object { x.object } }
-
 // Each run of an object's steps has a number, so that a wait of an earlier run is known when it ends. The C layer keeps
 // it with the object's struct, through a reload as Godot keeps the connections. A copy of the object has neither. The
 // number is negative while no step is to come.
@@ -95,40 +93,42 @@ priv fn set_run_number(object: Object, steps_name: str, number: i64) needs { God
     gdblood_sys.GdExtensionDispatch.steps_set_run(object.id, steps_name, number)
 }
 
-/// Runs the steps from the first, before this returns. If they were waiting already, that run is over.
-pub fn Instance.start_steps<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>, first: i64 = 0) needs { Godot } {
-    let object = me.object
-    if !has_handler(object, Class.class_name<T>(), steps.name, "run its steps") { return }
+/// `me.start_steps()`: runs the steps from the first, before this returns. If they were waiting already, that run is over.
+pub fn start_steps<T: ClassHandle>(me: T, steps: Steps<T>, first: i64) needs { Godot } {
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), steps.name, "run its steps") { return }
     let run = gdblood_sys.GdExtensionDispatch.steps_new_run()
     set_run_number(object, steps.name, run)
     object.call(steps.name, [.Int(run), .Int(first)]).release()
 }
 
-/// Ends the run. No further step comes, and a step that is running is the last.
-pub fn Instance.stop_steps<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>) needs { Godot } {
-    if run_number(me.object, steps.name) != 0 { set_run_number(me.object, steps.name, 0) }
+/// `me.stop_steps()`: ends the run. No further step comes, and a step that is running is the last.
+pub fn stop_steps<T: ClassHandle>(me: T, steps: Steps<T>) needs { Godot } {
+    let object = ClassHandle.place_of<T>(me).object
+    if run_number(object, steps.name) != 0 { set_run_number(object, steps.name, 0) }
 }
 
-/// Whether a step is still to come. Inside a step it is false, unless that step has started a new run.
-pub fn Instance.is_waiting<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>) -> bool needs { Godot } {
-    run_number(me.object, steps.name) > 0
+/// `me.is_waiting()`: whether a step is still to come. Inside a step it is false, unless that step has started a new run.
+pub fn is_waiting<T: ClassHandle>(me: T, steps: Steps<T>) -> bool needs { Godot } {
+    run_number(ClassHandle.place_of<T>(me).object, steps.name) > 0
 }
 
 /// The method behind a function marked `@steps`. Only gdblood calls it: with the number of the run, and of the step.
 @inline(always)
-pub fn Members.steps<T: Class + std.Storable + std.Portable>(
+pub fn Members.steps<T: ClassHandle>(
     mut m: Members<T>,
     steps: Steps<T>,
-    body: |Instance<T>, i64| -> Wait,
+    body: |T, i64| -> Wait,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<()>(2) { return }
         let .Some(run) = read_argument<i64>(0) else { return }
         let .Some(step) = read_argument<i64>(1) else { return }
-        let me = running_instance<T>(m.instance, m.object, m.cell)
-        if !begin_step(me.object, steps.name, run) { return }
+        let me = running_object(m)
+        let object = ClassHandle.place_of<T>(me).object
+        if !begin_step(object, steps.name, run) { return }
         let wait = body(me, step)
-        end_step(me.object, steps.name, run, step, wait)
+        end_step(object, steps.name, run, step, wait)
     }
     if starts_method<T, ()>(m, steps.name) {
         add_argument<i64>("run")

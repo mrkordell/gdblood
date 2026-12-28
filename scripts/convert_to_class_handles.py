@@ -61,23 +61,38 @@ def first_argument(text: str, start: int) -> tuple[str, int]:
     return text[start + 1 : end].strip(), end
 
 
+def namespace_of(text: str) -> str:
+    found = re.search(r"^namespace (\S+)", text, re.M)
+    return found[1] if found else ""
+
+
 class Game:
     def __init__(self, texts: list[str]):
         self.classes: set[str] = set()
         # Functions whose first parameter is the state, and those whose first is the object.
-        self.of_state: set[tuple[str, str]] = set()
-        self.of_object: set[tuple[str, str]] = set()
+        # With the namespace, because two may have a class of one name.
+        self.of_state: set[tuple[str, str, str]] = set()
+        self.of_object: set[tuple[str, str, str]] = set()
         for text in texts:
             self.classes |= {name for name in CLASS.findall(text) if not name.endswith(".State")}
         for text in texts:
-            for owner, name, first in re.findall(rf"\bfn\s+({NAME})\.((?:r#)?\w+)(?:<[^(]*>)?\(\s*(?:(?:mut|move)\s+)?\w+:\s*([\w.<>]+)", text):
+            for owner, name, parameter, first in re.findall(rf"\bfn\s+({NAME})\.((?:r#)?\w+)(?:<[^(]*>)?\(\s*(?:(?:mut|move)\s+)?(\w+):\s*([\w.<>]+)", text):
                 owner = self.short(owner)
                 if owner not in self.classes:
                     continue
+                if parameter in ("me", "_me") and self.short(first) == owner:
+                    continue  # Converted already.
                 if self.short(first) == owner:
-                    self.of_state.add((owner, name))
+                    self.of_state.add((namespace_of(text), owner, name))
                 elif self.short(first.removeprefix("gdblood.Instance<").removesuffix(">")) == owner:
-                    self.of_object.add((owner, name))
+                    self.of_object.add((namespace_of(text), owner, name))
+
+    def takes(self, functions: set[tuple[str, str, str]], namespace: str, owner: str, name: str) -> bool:
+        """Whether `functions` has this one, of its own namespace if that has it at all."""
+        owner = self.short(owner)
+        if any((namespace, owner, name) in known for known in (self.of_state, self.of_object)):
+            return (namespace, owner, name) in functions
+        return any(known[1:] == (owner, name) for known in functions)
 
     def short(self, name: str) -> str:
         """The class as its file declares it: `Counter` for `shop.Counter`."""
@@ -88,12 +103,15 @@ class Game:
         return name
 
     def convert(self, text: str) -> str:
-        if not self.classes:
+        # A file with a class in the new form has been converted before.
+        if not self.classes or any(name.endswith(".State") for name in CLASS.findall(text)):
             return text
         any_class = r"(?:[a-z_]\w*\.)*(?:" + "|".join(sorted(map(re.escape, self.classes), key=len, reverse=True)) + r")\b"
         held = set(re.findall(r"\b(\w+):\s*gdblood\.Instance<", text)) | set(re.findall(r"\blet\s+(\w+)\s*=\s*gdblood\.Instance\.new<", text))
         # A counted object comes in a `Ref`, whose `object` stays.
         held -= set(re.findall(r"\blet\s+(\w+)\s*=\s*gdblood\.Instance\.new_counted<[^>]*>\(\)\s*\n", text))
+
+        namespace = namespace_of(text)
 
         # The state, where the class is named as a type, a value, or the owner of a function of the state.
         def name_state(code: str) -> str:
@@ -101,7 +119,7 @@ class Game:
             code = re.sub(rf"(?<!Instance)(?<!new)(?<!new_counted)(?<!downcast)(?<!none)(?<!Handler)<({any_class})(?=[>,])", r"<\1.State", code)
 
             def owner(match: re.Match) -> str:
-                return f"{match[1]}.State.{match[2]}" if (self.short(match[1]), match[2]) in self.of_state else match[0]
+                return f"{match[1]}.State.{match[2]}" if self.takes(self.of_state, namespace, match[1], match[2]) else match[0]
 
             return re.sub(rf"(?<![\w.])({any_class})\.((?:r#)?\w+)\b", owner, code)
 
@@ -123,13 +141,14 @@ class Game:
 
     def call_on_object(self, text: str, any_class: str) -> str:
         """`Counter.show(me, 1)` is `me.show(1)`."""
-        at = 0
+        at, namespace = 0, namespace_of(text)
         call = re.compile(rf"(?<!fn )(?<![\w.])({any_class})\.((?:r#)?\w+)\(")
         while match := call.search(text, at):
             at = match.end()
             name = match[2]
-            is_keep = name.startswith("keep_") and (self.short(match[1]), name) not in self.of_object
-            if not is_keep and (self.short(match[1]), name) not in self.of_object:
+            is_own = self.takes(self.of_object, namespace, match[1], name)
+            is_keep = name.startswith("keep_") and not is_own
+            if not is_keep and not is_own:
                 continue
             if closing(text, match.end() - 1) < 0:
                 continue

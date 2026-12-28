@@ -5,7 +5,7 @@ namespace inspector
 ///
 /// @tool
 @derive(gdblood.Class)
-pub struct Backpack {
+pub struct Backpack.State {
     pub node: gdblood.Node
     @gdblood.Class(export) pub slots: i64 = 2
     @gdblood.Class(export) pub is_locked: bool = false
@@ -16,7 +16,7 @@ pub struct Backpack {
     pub asked: Vec<str> = []
 }
 
-pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
+pub fn Backpack._get_property_list(me: Backpack) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
     let list: Vec<gdblood.PropertyInfo> = []
     for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
     list.push(gdblood.PropertyInfo.of<gdblood.Texture2D>("held"))
@@ -24,7 +24,7 @@ pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdbloo
     move list
 }
 
-pub fn Backpack._get(me: gdblood.Instance<Backpack>, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
+pub fn Backpack._get(me: Backpack, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
     me.edit() { mut s => s.asked.push(property.clone()) }
     if property == "broken" { assert me.slots() < 0 }
     if property == "held" { return .Some(.Object(me.held().as_object())) }
@@ -38,10 +38,10 @@ pub fn Backpack._get(me: gdblood.Instance<Backpack>, property: str) -> Option<gd
     .Some(.Int(me.read() { s => s.counts.lookup(property) ?? 0 }))
 }
 
-pub fn Backpack._set(me: gdblood.Instance<Backpack>, property: str, value: gdblood.Variant) -> bool needs { gdblood.Godot } {
+pub fn Backpack._set(me: Backpack, property: str, value: gdblood.Variant) -> bool needs { gdblood.Godot } {
     if property == "held" {
         let .Some(held) = value.to<gdblood.Resource>() else { return false }
-        Backpack.keep_held(me, held)
+        me.set_held(held)
         return true
     }
     if property == "endless" { me.node().as_object().set("endless", value) }
@@ -51,21 +51,21 @@ pub fn Backpack._set(me: gdblood.Instance<Backpack>, property: str, value: gdblo
     true
 }
 
-pub fn Backpack._validate_property(me: gdblood.Instance<Backpack>, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo needs { gdblood.Godot } {
+pub fn Backpack._validate_property(me: Backpack, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo needs { gdblood.Godot } {
     let shown = property.clone()
     if shown.name == "secret" && me.is_locked() { shown.usage = gdblood.PROPERTY_USAGE_NO_EDITOR }
     shown
 }
 
-pub fn Backpack._property_can_revert(_me: gdblood.Instance<Backpack>, property: str) -> bool needs { gdblood.Godot } { property.starts_with("slot_") }
+pub fn Backpack._property_can_revert(_me: Backpack, property: str) -> bool needs { gdblood.Godot } { property.starts_with("slot_") }
 
-pub fn Backpack._property_get_revert(_me: gdblood.Instance<Backpack>, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
+pub fn Backpack._property_get_revert(_me: Backpack, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
     if property.starts_with("slot_") { .Some(.Int(1)) } else { .None }
 }
 
-pub fn Backpack._to_string(me: gdblood.Instance<Backpack>) -> str needs { gdblood.Godot } { "Backpack with ${me.slots()} slots" }
+pub fn Backpack._to_string(me: Backpack) -> str needs { gdblood.Godot } { "Backpack with ${me.slots()} slots" }
 
 /// @method
-pub fn Backpack.take_asked(me: gdblood.Instance<Backpack>) -> Vec<str> needs { gdblood.Godot } {
+pub fn Backpack.take_asked(me: Backpack) -> Vec<str> needs { gdblood.Godot } {
     me.edit() { mut s => std.mem.take(mut s.asked) }
 }

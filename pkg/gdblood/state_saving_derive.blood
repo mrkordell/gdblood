@@ -6,7 +6,8 @@ priv enum SavedForm {
     /// A type Godot has too, or an engine object.
     Godot
     Number
-    Instance(std.meta.Ty)
+    /// An object of a Blood class.
+    Object(std.meta.Ty)
     List(std.meta.Ty)
     Array(std.meta.Ty, u32)
     Tuple(Vec<std.meta.Ty>)
@@ -44,6 +45,7 @@ priv fn saved_form(
     within: StateWalk,
 ) -> SavedForm {
     if engine_class(s, b, ty) is .Some(_) { return .Godot }
+    if is_blood_object(s, b, ty) { return .Object(ty) }
     match type_node(b, ty) {
         .Bool | .Str => .Godot
         .Scalar { kind } => match kind {
@@ -69,7 +71,6 @@ priv fn saved_named_form(
     let info = std.meta.def_info(s, def)
     if is_godot_value(info.path) { return .Godot }
     match info.path {
-        "gdblood.Instance" => { return .Instance(args[0]) }
         "gdblood.Frozen" => { return .Frozen(args[0]) }
         "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Godot } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
@@ -121,7 +122,7 @@ priv fn is_godot_list(s: std.meta.Schema, b: std.meta.Builder, element: std.meta
 priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
     match saved_form(s, mut b, ty, within) {
         // A part that cannot be kept saves nothing, and says so when it is loaded.
-        .Godot | .Number | .Instance(_) | .Part => true
+        .Godot | .Number | .Object(_) | .Part => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -267,7 +268,7 @@ priv fn save_expr(
             std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [ty], [move_arg(copy)])
         }
         .Number => call_fn(s, mut b, "save_number", [ty], [read])?
-        .Instance(class) => call_fn(s, mut b, "save_instance", [class], [read])?
+        .Object(class) => call_fn(s, mut b, "save_object", [class], [read])?
         .List(element) | .Array(element, _) => save_items(s, mut b, value, element, within)?
         .Set(element) => {
             let view = std.meta.declared_use(s, "std.Set.items_view")?
@@ -444,7 +445,7 @@ priv fn load_expr(
     match saved_form(s, mut b, ty, within) {
         .Godot => try_fn(s, mut b, "load_value", [ty], [read, objects])?
         .Number => try_fn(s, mut b, "load_number", [ty], [read])?
-        .Instance(class) => try_fn(s, mut b, "load_instance", [class], [read, objects])?
+        .Object(class) => try_fn(s, mut b, "load_object", [class], [read, objects])?
         .List(element) => load_items(s, mut b, outer, value, element, within)?
         .Set(element) => {
             let items = load_items(s, mut b, outer, value, element, within)?

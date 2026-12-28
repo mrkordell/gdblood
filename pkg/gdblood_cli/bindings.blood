@@ -17,12 +17,12 @@ pub struct EngineVirtual {
 pub struct Bindings {
     /// Each bound engine class with the one it extends.
     priv parents: Map<str, str> = Map.new()
+    /// The classes that some function takes, for which there is a trait such as `gdblood.IsNode`.
+    priv parameters: Set<str> = Set.new()
     /// By class and method: `BaseButton._toggled`.
     priv virtuals: Map<str, EngineVirtual> = Map.new()
     /// The types that are no engine classes, such as `gdblood.Vector2`, by their full names.
     priv types: Map<str, TypeDeclaration> = Map.new()
-    /// What every `gdblood.Instance` has: `on`, `edit`, `object`.
-    priv instance_members: Set<str> = Set.new()
 }
 
 /// Reads `overrides.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
@@ -33,10 +33,7 @@ pub fn Bindings.read(overrides: str, files: Vec<SourceFile>) -> Bindings {
     for i in 0..files.len() { declared.add_file(files[i], i) }
     for found in declared.types {
         list.types.insert(full_name(found.namespace_name, found.name), found.clone())
-        if found.name != "Instance" { continue }
-        for field in found.fields { if !field.is_private { list.instance_members.insert(field.name.clone()) } }
     }
-    for function in declared.functions { if function.owner == "Instance" { list.instance_members.insert(function.name.clone()) } }
     list
 }
 
@@ -48,6 +45,8 @@ pub fn Bindings.parse(text: str) -> Bindings {
         if columns[0] == "class" && columns.len() == 3 {
             class_name = columns[1].clone()
             list.parents.insert(class_name.clone(), columns[2].clone())
+        } else if columns[0] == "parameter" {
+            list.parameters.insert(class_name.clone())
         } else if columns[0] == "virtual" && columns.len() == 5 {
             list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
                 class_name: class_name.clone()
@@ -165,4 +164,14 @@ pub fn Bindings.find_type(list: Bindings, namespace_name: str, name: str) -> Opt
     if list.types.get_cloned(name) is .Some(found) { .Some(found) } else { list.types.get_cloned(full_name(namespace_name, name)) }
 }
 
-pub fn Bindings.has_instance_member(list: Bindings, name: str) -> bool { list.instance_members.contains(name) }
+/// Those of `Button`, `BaseButton`, `Control` and so on up to `Object` that some function takes.
+pub fn Bindings.taken_ancestors(list: Bindings, class_name: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let current = class_name.clone()
+    for _step in 0..64 {
+        let parent = list.parents.get_cloned(current) ?? break
+        if list.parameters.contains(current) { found.push(current.clone()) }
+        current = parent
+    }
+    found
+}

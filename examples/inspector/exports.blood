@@ -6,7 +6,7 @@ pub enum Rarity { Common, Rare, VeryRare }
 
 /// Something a hero carries, which an author saves as a file of its own.
 @derive(gdblood.Class)
-pub struct Item {
+pub struct Item.State {
     pub node: gdblood.Resource
     @gdblood.Class(export) pub title: str = "Item"
     @gdblood.Class(export) pub rarity: Rarity = .Common
@@ -14,22 +14,22 @@ pub struct Item {
 
 /// A part of a scene that another node points at.
 @derive(gdblood.Class)
-pub struct Waypoint {
+pub struct Waypoint.State {
     pub node: gdblood.Node2D
 }
 
 @derive(gdblood.Class)
-pub struct Hero {
+pub struct Hero.State {
     pub node: gdblood.Node2D
     @gdblood.Class(export) pub rarity: Rarity = .Rare
     @gdblood.Class(export) pub rarities: Vec<Rarity> = []
-    @gdblood.Class(export) pub weapon: gdblood.Instance<Item> = gdblood.Instance.none()
-    @gdblood.Class(export) pub bag: Vec<gdblood.Instance<Item>> = []
+    @gdblood.Class(export) pub weapon: Item = Item.none()
+    @gdblood.Class(export) pub bag: Vec<Item> = []
     @gdblood.Class(export) pub icons: Vec<gdblood.Texture2D> = []
-    @gdblood.Class(export) pub goal: Option<gdblood.Instance<Waypoint>> = .None
+    @gdblood.Class(export) pub goal: Option<Waypoint> = .None
     @gdblood.Class(export) pub route: Vec<gdblood.Node2D> = []
     @gdblood.Class(export) pub prices: Map<str, i64> = Map.new()
-    @gdblood.Class(export) pub by_name: Map<str, gdblood.Instance<Item>> = Map.new()
+    @gdblood.Class(export) pub by_name: Map<str, Item> = Map.new()
 
     @gdblood.Class(export, group: "Looks", no_alpha) pub tint: gdblood.Color = gdblood.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
     @gdblood.Class(export, multiline) pub story: str = ""
@@ -47,7 +47,7 @@ pub struct Hero {
 /// What the game sees of the values that the editor saved.
 ///
 /// @method
-pub fn Hero.describe(me: gdblood.Instance<Hero>) -> str needs { gdblood.Godot } {
+pub fn Hero.describe(me: Hero) -> str needs { gdblood.Godot } {
     let titles: Vec<str> = []
     for item in me.bag_copy() { titles.push(if item.is_null() { "nothing" } else { item.title() }) }
     let weapon = if me.weapon().is_null() { "no weapon" } else { me.weapon().title() }
@@ -61,29 +61,29 @@ pub fn Hero.describe(me: gdblood.Instance<Hero>) -> str needs { gdblood.Godot } 
 }
 
 /// @method
-pub fn Hero.take_all(me: gdblood.Instance<Hero>, items: Vec<gdblood.Instance<Item>>, extra: Option<gdblood.Instance<Item>>) -> gdblood.Instance<Hero> needs { gdblood.Godot } {
-    let bag: Vec<gdblood.Instance<Item>> = []
+pub fn Hero.take_all(me: Hero, items: Vec<Item>, extra: Option<Item>) -> Hero needs { gdblood.Godot } {
+    let bag: Vec<Item> = []
     for item in items { bag.push(item) }
     if extra is .Some(item) { bag.push(item) }
-    me.emit(Hero.Packed { first: if bag.is_empty() { gdblood.Instance.none() } else { bag[0] }, items: bag })
+    me.emit(Hero.Packed { first: if bag.is_empty() { Item.none() } else { bag[0] }, items: bag })
     me
 }
 
 /// Sent with what the hero took.
 @derive(gdblood.Signal)
 pub struct Hero.Packed {
-    pub first: gdblood.Instance<Item>
-    pub items: Vec<gdblood.Instance<Item>>
+    pub first: Item
+    pub items: Vec<Item>
 }
 
 /// @method
-pub fn Hero.count_nodes(_me: gdblood.Instance<Hero>, nodes: Vec<gdblood.Node>) -> i64 needs { gdblood.Godot } { nodes.len().to_i64() }
+pub fn Hero.count_nodes(_me: Hero, nodes: Vec<gdblood.Node>) -> i64 needs { gdblood.Godot } { nodes.len().to_i64() }
 
 /// GDScript calls it on the class: `Hero.named("Ada")`.
 ///
 /// @static
-pub fn Hero.named(name: str, times: i64 = 1) -> gdblood.Instance<Hero> needs { gdblood.Godot } {
-    let hero = gdblood.Instance.new<Hero>()
+pub fn Hero.named(name: str, times: i64 = 1) -> Hero needs { gdblood.Godot } {
+    let hero = Hero.new()
     let full = ""
     for _i in 0..times { full.push(name) }
     hero.node().set_name(full)
@@ -98,7 +98,7 @@ pub fn Hero.fail_without_object() -> i64 needs { gdblood.Godot } {
 
 /// @method
 pub fn Hero.sum(
-    _me: gdblood.Instance<Hero>,
+    _me: Hero,
     a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64,
     i: i64, j: i64, k: i64, l: i64, m: i64, n: i64, o: i64, p: i64 = 100,
 ) -> i64 needs { gdblood.Godot } { a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p }
@@ -116,7 +116,7 @@ pub enum Hero.Stance { Resting, OnGuard }
 ///
 /// @method
 pub fn Hero.shout(
-    _me: gdblood.Instance<Hero>,
+    _me: Hero,
     text: str,
     times: i64 = 2,
     stance: Hero.Stance = .OnGuard,
@@ -132,8 +132,8 @@ pub fn Hero.shout(
 /// The same, as the handler of a signal that has fewer arguments.
 ///
 /// @method
-pub fn Hero.remember_shout(me: gdblood.Instance<Hero>, text: str, times: i64 = 2) needs { gdblood.Godot } {
-    me.set_nickname(Hero.shout(me, text, times))
+pub fn Hero.remember_shout(me: Hero, text: str, times: i64 = 2) needs { gdblood.Godot } {
+    me.set_nickname(me.shout(text, times))
 }
 
 /// Objects inside a struct, which Godot sees as an `Array` of anything.
@@ -142,15 +142,15 @@ pub struct Loot {
     pub icon: gdblood.Texture2D
     pub spare: Option<gdblood.Texture2D> = .None
     pub icons: Vec<gdblood.Texture2D> = []
-    pub items: Vec<gdblood.Instance<Item>> = []
+    pub items: Vec<Item> = []
     pub nested: Option<Pouch> = .None
 }
 
 @derive(gdblood.GodotType)
-pub struct Pouch { pub item: gdblood.Instance<Item> }
+pub struct Pouch { pub item: Item }
 
 /// @method
-pub fn Hero.take_loot(_me: gdblood.Instance<Hero>, loot: Loot) -> str needs { gdblood.Godot } {
+pub fn Hero.take_loot(_me: Hero, loot: Loot) -> str needs { gdblood.Godot } {
     let found: Vec<str> = ["${loot.icon.get_width()}"]
     if loot.spare is .Some(icon) { found.push("spare ${icon.get_width()}") }
     for icon in loot.icons { found.push("${icon.get_width()}") }

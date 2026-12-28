@@ -9,7 +9,7 @@ priv const COUNTER: str = """
     pub struct Counter.Counted { pub count: i64 }
 
     @derive(gdblood.Class)
-    pub struct Counter {
+    pub struct Counter.State {
         pub node: gdblood.Button
         pub count: i64 = 0
     }
@@ -35,20 +35,20 @@ priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() 
 
 test "each marker becomes a line of the list" {
     let plan = plan_with("""
-        pub fn Counter._ready(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        pub fn Counter._ready(me: Counter) needs { gdblood.Godot } {}
         /// Counts.
         ///
         /// @handler
-        pub fn Counter.clicked(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        pub fn Counter.clicked(me: Counter) needs { gdblood.Godot } {}
         /// @handler with row, side
-        pub fn Counter.moved(me: gdblood.Instance<Counter>, text: str, row: i64, side: str) needs { gdblood.Godot } {}
+        pub fn Counter.moved(me: Counter, text: str, row: i64, side: str) needs { gdblood.Godot } {}
         /// @handler
-        pub fn Counter.other_counted(me: gdblood.Instance<Counter>, signal: Counter.Counted) needs { gdblood.Godot } {}
+        pub fn Counter.other_counted(me: Counter, signal: Counter.Counted) needs { gdblood.Godot } {}
         /// @method
-        pub fn Counter.total(me: gdblood.Instance<Counter>, scale: f64) -> f64 needs { gdblood.Godot } { scale }
+        pub fn Counter.total(me: Counter, scale: f64) -> f64 needs { gdblood.Godot } { scale }
         /// @property range 0,10,1
-        pub fn Counter.get_count(me: gdblood.Instance<Counter>) -> i64 needs { gdblood.Godot } { 0 }
-        pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}
+        pub fn Counter.get_count(me: Counter) -> i64 needs { gdblood.Godot } { 0 }
+        pub fn Counter.set_count(me: Counter, count: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].file_name == "shop.Counter_members.blood"
@@ -66,7 +66,7 @@ test "each marker becomes a line of the list" {
         "    m.signals.add<Counter.Counted>()"
     ]
     for line in expected { assert plan.files[0].text.contains("\n$line") }
-    assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
+    assert entry_of(plan, "shop").contains("ext.class<shop.Counter, shop.Counter.State>(shop.Counter.godot_members)")
 
     // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
     assert entry_of(plan, "shop").contains("\n                1 => shop.Counter.godot_call(member, instance, object, cell)\n")
@@ -79,11 +79,11 @@ test "each marker becomes a line of the list" {
 test "each line of a list knows which function it is for" {
     let plan = plan_with("""
         /// @method
-        pub fn Counter.first(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        pub fn Counter.first(me: Counter) needs { gdblood.Godot } {}
         @derive(gdblood.Class)
-        pub struct Second { pub node: gdblood.Node }
+        pub struct Second.State { pub node: gdblood.Node }
         /// @method
-        pub fn Second.other(me: gdblood.Instance<Second>) needs { gdblood.Godot } {}
+        pub fn Second.other(me: Second) needs { gdblood.Godot } {}
         /// @background
         pub fn work(limit: i64) -> i64 { limit }
         """)
@@ -100,7 +100,7 @@ test "each line of a list knows which function it is for" {
 }
 
 test "an edit inside a function leaves the lists alone" {
-    let marked = "/// @handler\npub fn Counter.clicked(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {"
+    let marked = "/// @handler\npub fn Counter.clicked(me: Counter) needs { gdblood.Godot } {"
     let before = plan_with("$marked}")
     let after = plan_with("\n\n// More.\n$marked\n    let _ = Counter.CLICKED\n}")
     assert problems_of(after) == ""
@@ -108,13 +108,14 @@ test "an edit inside a function leaves the lists alone" {
 }
 
 test "a marked function that Godot cannot call is an error at its line" {
-    let me = "me: gdblood.Instance<Counter>"
+    let me = "me: Counter"
     assert only_says(plan_with("/// @handler\npub fn clicked($me) {}"), "shop/counter.blood:12: error: `clicked` is marked `@handler` but belongs to no class")
-    assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter) {}"), "its first parameter has to be `me: gdblood.Instance<Counter>`")
+    assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter.State) {}"), "its first parameter has to be `me: Counter`")
+    assert only_says(plan_with("/// @method\npub fn Counter.State.clicked(mut s: Counter.State) {}"), "name it `Counter.clicked`, with `me: Counter`")
     assert only_says(plan_with("/// @method\npriv fn Counter.clicked($me) {}"), "cannot be `priv`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")
-    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: Counter) {}"), "an object of it is a `gdblood.Instance<Counter>`")
+    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: Counter.State) {}"), "Pass the object, a `Counter`")
     assert only_says(plan_with("/// @method\npub fn Counter.of(count: i64) {}"), "Mark it `@static` if it needs no object")
     assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "give the enum `Side` `@derive(gdblood.GodotType)`")
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
@@ -123,12 +124,17 @@ test "a marked function that Godot cannot call is an error at its line" {
 }
 
 test "a function that waits between its steps gets a constant" {
-    let me = "me: gdblood.Instance<Counter>"
+    let me = "me: Counter"
     let plan = plan_with("/// @steps\npub fn Counter.cycle($me, step: i64) -> gdblood.Wait needs { gdblood.Godot } { gdblood.Wait.done() }\nfn f() { me.start_steps(Counter.CYCLE) }")
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains("\npub const Counter.CYCLE: gdblood.Steps<Counter> = gdblood.Steps { name: \"cycle\" }")
     assert plan.files[0].text.contains("\n    m.steps(Counter.CYCLE, Counter.cycle)")
-    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me) -> gdblood.Wait {}"), "has to be `pub fn Counter.cycle(me: gdblood.Instance<Counter>, step: i64) -> gdblood.Wait`")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me) -> gdblood.Wait {}"), "has to be `pub fn Counter.cycle(me: Counter, step: i64) -> gdblood.Wait`")
+    // Only this class gets them, so that others can have the names.
+    let fields = [file.text.clone() for file in plan.files if file.file_name.contains("_fields")][0].clone()
+    assert fields.contains("pub fn Counter.is_waiting(me: Counter, steps: gdblood.Steps<Counter>)")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me, step: i64) -> gdblood.Wait { gdblood.Wait.done() }\n/// @method\npub fn Counter.is_waiting($me) -> bool { me.start_steps(Counter.CYCLE); true }"), "a function of its own with the name `Counter.is_waiting`")
+    assert problems_of(plan_with("/// @method\npub fn Counter.is_waiting($me) -> bool { true }")) == ""
 }
 
 test "a background job gets a constant, and a line in the export without an engine" {
@@ -138,7 +144,7 @@ test "a background job gets a constant, and a line in the export without an engi
         /// @background
         pub fn Counter.rest() {}
         /// @handler
-        pub fn Counter.counted_up(me: gdblood.Instance<Counter>, result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {}
+        pub fn Counter.counted_up(me: Counter, result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
     let jobs = list_named(plan, "shop_jobs.blood")
@@ -162,9 +168,9 @@ test "a handler takes a job's result by `move`, and a job shares a frozen value"
         /// @background
         pub fn tell(league: League, move team: i64) -> str { "" }
         /// @handler
-        pub fn Counter.told(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {}
+        pub fn Counter.told(me: Counter, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {}
         /// @handler with row
-        pub fn Counter.told_row(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>, row: i64) needs { gdblood.Godot } {}
+        pub fn Counter.told_row(me: Counter, move result: gdblood.JobResult<str>, row: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
     let list = list_named(plan, "shop_jobs.blood")
@@ -173,11 +179,11 @@ test "a handler takes a job's result by `move`, and a job shares a frozen value"
     let members = list_named(plan, "shop.Counter_members.blood")
     assert members.contains("m.job_handler(Counter.TOLD, Counter.told)") && members.contains("m.job_handler_with(Counter.TOLD_ROW, Counter.told_row)")
     assert entry_of(plan, "shop").contains("call.job_sharing(shop.TELL, { frozen, move input => shop.tell(frozen, move input) })")
-    assert only_says(plan_with("/// @method\npub fn Counter.told(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>) {}"), "cannot be `move`")
+    assert only_says(plan_with("/// @method\npub fn Counter.told(me: Counter, move result: gdblood.JobResult<str>) {}"), "cannot be `move`")
 }
 
 test "a function that cannot run in the background is an error at its line" {
-    assert only_says(plan_with("/// @background\npub fn work(me: gdblood.Instance<Counter>) {}"), "cannot have the object")
+    assert only_says(plan_with("/// @background\npub fn work(me: Counter) {}"), "cannot have the object")
     assert only_says(plan_with("/// @background\npub fn work(a: i64, b: i64, c: i64) {}"), "has one input")
     assert only_says(plan_with("/// @background\npub fn work(move a: i64, b: i64) {}"), "is a frozen value")
     assert only_says(plan_with("/// @background\npub fn work(mut a: i64) {}"), "nobody would see")
@@ -186,8 +192,8 @@ test "a function that cannot run in the background is an error at its line" {
 }
 
 test "a class or a marker needs a namespace above it" {
-    let class = "@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }"
-    let method = "/// @method\npub fn Door.open(me: gdblood.Instance<Door>) {}"
+    let class = "@derive(gdblood.Class)\npub struct Door.State { pub node: gdblood.Node }"
+    let method = "/// @method\npub fn Door.open(me: Door) {}"
     let named = ("shop/counter.blood", "shop", COUNTER.clone())
     assert only_says(plan_files([named.clone(), ("shop/door.blood", "shop", "$class\n$method")]), "shop/door.blood:1: error: the file needs a namespace. Make its first line `namespace shop`.")
     assert only_says(plan_files([named.clone(), ("shop/door.blood", "shop", "namespace shop\n$class"), ("shop/open.blood", "shop", method.clone())]), "shop/open.blood:1: error:")
@@ -195,19 +201,19 @@ test "a class or a marker needs a namespace above it" {
 }
 
 test "Godot's own methods need no marker, and have to fit Godot's" {
-    let me = "me: gdblood.Instance<Counter>"
+    let me = "me: Counter"
     let plan = plan_with("pub fn Counter._toggled($me, on: bool) {}")
     assert problems_of(plan) == "" && plan.files[0].text.contains("(Counter._toggled)")
-    assert only_says(plan_with("pub fn Counter._toggled($me) {}"), "Write `pub fn Counter._toggled(me: gdblood.Instance<Counter>, toggled_on: bool)`")
+    assert only_says(plan_with("pub fn Counter._toggled($me) {}"), "Write `pub fn Counter._toggled(me: Counter, toggled_on: bool)`")
     assert only_says(plan_with("pub fn Counter._mix($me) {}"), "uses a raw C pointer")
-    assert only_says(plan_with("pub fn Counter._ready() {}"), "its first parameter has to be `me: gdblood.Instance<Counter>`")
+    assert only_says(plan_with("pub fn Counter._ready() {}"), "its first parameter has to be `me: Counter`")
     assert only_says(plan_with("priv fn Counter._ready($me) {}"), "cannot be `priv`")
     assert only_says(plan_with("/// @method\npub fn Counter._ready($me) {}"), "Delete `@method`")
     assert only_says(plan_with("/// @override\npub fn Counter._ready($me) {}"), "shop/counter.blood:11: error: Godot's own methods, such as `_ready`, need no marker")
 }
 
 test "a name with `_` that Godot does not have is a mistake" {
-    let me = "me: gdblood.Instance<Counter>"
+    let me = "me: Counter"
     let user = "\n/// @method\npub fn Counter.use($me) { Counter._raedy(me) }"
     assert only_says(plan_with("pub fn Counter._raedy($me) {}$user"), "Godot has no method `_raedy` that a `Button` can override. Did you mean `_ready`?")
     assert only_says(plan_with("pub fn Counter._count_up($me) {}"), "that a `Button` can override. If only your own code calls it, make it `priv`")
@@ -218,16 +224,16 @@ test "a name with `_` that Godot does not have is a mistake" {
 }
 
 test "two members of a class cannot share a name" {
-    let method = "/// @method\npub fn Counter.counted(me: gdblood.Instance<Counter>) {}"
+    let method = "/// @method\npub fn Counter.counted(me: Counter) {}"
     assert only_says(plan_with(method), "shop/counter.blood:4: error: `Counter` has two members that Godot would call `counted`")
-    let property = "/// @property\npub fn Counter.get_counted(me: gdblood.Instance<Counter>) -> i64 { 0 }\npub fn Counter.set_counted(me: gdblood.Instance<Counter>, value: i64) {}"
+    let property = "/// @property\npub fn Counter.get_counted(me: Counter) -> i64 { 0 }\npub fn Counter.set_counted(me: Counter, value: i64) {}"
     assert only_says(plan_with(property), "has two members that Godot would call `counted`")
-    let override = "pub fn Counter._ready(me: gdblood.Instance<Counter>) {}"
+    let override = "pub fn Counter._ready(me: Counter) {}"
     assert problems_of(plan_with(override)) == ""
 }
 
 test "a handler constant needs its marker" {
-    let clicked = "pub fn Counter.clicked(me: gdblood.Instance<Counter>) {}"
+    let clicked = "pub fn Counter.clicked(me: Counter) {}"
     let user = "\nfn connect() { button.on_pressed(me, Counter.CLICKED) }"
     assert !plan_with("/// @handler\n$clicked$user").has_errors()
     assert problems_of(plan_with("$clicked$user")).contains("needs a function marked `/// @handler`")
@@ -235,10 +241,10 @@ test "a handler constant needs its marker" {
 }
 
 test "a forgotten marker is a warning" {
-    let forgotten = plan_with("pub fn Counter.clicked(me: gdblood.Instance<Counter>) {}")
+    let forgotten = plan_with("pub fn Counter.clicked(me: Counter) {}")
     assert !forgotten.has_errors()
     assert problems_of(forgotten).contains("nothing calls `Counter.clicked`")
-    let used = plan_with("pub fn Counter.show(me: gdblood.Instance<Counter>) {}\nfn f() { Counter.show(me) }")
+    let used = plan_with("pub fn Counter.show(me: Counter) {}\nfn f() { me.show() }")
     assert problems_of(used) == ""
 }
 
@@ -251,7 +257,7 @@ test "a signal belongs to a class, and an export to a game's own package" {
 }
 
 test "each game has an entry file with its own classes" {
-    let label = "\n@derive(gdblood.Class)\npub struct Tag { pub node: gdblood.Node }"
+    let label = "\n@derive(gdblood.Class)\npub struct Tag.State { pub node: gdblood.Node }"
     let plan = plan_files([
         ("shop/tag.blood", "shop", "namespace shop$label")
         ("till/tag.blood", "till", "namespace till$label")
@@ -260,10 +266,10 @@ test "each game has an entry file with its own classes" {
     assert problems_of(plan) == ""
     assert plan.class_count == 3
     let shop = entry_of(plan, "shop")
-    assert shop.contains("ext.class(shop.Tag.godot_members)") && shop.contains("ext.class(till.Tag.godot_members)")
+    assert shop.contains("ext.class<shop.Tag, shop.Tag.State>(shop.Tag.godot_members)") && shop.contains("ext.class<till.Tag, till.Tag.State>(till.Tag.godot_members)")
     assert !shop.contains("bank.Tag")
     let bank = entry_of(plan, "bank")
-    assert bank.contains("ext.class(bank.Tag.godot_members)") && !bank.contains("shop.Tag")
+    assert bank.contains("ext.class<bank.Tag, bank.Tag.State>(bank.Tag.godot_members)") && !bank.contains("shop.Tag")
     assert entry_of(plan, "till") == ""
 }
 
@@ -283,11 +289,11 @@ priv const ODD_LAYOUT: str = """
     @derive(
         gdblood.Class, // the one that counts
     )
-    pub struct Shelf { pub node: gdblood.Node, pub note: str = "}", pub open: u8 = '{' }
+    pub struct Shelf.State { pub node: gdblood.Node, pub note: str = "}", pub open: u8 = '{' }
     /// Several lines.
     /// @handler with row
     pub fn Shelf.moved(
-        me: gdblood.Instance<Shelf>, // "me)
+        me: Shelf, // "me)
         // text: i64,
         text: str,
         row: i64 = larger(1, 2),
@@ -295,15 +301,15 @@ priv const ODD_LAYOUT: str = """
         needs { gdblood.Godot }
     { let _ = \"""
         /// @method
-        pub fn Shelf.fake(me: gdblood.Instance<Shelf>) {}
+        pub fn Shelf.fake(me: Shelf) {}
     \""" }
     /// @method
-    pub fn shop.back.Shelf.r#match(me: gdblood.Instance<shop.back.Shelf>, r#if: i64) {}
+    pub fn shop.back.Shelf.r#match(me: shop.back.Shelf, r#if: i64) {}
     fn larger<T: std.Ord>(a: T, b: T) -> T { if a > b { a } else { b } }
     namespace shop.front
-    @derive(gdblood.Class) pub struct Shelf { pub node: gdblood.Node }
+    @derive(gdblood.Class) pub struct Shelf.State { pub node: gdblood.Node }
     /// @method
-    pub fn Shelf.r#match(me: gdblood.Instance<Shelf>) {}
+    pub fn Shelf.r#match(me: Shelf) {}
     """
 
 test "names, comments and brackets in odd places do not change the list" {
@@ -327,20 +333,20 @@ test "a file with CRLF line endings gives the same lists" {
 }
 
 test "one class can be spread over several files" {
-    let more = "namespace shop\n/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>) {}"
+    let more = "namespace shop\n/// @method\npub fn Counter.reset(me: Counter) {}"
     let plan = plan_files([("shop/more.blood", "shop", more), ("shop/counter.blood", "shop", COUNTER)])
     assert problems_of(plan) == ""
     assert list_named(plan, "shop.Counter_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
 }
 
 test "a class marked `@tool` also runs in the editor" {
-    let class = "@derive(gdblood.Class)\npub struct Ruler { pub node: gdblood.Node2D }"
+    let class = "@derive(gdblood.Class)\npub struct Ruler.State { pub node: gdblood.Node2D }"
     let plan = plan_with("/// Draws a ruler.\n///\n/// @tool\n$class")
     assert problems_of(plan) == ""
-    assert entry_of(plan, "shop").contains("ext.tool_class(shop.Ruler.godot_members)")
-    assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
+    assert entry_of(plan, "shop").contains("ext.tool_class<shop.Ruler, shop.Ruler.State>(shop.Ruler.godot_members)")
+    assert entry_of(plan, "shop").contains("ext.class<shop.Counter, shop.Counter.State>(shop.Counter.godot_members)")
     assert only_says(plan_with("/// @tool\npub struct Ruler { pub size: i64 }"), "`@tool` belongs above a struct with `@derive(gdblood.Class)`")
-    assert only_says(plan_with("@derive(gdblood.Class)\npub struct Dock { pub node: gdblood.EditorPlugin }"), "Mark it `/// @tool`")
+    assert only_says(plan_with("@derive(gdblood.Class)\npub struct Dock.State { pub node: gdblood.EditorPlugin }"), "Mark it `/// @tool`")
     assert only_says(plan_with("/// @tool always\n$class"), "nothing can follow `@tool`")
     assert only_says(plan_with("/// @method\n$class"), "`@method` belongs above a function")
 }
@@ -348,7 +354,7 @@ test "a class marked `@tool` also runs in the editor" {
 test "defaults, constants and enums go to Godot" {
     let plan = plan_with("""
         /// @method
-        pub fn Counter.repeat(me: gdblood.Instance<Counter>, text: str, times: i64 = 2, at: gdblood.Vector2 = gdblood.Vector2.new(1.0, -2.0)) needs { gdblood.Godot } {}
+        pub fn Counter.repeat(me: Counter, text: str, times: i64 = 2, at: gdblood.Vector2 = gdblood.Vector2.new(1.0, -2.0)) needs { gdblood.Godot } {}
         /// The most.
         /// @constant
         pub const Counter.LIMIT: i64 = 10
@@ -365,7 +371,7 @@ test "defaults, constants and enums go to Godot" {
     assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
     // None of these is called, so none has a number.
     assert plan.files[0].text.contains(" 1 => m.method3(\"repeat\"") && !plan.files[0].text.contains(" 2 => ")
-    assert only_says(plan_with("/// @method\npub fn Counter.f(me: gdblood.Instance<Counter>, a: i64 = 1, b: i64) {}"), "`b` needs a default value too")
+    assert only_says(plan_with("/// @method\npub fn Counter.f(me: Counter, a: i64 = 1, b: i64) {}"), "`b` needs a default value too")
     assert only_says(plan_with("/// @constant\npub const Counter.NAME: str = \"a\""), "only has whole numbers")
     assert only_says(plan_with("/// @constant\npub const LIMIT: i64 = 1"), "`@constant` belongs above a `const` of a class")
 }
@@ -373,11 +379,11 @@ test "defaults, constants and enums go to Godot" {
 test "Blood objects, static functions and many arguments go to Godot" {
     let plan = plan_with("""
         /// @method
-        pub fn Counter.join(me: gdblood.Instance<Counter>, all: Vec<gdblood.Instance<Counter>>) -> gdblood.Instance<Counter> { me }
+        pub fn Counter.join(me: Counter, all: Vec<Counter>) -> Counter { me }
         /// @static
-        pub fn Counter.of(count: i64, other: Option<gdblood.Instance<Counter>> = .None) {}
+        pub fn Counter.of(count: i64, other: Option<Counter> = .None) {}
         /// @method
-        pub fn Counter.nine(me: gdblood.Instance<Counter>, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64) {}
+        pub fn Counter.nine(me: Counter, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64) {}
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains("m.method1(\"join\", \"all\", Counter.join)")
@@ -394,14 +400,14 @@ test "a marker that does not exist is an error wherever it stands" {
 }
 
 test "a marker that marks nothing is an error" {
-    let field = "@derive(gdblood.Class)\npub struct Tag {\n    pub node: gdblood.Node\n    /// @property\n    pub size: i64 = 0\n}"
+    let field = "@derive(gdblood.Class)\npub struct Tag.State {\n    pub node: gdblood.Node\n    /// @property\n    pub size: i64 = 0\n}"
     assert plan_with(field).has_errors()
     assert plan_with("/// @method\npub const LIMIT: i64 = 3").has_errors()
-    assert plan_with("/// @method\npub fn Counter.pick<T>(me: gdblood.Instance<Counter>, one: T) {}").has_errors()
+    assert plan_with("/// @method\npub fn Counter.pick<T>(me: Counter, one: T) {}").has_errors()
 }
 
 test "a file that stops halfway is not read" {
-    let whole = "$COUNTER\n/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>, by: str) { by[\"{\"] }"
+    let whole = "$COUNTER\n/// @method\npub fn Counter.reset(me: Counter, by: str) { by[\"{\"] }"
     let begin = COUNTER.len() + 30
     let accepted: Vec<str> = []
     for length in begin..whole.len() {
@@ -410,7 +416,7 @@ test "a file that stops halfway is not read" {
         accepted.push(file.text[COUNTER.len()..length].trim())
     }
     // A function without a body has its line in the list, and Blood refuses it.
-    let header = "/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>, by: str)"
+    let header = "/// @method\npub fn Counter.reset(me: Counter, by: str)"
     assert std.text.join(accepted, "|") == "$header|$header"
 }
 
@@ -422,14 +428,14 @@ test "comments become pages of Godot's help" {
         /// See [Shop]
         /// for "more".
         @derive(gdblood.Class)
-        pub struct Lamp {
+        pub struct Lamp.State {
             pub node: gdblood.Button
             /// In watts.
             @gdblood.Class(export) pub power: f64 = 1.0
         }
         /// Turns it on.
         /// @method
-        pub fn Lamp.turn_on(me: gdblood.Instance<Lamp>, level: i64) -> bool needs { gdblood.Godot } { true }
+        pub fn Lamp.turn_on(me: Lamp, level: i64) -> bool needs { gdblood.Godot } { true }
         """)])
     let page = plan.class_docs[0]
     assert page.contains("<brief_description>Gives [code]light[/code] &amp; &lt;warmth&gt;.</brief_description><description>See [lb]Shop[rb] for \"more\".</description>")
@@ -452,9 +458,9 @@ priv fn numbered_calls(text: str) -> Vec<str> {
 }
 
 test "a class with more members than Blood takes in one function has its list in parts" {
-    let source: Vec<str> = ["/// @property\npub fn Counter.get_count(me: gdblood.Instance<Counter>) -> i64 needs { gdblood.Godot } { 0 }"]
-    source.push("pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}")
-    for i in 0..500 { source.push("/// @method\npub fn Counter.m$i(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}") }
+    let source: Vec<str> = ["/// @property\npub fn Counter.get_count(me: Counter) -> i64 needs { gdblood.Godot } { 0 }"]
+    source.push("pub fn Counter.set_count(me: Counter, count: i64) needs { gdblood.Godot } {}")
+    for i in 0..500 { source.push("/// @method\npub fn Counter.m$i(me: Counter) needs { gdblood.Godot } {}") }
     let plan = plan_with(std.text.join(source, "\n"))
     assert problems_of(plan) == ""
     let text = list_named(plan, "shop.Counter_members.blood")
@@ -471,15 +477,15 @@ test "a class with more members than Blood takes in one function has its list in
 
 test "a game with more classes than Blood takes in one function has its library in parts" {
     let source: Vec<str> = ["namespace shop"]
-    for i in 0..450 { source.push("@derive(gdblood.Class)\npub struct Item$i { pub node: gdblood.Node }\n/// @method\npub fn Item$i.go(me: gdblood.Instance<Item$i>) {}") }
+    for i in 0..450 { source.push("@derive(gdblood.Class)\npub struct Item$i.State { pub node: gdblood.Node }\n/// @method\npub fn Item$i.go(me: Item$i) {}") }
     let entry = entry_of(plan_files([("shop/items.blood", "shop", std.text.join(source, "\n"))]), "shop")
     let parts = entry.split("priv fn classes")
-    assert parts.len() == 4 && !parts[0].contains("ext.class(")
+    assert parts.len() == 4 && !parts[0].contains("ext.class<")
     let listed: Vec<str> = []
     for part in parts[1..4] {
-        let lines = part.split("    ext.class(")
+        let lines = part.split("    ext.class<")
         assert lines.len() <= MAX_LISTED + 1
-        for line in lines[1..lines.len()] { listed.push(line.split(".godot_members")[0].clone()) }
+        for line in lines[1..lines.len()] { listed.push(line.split(",")[0].clone()) }
     }
     assert listed.len() == 450
     // Every class has the number of its place in the whole list.
@@ -487,12 +493,12 @@ test "a game with more classes than Blood takes in one function has its library 
 }
 
 test "a line that looks like a marker but marks nothing is an error" {
-    let tool = "@derive(gdblood.Class)\npub struct Knob { pub node: gdblood.Node }"
+    let tool = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
     for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
         assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
         assert problems_of(plan_with("$line\n$tool")).contains("`/// @tool`")
     }
-    let method = "pub fn Counter.show(me: gdblood.Instance<Counter>) {}\nfn f() { Counter.show(me) }"
+    let method = "pub fn Counter.show(me: Counter) {}\nfn f() { me.show() }"
     for line in ["// @method", "/// @Method", "/// @method.", "/// @metod"] {
         assert only_says(plan_with("$line\n$method"), "a line of its own: `/// @method`")
     }
@@ -506,16 +512,16 @@ test "a line that looks like a marker but marks nothing is an error" {
 }
 
 test "a class that runs in the editor cannot keep one that does not" {
-    let item = "@derive(gdblood.Class)\npub struct Item { pub node: gdblood.Resource }"
-    let rack = "/// @tool\n@derive(gdblood.Class)\npub struct Rack {\n    pub node: gdblood.Node\n"
-    for kind in ["gdblood.Instance<Item>", "Option<gdblood.Instance<Item>>", "Vec<gdblood.Instance<Item>>", "Map<str, gdblood.Instance<Item>>", "Chest"] {
-        let chest = "@derive(gdblood.GodotType)\npub struct Chest { pub item: gdblood.Instance<Item> }"
+    let item = "@derive(gdblood.Class)\npub struct Item.State { pub node: gdblood.Resource }"
+    let rack = "/// @tool\n@derive(gdblood.Class)\npub struct Rack.State {\n    pub node: gdblood.Node\n"
+    for kind in ["Item", "Option<Item>", "Vec<Item>", "Map<str, Item>", "Chest"] {
+        let chest = "@derive(gdblood.GodotType)\npub struct Chest { pub item: Item }"
         let field = "    @gdblood.Class(export) pub held: $kind\n}"
         assert only_says(plan_with("$item\n$chest\n$rack$field"), "would save the scene without it")
         assert problems_of(plan_with("/// @tool\n$item\n$chest\n$rack$field")) == ""
         assert problems_of(plan_with("$item\n$chest\n$rack    pub held: $kind\n}")) == ""
     }
-    let property = "}\n/// @property\npub fn Rack.get_held(me: gdblood.Instance<Rack>) -> gdblood.Instance<Item> { me.held() }\npub fn Rack.set_held(me: gdblood.Instance<Rack>, value: gdblood.Instance<Item>) {}"
+    let property = "}\n/// @property\npub fn Rack.get_held(me: Rack) -> Item { me.held() }\npub fn Rack.set_held(me: Rack, value: Item) {}"
     assert only_says(plan_with("$item\n$rack$property"), "`Rack` runs in the editor, but `Item` does not")
 }
 
@@ -528,17 +534,17 @@ test "two constants of a class cannot share a name" {
 }
 
 test "the methods that an object answers for itself with are overrides" {
-    let me = "me: gdblood.Instance<Counter>"
+    let me = "me: Counter"
     let plan = plan_with("pub fn Counter._get($me, property: str) -> Option<gdblood.Variant> { .None }\npub fn Counter._to_string($me) -> str { \"\" }")
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains("m.dynamic_get(Counter._get)") && plan.files[0].text.contains("m.to_string(Counter._to_string)")
-    assert only_says(plan_with("pub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: gdblood.Instance<Counter>, property: str, value: gdblood.Variant) -> bool`")
+    assert only_says(plan_with("pub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: Counter, property: str, value: gdblood.Variant) -> bool`")
     assert only_says(plan_with("pub fn Counter.get_property_list($me) -> Vec<gdblood.PropertyInfo> { [] }"), "Godot's own method is `_get_property_list`")
 }
 
 test "a marker in a fenced example marks nothing" {
     let example = "/// Write it so:\n/// ```blood\n/// @tool\n/// @Tool\n/// @onready\n/// ```\n"
-    let class = "@derive(gdblood.Class)\npub struct Knob { pub node: gdblood.Node }"
+    let class = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
     let plain = plan_with(class)
     assert problems_of(plan_with("$example$class")) == "" && entry_of(plan_with("$example$class"), "shop") == entry_of(plain, "shop")
     assert entry_of(plan_with("$example/// @tool\n$class"), "shop") != entry_of(plain, "shop")
@@ -547,7 +553,7 @@ test "a marker in a fenced example marks nothing" {
 }
 
 test "a field for a node of the scene is listed with its line" {
-    let class = "@derive(gdblood.Class)\npub struct Dial {\n    pub node: gdblood.Button\n    @gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button\n    @gdblood.Class(node: \"%Next\") priv next: Option<gdblood.Instance<Counter>>\n}"
+    let class = "@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    @gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button\n    @gdblood.Class(node: \"%Next\") priv next: Option<Counter>\n}"
     let plan = plan_with(class)
     assert problems_of(plan) == ""
     assert list_named(plan, "shop.Dial_members.blood").contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")

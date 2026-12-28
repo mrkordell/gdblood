@@ -45,6 +45,11 @@ pub bundle System = {
         gdblood.enum_value,
         gdblood.is_enum_value,
         gdblood.no_value,
+        gdblood.ClassHandle,
+        gdblood.object_type,
+        gdblood.object_to_godot,
+        gdblood.object_from_variant,
+        gdblood.object_from_godot,
     ],
 )
 pub trait GodotType {
@@ -95,7 +100,7 @@ priv fn checked_object(value: Variant, class_name: str, find: |Object, str, Obje
 /// `find` where the engine cannot be asked. It stops the callback, because an object that nobody checked
 /// must not get any further, and one that is missing without a word would be hard to notice.
 priv fn cannot_check(_object: Object, class_name: str, kind: ObjectKind) -> u64 {
-    let wanted = if kind is .Engine { "gdblood.$class_name" } else { "gdblood.Instance<$class_name>" }
+    let wanted = if kind is .Engine { "gdblood.$class_name" } else { class_name.clone() }
     trap_with("the class of an object can only be checked with the engine: read it with `to<$wanted>()` or, in a `GodotType` of your own, with `from_godot`, not with `from_variant`")
     0
 }

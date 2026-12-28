@@ -3,22 +3,22 @@ namespace inspector
 
 /// A scene of its own, which another one has twice. It has no `_ready`.
 @derive(gdblood.Class)
-pub struct Gauge {
+pub struct Gauge.State {
     pub node: gdblood.Node2D
     @gdblood.Class(node: "%Needle") pub needle: gdblood.Node2D
 }
 
 /// @method
-pub fn Gauge.turn(me: gdblood.Instance<Gauge>, degrees: f64) needs { gdblood.Godot } { me.needle().set_rotation_degrees(degrees) }
+pub fn Gauge.turn(me: Gauge, degrees: f64) needs { gdblood.Godot } { me.needle().set_rotation_degrees(degrees) }
 
 @derive(gdblood.Class)
-pub struct Cockpit {
+pub struct Cockpit.State {
     pub node: gdblood.Node2D
     @gdblood.Class(node: "Panel/Fuel") pub fuel: gdblood.ProgressBar
     /// A `ProgressBar` is a `Range`.
     @gdblood.Class(node: "%Fuel") pub range: gdblood.Range
-    @gdblood.Class(node: "Left") pub left: gdblood.Instance<Gauge>
-    @gdblood.Class(node: "Right") pub right: gdblood.Instance<Gauge>
+    @gdblood.Class(node: "Left") pub left: Gauge
+    @gdblood.Class(node: "Right") pub right: Gauge
     @gdblood.Class(node: "Left/%Needle") pub left_needle: gdblood.Node2D
     @gdblood.Class(node: "..") pub owner: gdblood.Node
     @gdblood.Class(node: "Radio") pub radio: Option<gdblood.Label>
@@ -26,36 +26,36 @@ pub struct Cockpit {
     pub at_ready: str = ""
 }
 
-pub fn Cockpit._ready(me: gdblood.Instance<Cockpit>) needs { gdblood.Godot } {
+pub fn Cockpit._ready(me: Cockpit) needs { gdblood.Godot } {
     me.left().needle().set_rotation_degrees(30.0)
     me.set_at_ready("${me.fuel().get_value()} ${me.range().get_value()} ${me.owner().get_name()} ${me.radio() is .None} ${me.panel() is .Some(_)}")
 }
 
 /// @method
-pub fn Cockpit.describe(me: gdblood.Instance<Cockpit>) -> str needs { gdblood.Godot } { me.at_ready() }
+pub fn Cockpit.describe(me: Cockpit) -> str needs { gdblood.Godot } { me.at_ready() }
 
 /// @method
-pub fn Cockpit.get_needles(me: gdblood.Instance<Cockpit>) -> Vec<gdblood.Node2D> needs { gdblood.Godot } {
+pub fn Cockpit.get_needles(me: Cockpit) -> Vec<gdblood.Node2D> needs { gdblood.Godot } {
     [me.left_needle(), me.left().needle(), me.right().needle()]
 }
 
 /// @method
-pub fn Cockpit.read_fuel(me: gdblood.Instance<Cockpit>) -> f64 needs { gdblood.Godot } { me.fuel().get_value() }
+pub fn Cockpit.read_fuel(me: Cockpit) -> f64 needs { gdblood.Godot } { me.fuel().get_value() }
 
 /// Every field is wrong in the scene that the checks build for it.
 @derive(gdblood.Class)
-pub struct Wreck {
+pub struct Wreck.State {
     pub node: gdblood.Node2D
     @gdblood.Class(node: "Panel/Fual") pub typo: gdblood.ProgressBar
     @gdblood.Class(node: "Panel") pub other_class: gdblood.Label
-    @gdblood.Class(node: "Panel") pub other_optional: Option<gdblood.Instance<Gauge>>
+    @gdblood.Class(node: "Panel") pub other_optional: Option<Gauge>
     @gdblood.Class(node: "%Radio") pub unique: gdblood.Label
     pub is_ready: bool = false
 }
 
-pub fn Wreck._ready(me: gdblood.Instance<Wreck>) needs { gdblood.Godot } { me.set_is_ready(true) }
+pub fn Wreck._ready(me: Wreck) needs { gdblood.Godot } { me.set_is_ready(true) }
 
 /// @method
-pub fn Wreck.goes_on(me: gdblood.Instance<Wreck>) -> bool needs { gdblood.Godot } {
+pub fn Wreck.goes_on(me: Wreck) -> bool needs { gdblood.Godot } {
     me.is_ready() && me.typo().is_null() && me.other_class().is_null() && me.other_optional() is .None
 }

@@ -35,7 +35,7 @@ const MESSAGES := {
 	"index": "trap: bounds_check",
 	"field index": "index 9 is outside `Mishaps.names`, which has 2",
 	"overflow": "adding to `Mishaps.small` gives more than its type can hold",
-	"no object": "`Mishaps.small` used through `Instance.none()`, which is no object",
+	"no object": "`Mishaps.small` used through `none()`, which is no object",
 	"call in edit": "engine call inside `edit`",
 	"null": "`Label.set_text` called on a null object",
 	"missing node": "Node not found: \"Nope\"",

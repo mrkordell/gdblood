@@ -131,7 +131,7 @@ both="$(written space; written tank)"
 gdblood/gdblood build space_race
 gdblood/gdblood build tank_race
 [[ "$(written space; written tank)" == "$both" ]] || fail "building one game wrote files of the other"
-printf '\n/// @method\npriv fn ClickCounter.hidden(me: gdblood.Instance<ClickCounter>) {}\n' >> tank_race/click_counter.blood
+printf '\n/// @method\npriv fn ClickCounter.hidden(me: ClickCounter) {}\n' >> tank_race/click_counter.blood
 gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
 grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not reported"
 if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
@@ -146,11 +146,11 @@ printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
 echo "Errors name the author's line, and a generated file left behind does no harm"
-printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: (bool, i64)) {}\n' >> "$source"
+printf '\n/// @method\npub fn ClickCounter.rank(me: ClickCounter, by: (bool, i64)) {}\n' >> "$source"
 expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`ClickCounter.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
-expect_refusal "space_race/click_counter.blood:8: error: every object has a \`me.on\` already"
+expect_refusal "space_race/click_counter.blood:8: error: every object of the class has a \`me.on\` already"
 # An object may be freed at any moment, so no job can get at one, however deep it is hidden.
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
@@ -158,8 +158,8 @@ expect_refusal "space_race/click_counter.blood:$(wc -l < "$source"): error: Bloo
 printf '%s\n' "$good" > "$source"
 sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
 expect_refusal "no method \`.set_click\`"
-printf '%s\n\npub fn ClickCounter.set_button(me: gdblood.Instance<ClickCounter>) {}\n' "$good" > "$source"
-expect_refusal "error: \`set_button\` is a function of the class: write \`ClickCounter.set_button(me, ..)\`"
+printf '%s\n\npub fn ClickCounter.set_button(me: ClickCounter) {}\n' "$good" > "$source"
+expect_refusal "expected 1 argument, got 2"  # The author's own `set_button` is the only one.
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
@@ -392,9 +392,9 @@ printf '%s\n' "$good" > "$source"
 wait_until "the game did not start again" started 2
 if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running"; fi
 # An editor that writes in two steps: what is there first is a whole program without its last function.
-{ printf '%s\n' "$good"; printf '\n/// @method\npub fn ClickCounter.first(me: gdblood.Instance<ClickCounter>) {}\n'; } > "$source"
+{ printf '%s\n' "$good"; printf '\n/// @method\npub fn ClickCounter.first(me: ClickCounter) {}\n'; } > "$source"
 sleep 0.4
-printf '\n/// @method\npub fn ClickCounter.written_later(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
+printf '\n/// @method\npub fn ClickCounter.written_later(me: ClickCounter) {}\n' >> "$source"
 in_library() { grep -q "$1" "$debug_library"; }
 wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race.ClickCounter_members.blood
 wait_until "the library lacks the second half of a file" in_library written_later
@@ -413,7 +413,7 @@ cat > "$work/slow_blood" <<EOF
 #!/usr/bin/env bash
 if [[ "\$1" == build && ! -e "$work/changed" ]]; then
   touch "$work/changed"
-  printf '\n/// @method\npub fn ClickCounter.late(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
+  printf '\n/// @method\npub fn ClickCounter.late(me: ClickCounter) {}\n' >> "$source"
 fi
 exec "${BLOOD:-blood}" "\$@"
 EOF

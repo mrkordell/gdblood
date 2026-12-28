@@ -1,15 +1,12 @@
 namespace gdblood_cli
 
-priv const ENGINE: str = "class\tObject\t\nclass\tNode\tObject\nclass\tButton\tNode\nclass\tRefCounted\tObject\nclass\tStyleBox\tRefCounted\n"
+priv const ENGINE: str = "class\tObject\t\nclass\tNode\tObject\nparameter\nclass\tButton\tNode\nclass\tRefCounted\tObject\nclass\tStyleBox\tRefCounted\n"
 
 /// The parts of gdblood's own source that matter to fields.
 priv const GDBLOOD: str = """
     namespace gdblood
-    @derive(Copy)
-    pub struct Instance<T> { priv block: u64, priv cell: u64, pub object: Object }
     @repr(C) @derive(Copy)
     pub struct Vector2 { pub x: f32, pub y: f32 }
-    pub fn Instance.on<T>(me: Instance<T>) -> u8 { 0 }
     """
 
 priv fn plan_source(source: str) -> GeneratedPlan {
@@ -31,14 +28,14 @@ priv fn problems_in(plan: GeneratedPlan) -> str {
 
 /// The methods of a class `Panel` with these fields, and the code after it.
 priv fn plan_fields(fields: str, rest: str = "") -> GeneratedPlan {
-    plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel {\npub node: gdblood.Node\n$fields\n}\n$rest")
+    plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel.State {\npub node: gdblood.Node\n$fields\n}\n$rest")
 }
 
 priv const PANEL: str = r#"
 namespace game
 
-/// Not a class: `@derive(gdblood.Class) pub struct Wrong { pub node: gdblood.Node }`.
-priv const TEXT: str = "@derive(gdblood.Class) pub struct Wrong { pub node: gdblood.Node ${ "}" } }"
+/// Not a class: `@derive(gdblood.Class) pub struct Wrong.State { pub node: gdblood.Node }`.
+priv const TEXT: str = "@derive(gdblood.Class) pub struct Wrong.State { pub node: gdblood.Node ${ "}" } }"
 
 @derive(Copy, Eq)
 pub enum Mood { Calm, Cross }
@@ -53,7 +50,7 @@ pub struct Row { pub name: str, pub look: Look }
 type Percent = u64 where self <= 100
 
 @derive(gdblood.Class)
-pub struct Panel {
+pub struct Panel.State {
     pub node: gdblood.Node
     @gdblood.Class(export, range: "0,1") pub level: f64 = if true { 0.5 } else { 1.0 }
     pub mood: Mood =
@@ -66,7 +63,7 @@ pub struct Panel {
     pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
     pub grid: [u8; 4] = [0, 0, 0, 0]
     pub share: Percent = Percent(4)
-    pub child: gdblood.Instance<Panel> = gdblood.Instance.none()
+    pub child: Panel = Panel.none()
 }
 "#
 
@@ -76,21 +73,21 @@ test "every public field gets the methods for its type" {
     let text = fields_of(plan)
     assert !text.contains("Wrong") && !text.contains("hidden")
     for line in [
-        "pub trait Panel.Fields {\n"
-        "impl Panel.Fields for gdblood.Instance<Panel> {\n"
-        "fn node(me: Self) -> gdblood.Node\n"
-        "fn level(me: Self) -> f64\n"
-        "fn add_level(me: Self, value: f64)\n"
-        "fn set_mood(me: Self, value: Mood)\n"
-        "fn names_at(me: Self, index: u64) -> str\n"
-        "fn push_names(me: Self, value: str)\n"
-        "fn scores_lookup(me: Self, key: str) -> Option<Vec<i64>>\n"
-        "fn insert_scores(me: Self, key: str, move value: Vec<i64>)\n"
-        "fn rows_copy(me: Self) -> Vec<Row>\n"
-        "fn at(me: Self) -> gdblood.Vector2\n"
-        "fn set_grid(me: Self, move value: [u8; 4])\n"
-        "fn set_share(me: Self, value: Percent)\n"
-        "fn set_child(me: Self, value: gdblood.Instance<Panel>)\n"
+        "pub struct Panel { priv place: gdblood.ObjectPlace }\n"
+        "impl gdblood.IsNode for Panel { fn to_node(x: Panel) -> gdblood.Node {"
+        "pub fn Panel.node(me: Panel) -> gdblood.Node {"
+        "pub fn Panel.level(me: Panel) -> f64 needs { gdblood.Godot } {"
+        "pub fn Panel.add_level(me: Panel, value: f64) needs { gdblood.Godot } {"
+        "pub fn Panel.set_mood(me: Panel, value: Mood) needs { gdblood.Godot } {"
+        "pub fn Panel.names_at(me: Panel, index: u64) -> str needs { gdblood.Godot } {"
+        "pub fn Panel.push_names(me: Panel, value: str) needs { gdblood.Godot } {"
+        "pub fn Panel.scores_lookup(me: Panel, key: str) -> Option<Vec<i64>> needs { gdblood.Godot } {"
+        "pub fn Panel.insert_scores(me: Panel, key: str, move value: Vec<i64>) needs { gdblood.Godot } {"
+        "pub fn Panel.rows_copy(me: Panel) -> Vec<Row> needs { gdblood.Godot } {"
+        "pub fn Panel.at(me: Panel) -> gdblood.Vector2 needs { gdblood.Godot } {"
+        "pub fn Panel.set_grid(me: Panel, move value: [u8; 4]) needs { gdblood.Godot } {"
+        "pub fn Panel.set_share(me: Panel, value: Percent) needs { gdblood.Godot } {"
+        "pub fn Panel.set_child(me: Panel, value: Panel) needs { gdblood.Godot } {"
     ] {
         assert text.contains(line)
     }
@@ -101,16 +98,16 @@ test "every public field gets the methods for its type" {
 test "a field that may hold a resource is changed by a function that can keep it" {
     let text = fields_of(plan_source(PANEL))
     // A style is in an enum in a struct in the list, and nothing is known about `other.Thing`.
-    assert text.contains("pub fn Panel.keep_rows(me: gdblood.Instance<Panel>, move value: Vec<Row>) needs { gdblood.Godot }")
-    assert text.contains("pub fn Panel.keep_far(")
-    assert !text.contains("set_rows") && !text.contains("push_rows") && !text.contains("set_far")
+    assert text.contains("pub fn Panel.set_rows(me: Panel, move value: Vec<Row>) needs { gdblood.Godot }")
+    assert text.contains("pub fn Panel.set_far(")
+    assert !text.contains("push_rows") && !text.contains("set_rows_at")
 }
 
 test "a name that is taken is refused at the field" {
     let refused: Vec<(str, str)> = [
         ("pub rows: Vec<i64> = []\npub rows_len: i64 = 0", "game/a.blood:6: error: the fields `rows` and `rows_len` would both get the method `rows_len`")
-        ("pub on: bool = false", "game/a.blood:5: error: every object has a `me.on` already")
-        ("pub object: i64 = 0", "every object has a `me.object` already")
+        ("pub on: bool = false", "game/a.blood:5: error: every object of the class has a `me.on` already")
+        ("pub as_object: i64 = 0", "every object of the class has a `me.as_object` already")
         ("pub clone: i64 = 0", "Blood keeps the name `clone` for itself")
         ("pub r#copy: i64 = 0", "Blood keeps the name `copy` for itself")
     ]
@@ -123,33 +120,48 @@ test "a name that is taken is refused at the field" {
     assert problems_in(plan_fields("pub copy: Vec<i64> = []")) == ""
 }
 
+test "a field and a function cannot both be `me.level`" {
+    let function = "/// @method\npub fn Panel.level(me: Panel) -> i64 { 0 }"
+    let plan = plan_fields("pub level: i64 = 0", function)
+    assert plan.problems.len() == 1
+    assert problems_in(plan).contains("game/a.blood:5: error: the field `level` and the function `Panel.level` would both be `me.level(..)`. Call the function something else, such as `get_level`, or make the field `priv`")
+    assert problems_in(plan_fields("priv level: i64 = 0", function)) == ""
+    // One of the state is `s.level()`.
+    assert problems_in(plan_fields("pub level: i64 = 0", "pub fn Panel.State.level(s: Panel.State) -> i64 { 0 }")) == ""
+}
+
+test "a class is written as its state" {
+    let plan = plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel { pub node: gdblood.Node }")
+    assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:3: error: this struct holds the state of a class, so write `pub struct Panel.State`")
+}
+
 test "a name that gdblood writes is refused where the author has it" {
-    let plan = plan_fields("", "pub struct Panel.Fields { pub a: i64 }\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: gdblood.Instance<Panel>) {}\npub fn Panel.godot_members() {}")
+    let plan = plan_fields("", "pub fn Panel.downcast() {}\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: Panel) {}\npub fn Panel.godot_members() {}")
     assert plan.problems.len() == 3
-    assert problems_in(plan).contains("game/a.blood:7: error: gdblood writes something of its own with the name `Panel.Fields`")
+    assert problems_in(plan).contains("game/a.blood:7: error: gdblood writes a function of its own with the name `Panel.downcast`")
     assert problems_in(plan).contains("game/a.blood:8: error: the marker of a function makes a constant with the name `Panel.CLICKED`")
+    assert problems_in(plan_fields("", "pub struct Panel { pub a: i64 }")).contains("gdblood writes something of its own with the name `Panel`")
 }
 
 test "an author's own setter is the only one" {
-    let setter = "/// @method\npub fn Panel.set_fill(me: gdblood.Instance<Panel>, fill: f64) {}"
+    let setter = "/// @method\npub fn Panel.set_fill(me: Panel, fill: f64) {}"
     let plan = plan_fields("pub fill: f64 = 0.0\npub open: bool = false", setter)
     assert problems_in(plan) == ""
     let text = fields_of(plan)
-    assert text.contains("fn fill(me: Self)") && text.contains("fn set_open(") && !text.contains("fn set_fill") && !text.contains("fn add_fill")
-    let error = "[check] rejected dot_call: no method `.set_fill` on `gdblood.Instance<game.Panel>` (game.f) at game/b.blood:14:5 (expr 5)"
-    assert explain_missing_method(plan, error) == .Some("game/b.blood:14: error: `set_fill` is a function of the class: write `Panel.set_fill(me, ..)`, with the object in place of `me`")
-    assert (explain_missing_method(plan, error.replace("set_fill", "add_fill")) ?? "").contains("there is `me.fill(..)`, your own `Panel.set_fill(me, ..)`; and")
+    assert text.contains("pub fn Panel.fill(me: Panel)") && text.contains("fn Panel.set_open(") && !text.contains("fn Panel.set_fill") && !text.contains("fn Panel.add_fill")
+    let error = "[check] rejected dot_call: no method `.add_fill` on `game.Panel` (game.f) at game/b.blood:14:5 (expr 5)"
+    assert (explain_missing_method(plan, error) ?? "").contains("there is `me.fill(..)`, your own `me.set_fill(..)`; and")
     // One that does not take the object changes a state it was given.
-    let inner = plan_fields("pub fill: f64 = 0.0", "pub fn Panel.set_fill(mut s: Panel, fill: f64) {}")
-    assert fields_of(inner).contains("fn set_fill(me: Self")
+    let inner = plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")
+    assert fields_of(inner).contains("pub fn Panel.set_fill(me: Panel")
 }
 
 priv fn explain(name: str) -> str {
-    explain_missing_method(plan_source(PANEL), "no method `.$name` on `gdblood.Instance<game.Panel>` (game.f) at game/b.blood:14:5") ?? "nothing"
+    explain_missing_method(plan_source(PANEL), "no method `.$name` on `game.Panel` (game.f) at game/b.blood:14:5") ?? "nothing"
 }
 
 test "a missing method is explained by what the field has" {
-    assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `Panel.keep_rows(me, ..)`; and")
+    assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `me.set_rows(..)`; and")
     assert explain("hidden").contains("`hidden` is `priv`")
     assert explain("push_names_back") == "nothing"
 }
@@ -157,11 +169,11 @@ test "a missing method is explained by what the field has" {
 test "a map whose keys run the author's code is only changed in an edit" {
     let key = "@derive(Eq)\npub struct Key { pub id: i64 }\nimpl std.Hash for Key { fn hash(k: Key) -> u64 { 0 } }"
     let text = fields_of(plan_fields("pub seats: Map<Key, i64> = Map.new()\npub names: Map<i64, str> = Map.new()", key))
-    assert text.contains("fn seats_lookup(") && !text.contains("fn insert_seats(") && text.contains("fn insert_names(")
+    assert text.contains("fn Panel.seats_lookup(") && !text.contains("fn Panel.insert_seats(") && text.contains("fn Panel.insert_names(")
 }
 
 test "an exported field takes the names of its accessors" {
-    let plan = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.get_level(me: gdblood.Instance<Panel>) -> i64 { 0 }")
+    let plan = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.get_level(me: Panel) -> i64 { 0 }")
     assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:5: error: `Panel` has two members that Godot would call `get_level`")
 }
 
@@ -180,13 +192,13 @@ test "each type in a state gets code of its own, once" {
         pub type Things = Vec<Item>
         pub struct Player { priv mood: Mood = .Calm, pub mentor: Vec<Player> = [] }
         pub struct Unused { pub a: i64 = 0 }
-        @derive(gdblood.Class) pub struct Team {
+        @derive(gdblood.Class) pub struct Team.State {
             pub node: gdblood.Node
             @gdblood.Class(export) pub title: str = ""
             pub captain: Pair<Player> = Pair {}
             pub roster: Map<str, Vec<Player>> = Map.new()
             pub things: Things = []
-            pub rival: gdblood.Instance<Team> = gdblood.Instance.none()
+            pub rival: Team = Team.none()
         }
         """)
     assert problems_in(plan) == ""
@@ -197,8 +209,8 @@ test "each type in a state gets code of its own, once" {
     let text = ""
     for file in plan.files { text.push(file.text) }
     // What is in a generic type or behind another name belongs to the type around it.
-    assert text.contains("priv struct Team.GdbloodStateCode {\n    @gdblood.StateCode(class: true, exported: \"title\") whole: Team\n    part0: Item\n    part1: Player\n}\n")
+    assert text.contains("priv struct Team.GdbloodStateCode {\n    @gdblood.StateCode(class: true, exported: \"title\") whole: Team.State\n    part0: Item\n    part1: Player\n}\n")
     assert text.contains("priv struct Player.GdbloodStateCode {\n    whole: Player\n    part0: Mood\n    part1: Player\n}\n")
     assert text.contains("priv struct Mood.GdbloodStateCode {\n    whole: Mood\n    part0: Item\n}\n")
-    assert text.contains("impl gdblood.ClassState for Team {") && text.contains("impl gdblood.StatePart for Mood {")
+    assert text.contains("impl gdblood.ClassState for game.Team.State {") && text.contains("impl gdblood.StatePart for game.Mood {")
 }

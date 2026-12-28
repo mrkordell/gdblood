@@ -9,13 +9,13 @@ namespace callback_checks.odd
     Copy,
     gdblood.Class,
 )
-pub struct Ledger {
+pub struct Ledger.State {
     /// @fictional, and not a marker.
     pub node: gdblood.Node
     pub total: i64 = 0
 }
 
-@derive(gdblood.Class) pub struct Ledger.Page { pub node: gdblood.RefCounted, pub number: i64 = 7 }
+@derive(gdblood.Class) pub struct Ledger.Page.State { pub node: gdblood.RefCounted, pub number: i64 = 7 }
 
 @derive(gdblood.Signal)
 pub struct Ledger.Booked { pub entry: Entry, pub at: gdblood.Vector2 }
@@ -32,7 +32,7 @@ pub struct Entry { pub amount: i64 }
 @inline
 pub fn Ledger.add(
     // The object.
-    me: gdblood.Instance<Ledger>,
+    me: Ledger,
     amounts: Vec<i64>,
     names: Vec<
         str
@@ -50,28 +50,28 @@ pub fn Ledger.add(
 }
 
 /// @handler
-pub fn Ledger.wheel(me: gdblood.Instance<Ledger>) needs { gdblood.Godot } { note_total(me, 1) } // @handler
+pub fn Ledger.wheel(me: Ledger) needs { gdblood.Godot } { note_total(me, 1) } // @handler
 /// @handler with entry, by
-pub fn Ledger.note_entry(me: gdblood.Instance<Ledger>, signal: Ledger.Booked, entry: Entry, by: Vec<str>) needs { gdblood.Godot } {
+pub fn Ledger.note_entry(me: Ledger, signal: Ledger.Booked, entry: Entry, by: Vec<str>) needs { gdblood.Godot } {
     note_total(me, signal.entry.amount + entry.amount + by.len().to_i64())
 }
 
 priv const QUOTED: str = """
     /// @method
-    pub fn Ledger.in_a_block(me: gdblood.Instance<Ledger>) { " ${"{"} \""" }
+    pub fn Ledger.in_a_block(me: Ledger) { " ${"{"} \""" }
     """
 
 priv const RAW: str = r#"
 /// @method
-pub fn Ledger.in_raw_text(me: gdblood.Instance<Ledger>) { "\" }
+pub fn Ledger.in_raw_text(me: Ledger) { "\" }
 "#
 
 /// @method
-pub fn Ledger.quoted_length(_me: gdblood.Instance<Ledger>) -> i64 needs { gdblood.Godot } { (QUOTED.len() + RAW.len()).to_i64() }
+pub fn Ledger.quoted_length(_me: Ledger) -> i64 needs { gdblood.Godot } { (QUOTED.len() + RAW.len()).to_i64() }
 
-priv fn note_total(me: gdblood.Instance<Ledger>, more: i64) needs { gdblood.Godot } { me.edit() { mut s => s.total += more } }
+priv fn note_total(me: Ledger, more: i64) needs { gdblood.Godot } { me.edit() { mut s => s.total += more } }
 
 pub fn Ledger.largest<T: Ord>(move first: T, move second: T) -> T { std.num.max(first, second) }
 
 /// @method
-pub fn Ledger.Page.number(me: gdblood.Instance<Ledger.Page>) -> i64 needs { gdblood.Godot } { Ledger.largest(me.number(), 3) }
+pub fn Ledger.Page.get_number(me: Ledger.Page) -> i64 needs { gdblood.Godot } { Ledger.largest(me.number(), 3) }

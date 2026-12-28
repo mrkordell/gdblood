@@ -60,8 +60,8 @@ MATH_TAGS = {
 DISPATCH = "gdblood_sys.GdExtensionDispatch."
 FUNCTION = re.compile(r"^pub fn (\w+)\.((?:r#)?\w+)(<.*?>)?\((.*)\)(?: -> (.*?))? needs \{ Godot \} \{$")
 OVERRIDE = re.compile(
-    r"^pub fn Members\.\S+<T: Class \+ std\.Storable \+ std\.Portable>\(\n    mut m: Members<T>,\n"
-    r"    body: \|Instance<T>([^\n]*)\| -> ([^\n]*),\n\) needs \{ Godot \} \{\n    if take_turn\(mut m\) \{\n(.*?)\n    \}\n"
+    r"^pub fn Members\.\S+<T: ClassHandle>\(\n    mut m: Members<T>,\n"
+    r"    body: \|T([^\n]*)\| -> ([^\n]*),\n\) needs \{ Godot \} \{\n    if take_turn\(mut m\) \{\n(.*?)\n    \}\n"
     r'    match_virtual\(mut m, "(\w+)", "(\w+)", (VIRTUAL_HASH_\w+)\)\n\}$', re.S | re.M,
 )
 CALL = re.compile(r'GodotCalls\.(find|begin|call\w+)\((\d+), "(\w+)\.(\w+)", (\d+)')
@@ -398,7 +398,7 @@ class Checker:
         expect(right, f"takes {result or 'nothing'} as {blood_result}")
         arguments = "".join(f", _a{i}" for i in range(len(kinds)))
         wanted = [re.escape(line) for i, kind in enumerate(kinds) for line in self.frame_argument(kind, i)]
-        wanted += self.frame_result(result, f"body(running_instance(m.instance, m.object, m.cell){arguments})")
+        wanted += self.frame_result(result, f"body(running_object(m){arguments})")
         for want, got in zip(wanted, body):
             expect(re.fullmatch(want, got) is not None, f"has `{got}`")
         expect(len(wanted) == len(body), f"has {len(body)} lines, not {len(wanted)}")

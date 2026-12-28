@@ -22,7 +22,7 @@ pub enum Finish {
 
 /// A node that keeps other objects in its state, some of which are freed behind its back.
 @derive(gdblood.Class)
-pub struct Keeper {
+pub struct Keeper.State {
     pub node: gdblood.Node
     pub other: gdblood.Node2D = gdblood.Node2D.none()
     @gdblood.Class(export) pub style: gdblood.StyleBox = gdblood.StyleBox.none()
@@ -41,93 +41,93 @@ pub struct Keeper.Noticed {
 }
 
 /// @method
-pub fn Keeper.watch(me: gdblood.Instance<Keeper>, object: gdblood.Object) needs { gdblood.Godot } {
+pub fn Keeper.watch(me: Keeper, object: gdblood.Object) needs { gdblood.Godot } {
     let other = gdblood.Node2D.downcast(object) ?? gdblood.Node2D.none()
     me.set_other(other)
 }
 
 /// @method
-pub fn Keeper.sees_other(me: gdblood.Instance<Keeper>) -> bool needs { gdblood.Godot } {
+pub fn Keeper.sees_other(me: Keeper) -> bool needs { gdblood.Godot } {
     me.other().is_alive()
 }
 
 // One call for each way the bindings reach an object.
 
 /// @method
-pub fn Keeper.turn_other(me: gdblood.Instance<Keeper>, angle: f64) needs { gdblood.Godot } {
+pub fn Keeper.turn_other(me: Keeper, angle: f64) needs { gdblood.Godot } {
     me.other().set_rotation(angle)
 }
 
 /// @method
-pub fn Keeper.other_angle(me: gdblood.Instance<Keeper>) -> f64 needs { gdblood.Godot } {
+pub fn Keeper.other_angle(me: Keeper) -> f64 needs { gdblood.Godot } {
     me.other().get_rotation()
 }
 
 /// @method
-pub fn Keeper.other_name(me: gdblood.Instance<Keeper>) -> str needs { gdblood.Godot } {
+pub fn Keeper.other_name(me: Keeper) -> str needs { gdblood.Godot } {
     me.other().as_node().get_name()
 }
 
 /// @method
-pub fn Keeper.other_parent(me: gdblood.Instance<Keeper>) -> bool needs { gdblood.Godot } {
+pub fn Keeper.other_parent(me: Keeper) -> bool needs { gdblood.Godot } {
     me.other().as_node().get_parent() is .Some(_)
 }
 
 /// @method
-pub fn Keeper.other_position(me: gdblood.Instance<Keeper>) -> gdblood.Vector2 needs { gdblood.Godot } {
+pub fn Keeper.other_position(me: Keeper) -> gdblood.Vector2 needs { gdblood.Godot } {
     me.other().get_position()
 }
 
 /// @method
-pub fn Keeper.other_children(me: gdblood.Instance<Keeper>) -> i64 needs { gdblood.Godot } {
+pub fn Keeper.other_children(me: Keeper) -> i64 needs { gdblood.Godot } {
     let children = me.other().as_node().get_children()
     children.len().to_i64()
 }
 
 /// @method
-pub fn Keeper.give_other_a_child(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.give_other_a_child(me: Keeper) needs { gdblood.Godot } {
     let child = gdblood.Node.new()
     me.other().as_node().add_child(child)
     child.queue_free()
 }
 
 /// @method
-pub fn Keeper.call_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.call_other(me: Keeper) needs { gdblood.Godot } {
     me.other().as_object().call("get_name").release()
 }
 
 /// @method
-pub fn Keeper.emit_from_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.emit_from_other(me: Keeper) needs { gdblood.Godot } {
     me.other().as_object().emit(Keeper.Noticed { what: gdblood.Object.none() })
 }
 
 /// @method
-pub fn Keeper.free_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.free_other(me: Keeper) needs { gdblood.Godot } {
     gdblood.destroy_object(me.other().as_object())
 }
 
 /// @method
-pub fn Keeper.adopt_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.adopt_other(me: Keeper) needs { gdblood.Godot } {
     me.node().add_child(me.other().as_node())
 }
 
 /// @method
-pub fn Keeper.tag_with_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.tag_with_other(me: Keeper) needs { gdblood.Godot } {
     me.node().as_object().set_meta("other", .Array([.Object(me.other().as_object())]))
 }
 
 /// @method
-pub fn Keeper.notice_other(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.notice_other(me: Keeper) needs { gdblood.Godot } {
     me.emit(Keeper.Noticed { what: me.other().as_object() })
 }
 
 /// @method
-pub fn Keeper.get_other(me: gdblood.Instance<Keeper>) -> gdblood.Object needs { gdblood.Godot } {
+pub fn Keeper.get_other(me: Keeper) -> gdblood.Object needs { gdblood.Godot } {
     me.other().as_object()
 }
 
 /// @method
-pub fn Keeper.poke_then_ask_other(me: gdblood.Instance<Keeper>, first: gdblood.Object) -> str needs { gdblood.Godot } {
+pub fn Keeper.poke_then_ask_other(me: Keeper, first: gdblood.Object) -> str needs { gdblood.Godot } {
     first.notification(callback_checks.NOTIFICATION_POKED)
     me.other().as_node().get_name()
 }
@@ -135,20 +135,20 @@ pub fn Keeper.poke_then_ask_other(me: gdblood.Instance<Keeper>, first: gdblood.O
 // Resources in the state.
 
 /// @method
-pub fn Keeper.make_and_keep_style(me: gdblood.Instance<Keeper>) -> i64 needs { gdblood.Godot } {
+pub fn Keeper.make_and_keep_style(me: Keeper) -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new().until_return()
     style.set_corner_detail(5)
-    Keeper.keep_style(me, style.as_style_box())
+    me.set_style(style.as_style_box())
     style.as_object().get_instance_id()
 }
 
 /// @method
-pub fn Keeper.style_margin(me: gdblood.Instance<Keeper>) -> f64 needs { gdblood.Godot } {
+pub fn Keeper.style_margin(me: Keeper) -> f64 needs { gdblood.Godot } {
     me.style().get_margin(0)
 }
 
 /// @method
-pub fn Keeper.keep_everywhere(me: gdblood.Instance<Keeper>, object: gdblood.Object) needs { gdblood.Godot } {
+pub fn Keeper.keep_everywhere(me: Keeper, object: gdblood.Object) needs { gdblood.Godot } {
     let style = gdblood.StyleBox.downcast(object) ?? gdblood.StyleBox.none()
     me.edit() { mut s =>
         s.spare = .Some(style)
@@ -160,7 +160,7 @@ pub fn Keeper.keep_everywhere(me: gdblood.Instance<Keeper>, object: gdblood.Obje
 }
 
 /// @method
-pub fn Keeper.keep_icons(me: gdblood.Instance<Keeper>, count: i64) needs { gdblood.Godot } {
+pub fn Keeper.keep_icons(me: Keeper, count: i64) needs { gdblood.Godot } {
     let icons: Vec<gdblood.Texture2D> = []
     for _i in 0..count.to_u64() { icons.push(gdblood.GradientTexture2D.new().until_return().as_texture2d()) }
     // Not `Keeper.keep_icons`, which would call this very method.
@@ -168,19 +168,19 @@ pub fn Keeper.keep_icons(me: gdblood.Instance<Keeper>, count: i64) needs { gdblo
 }
 
 /// @method
-pub fn Keeper.icons_width(me: gdblood.Instance<Keeper>) -> i64 needs { gdblood.Godot } {
+pub fn Keeper.icons_width(me: Keeper) -> i64 needs { gdblood.Godot } {
     let width = 0
     for icon in me.icons_copy() { width += icon.get_width() }
     width
 }
 
 /// @method
-pub fn Keeper.reverse_icons(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.reverse_icons(me: Keeper) needs { gdblood.Godot } {
     me.edit() { mut s => s.icons.reverse() }
 }
 
 /// @method
-pub fn Keeper.forget_everything(me: gdblood.Instance<Keeper>) needs { gdblood.Godot } {
+pub fn Keeper.forget_everything(me: Keeper) needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.style = gdblood.StyleBox.none()
         s.spare = .None
@@ -193,7 +193,7 @@ pub fn Keeper.forget_everything(me: gdblood.Instance<Keeper>) needs { gdblood.Go
 }
 
 /// @method
-pub fn Keeper.keep_style_then_trap(me: gdblood.Instance<Keeper>, object: gdblood.Object) -> str needs { gdblood.Godot } {
+pub fn Keeper.keep_style_then_trap(me: Keeper, object: gdblood.Object) -> str needs { gdblood.Godot } {
     let style = gdblood.StyleBox.downcast(object) ?? gdblood.StyleBox.none()
     me.edit() { mut s =>
         s.style = style
@@ -202,7 +202,7 @@ pub fn Keeper.keep_style_then_trap(me: gdblood.Instance<Keeper>, object: gdblood
 }
 
 /// @method
-pub fn Keeper.keep_style_then_trap_in_place(me: gdblood.Instance<Keeper>, style: gdblood.StyleBox) -> str needs { gdblood.Godot } {
+pub fn Keeper.keep_style_then_trap_in_place(me: Keeper, style: gdblood.StyleBox) -> str needs { gdblood.Godot } {
     me.edit_in_place() { mut s =>
         s.style = style
         s.outfits[1000].name.clone()
@@ -210,7 +210,7 @@ pub fn Keeper.keep_style_then_trap_in_place(me: gdblood.Instance<Keeper>, style:
 }
 
 /// @method
-pub fn Keeper.keep_style_then_free_self(me: gdblood.Instance<Keeper>, object: gdblood.Object) needs { gdblood.Godot } {
+pub fn Keeper.keep_style_then_free_self(me: Keeper, object: gdblood.Object) needs { gdblood.Godot } {
     let style = gdblood.StyleBox.downcast(object) ?? gdblood.StyleBox.none()
     me.edit() { mut s =>
         s.style = style
@@ -221,29 +221,29 @@ pub fn Keeper.keep_style_then_free_self(me: gdblood.Instance<Keeper>, object: gd
 // Results that nobody else holds.
 
 /// @method
-pub fn Keeper.make_style(_me: gdblood.Instance<Keeper>) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } {
+pub fn Keeper.make_style(_me: Keeper) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } {
     gdblood.StyleBoxFlat.new()
 }
 
 /// @method
-pub fn Keeper.maybe_make_style(_me: gdblood.Instance<Keeper>, really: bool) -> Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } {
+pub fn Keeper.maybe_make_style(_me: Keeper, really: bool) -> Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } {
     maybe_style(really)
 }
 
 /// @method
-pub fn Keeper.make_style_as_object(_me: gdblood.Instance<Keeper>) -> gdblood.Object needs { gdblood.Godot } {
+pub fn Keeper.make_style_as_object(_me: Keeper) -> gdblood.Object needs { gdblood.Godot } {
     gdblood.StyleBoxFlat.new().until_return().as_object()
 }
 
 /// @method
-pub fn Keeper.make_style_then_trap(_me: gdblood.Instance<Keeper>) -> gdblood.Object needs { gdblood.Godot } {
+pub fn Keeper.make_style_then_trap(_me: Keeper) -> gdblood.Object needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new().until_return()
     let empty: Vec<gdblood.Object> = []
     empty[style.get_corner_detail().to_u64()]
 }
 
 /// @method
-pub fn Keeper.share_style(me: gdblood.Instance<Keeper>) -> gdblood.Ref<gdblood.StyleBox> needs { gdblood.Godot } {
+pub fn Keeper.share_style(me: Keeper) -> gdblood.Ref<gdblood.StyleBox> needs { gdblood.Godot } {
     me.style().retain()
 }
 

@@ -6,7 +6,7 @@ pub const NOTIFICATION_PASSED_ON: i64 = 1235
 
 /// A control that writes down every way Godot calls it while it is itself calling Godot.
 @derive(gdblood.Class)
-pub struct Dial {
+pub struct Dial.State {
     pub node: gdblood.Control
     pub slider: gdblood.Range = gdblood.Range.none()
     pub child: gdblood.Node = gdblood.Node.none()
@@ -14,80 +14,80 @@ pub struct Dial {
     pub seen: Vec<str> = []
 }
 
-pub fn Dial._ready(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial._ready(me: Dial) needs { gdblood.Godot } {
     let (node, child) = me.edit() { mut s => s.note("ready"); (s.node, s.child) }
     if !child.is_null() { node.as_node().add_child(child) }
 }
 
-pub fn Dial._draw(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial._draw(me: Dial) needs { gdblood.Godot } {
     me.edit() { mut s => s.note("draw") }
 }
 
-pub fn Dial._get_minimum_size(me: gdblood.Instance<Dial>) -> gdblood.Vector2 needs { gdblood.Godot } {
+pub fn Dial._get_minimum_size(me: Dial) -> gdblood.Vector2 needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.note("minimum_size")
         gdblood.Vector2.new(40.0 + s.level.to_f32(), 20.0)
     }
 }
 
-pub fn Dial._get_tooltip(me: gdblood.Instance<Dial>, at: gdblood.Vector2) -> str needs { gdblood.Godot } {
+pub fn Dial._get_tooltip(me: Dial, at: gdblood.Vector2) -> str needs { gdblood.Godot } {
     "level ${me.level()} at ${at.x}"
 }
 
 /// @method
-pub fn Dial.bind(me: gdblood.Instance<Dial>, slider: gdblood.Object, child: gdblood.Object) needs { gdblood.Godot } {
+pub fn Dial.bind(me: Dial, slider: gdblood.Object, child: gdblood.Object) needs { gdblood.Godot } {
     me.set_slider(gdblood.Range.from_id(slider.id))
     me.set_child(gdblood.Node.from_id(child.id))
 }
 
 /// @method
-pub fn Dial.set_level(me: gdblood.Instance<Dial>, level: f64) needs { gdblood.Godot } {
+pub fn Dial.set_level(me: Dial, level: f64) needs { gdblood.Godot } {
     me.slider().set_value(level)
 }
 
 /// @method
-pub fn Dial.on_level(me: gdblood.Instance<Dial>, level: f64) needs { gdblood.Godot } {
+pub fn Dial.on_level(me: Dial, level: f64) needs { gdblood.Godot } {
     me.edit() { mut s => s.level = level; s.note("level $level") }
 }
 
 /// @method
-pub fn Dial.grow(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.grow(me: Dial) needs { gdblood.Godot } {
     me.node().set_size(gdblood.Vector2.new(300.0, 200.0))
 }
 
 /// @method
-pub fn Dial.measure(me: gdblood.Instance<Dial>) -> gdblood.Vector2 needs { gdblood.Godot } {
+pub fn Dial.measure(me: Dial) -> gdblood.Vector2 needs { gdblood.Godot } {
     me.node().get_combined_minimum_size()
 }
 
 /// @method
-pub fn Dial.measure_again(me: gdblood.Instance<Dial>) -> gdblood.Vector2 needs { gdblood.Godot } {
+pub fn Dial.measure_again(me: Dial) -> gdblood.Vector2 needs { gdblood.Godot } {
     me.node().update_minimum_size()
     me.node().get_combined_minimum_size()
 }
 
 /// @method
-pub fn Dial.conceal(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.conceal(me: Dial) needs { gdblood.Godot } {
     me.node().as_canvas_item().hide()
 }
 
 /// @method
-pub fn Dial.rename(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.rename(me: Dial) needs { gdblood.Godot } {
     me.node().as_node().set_name("Renamed")
 }
 
 /// @method
-pub fn Dial.redraw(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.redraw(me: Dial) needs { gdblood.Godot } {
     me.node().as_canvas_item().queue_redraw()
 }
 
 /// @method
-pub fn Dial.poke_child(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.poke_child(me: Dial) needs { gdblood.Godot } {
     me.child().as_object().notification(NOTIFICATION_POKED)
 }
 
 /// @method
-pub fn Dial.poke_child_inside_edit(me: gdblood.Instance<Dial>) needs { gdblood.Godot } {
+pub fn Dial.poke_child_inside_edit(me: Dial) needs { gdblood.Godot } {
     me.edit() { mut s =>
         s.child.as_object().notification(NOTIFICATION_POKED)
         s.note("edit_finished")
@@ -95,18 +95,18 @@ pub fn Dial.poke_child_inside_edit(me: gdblood.Instance<Dial>) needs { gdblood.G
 }
 
 /// @method
-pub fn Dial.on_event(me: gdblood.Instance<Dial>, what: str) needs { gdblood.Godot } {
+pub fn Dial.on_event(me: Dial, what: str) needs { gdblood.Godot } {
     me.edit() { mut s => s.note(what) }
 }
 
 /// @method
-pub fn Dial.take_seen(me: gdblood.Instance<Dial>) -> Vec<str> needs { gdblood.Godot } {
+pub fn Dial.take_seen(me: Dial) -> Vec<str> needs { gdblood.Godot } {
     me.edit() { mut s => std.mem.take(mut s.seen) }
 }
 
-pub fn Dial.note(mut s: Dial, what: str) { s.seen.push(what.clone()) }
+pub fn Dial.State.note(mut s: Dial.State, what: str) { s.seen.push(what.clone()) }
 
-pub fn Dial._notification(me: gdblood.Instance<Dial>, what: i64) needs { gdblood.Godot } {
+pub fn Dial._notification(me: Dial, what: i64) needs { gdblood.Godot } {
     let node = me.edit() { mut s => s.note("notification $what"); s.node }
     if what == NOTIFICATION_POKED {
         node.as_object().notification(NOTIFICATION_PASSED_ON)
@@ -115,21 +115,21 @@ pub fn Dial._notification(me: gdblood.Instance<Dial>, what: i64) needs { gdblood
 
 /// A button whose own `_toggled` runs while it sets itself pressed.
 @derive(gdblood.Class)
-pub struct Knob {
+pub struct Knob.State {
     pub node: gdblood.Button
     pub toggles: i64 = 0
 }
 
-pub fn Knob._toggled(me: gdblood.Instance<Knob>, on: bool) needs { gdblood.Godot } {
+pub fn Knob._toggled(me: Knob, on: bool) needs { gdblood.Godot } {
     if on { me.add_toggles(1) }
 }
 
 /// @method
-pub fn Knob.switch_on(me: gdblood.Instance<Knob>) needs { gdblood.Godot } {
+pub fn Knob.switch_on(me: Knob) needs { gdblood.Godot } {
     me.node().as_base_button().set_pressed(true)
 }
 
 /// @method
-pub fn Knob.get_toggles(me: gdblood.Instance<Knob>) -> i64 needs { gdblood.Godot } {
+pub fn Knob.get_toggles(me: Knob) -> i64 needs { gdblood.Godot } {
     me.toggles()
 }

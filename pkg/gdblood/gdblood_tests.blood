@@ -57,7 +57,7 @@ priv struct DoorOpened {
 }
 
 @derive(Class)
-priv struct TestDoor {
+priv struct TestDoor.State {
     pub node: Node2D
     @Class(export, range: "0,10,0.5") pub width: f64 = 2.0
     pub times_opened: i64 = 0
@@ -68,22 +68,22 @@ priv struct TestDoor {
 
 @derive(StateCode)
 priv struct TestDoor.GdbloodStateCode {
-    @StateCode(class: true, exported: "width,material,label") pub whole: TestDoor
+    @StateCode(class: true, exported: "width,material,label") pub whole: TestDoor.State
 }
 
-impl ClassState for TestDoor {
-    fn save(state: TestDoor, mut out: Vec<DictionaryEntry>) { TestDoor.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: TestDoor, mut saved: SavedFields, mut objects: SavedObjects) { TestDoor.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: TestDoor, mut out: Vec<u64>) { TestDoor.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for TestDoor.State {
+    fn save(state: TestDoor.State, mut out: Vec<DictionaryEntry>) { TestDoor.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestDoor.State, mut saved: SavedFields, mut objects: SavedObjects) { TestDoor.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestDoor.State, mut out: Vec<u64>) { TestDoor.GdbloodStateCode.resources(state, mut out) }
 }
 
 test "a derived class knows its names, defaults and exported fields" {
-    assert Class.class_name<TestDoor>() == "TestDoor"
-    assert Class.base_name<TestDoor>() == "Node2D"
-    let door: TestDoor = Class.create<TestDoor>(Object.none())
+    assert Class.class_name<TestDoor.State>() == "TestDoor"
+    assert Class.base_name<TestDoor.State>() == "Node2D"
+    let door: TestDoor.State = Class.create<TestDoor.State>(Object.none())
     assert door.width == 2.0 && door.times_opened == 0 && door.visitors.len() == 0
     let properties: Vec<Property> = []
-    Class.properties<TestDoor>(mut properties)
+    Class.properties<TestDoor.State>(mut properties)
     assert properties.len() == 3
     assert properties[0].name == "width" && properties[0].hint.text == "0,10,0.5"
     assert properties[1].name == "material" && properties[1].hint.kind == PROPERTY_HINT_ENUM
@@ -110,7 +110,7 @@ impl StatePart for Shelf {
 }
 
 @derive(Class)
-priv struct TestShop {
+priv struct TestShop.State {
     pub node: Node
     pub owner: Node = Node.none()
     pub shelves: Map<str, Shelf> = Map.new()
@@ -119,20 +119,20 @@ priv struct TestShop {
 
 @derive(StateCode)
 priv struct TestShop.GdbloodStateCode {
-    @StateCode(class: true, exported: "") pub whole: TestShop
+    @StateCode(class: true, exported: "") pub whole: TestShop.State
     pub part0: Shelf
 }
 
-impl ClassState for TestShop {
-    fn save(state: TestShop, mut out: Vec<DictionaryEntry>) { TestShop.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: TestShop, mut saved: SavedFields, mut objects: SavedObjects) { TestShop.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: TestShop, mut out: Vec<u64>) { TestShop.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for TestShop.State {
+    fn save(state: TestShop.State, mut out: Vec<DictionaryEntry>) { TestShop.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestShop.State, mut saved: SavedFields, mut objects: SavedObjects) { TestShop.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestShop.State, mut out: Vec<u64>) { TestShop.GdbloodStateCode.resources(state, mut out) }
 }
 
 test "a derived class lists the resources in its state, but no nodes" {
     // Godot sets the highest bit in the id of a RefCounted object.
     let resource: u64 = 1 << 63
-    let shop: TestShop = Class.create<TestShop>(Object.none())
+    let shop: TestShop.State = Class.create<TestShop.State>(Object.none())
     shop.node = Node.from_id(resource + 9)
     shop.owner = Node.from_id(5)
     shop.shelves.insert("a", Shelf {
@@ -142,9 +142,9 @@ test "a derived class lists the resources in its state, but no nodes" {
     shop.shelves.insert("b", Shelf {})
     shop.anything = .Array([.Int(1), .Object(Object.from_id(resource + 4)), .Object(Object.from_id(6))])
     let ids: Vec<u64> = []
-    Class.resources<TestShop>(shop, mut ids)
+    Class.resources<TestShop.State>(shop, mut ids)
     assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
-    assert Class.holds_resources<TestShop>() && !Class.holds_resources<TestDoor>()
+    assert Class.holds_resources<TestShop.State>() && !Class.holds_resources<TestDoor.State>()
 }
 
 priv struct Pool<T> {
@@ -159,7 +159,7 @@ priv struct Kit {
 }
 
 @derive(Class)
-priv struct TestStore {
+priv struct TestStore.State {
     pub node: Node
     pub styles: Pool<StyleBox> = Pool.new()
     pub racks: Pool<Pool<StyleBox>> = Pool.new()
@@ -168,54 +168,54 @@ priv struct TestStore {
 }
 
 @derive(StateCode)
-priv struct TestStore.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestStore }
+priv struct TestStore.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestStore.State }
 
-impl ClassState for TestStore {
-    fn save(state: TestStore, mut out: Vec<DictionaryEntry>) { TestStore.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: TestStore, mut saved: SavedFields, mut objects: SavedObjects) { TestStore.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: TestStore, mut out: Vec<u64>) { TestStore.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for TestStore.State {
+    fn save(state: TestStore.State, mut out: Vec<DictionaryEntry>) { TestStore.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestStore.State, mut saved: SavedFields, mut objects: SavedObjects) { TestStore.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestStore.State, mut out: Vec<u64>) { TestStore.GdbloodStateCode.resources(state, mut out) }
 }
 
 @derive(Class)
-priv struct TestRegister {
+priv struct TestRegister.State {
     pub node: Node
     pub names: Pool<Pool<str>> = Pool.new()
 }
 
 @derive(StateCode)
-priv struct TestRegister.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestRegister }
+priv struct TestRegister.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestRegister.State }
 
-impl ClassState for TestRegister {
-    fn save(state: TestRegister, mut out: Vec<DictionaryEntry>) { TestRegister.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: TestRegister, mut saved: SavedFields, mut objects: SavedObjects) { TestRegister.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: TestRegister, mut out: Vec<u64>) { TestRegister.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for TestRegister.State {
+    fn save(state: TestRegister.State, mut out: Vec<DictionaryEntry>) { TestRegister.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestRegister.State, mut saved: SavedFields, mut objects: SavedObjects) { TestRegister.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestRegister.State, mut out: Vec<u64>) { TestRegister.GdbloodStateCode.resources(state, mut out) }
 }
 
 test "a derived class lists the resources in generic types, also in one inside another" {
     let resource: u64 = 1 << 63
-    let store: TestStore = Class.create<TestStore>(Object.none())
+    let store: TestStore.State = Class.create<TestStore.State>(Object.none())
     store.styles = Pool { first: .Some(StyleBox.from_id(resource + 1)), spares: [StyleBox.from_id(resource + 2)] }
     store.racks.spares.push(Pool { spares: [StyleBox.from_id(resource + 3)] })
     store.kit = .Some(Kit { icon: .Some(Texture2D.from_id(resource + 4)) })
     let ids: Vec<u64> = []
-    Class.resources<TestStore>(store, mut ids)
+    Class.resources<TestStore.State>(store, mut ids)
     assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
-    assert !Class.holds_resources<TestRegister>()
+    assert !Class.holds_resources<TestRegister.State>()
 }
 
 @derive(Class)
-priv struct TestArchive {
+priv struct TestArchive.State {
     pub node: Node
     pub seasons: Pool<Frozen<i64>> = Pool.new()
 }
 
 @derive(StateCode)
-priv struct TestArchive.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestArchive }
+priv struct TestArchive.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestArchive.State }
 
-impl ClassState for TestArchive {
-    fn save(state: TestArchive, mut out: Vec<DictionaryEntry>) { TestArchive.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: TestArchive, mut saved: SavedFields, mut objects: SavedObjects) { TestArchive.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: TestArchive, mut out: Vec<u64>) { TestArchive.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for TestArchive.State {
+    fn save(state: TestArchive.State, mut out: Vec<DictionaryEntry>) { TestArchive.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestArchive.State, mut saved: SavedFields, mut objects: SavedObjects) { TestArchive.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestArchive.State, mut out: Vec<u64>) { TestArchive.GdbloodStateCode.resources(state, mut out) }
 }
 
 @derive(JobValues)
@@ -225,30 +225,30 @@ priv struct TestSorting {
 }
 
 test "frozen values are found in generic types, and a job can have such types" {
-    let archive: TestArchive = Class.create<TestArchive>(Object.none())
+    let archive: TestArchive.State = Class.create<TestArchive.State>(Object.none())
     archive.seasons.spares.push(freeze_again([7]))
     let ids: Vec<u64> = []
-    Class.resources<TestArchive>(archive, mut ids)
+    Class.resources<TestArchive.State>(archive, mut ids)
     assert ids.len() == 1
     let is_dropped = false
-    Class.drop_frozen<TestArchive>(mut is_dropped, ids[0])
+    Class.drop_frozen<TestArchive.State>(mut is_dropped, ids[0])
     assert is_dropped
     refuse_objects_in<TestSorting>()
 }
 
 test "the next build takes the saved values of generic types" {
-    let old: TestStore = Class.create<TestStore>(Object.none())
+    let old: TestStore.State = Class.create<TestStore.State>(Object.none())
     old.styles.spares.push(StyleBox.from_id(8))
     old.racks.spares.push(Pool { first: .Some(StyleBox.from_id(9)) })
     old.kit = .Some(Kit { icon: .Some(Texture2D.from_id(10)) })
     old.names.first = .Some("Ada")
     let entries: Vec<DictionaryEntry> = []
-    Class.save<TestStore>(old, mut entries)
+    Class.save<TestStore.State>(old, mut entries)
 
-    let new: TestStore = Class.create<TestStore>(Object.none())
+    let new: TestStore.State = Class.create<TestStore.State>(Object.none())
     let fields = SavedFields { type_name: "Store", entries }
     let objects = SavedObjects {}
-    Class.load<TestStore>(mut new, mut fields, mut objects)
+    Class.load<TestStore.State>(mut new, mut fields, mut objects)
     assert new.styles.spares.len() == 1 && new.styles.spares[0].id == 8
     assert new.racks.spares.len() == 1 && new.racks.spares[0].first is .Some(style) && style.id == 9
     assert new.kit is .Some(kit) && kit.icon is .Some(icon) && icon.id == 10
@@ -256,19 +256,19 @@ test "the next build takes the saved values of generic types" {
     assert fields.notes.is_empty()
 }
 
-priv fn set_door(mut door: TestDoor, index: u64, move value: Variant) -> bool {
-    Class.set_property<TestDoor>(mut door, index, move value) { _object, _class_name, _kind => 0 }
+priv fn set_door(mut door: TestDoor.State, index: u64, move value: Variant) -> bool {
+    Class.set_property<TestDoor.State>(mut door, index, move value) { _object, _class_name, _kind => 0 }
 }
 
 test "a derived class reads and writes exported fields by number and refuses the wrong type" {
-    let door: TestDoor = Class.create<TestDoor>(Object.none())
+    let door: TestDoor.State = Class.create<TestDoor.State>(Object.none())
     assert set_door(mut door, 0, .Float(4.5)) && door.width == 4.5
     assert set_door(mut door, 2, .String("gate")) && door.label == "gate"
     assert !set_door(mut door, 0, .String("wide")) && door.width == 4.5
     assert !set_door(mut door, 1, .Int(5000000000)) && door.material == 1
     assert !set_door(mut door, 3, .Nil)
-    assert Class.get_property<TestDoor>(door, 0) is .Float(value) && value == 4.5
-    assert Class.get_property<TestDoor>(door, 9) is .Nil
+    assert Class.get_property<TestDoor.State>(door, 0) is .Float(value) && value == 4.5
+    assert Class.get_property<TestDoor.State>(door, 9) is .Nil
 }
 
 test "a derived signal takes its name and arguments from the struct" {
@@ -294,7 +294,7 @@ priv enum NewLatch {
 }
 
 @derive(Class)
-priv struct OldGate {
+priv struct OldGate.State {
     pub node: Node2D
     @Class(export) pub width: f64 = 2.0
     @Class(export) pub height: f64 = 1.0
@@ -310,18 +310,18 @@ priv struct OldGate {
 
 @derive(StateCode)
 priv struct OldGate.GdbloodStateCode {
-    @StateCode(class: true, exported: "width,height") pub whole: OldGate
+    @StateCode(class: true, exported: "width,height") pub whole: OldGate.State
     pub part0: Shelf
 }
 
-impl ClassState for OldGate {
-    fn save(state: OldGate, mut out: Vec<DictionaryEntry>) { OldGate.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: OldGate, mut saved: SavedFields, mut objects: SavedObjects) { OldGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: OldGate, mut out: Vec<u64>) { OldGate.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for OldGate.State {
+    fn save(state: OldGate.State, mut out: Vec<DictionaryEntry>) { OldGate.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: OldGate.State, mut saved: SavedFields, mut objects: SavedObjects) { OldGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: OldGate.State, mut out: Vec<u64>) { OldGate.GdbloodStateCode.resources(state, mut out) }
 }
 
 @derive(Class)
-priv struct NewGate {
+priv struct NewGate.State {
     pub node: Node2D
     pub added: str = "new"
     pub guards: Vec<(str, u64)> = []
@@ -337,17 +337,17 @@ priv struct NewGate {
 
 @derive(StateCode)
 priv struct NewGate.GdbloodStateCode {
-    @StateCode(class: true, exported: "width") pub whole: NewGate
+    @StateCode(class: true, exported: "width") pub whole: NewGate.State
 }
 
-impl ClassState for NewGate {
-    fn save(state: NewGate, mut out: Vec<DictionaryEntry>) { NewGate.GdbloodStateCode.save(state, mut out, 1) }
-    fn load(mut state: NewGate, mut saved: SavedFields, mut objects: SavedObjects) { NewGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
-    fn resources(state: NewGate, mut out: Vec<u64>) { NewGate.GdbloodStateCode.resources(state, mut out) }
+impl ClassState for NewGate.State {
+    fn save(state: NewGate.State, mut out: Vec<DictionaryEntry>) { NewGate.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: NewGate.State, mut saved: SavedFields, mut objects: SavedObjects) { NewGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: NewGate.State, mut out: Vec<u64>) { NewGate.GdbloodStateCode.resources(state, mut out) }
 }
 
 test "the next build takes the saved fields it still has a place for and notes the others" {
-    let old: OldGate = Class.create<OldGate>(Object.none())
+    let old: OldGate.State = Class.create<OldGate.State>(Object.none())
     old.width = 9.0
     old.height = 4.0
     old.times_opened = 5
@@ -359,12 +359,12 @@ test "the next build takes the saved fields it still has a place for and notes t
     old.name = "north"
     old.tag = "x"
     let entries: Vec<DictionaryEntry> = []
-    Class.save<OldGate>(old, mut entries)
+    Class.save<OldGate.State>(old, mut entries)
 
-    let new: NewGate = Class.create<NewGate>(Object.none())
+    let new: NewGate.State = Class.create<NewGate.State>(Object.none())
     let fields = SavedFields { type_name: "Gate", entries }
     let objects = SavedObjects {}
-    Class.load<NewGate>(mut new, mut fields, mut objects)
+    Class.load<NewGate.State>(mut new, mut fields, mut objects)
     assert new.added == "new" && new.times_opened == 5 && new.height == 4.0
     // Godot restores what was exported before too, and gives the new default to what nobody set.
     assert new.width == 3.0
