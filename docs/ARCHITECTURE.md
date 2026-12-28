@@ -393,16 +393,22 @@ exported or not. It uses the code that saves an object's state for a reload: C a
   difference while the object's box is still open, which only counts and adds to a list. At the end of a call, if no other call of the same
   object is running, nobody edits it and it is ready, C calls `changed` like any member. A class without `changed` pays for one
   look at a byte.
-- **After each frame C goes through the list** of objects that were changed by others, on other threads or before they were ready. An
-  object is in it once, so one that does not change costs nothing, however many there are.
-- **What `changed` changes in other objects is shown in the same frame**, from the list and never inside that `changed`, so a chain of
-  thousands needs no stack. Only a node that `changed` adds is shown at once. Each entry of the list knows the one whose `changed`
-  caused it. An object that is among its own causes eight times is in a circle. A total that every object of a long chain
-  changes is not, though it is shown often: after a hundred times it waits for the next frame.
-- **What other threads change is counted apart** and waits for the next frame, so that a busy thread cannot hold one up. It is no
-  reason for `changed` to run again at once either, and is not mistaken for a `changed` that changes its own object.
-- **No change is given up.** A circle, or a `changed` that ran eight times in a row, goes on after the next frame. So one that does settle
-  shows its last state, and one that never does cannot stop the game. The error comes once, until it settles.
+- **The outermost call goes through the list before it returns to Godot.** The list has the objects that were changed by others and
+  not by a call of their own. An object is in it once, so one that does not change costs nothing, however many there are. No frame
+  shows one object before a call and its neighbour after it.
+- **Another object is shown from the list and never inside a `changed`**, so a chain of thousands needs no stack. Only a node
+  that `changed` adds is shown at once. Each entry of the list knows the one whose `changed` caused it. An object that is among
+  its own causes eight times is in a circle. A total that every object of a long chain changes is not, though it is shown
+  often: after a hundred times it is left over.
+- **What is left over is shown once a frame, before Godot draws**: what a circle or an endless `changed` still has to show, what other
+  threads changed, and what changed outside of any call. C puts one call in Godot's queue of deferred calls, which Godot empties
+  last before it draws. `frame_pre_draw` is too late, since controls redraw from that queue too, and the callback after each
+  frame comes when it has been drawn. The call goes to an object of gdblood's own by its id, so one that is still in the queue
+  when the library is reloaded does nothing.
+- **What other threads change is counted apart**, so that a busy one cannot hold up a call or a frame. It is no reason for `changed` to
+  run again at once either, and is not mistaken for a `changed` that changes its own object.
+- **No change is given up.** A `changed` that does settle shows its last state, and one that never does cannot stop the game. The
+  error comes once, until it settles.
 - **`was` is stored after `changed` returns.** Stored before, it would be a state that a trap kept off the screen.
 - **Not while an outer call runs.** Showing after each change would show states that a handler is not done with, and
   would call the engine at places where the author does not expect it.
