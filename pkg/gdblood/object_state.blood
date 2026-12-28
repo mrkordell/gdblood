@@ -524,31 +524,36 @@ priv const LONGEST_WAIT_IN_RELOAD_NS: u64 = 1000000000
 priv const STATE_IS_READ: u8 = 2
 
 /// Drops the state. A `read` or `edit` that is still running has its own. When the editor reloads the
-/// extension, the state is saved for the next build first.
+/// extension, the state is saved for the next build first. For a tool it is only saved.
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
-    let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
-    if moving == STATE_IS_READ {
-        read_state<T, ()>(me) { state => save_state<T>(state) }
-        return
-    }
     let key = Class.box_key<T>()
+    let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
     let saves = moving != 0
+    let is_read = moving == STATE_IS_READ
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else { return }
         let editor = opened.editor()
-        if saves && editor != 0 && editor & (CHANGES_FIELD - 1) != std.perf.thread_id() && !opened.is_left_by_trap() && !wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) {
+        let is_own = editor & (CHANGES_FIELD - 1) == std.perf.thread_id()
+        if is_read && (is_own || !opened.has_state()) {
+            close_and_wait<T>(me, key, move opened, mut wait, Class.class_name<T>())
+            continue
+        }
+        if saves && !is_read && editor != 0 && !is_own && !opened.is_left_by_trap() && !wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) {
             opened.close()
             wait.pause(Class.class_name<T>())
             continue
         }
-        let cell = std.mem.replace(mut opened.block.cells[opened.index], blank_cell<T>())
+        let cell = if is_read {
+            StateCell { state: opened.share_state(), guard: .None }
+        } else {
+            std.mem.replace(mut opened.block.cells[opened.index], blank_cell<T>())
+        }
         opened.close()
-        if saves {
-            if cell.state is .Some(shared) { Shared.with(shared) { kept => save_state<T>(kept) } }
-            if editor != 0 {
-                reload_note("an `edit` of a `${Class.class_name<T>()}` was still running, and what it changes is lost")
-            }
+        // One place that saves, because each closure is made again for every class.
+        if saves && cell.state is .Some(shared) { Shared.with(shared) { kept => save_state<T>(kept) } }
+        if saves && !is_read && editor != 0 {
+            reload_note("an `edit` of a `${Class.class_name<T>()}` was still running, and what it changes is lost")
         }
         release_cell<T>(move cell)
         return
