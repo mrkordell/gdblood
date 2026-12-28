@@ -231,14 +231,22 @@ export having to name each one.
   makes it again in a new box, and gives the handler the number of that box instead of the recorded one. The input is
   asked for in the same way at `job_start`, and compared. A derive needs a type of its own, so the generated lists have
   a struct `Taped..` around each result, and `Taped.._Input` around each input.
-- **"As in the recording" is decided in one place.** `finish` in the player compares what was played with what
-  `find_events` counted on the tape, and asks `add_reasons` why anything was left out. One reason is enough for status 6.
-  Whatever new way there is to leave something out has to add its reason there.
+- **"As in the recording" is decided in one place.** `GDBLOOD_TAPE_RECORDS` in `call_tape.h` lists every kind of record, with
+  each value in it and what a replay does with that value. `find_events` counts the records of each kind, and the player calls
+  `use` when it has compared one or given it to Blood. `finish` asks `add_reasons` about every record that is left. One
+  reason is enough for status 6. Whatever new way there is to leave something out has to add its reason there.
+- **A new kind of record cannot be forgotten.** The player does not compile until it reads it. `scripts/tape_records_test.py`
+  reads the lists, changes each value on real tapes, and fails if the replay does not notice, or if no tape has the record.
+- **Every later minute checks the state.** It begins with all objects as they were, so the player asks its own objects for
+  their state and compares them by field. `save_struct` marks a struct, because a new field in one is no difference, and
+  a new entry in a dictionary is.
 - **Nothing can go missing unseen.** Each 256 KB block has a checksum, stored in one step with its length. Each beginning
   and end of an outer event and of an edit takes the next stamp, and the head has the last one. So the player notices
   a block that is gone as well as one that changed. Why a tape ended is in its head too, which a full disk cannot prevent.
 - **Stack overflows.** Each thread that runs an event gets a second stack for signals (`gdblood_tape_prepare_stack`). The handler
-  notes the thread in the head and passes the signal on. The player gives that event four times the room, as its build has other frames.
+  notes the thread in the head and passes the signal on. .NET starts after the library is loaded and ends the game on an overflow
+  without asking anyone, so the first event of a thread puts a second handler in front (`watch_again`). The player gives that event
+  four times the room, as its build has other frames. Only if that overflows too, at the end of the tape, is it the same.
 - **Linux only so far:** the mapped file, the signals and their stacks, `pthread_getattr_np`, and the stack limit of the player.
   Windows needs `CreateFileMapping`, a vectored exception handler with `SetThreadStackGuarantee`, and a thread of the
   wanted stack size for the player.

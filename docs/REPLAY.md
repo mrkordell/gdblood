@@ -13,7 +13,20 @@ Trap in event 912, Runner.coin_at of object #26793214, as in the recording:
 Played 910 events and 12626 calls into Godot, all as in the recording.
 ```
 
-To find out why, add `dbg(value)` to your code and replay again. It prints in every event that runs it, with the values of
+Each minute of a tape begins with the state of all your objects. The replay compares them too, so it finds a wrong value
+within a minute, long before your code tells Godot about it:
+
+```console
+The replay parts from the tape between event 912 and the next, where minute 2 of the game begins: `Runner.coins[3].worth`
+of object #26793214 is not as in the recording. An event after 455 changed it in another way
+  now:      5
+  recorded: 4
+```
+
+What changed after the last minute began is only compared where your code tells Godot about it: the tape does not have the
+state at the end of the game.
+
+To find out why a call trapped, add `dbg(value)` to your code and replay again. It prints in every event that runs it, with the values of
 that session. You can also add fields, functions and classes; the tape still fits.
 
 A tape works because Blood code learns everything from Godot: which function is called, with what, and what each
@@ -39,14 +52,18 @@ there and names the field. Of an input above 64 KB the tape has hashes, so it na
 
 | | |
 |---|---|
-| 0 | Everything on the tape was compared and is as in the recording, traps included |
+| 0 | Everything on the tape was compared and is as in the recording, traps and the state at each minute included |
 | 1 | The tape cannot be played, or the game cannot be built |
 | 3 | The replay parts from the tape. It shows the call your code makes now and the one it made then |
 | 4 | An event got past the trap that ended it in the recording. If you fixed that mistake, this is what you want to see. The tape has no answers for what comes after |
 | 5 | The replay itself crashed |
 | 6 | Nothing differed, but not everything could be compared. The last lines say what, and how much |
 
-A trap is the same if its kind and its message are. The line may differ, as you edit the file.
+A trap is the same if its kind, its message and the function are. The line may differ, as you edit the file. gdblood's own messages, such as the
+one about an `edit` inside another, do not name your function. There only the event and the message are compared.
+
+A stack overflow is the same if the replay's stack overflows too, after the same calls. The replay has several times as much
+stack as the game had. So if the function now ends, however deep it goes, you get status 4.
 
 Status 6 has these reasons. With `--json` they are in `not_compared`:
 
@@ -54,6 +71,10 @@ Status 6 has these reasons. With `--json` they are in `not_compared`:
 - The tape ends before the game did, because the disk or the tape was full. The game's log has a warning about that too.
 - The tape has only the last minutes, and a field could not be saved. It started from its default value.
 - A job got an input of a type that a tape cannot hold.
+- A field could not be compared at the beginning of a minute: a tape cannot hold its type, or you renamed or removed it.
+- A trap was in a generic function that the game's build does not name.
+- The stack overflowed in a function that calls into Godot at every level. With more stack it gets to the next call, for which the tape
+  has no answer.
 - The game died while it wrote the last step.
 
 After a change that makes other calls into Godot, status 3 is normal: the tape has no answer to a new question.
@@ -83,7 +104,7 @@ are large. A tape takes at most 160 MB, or up to twice that if Blood code on oth
 computer is full, the game goes on without one. The log says so, and so does the replay.
 
 The file is complete up to the last call when a game crashes or is killed. A replay then ends in the event that the game died in.
-That is also true of a stack overflow, on every thread. The game's log names it, which Godot cannot.
+That is also true of a stack overflow, on every thread, and with the .NET build of Godot. The game's log names it, which Godot cannot.
 
 Each block of the file has a checksum. `replay` refuses a tape that is damaged or has a part missing.
 

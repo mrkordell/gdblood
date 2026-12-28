@@ -94,22 +94,52 @@ void gdblood_tape_name_method(
     gdblood_tape_thread_t *t, const void *method, const uint8_t *class_name, size_t class_len, const uint8_t *name, size_t len);
 void gdblood_tape_note(const uint8_t *utf8, size_t len);
 
-// The records of a tape. Each begins with one of these letters.
-//   E what u8, class u16, member i32, object u64, and for one that is in no other: begin u64
-//   C call u16, what it takes          A what it is answered
-//   J name, function u64, box u64, problem, has_result u8, [bytes]: after the E of an event that is a handler which
-//     is told that this background job ended. The job itself is not on the tape
-//   T end u64: events of other threads up to this one have ended by now
-//   H when u64: the edit of an object begins    G when u64: it is done
-//   R trapped u8, result i64, [text of the trap], and for one that is in no other: end u64
-//   I kind u8, what the job that the next call starts gets: 0 cannot be saved, 1 [bytes],
-//     2 length u32, hash u64, and a [hash u64] for each of its parts
-//   X text: what the trap of the event before it means, where Blood's own words do not say it
-//   O class u16, object u64, its fields    Z the last stamp u64
-// O is how each object was when the segment began, up to Z. The first segment has none.
+// Everything that a tape holds: the records, and below them the numbers in its head. `gdblood replay` only says that all
+// is as in the recording if it used every record of each kind (`use` in call_tape_player.c). What it did with each value
+// is said here, as a mark:
+//   =  compared, or refused if it is not what it has to be: a change of it never goes unnoticed
+//   <  given to Blood, which may do something else with another one, or used to put the events in order
+//   ?  only told to the author
+// scripts/tape_records_test.py reads these lists, changes each value on real tapes, and fails if the replay does not
+// do what the mark says. It also fails if no tape has a record. So a new one cannot be forgotten.
+//
+//   RECORD(letter, KIND, "what the author calls them", "name type mark[ if condition]; ...")
+// Types: b u8, h u16, i i32, u u32, l i64, q u64, T a length and bytes, and * what the numbered call takes or answers.
+//
+// E  an event begins: what happens, to which object. Then the calls that its code makes
+// C  a call, A  what it is answered. An event can come between them
+// J  after the E of the handler that is told that this background job ended. The job itself is not on the tape
+// I  what the job that the next call starts gets: 0 cannot be saved, 1 all of it, 2 hashes, of all and of its parts
+// T  events of other threads up to this one have ended by now
+// H  the edit of an object begins, G  it is done
+// R  the event before it ended
+// X  what its trap means, where Blood's own words do not say it. The function in those is then gdblood's, and not compared
+// O  how an object was when the segment began, up to Z. The first segment has none
 //
 // An object goes by the number that Godot gave it, which no other object ever gets. How gdblood keeps its state is
 // not on the tape, so that this can change.
+#define GDBLOOD_TAPE_RECORDS(RECORD) \
+    RECORD('E', EVENT, "events", "what b =; class h =; member i =; object q =; begin q = if outer") \
+    RECORD('C', CALL, "calls", "call h =; takes * =") \
+    RECORD('A', ANSWER, "answers", "answers * <") \
+    RECORD('J', JOB, "ends of jobs", \
+        "name T =; function q =; box q <; problem T ?; has_result b =; result T < if has_result") \
+    RECORD('I', INPUT, "inputs of jobs", \
+        "kind b =; all T = if kind 1; len u = if kind 2; hash q = if kind 2; hashes T = if kind 2") \
+    RECORD('T', OTHERS_ENDED, "marks of other threads", "end q <") \
+    RECORD('H', EDIT_BEGINS, "beginnings of edits", "when q =") \
+    RECORD('G', EDIT_ENDS, "ends of edits", "when q =") \
+    RECORD('R', RESULT, "results", "trapped b =; result l =; trap T = if trapped; end q = if outer") \
+    RECORD('X', EXPLANATION, "explanations of traps", "text T =") \
+    RECORD('O', OBJECT, "states of objects", "class h =; object q =; fields T =") \
+    RECORD('Z', SNAPSHOT, "beginnings of minutes", "stamp q =")
+
+typedef enum {
+#define GDBLOOD_TAPE_LETTER(letter, kind, name, values) GDBLOOD_TAPE_RECORD_##kind = letter,
+    GDBLOOD_TAPE_RECORDS(GDBLOOD_TAPE_LETTER)
+#undef GDBLOOD_TAPE_LETTER
+} gdblood_tape_record_t;
+
 #define GDBLOOD_TAPE_OUTER 0x80  // Added to E and R of an event that is in no other.
 
 // What happens in an event. The numbers of GDBLOOD_EVENT_* may change.
@@ -144,19 +174,34 @@ void gdblood_tape_drop(gdblood_tape_objects_t *objects, uint64_t object_id);
 #define GDBLOOD_TAPE_MAGIC 0x32706174646f6c62ULL  // "blodtap2"
 #define GDBLOOD_TAPE_NAMES 0xffffffffu  // The segment with the names of classes and functions, which is never given up.
 
+// The numbers in the head of the file, with marks as above. All but `stamp` are written with gdblood_tape_twice, or are
+// still 0.
+//   first_segment  the oldest that is whole
+//   closed         1: the game ended by itself
+//   ended          why the tape ends before the game did, one of GDBLOOD_TAPE_ENDED_*
+//   overflowed     the thread whose stack overflowed, which ended the game
+//   stack_room     how many bytes that thread had left when its outer event began
+//   stamp          the last one. Beginnings and ends of events and of edits have one each, so none can go missing unseen
+#define GDBLOOD_TAPE_HEAD(NUMBER) \
+    NUMBER(first_segment, "=") \
+    NUMBER(closed, "?") \
+    NUMBER(ended, "=") \
+    NUMBER(overflowed, "=") \
+    NUMBER(stack_room, "<") \
+    NUMBER(stamp, "=")
+
 typedef struct {
     uint64_t magic;
     uint32_t version;
     uint32_t reserved;
-    // These are written with gdblood_tape_twice, or are still 0.
-    _Atomic uint64_t first_segment;  // The oldest that is whole.
-    _Atomic uint64_t closed;         // 1: the game ended by itself.
-    _Atomic uint64_t ended;          // Why the tape ends before the game did, one of GDBLOOD_TAPE_ENDED_*.
-    _Atomic uint64_t overflowed;     // The thread whose stack overflowed, which ended the game.
-    _Atomic uint64_t stack_room;     // How many bytes that thread had left when its outer event began.
-    // The last stamp. Beginnings and ends of events and of edits have one each, so none can go missing unseen.
-    _Atomic uint64_t stamp;
+#define GDBLOOD_TAPE_NUMBER(name, mark) _Atomic uint64_t name;
+    GDBLOOD_TAPE_HEAD(GDBLOOD_TAPE_NUMBER)
+#undef GDBLOOD_TAPE_NUMBER
 } gdblood_tape_head_t;  // After GDBLOOD_TAPE_TEXT_BYTES of text for whoever opens the file.
+
+// The first words of the lines of GDBLOOD_TAPE_NAMES, with marks as above. A class or a member that no event of the tape
+// is of can have any name.
+#define GDBLOOD_TAPE_LINES(LINE) LINE(game, "?") LINE(godot, "?") LINE(began, "?") LINE(class, "<") LINE(member, "<")
 
 // With its complement above it, so that a damaged number is noticed.
 static inline uint64_t gdblood_tape_twice(uint32_t value) { return (uint64_t)~value << 32 | value; }

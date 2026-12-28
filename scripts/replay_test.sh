@@ -50,7 +50,13 @@ pub struct Runner {
     pub friend: gdblood.Instance<Runner> = gdblood.Instance.none()
     pub title: str = ""
     pub lap: gdblood.Run = gdblood.Run.none()
+    pub seen: Map<i64, i64> = Map.new()
+    pub kinds: Set<i64> = Set.new()
+    pub mood: Mood = .Calm
+    pub notes: Vec<gdblood.DictionaryEntry> = []
 }
+
+pub enum Mood { Calm, Lucky { with: i64 } }
 
 /// @override
 pub fn Runner._ready(me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
@@ -68,6 +74,12 @@ pub fn Runner._process(me: gdblood.Instance<Runner>, delta: f64) needs { gdblood
     me.edit() { mut s =>
         s.coins.push(Coin { worth, place: at })
         s.total += worth
+        s.seen.insert(s.total % 20, worth)
+        let _ = s.seen.remove(worth)
+        s.kinds.insert(s.total % 7)
+        let _ = s.kinds.remove(worth)
+        s.mood = if worth > 3 { .Lucky { with: worth } } else { .Calm }
+        s.notes = [gdblood.DictionaryEntry { key: .String("worth"), value: .Int(worth) }]
     }
     let friend = me.friend()
     if friend.is_alive() { friend.add_total(1) }
@@ -122,6 +134,21 @@ pub fn Runner.stumbled(me: gdblood.Instance<Runner>, result: gdblood.JobResult<i
     if result is .Failed { me.node().set_z_index(1) }
 }
 
+priv fn first_after<T: std.Clone>(items: Vec<T>, index: u64) -> T { items[index].clone() }
+
+/// @method
+pub fn Runner.lose_generic(_me: gdblood.Instance<Runner>) -> i64 needs { gdblood.Godot } {
+    let words: Vec<str> = ["one", "two"]
+    let word = first_after(words, 1)
+    let numbers: Vec<i64> = [1, 2]
+    first_after(numbers, word.len() + 2)
+}
+
+priv fn second_after(items: Vec<i64>, index: u64) -> i64 { items[index] }
+
+/// @method
+pub fn Runner.lose_small(_me: gdblood.Instance<Runner>) -> i64 needs { gdblood.Godot } { second_after([1, 2], 5) }
+
 pub struct Order { pub name: str, pub sizes: Vec<i64> }
 pub struct Branch { pub children: Vec<Branch> = [] }
 
@@ -150,7 +177,21 @@ pub fn Runner.fall(me: gdblood.Instance<Runner>, depth: i64) -> i64 needs { gdbl
     fall_on(depth)
 }
 
+/// @method
+pub fn Runner.fall_loudly(me: gdblood.Instance<Runner>, depth: i64) -> i64 needs { gdblood.Godot } {
+    me.node().set_z_index(depth % 100)
+    if depth == 0 { 0 } else { Runner.fall_loudly(me, depth - 1) + depth }
+}
+
 priv fn fall_on(depth: i64) -> i64 { if depth == 0 { 0 } else { fall_on(depth - 1) + fall_on(depth / 1000) } }
+
+/// @method
+pub fn Runner.edit_twice(me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.total += 1
+        me.set_total(2)
+    }
+}
 
 /// @method
 pub fn Runner.lap_progress(me: gdblood.Instance<Runner>) -> f64 needs { gdblood.Godot } { me.lap().progress() }
@@ -195,9 +236,15 @@ func _process(_delta: float) -> void:
 	if frame == 30 and OS.has_environment("THREAD_FALLS"):
 		threads.append(Thread.new())
 		threads[0].start(func() -> void: first.fall(100000000))
+	if frame == 30 and OS.has_environment("FALLS_LOUDLY"): $First.fall_loudly(100000000)
+	if frame == 30 and OS.has_environment("WITH_THREAD_BUG"):
+		threads.append(Thread.new())
+		threads[0].start(func() -> void: first.coin_at(1000))
 	if frame == 35:
 		for thread in threads: thread.wait_to_finish()
 	if frame == 70 and OS.has_environment("WITH_BUG"): $First.coin_at(1000)
+	if frame == 72 and OS.has_environment("WITH_EDIT_TWICE"): $First.edit_twice()
+	if frame == 73 and OS.has_environment("LOSES"): $First.call(OS.get_environment("LOSES"))
 	if frame == 75 and OS.has_environment("KILLED_IN_BLOOD"): $First.die()
 	if frame == 80 and OS.has_environment("KILLED"): OS.kill(OS.get_process_id())
 GDSCRIPT
@@ -263,7 +310,7 @@ said="coin_run/runner.blood:$(grep -n 'dbg(worth)' coin_run/runner.blood | cut -
 replay 0 "$said"
 shown="$(grep -c "$said" "$work/log")"
 replay 6 "before it, as asked" --until 20
-grep -q "calls of the tape were not played" "$work/log" || fail "it does not say what \`--until\` left out"
+grep -q "A part of the tape was not played: events: [0-9]*, calls: " "$work/log" || fail "it does not say what \`--until\` left out"
 replay 0 "Runner._process of object" --events --function Runner._process --from 200
 [[ "$(grep -c "$said" "$work/log")" -lt "$shown" ]] || fail "--from did not shorten what \`dbg\` says"
 replay 0 '"trap":' --json --from 200
@@ -274,6 +321,9 @@ sed -i 's/delta \* 40.0/delta * 41.0/' coin_run/runner.blood
 replay 3 "a call has other values"
 printf '%s\n' "$runner" | sed 's/s.coins\[index.to_u64()\].worth/0/' > coin_run/runner.blood
 replay 4 "the trap that ended it in the recording did not come"
+printf '%s\n' "$runner" | sed 's/^    me.read() { s => s.coins\[index.*/    coin_of(me.coins_copy(), index)/' > coin_run/runner.blood
+printf '\npriv fn coin_of(coins: Vec<Coin>, index: i64) -> i64 { coins[index.to_u64()].worth }\n' >> coin_run/runner.blood
+replay 3 "it traps in another function than in the recording"
 printf '%s\n' "$runner" | sed 's/add_slowly/add_fast/' > coin_run/runner.blood
 replay 0 "out of bounds"
 printf '%s\n' "$runner" | sed 's/coin_at/coin_number/' > coin_run/runner.blood
@@ -285,6 +335,31 @@ echo "The last minutes are enough"
 record WITH_BUG=1 GDBLOOD_RECORD_SEGMENT_EVENTS=30
 replay 0 "$trap_line"
 grep -q "last minutes of the session" "$work/log" || fail "the tape was not cut"
+
+echo "A state that differs shows where the next minute begins, before a call does"
+record GDBLOOD_RECORD_SEGMENT_EVENTS=60
+replay 0 "all as in the recording"
+grep -q "whole session" "$work/log" || fail "the tape was cut"
+# state FROM TO FIELD: with FROM changed to TO, FIELD differs where the second minute begins
+state() {
+  printf '%s\n' "$runner" | sed "s/$1/$2/" > coin_run/runner.blood
+  replay 3 "where minute 2 of the game begins: \`$3\` of object #"
+}
+state 's.total += worth' 's.total += worth + worth' Runner.total
+state 'place: at }' 'place: gdblood.Vector2 { x: 1.0, y: 0.0 } }' 'Runner.coins[0].place'
+state 'if worth > 3 { .Lucky' 'if worth > 9 { .Lucky' Runner.mood
+state 'key: .String("worth"), value: .Int(worth) }' 'key: .String("worth"), value: .Int(worth) }, gdblood.DictionaryEntry { key: .String("more"), value: .Nil }' Runner.notes
+state 'me.set_title("\${me.node().get_name()}")' 'me.set_title("\${me.node().get_name()}!")' Runner.title
+gdblood/gdblood replay "$tape" --json >"$work/log" 2>&1 || true
+tail -n 1 "$work/log" | python3 -c 'import json, sys
+end = json.loads(sys.stdin.read())
+sys.exit((end["minute"], end["field"]) != (2, "Runner.title"))' || fail "the result as JSON does not name the minute and the field"
+# New fields of an object, of a struct and of a variant are not on the tape.
+printf '%s\n' "$runner" | sed 's/^pub struct Coin { /&pub age: i64 = 3, /; s/^    pub total: i64 = 0/    pub best: i64 = 7\n&/' > coin_run/runner.blood
+replay 0 "all as in the recording"
+printf '%s\n' "$runner" | sed 's/title: str/headline: str/; s/set_title/set_headline/' > coin_run/runner.blood
+replay 6 "1 field could not be compared at the beginning of a minute, because a tape cannot hold its type or this build does not have it: \`Runner.title\`"
+printf '%s\n' "$runner" > coin_run/runner.blood
 
 echo "What a cut tape cannot restore is named where the replay parts from it"
 printf '%s\n' "$runner" | sed 's/^    pub total: i64 = 0/&\n    pub tree: Branch = Branch {}/' |
@@ -324,6 +399,29 @@ for falls in FALLS THREAD_FALLS; do
 done
 printf '%s\n' "$runner" | sed 's/fall_on(depth \/ 1000)/0/; s/fall_on(depth - 1)/0/' > coin_run/runner.blood
 replay 4 "the stack overflow that ended the game did not come"
+# It ends now, and far down it calls into Godot. That is not the same mistake, however much of the stack it needs.
+printf '%s\n' "$runner" | sed 's/^    fall_on(depth)/    fall_and_tell(me, 60000)/' > coin_run/runner.blood
+printf '\npriv fn fall_and_tell(me: gdblood.Instance<Runner>, depth: i64) -> i64 needs { gdblood.Godot } {\n    if depth == 0 { me.node().get_index(); 0 } else { fall_and_tell(me, depth - 1) + depth }\n}\n' >> coin_run/runner.blood
+replay 4 "it makes another call into Godot"
+printf '%s\n' "$runner" > coin_run/runner.blood
+record FALLS_LOUDLY=1 2>/dev/null
+replay 6 "A replay has more stack, so it cannot tell whether that still happens"
+printf '%s\n' "$runner" | sed 's/^    if depth == 0 { 0 } else { Runner.fall_loudly/    if depth == 99999900 { 0 } else { Runner.fall_loudly/' > coin_run/runner.blood
+replay 3 "it makes another call"
+printf '%s\n' "$runner" > coin_run/runner.blood
+
+echo "A trap in a small function, which an optimized build has inside of another"
+record LOSES=lose_small
+replay 0 "coin_run.second_after at"
+record LOSES=lose_generic
+replay 0 "coin_run.first_after at"
+
+echo "A trap on another thread"
+record WITH_THREAD_BUG=1
+replay 0 "$trap_line"
+grep -q "Trap in event .*, Runner.coin_at of object" "$work/log" || fail "the trap on the thread is not there"
+printf '%s\n' "$runner" | sed 's/s.coins\[index.to_u64()\].worth/0/' > coin_run/runner.blood
+replay 4 "the trap that ended it in the recording did not come"
 printf '%s\n' "$runner" > coin_run/runner.blood
 
 echo "Edits from several threads keep their order"
@@ -357,6 +455,22 @@ replay 3 "the job \`coin_run.pack\` gets another input, which differs in \`sizes
 printf '%s\n' "$runner" > coin_run/runner.blood
 record WITH_BRANCHES=1
 replay 6 "1 background job got an input of a type that a tape cannot hold, which may differ: \`coin_run.count_branches\`"
+
+echo "Every value on a tape is compared or used"
+kept=()
+keep() {
+  record "$@" 2>/dev/null
+  replay 0 "Played"
+  kept+=("$work/kept${#kept[@]}")
+  mv "$tape" "${kept[-1]}"
+}
+keep GDBLOOD_RECORD_SEGMENT_EVENTS=60 WITH_BUG=1 WITH_EDIT_TWICE=1
+keep GDBLOOD_RECORD_SEGMENT_EVENTS=60 WITH_JOBS=1 WITH_ORDERS=1
+keep WITH_THREADS=1
+record FALLS=1 2>/dev/null
+replay 0 "the stack overflows, as in the recording"
+python3 "$ROOT/scripts/tape_records_test.py" .gdblood/replay/libcoin_run.so "${kept[@]}" "$tape" >"$work/log" 2>&1 ||
+  fail "a change of a tape goes unnoticed"
 
 echo "No tape when the author wants none"
 GDBLOOD_RECORD=0 timeout 120 "$godot" --headless --path godot --quit-after 10 >"$work/log" 2>&1 </dev/null

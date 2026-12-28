@@ -64,6 +64,7 @@ static struct {
     uint32_t piece_count;
     uint32_t segment_pieces;
     gdblood_tape_objects_t objects;
+    uint8_t watches, watches_again;  // For a stack overflow.
     // Only on the main thread.
     int64_t segment_began_ns;
     int64_t snapshot_ns;
@@ -191,7 +192,11 @@ static void write_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size
     }
 }
 
-static void write_letter(gdblood_tape_thread_t *t, uint8_t letter) { write_bytes(t, &letter, 1); }
+// `outer` is GDBLOOD_TAPE_OUTER or 0.
+static void write_letter(gdblood_tape_thread_t *t, gdblood_tape_record_t record, uint8_t outer) {
+    const uint8_t letter = (uint8_t)record | outer;
+    write_bytes(t, &letter, 1);
+}
 
 // Lets go of the pieces of a segment that is over, and with `forget` of the segment itself.
 static void leave_segment(uint32_t segment, uint8_t forget) {
@@ -257,7 +262,7 @@ uint8_t gdblood_tape_ask(gdblood_tape_thread_t *t) {
     if (t->plays) {
         return gdblood_tape_play_ask(t);
     }
-    write_letter(t, 'C');
+    write_letter(t, GDBLOOD_TAPE_RECORD_CALL, 0);
     write_bytes(t, &t->call, sizeof(t->call));
     write_bytes(t, t->takes, t->takes_len);
     finish_record(t);
@@ -272,10 +277,10 @@ void gdblood_tape_answers(gdblood_tape_thread_t *t) {
     const uint64_t end = atomic_load_explicit(&g_tape.last_end, memory_order_acquire);
     if (end > t->seen_end) {
         t->seen_end = end;
-        write_letter(t, 'T');
+        write_letter(t, GDBLOOD_TAPE_RECORD_OTHERS_ENDED, 0);
         write_bytes(t, &end, sizeof(end));
     }
-    write_letter(t, 'A');
+    write_letter(t, GDBLOOD_TAPE_RECORD_ANSWER, 0);
 }
 
 void gdblood_tape_answer(gdblood_tape_thread_t *t, void *value, size_t size) {
@@ -313,7 +318,7 @@ void gdblood_tape_edit(gdblood_tape_thread_t *t, uint8_t begins) {
     }
     // Nobody else can edit the object at this moment, so the stamps give the true order of its edits.
     const uint64_t when = atomic_fetch_add(&g_tape.head->stamp, 1) + 1;
-    write_letter(t, begins ? 'H' : 'G');
+    write_letter(t, begins ? GDBLOOD_TAPE_RECORD_EDIT_BEGINS : GDBLOOD_TAPE_RECORD_EDIT_ENDS, 0);
     write_bytes(t, &when, sizeof(when));
     finish_record(t);
 }
@@ -404,7 +409,7 @@ void gdblood_tape_fields(const uint8_t *fields, size_t len) {
     }
     const uint16_t class_number = (uint16_t)g_tape.asked->class_id;
     const uint32_t size = (uint32_t)len;
-    write_letter(t, 'O');
+    write_letter(t, GDBLOOD_TAPE_RECORD_OBJECT, 0);
     write_bytes(t, &class_number, sizeof(class_number));
     write_bytes(t, &g_tape.asked->object_id, sizeof(g_tape.asked->object_id));
     write_bytes(t, &size, sizeof(size));
@@ -460,7 +465,7 @@ static void begin_segment(void) {
         return;
     }
     const uint64_t stamp = atomic_load(&g_tape.head->stamp);
-    write_letter(t, 'Z');
+    write_letter(t, GDBLOOD_TAPE_RECORD_SNAPSHOT, 0);
     write_bytes(t, &stamp, sizeof(stamp));
     finish_record(t);
     atomic_store(&g_tape.segment, old + 1);
@@ -525,7 +530,7 @@ void gdblood_tape_job_input(gdblood_tape_thread_t *t, uint64_t function, uint64_
     }
     *input = gdblood_tape_catch(t, GDBLOOD_JOB_SAVE_INPUT, function, *input);
     const uint8_t kind = !t->caught ? 0 : t->caught_len <= GDBLOOD_TAPE_LONG_INPUT ? 1 : 2;
-    write_letter(t, 'I');
+    write_letter(t, GDBLOOD_TAPE_RECORD_INPUT, 0);
     write_bytes(t, &kind, sizeof(kind));
     if (kind) {
         write_bytes(t, &t->caught_len, sizeof(t->caught_len));
@@ -576,7 +581,7 @@ static void write_text(gdblood_tape_thread_t *t, const void *text, uint32_t len)
 }
 
 static void write_job(gdblood_tape_thread_t *t) {
-    write_letter(t, 'J');
+    write_letter(t, GDBLOOD_TAPE_RECORD_JOB, 0);
     write_text(t, g_tape.job.name, (uint32_t)strlen(g_tape.job.name));
     write_bytes(t, &g_tape.job.function, sizeof(g_tape.job.function));
     write_bytes(t, &g_tape.job.box, sizeof(g_tape.job.box));
@@ -598,7 +603,12 @@ static void write_job(gdblood_tape_thread_t *t) {
 
 #define SIGNAL_STACK_BYTES (256u * 1024u)
 
-static struct sigaction g_before_segv, g_before_bus;
+// Who handled these before.
+typedef struct {
+    struct sigaction before_segv, before_bus;
+} before_t;
+
+static before_t g_first, g_again;
 static pthread_key_t g_signal_stacks;
 
 static void free_signal_stack(void *stack) {
@@ -633,20 +643,22 @@ void gdblood_tape_prepare_stack(gdblood_tape_thread_t *t) {
     }
 }
 
-static void on_fault(int number, siginfo_t *info, void *context) {
+static void note_overflow(const siginfo_t *info) {
     const gdblood_tape_thread_t *t = &gdblood_tape_this;
-    const uintptr_t at = (uintptr_t)info->si_addr;
-    if (t->depth && gdblood_tape_is_overflow(t, at)) {
-        static const char text[] = "gdblood: the stack overflowed: a function calls itself without an end. "
-            "`gdblood replay` says which one, with the tape ";
-        atomic_store(&g_tape.head->stack_room, gdblood_tape_twice((uint32_t)(t->event_at - t->stack_low)));
-        atomic_store(&g_tape.head->overflowed, gdblood_tape_twice(t->number));
-        ssize_t ignored = write(STDERR_FILENO, text, sizeof(text) - 1);
-        ignored = write(STDERR_FILENO, g_tape.path, strlen(g_tape.path));
-        ignored = write(STDERR_FILENO, "\n", 1);
-        (void)ignored;
+    if (!t->depth || !gdblood_tape_is_overflow(t, (uintptr_t)info->si_addr)) {
+        return;
     }
-    const struct sigaction *before = number == SIGBUS ? &g_before_bus : &g_before_segv;
+    static const char text[] = "gdblood: the stack overflowed: a function calls itself without an end. "
+        "`gdblood replay` says which one, with the tape ";
+    atomic_store(&g_tape.head->stack_room, gdblood_tape_twice((uint32_t)(t->event_at - t->stack_low)));
+    atomic_store(&g_tape.head->overflowed, gdblood_tape_twice(t->number));
+    ssize_t ignored = write(STDERR_FILENO, text, sizeof(text) - 1);
+    ignored = write(STDERR_FILENO, g_tape.path, strlen(g_tape.path));
+    ignored = write(STDERR_FILENO, "\n", 1);
+    (void)ignored;
+}
+
+static void pass_on(const struct sigaction *before, int number, siginfo_t *info, void *context) {
     if (before->sa_flags & SA_SIGINFO) {
         before->sa_sigaction(number, info, context);
     } else if (before->sa_handler == SIG_DFL || before->sa_handler == SIG_IGN) {
@@ -657,27 +669,56 @@ static void on_fault(int number, siginfo_t *info, void *context) {
     }
 }
 
-static void watch_for_overflow(void) {
+// Two functions, so that whoever came in between can pass a fault on to the first without being asked again.
+static void on_fault(int number, siginfo_t *info, void *context) {
+    note_overflow(info);
+    pass_on(number == SIGBUS ? &g_first.before_bus : &g_first.before_segv, number, info, context);
+}
+
+static void on_fault_again(int number, siginfo_t *info, void *context) {
+    note_overflow(info);
+    pass_on(number == SIGBUS ? &g_again.before_bus : &g_again.before_segv, number, info, context);
+}
+
+static void handle_faults(before_t *before, void (*handler)(int, siginfo_t *, void *)) {
     struct sigaction ours;
     memset(&ours, 0, sizeof(ours));
-    ours.sa_sigaction = on_fault;
-    if (pthread_key_create(&g_signal_stacks, free_signal_stack) != 0) {
-        return;
-    }
+    ours.sa_sigaction = handler;
     static const int numbers[] = {SIGSEGV, SIGBUS};
-    struct sigaction *const before[] = {&g_before_segv, &g_before_bus};
+    struct sigaction *const all[] = {&before->before_segv, &before->before_bus};
     for (int i = 0; i < 2; ++i) {
         // As whoever was there before wants to be called: .NET turns some of these into exceptions.
-        sigaction(numbers[i], NULL, before[i]);
-        ours.sa_mask = before[i]->sa_mask;
-        ours.sa_flags = SA_SIGINFO | SA_ONSTACK | (before[i]->sa_flags & (SA_NODEFER | SA_RESTART));
+        sigaction(numbers[i], NULL, all[i]);
+        ours.sa_mask = all[i]->sa_mask;
+        ours.sa_flags = SA_SIGINFO | SA_ONSTACK | (all[i]->sa_flags & (SA_NODEFER | SA_RESTART));
         sigaction(numbers[i], &ours, NULL);
     }
+}
+
+static void watch_for_overflow(void) {
+    g_tape.watches = pthread_key_create(&g_signal_stacks, free_signal_stack) == 0;
+    if (g_tape.watches) {
+        handle_faults(&g_first, on_fault);
+    }
+}
+
+// Godot starts .NET after it has loaded this library. For .NET a stack overflow is the end, and it tells nobody. So
+// this handler has to be in front of that one too, by the time an event runs.
+static void watch_again(void) {
+    struct sigaction now;
+    pthread_mutex_lock(&g_tape.lock);
+    if (g_tape.watches && !g_tape.watches_again && sigaction(SIGSEGV, NULL, &now) == 0 &&
+        !((now.sa_flags & SA_SIGINFO) && now.sa_sigaction == on_fault)) {
+        g_tape.watches_again = 1;
+        handle_faults(&g_again, on_fault_again);
+    }
+    pthread_mutex_unlock(&g_tape.lock);
 }
 
 static void enter_outer_event(gdblood_tape_thread_t *t, int32_t event) {
     if (!t->stack_low) {
         gdblood_tape_prepare_stack(t);
+        watch_again();
     }
     t->event_at = (uintptr_t)__builtin_frame_address(0);
     // On the main thread and between two events is the one moment when every object can be looked at.
@@ -723,7 +764,7 @@ int64_t gdblood_tape_dispatch(int32_t event, int64_t class_id, int64_t member, u
     }
     const uint16_t class_number = (uint16_t)class_id;
     const int32_t member_number = (int32_t)member;
-    write_letter(t, 'E' | outer);
+    write_letter(t, GDBLOOD_TAPE_RECORD_EVENT, outer);
     write_bytes(t, &kind, sizeof(kind));
     write_bytes(t, &class_number, sizeof(class_number));
     write_bytes(t, &member_number, sizeof(member_number));
@@ -756,7 +797,7 @@ int64_t gdblood_tape_dispatch(int32_t event, int64_t class_id, int64_t member, u
     // Where a new state is means nothing in another run.
     const int64_t told = kind == GDBLOOD_TAPE_CREATES ? result != 0 : result;
     t->trapped = trapped;
-    write_letter(t, 'R' | outer);
+    write_letter(t, GDBLOOD_TAPE_RECORD_RESULT, outer);
     write_bytes(t, &trapped, sizeof(trapped));
     write_bytes(t, &told, sizeof(told));
     if (trapped) {
@@ -786,7 +827,7 @@ void gdblood_tape_explain_trap(const char *message) {
     }
     t->trapped = 0;
     if (strcmp(message, blood_last_trap_msg()) != 0) {
-        write_letter(t, 'X');
+        write_letter(t, GDBLOOD_TAPE_RECORD_EXPLANATION, 0);
         gdblood_tape_answer_bytes(t, (void *)(uintptr_t)message, strlen(message));
         finish_record(t);
     }

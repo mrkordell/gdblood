@@ -141,8 +141,13 @@ pub fn add_to_list<T>(mut list: Vec<T>, move item: T) { list.push(move item) }
 @cold
 pub fn save_list(move items: Vec<Variant>) -> Variant { .Array(move items) }
 
+/// Marked as a struct, as `save_variant` marks an enum: a replay lets a struct have new fields, and compares every entry
+/// of a dictionary.
 @cold
-pub fn save_struct(move fields: Vec<DictionaryEntry>) -> Variant { .Dictionary(move fields) }
+pub fn save_struct(move fields: Vec<DictionaryEntry>) -> Variant {
+    fields.push(DictionaryEntry { key: .Nil, value: .Nil })
+    .Dictionary(move fields)
+}
 
 @cold
 pub fn save_variant(name: str, move fields: Vec<DictionaryEntry>) -> Variant {
