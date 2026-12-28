@@ -6,7 +6,7 @@
 #
 # Blood does not take over 256 classes, or over 256 methods of one, in one function. The state in these games is more
 # than it takes when a struct is written out for each way that leads to it. And memory is what a large game runs out of
-# first, so the build has a limit. Lower it whenever that gets better.
+# first, so the build has a limit, a little above what it takes with 16 jobs. Lower it whenever that gets better.
 # `verify.sh` takes the small game. Run the large one after a change to what gdblood writes for each class or field.
 set -euo pipefail
 
@@ -16,8 +16,8 @@ game="$(cd "$2" && pwd)/big-game"
 case "$1" in
   build)
     case "${3:-small}" in
-      small) megabytes=3300 size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
-      large) megabytes=7000 size=(--units 240 --screens 20 --acts 1) ;;
+      small) megabytes=3500 size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
+      large) megabytes=4600 size=(--units 240 --screens 20 --acts 1) ;;
       *) echo "big_game_test.sh: \`$3\` is neither small nor large" >&2 && exit 1 ;;
     esac
     "$ROOT/gdblood" new "$game" 2>/dev/null
