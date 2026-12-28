@@ -61,6 +61,7 @@ func _check_all() -> void:
 		board.write_again(way)
 		_expect_shown(board, "", "after writing the same with " + way)
 	board.bonus = board.bonus
+	board.weather = board.weather
 	board.half = board.half
 	board.add(0)
 	_expect_shown(board, "", "after a property and a rule that make no difference")
@@ -72,6 +73,8 @@ func _check_all() -> void:
 	_expect_shown(board, "100;", "after a list with another name in it")
 	board.bonus += 1
 	_expect_shown(board, "100;", "after an exported property")
+	board.weather = 1
+	_expect_shown(board, "100;", "after an exported enum")
 
 	# Whatever calls the object: each call is shown once.
 	board.count_later(5)
@@ -126,29 +129,43 @@ func _check_all() -> void:
 	# Only a debug build knows the author's lines.
 	var place := ""
 	if "debug" in OS.get_cmdline_user_args():
-		place = " (examples/callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
+		place = " (callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
 	_expect("`changed` ran 8 times" in circle and "runs `ScoreBoard.slider_moved`%s, which" % place in circle,
 			"the circle was explained as: " + circle)
 	_expect_shown(board, "10;11;12;13;14;15;16;17;", "eight times")
+	# It goes on, eight times after each frame and each call, for it may still settle. It is only reported once.
 	await process_frame
 	await process_frame
-	_expect_no_error("the frame after a circle")
-	_expect_shown(board, "", "after a circle")
+	await process_frame
+	_expect_no_error("the frames after a circle")
+	var rounds := _log_of(board).split(";", false)
+	_expect(rounds.size() in [16, 24, 32, 40, 48] and Array(rounds) == range(18, 18 + rounds.size()).map(str), "after a circle it showed %s" % [rounds])
+	await _settle(board)
+	board.add(-board.total())
+	_log_of(board)
+	board.begin_trouble("settle late")
+	_expect_error("`changed` ran 8 times", "one that settles late")
+	for i in 6:
+		await process_frame
+	_expect_shown(board, "0;" + "".join(range(1, 31).map(func(score: int) -> String: return "%d;" % score)), "until it settled in a later frame")
+	_expect_no_error("one that settled late")
+	board.begin_trouble("circle")
+	_expect_error("`changed` ran 8 times", "a second circle")
+	await _settle(board)
 	board.begin_trouble("property")
 	var property := errors.take()
 	_expect("`changed` ran 8 times" in property and "runs `ScoreBoard.set_bonus`" in property, "a property was explained as: " + property)
-	board.end_trouble()
-	_log_of(board)
+	await _settle(board)
 	board.begin_trouble("note")
 	var note_circle := errors.take()
 	_expect("`changed` ran 8 times" in note_circle and "runs `ScoreNote.raise`" in note_circle and not "the object itself" in note_circle,
 			"another object was explained as: " + note_circle)
+	await _settle(board)
 	board.begin_trouble("itself")
 	var itself := errors.take()
 	_expect("`changed` ran 8 times" in itself and "It changes the object itself" in itself, "a change of its own was explained as: " + itself)
-	_log_of(board)
-	board.end_trouble()
-	_log_of(board)
+	await _settle(board)
+	_expect_no_error("the end of the circles")
 
 	# Signals belong in `changed`. Who hears one may change the object again.
 	board.begin_trouble("emit")
@@ -202,6 +219,35 @@ func _check_all() -> void:
 	_expect(_log_of(other).ends_with("2077;"), "the changes of threads were not shown")
 	_expect_no_error("threads")
 
+	# A thread that is quicker than `changed`. Its changes wait for the next frame, and the last one is shown.
+	other.begin_trouble("slow")
+	_log_of(other)
+	for turn in 4:
+		var busy := Thread.new()
+		busy.start(func() -> void:
+			for i in 60 + turn:
+				other.add(1)
+				OS.delay_usec(1000))
+		var most := 0
+		while busy.is_alive():
+			var before := _log_of(other).count(";")
+			most = maxi(most, before)
+			# A call on the main thread shows what is there, once.
+			other.add(1)
+			await process_frame
+		busy.wait_to_finish()
+		for i in 3:
+			await process_frame
+		_expect(most <= 3, "a busy thread had it shown %d times in one frame" % most)
+		other.end_trouble()
+		var last := _log_of(other).split(";", false)
+		other.begin_trouble("slow")
+		_log_of(other)
+		_expect(last.size() > 0 and int(last[-1]) == other.total(), "the last change of a thread was not shown")
+	other.end_trouble()
+	_log_of(other)
+	_expect_no_error("a busy thread")
+
 	# Objects that change each other: a chain is shown to its end in one frame, and a circle is stopped.
 	var chain: Array[ScoreBoard] = []
 	for i in 30:
@@ -234,6 +280,7 @@ func _check_all() -> void:
 	_expect_no_error("the frame after two objects were stopped")
 	for each in chain:
 		each.free()
+	await _check_long_chains(board)
 
 	# Freed by its own `changed`, and freed while the list of changed objects waits.
 	other.begin_trouble("free")
@@ -284,6 +331,8 @@ func _check_all() -> void:
 	_expect_error("`changed` ran 8 times", "a table that changes itself")
 	table.set_meta("shown", "")
 	table.begin_trouble("")
+	await process_frame
+	await process_frame
 	_expect(table.get_meta("shown") == "11 more;", "after eight times the table showed " + str(table.get_meta("shown")))
 	table.free()
 
@@ -300,6 +349,43 @@ func _check_all() -> void:
 	note = null
 	board.free()
 	_expect_no_error("the end")
+
+
+# However many objects there are, a chain is no circle, and neither its length nor the way it goes on fills the stack.
+func _check_long_chains(board: ScoreBoard) -> void:
+	for way in ["pass on", "call on"]:
+		var chain: Array[ScoreBoard] = []
+		for i in 5000:
+			chain.append(ScoreBoard.new())
+			root.add_child(chain[i])
+			if i > 0:
+				chain[i - 1].join(chain[i])
+				chain[i - 1].begin_trouble(way)
+		for i in 3:
+			await process_frame
+		for each in chain:
+			_log_of(each)
+		if way == "pass on":
+			board.join(chain[0])
+			board.change_other(6000)
+		else:
+			chain[0].follow(6000)
+		await process_frame
+		await process_frame
+		var shown := chain.filter(func(each: ScoreBoard) -> bool: return _log_of(each) == "6000;").size()
+		_expect(shown == 5000, "of a chain with \"%s\", %d were shown once" % [way, shown])
+		_expect_no_error("a chain with " + way)
+		for each in chain:
+			each.free()
+	_log_of(board)
+
+
+# One that ran eight times is shown again after the frame.
+func _settle(board: ScoreBoard) -> void:
+	board.end_trouble()
+	await process_frame
+	await process_frame
+	_log_of(board)
 
 
 func _log_of(board: ScoreBoard) -> String:

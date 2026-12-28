@@ -2416,6 +2416,18 @@ static void *run_elsewhere(void *unused) {
     return NULL;
 }
 
+static void *only_change_it(void *unused) {
+    (void)unused;
+    change_it();
+    return NULL;
+}
+
+static void change_elsewhere(void) {
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, only_change_it, NULL) == 0);
+    assert(pthread_join(thread, NULL) == 0);
+}
+
 // `changed` runs once, at the end of the outermost call.
 static void test_showing(void *class_tag) {
     const int free_events = g_free_events;
@@ -2436,6 +2448,16 @@ static void test_showing(void *class_tag) {
         run_member(MEMBER_RUN);
         assert(g_member_calls[MEMBER_CHANGED] == cases[i].times);
         assert(g_error_reports == errors + (cases[i].times == 8));
+        if (cases[i].times == 8) {
+            // It goes on after the frame, and says nothing more until it has settled.
+            g_after_frame();
+            assert(g_member_calls[MEMBER_CHANGED] == 16 && g_error_reports == errors + 1);
+            g_in_changed = NULL;
+            g_after_frame();
+            assert(g_member_calls[MEMBER_CHANGED] == 17);
+        }
+        g_after_frame();
+        assert(g_member_calls[MEMBER_CHANGED] == (cases[i].times == 8 ? 17 : cases[i].times));
     }
     // The mock calls every member `add`.
     assert(strstr(g_last_error, "Something it does runs `Adder.add`"));
@@ -2456,6 +2478,19 @@ static void test_showing(void *class_tag) {
     assert(g_member_calls[MEMBER_CHANGED] == 1);
     g_after_frame();
     assert(g_member_calls[MEMBER_CHANGED] == 2);
+
+    // What another thread changes during `changed` is not another round. It waits for the next frame, each time.
+    g_in_changed = change_elsewhere;
+    change_it();
+    for (int i = 3; i < 23; ++i) {
+        g_after_frame();
+        assert(g_member_calls[MEMBER_CHANGED] == i);
+    }
+    g_in_changed = NULL;
+    g_after_frame();
+    g_after_frame();
+    assert(g_member_calls[MEMBER_CHANGED] == 23);
+    g_member_calls[MEMBER_CHANGED] = 2;
 
     // Freed by its own `changed`.
     g_in_changed = free_itself;

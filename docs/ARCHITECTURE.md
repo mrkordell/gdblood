@@ -395,8 +395,14 @@ exported or not. It uses the code that saves an object's state for a reload: C a
   look at a byte.
 - **After each frame C goes through the list** of objects that were changed by others, on other threads or before they were ready. An
   object is in it once, so one that does not change costs nothing, however many there are.
-- **What `changed` changes in other objects is shown in the same frame**, and each of those notes how many `changed` led to it. At a
-  hundred it can only be a circle. What other threads change waits for the next frame, so that a busy thread cannot hold one up.
+- **What `changed` changes in other objects is shown in the same frame**, from the list and never inside that `changed`, so a chain of
+  thousands needs no stack. Only a node that `changed` adds is shown at once. Each entry of the list knows the one whose `changed`
+  caused it. An object that is among its own causes eight times is in a circle. A total that every object of a long chain
+  changes is not, though it is shown often: after a hundred times it waits for the next frame.
+- **What other threads change is counted apart** and waits for the next frame, so that a busy thread cannot hold one up. It is no
+  reason for `changed` to run again at once either, and is not mistaken for a `changed` that changes its own object.
+- **No change is given up.** A circle, or a `changed` that ran eight times in a row, goes on after the next frame. So one that does settle
+  shows its last state, and one that never does cannot stop the game. The error comes once, until it settles.
 - **`was` is stored after `changed` returns.** Stored before, it would be a state that a trap kept off the screen.
 - **Not while an outer call runs.** Showing after each change would show states that a handler is not done with, and
   would call the engine at places where the author does not expect it.

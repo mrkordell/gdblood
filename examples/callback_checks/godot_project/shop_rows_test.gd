@@ -64,8 +64,8 @@ func _check_shops() -> void:
 
 func _check_teams() -> void:
 	var list := TeamList.new()
-	var heading := Label.new()
-	list.add_child(heading)
+	var footer := Label.new()
+	list.add_child(footer)
 	var scroll := ScrollContainer.new()
 	scroll.size = Vector2(200, 60)
 	root.add_child(scroll)
@@ -76,7 +76,7 @@ func _check_teams() -> void:
 	scroll.scroll_vertical = 40
 	var scrolled := scroll.scroll_vertical
 	_expect(scrolled > 0, "nothing to scroll")
-	var green := list.get_child(3)
+	var green := list.get_child(2)
 	var ed: LineEdit = green.get_child(1)
 	ed.grab_focus()
 	ed.caret_column = 1
@@ -85,15 +85,15 @@ func _check_teams() -> void:
 	# Moved, added and removed, in both lists.
 	list.set_all("green:Ed,Hal,Di blue:Cy,Ivy pink:Jo gold:Gus")
 	_expect(_teams(list) == [["Ed", "Hal", "Di"], ["Cy", "Ivy"], ["Jo"], ["Gus"]], "it showed %s" % [_teams(list)])
-	_expect(list.get_child(0) == heading and list.get_child(1) == green and green.get_child(0) == ed, "a row was made again")
+	_expect(list.get_child(-1) == footer and list.get_child(0) == green and green.get_child(0) == ed, "a row was made again")
 	_expect(ed.has_focus() and ed.caret_column == 1 and green.modulate.a == 0.5, "a moved row lost its focus, caret or colour")
 	await process_frame
 	await process_frame
 	_expect(scroll.scroll_vertical == scrolled, "the list scrolled to %d" % scroll.scroll_vertical)
 
 	# Freed by somebody else, at once and later.
-	list.get_child(2).free()
-	list.get_child(2).queue_free()
+	list.get_child(1).free()
+	list.get_child(1).queue_free()
 	list.set_all("green:Ed blue:Cy pink:Jo gold:Gus")
 	await process_frame
 	_expect(_teams(list) == [["Ed"], ["Cy"], ["Jo"], ["Gus"]], "after rows were freed it showed %s" % [_teams(list)])
@@ -107,6 +107,9 @@ func _check_teams() -> void:
 	_expect(_teams(list) == [["Ed"]], "after a doubled key it showed %s" % [_teams(list)])
 	list.set_all("")
 	_expect(_teams(list) == [], "an empty list showed %s" % [_teams(list)])
+	list.set_all("green:Ed")
+	list.set_all("pink:Jo gold:Gus")
+	_expect(_teams(list) == [["Jo"], ["Gus"]] and list.get_child(-1) == footer, "new rows came below the footer")
 	list.set_all("nobody:Al gold:Gus")
 	_expect("the row for `nobody` could not be made" in errors.take(), "a row that was not made was not reported")
 	_expect(_teams(list) == [["Gus"]], "without one row it showed %s" % [_teams(list)])
@@ -120,9 +123,9 @@ func _check_tweens() -> void:
 	list.add_child(Label.new())
 	root.add_child(list)
 	list.set_all("red:Ann blue:Cy green:Di,Ed")
-	var green := list.get_child(3)
+	var green := list.get_child(2)
 	var ed := green.get_child(1)
-	var red := list.get_child(1)
+	var red := list.get_child(0)
 	var left := []
 	for row: Node in [green, ed, red]:
 		row.tree_exiting.connect(func() -> void: left.append(row.get_index()))
@@ -139,7 +142,7 @@ func _check_tweens() -> void:
 
 	# Both rows move, and the red one goes.
 	list.set_all("green:Ed,Di blue:Cy")
-	_expect(list.get_child(1) == green and green.get_child(0) == ed and left.size() == 1, "a moved row left the tree")
+	_expect(list.get_child(0) == green and green.get_child(0) == ed and left.size() == 1, "a moved row left the tree")
 	_expect(tweens[0].is_running() and tweens[1].is_running(), "a moved row lost its tween")
 	_expect(tweens[0].get_total_elapsed_time() == elapsed and green.modulate.a == alpha, "a tween started again")
 	var deadline := Time.get_ticks_msec() + 30000
@@ -158,7 +161,7 @@ func _texts(shop: Node) -> Array:
 
 
 func _teams(list: Node) -> Array:
-	return list.get_children().slice(1).map(func(row: Node) -> Array:
+	return list.get_children().slice(0, -1).map(func(row: Node) -> Array:
 		return row.get_children().map(func(line: LineEdit) -> String: return line.text))
 
 
