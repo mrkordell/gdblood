@@ -72,8 +72,22 @@ repeat() {
       { echo "--- $name, run $runs"; cat "$work/$name.log"; } >> "$work/$name.failures"
       if [[ "$name" == blood_* ]] && ! is_expected "$work/$name.log" "$work/$name.before"; then cat "$work/$name.log" >> "$work/$name.unexpected"; fi
     fi
+    echo "$runs" > "$work/$name.count"
   done
   echo "$runs $failed" > "$work/$name.result"
+}
+
+# Waits until a build and a test have come to an end. After too many edits in a row they give up: "the source keeps changing".
+pause() {
+  local name
+  local -A before
+  for name in build test; do before[$name]="$(cat "$work/$name.count" 2>/dev/null || true)"; done
+  for name in build test; do
+    for _ in $(seq 600); do
+      if [[ "$(cat "$work/$name.count" 2>/dev/null || true)" != "${before[$name]}" ]]; then break; fi
+      sleep 0.1
+    done
+  done
 }
 
 edit 0
@@ -94,8 +108,7 @@ end=$((SECONDS + seconds))
 for ((i = 1; SECONDS < end; i++)); do
   edit "$i"
   sleep "0.$((RANDOM % 10))"
-  # On a busy machine a build has to come to an end between edits, or it gives up: "the source keeps changing".
-  if ((i % 4 == 0)); then sleep 8; fi
+  if ((i % 4 == 0)); then pause; fi
 done
 touch "$work/stop"
 wait "${loops[@]}"
