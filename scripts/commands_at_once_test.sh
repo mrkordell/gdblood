@@ -35,15 +35,35 @@ edit() {
   mv "$work/next" "$source"
 }
 
+classes() { ls .gdblood/engine/gdblood/generated/classes | tr -d _; }
+
+# is_expected LOG BEFORE: whether plain Blood may fail like that. It gives up when its source or its store changes, and does
+# not know a class that the code names for the first time, until a gdblood command has seen the edit. BEFORE lists the
+# classes that were there when it started. Those have to stay.
+is_expected() {
+  local errors line name
+  errors="$(grep -a "rejected\|refused request\|error:" "$1" | grep -v "definition(s) refused")" || return 1
+  while read -r line; do
+    if [[ "$line" =~ "unbound_name: gdblood."([A-Za-z0-9]+) ]]; then
+      name="${BASH_REMATCH[1]}"
+      if grep -qx "${name,,}.blood" "$2"; then return 1; fi
+    elif [[ ! "$line" =~ superseded|"compiler store could not be read"|"query engine is unavailable"|"K2 form unavailable" ]]; then
+      return 1
+    fi
+  done <<<"$errors"
+}
+
 # repeat NAME COMMAND...: runs the command until the time is up, and keeps what failed.
 repeat() {
   local name="$1" runs=0 failed=0
   shift
   while [[ ! -e "$work/stop" ]]; do
     runs=$((runs + 1))
+    classes > "$work/$name.before"
     if ! "$@" > "$work/$name.log" 2>&1; then
       failed=$((failed + 1))
       { echo "--- $name, run $runs"; cat "$work/$name.log"; } >> "$work/$name.failures"
+      if [[ "$name" == blood_* ]] && ! is_expected "$work/$name.log" "$work/$name.before"; then cat "$work/$name.log" >> "$work/$name.unexpected"; fi
     fi
   done
   echo "$runs $failed" > "$work/$name.result"
@@ -75,9 +95,13 @@ result=0
 for name in build test generate blood_check blood_test; do
   read -r runs failed < "$work/$name.result"
   echo "$name: $failed of $runs runs failed"
-  # Blood itself gives up when its source changes, and does not know a class before gdblood has seen the edit.
   if [[ "$name" != blood_* ]] && ((failed > 0)); then
     tail -n 60 "$work/$name.failures" >&2
+    result=1
+  fi
+  if [[ -e "$work/$name.unexpected" ]]; then
+    echo "$name failed for another reason than the edit:" >&2
+    tail -n 60 "$work/$name.unexpected" >&2
     result=1
   fi
 done
