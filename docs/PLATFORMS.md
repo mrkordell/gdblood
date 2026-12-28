@@ -194,7 +194,8 @@ changed. On Linux the game takes changed `.tres` files while it runs, if `gdbloo
 the ones you ship, contain the code for it but never use it.
 
 A changed comment starts nothing if the code after it stays on its lines. Otherwise the game does start again, because
-errors name the lines.
+errors name the lines. With `--release` every change of the source starts it again, even one of a comment, because a release
+library names the source it was built from.
 
 **To tune numbers while the game runs, [put them in a resource](GETTING_STARTED.md#tuning-numbers-while-the-game-runs).**
 

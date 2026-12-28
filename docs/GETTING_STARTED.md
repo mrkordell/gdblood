@@ -194,7 +194,7 @@ as its `message`; `fix` only adds what is about gdblood. The exit code is 0 for 
 if it could not check.
 
 The run never opens a window, and makes a debug build. If your `.gdextension` names one file for `linux.debug` and
-`linux.release`, it makes a release build, whose errors cannot name your lines.
+`linux.release`, it makes a release build, whose fields nobody can read.
 
 ## Playing without a screen
 

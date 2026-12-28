@@ -34,6 +34,7 @@ for godot_dump in third_party/godot/*/; do
       -I"$godot_dump" \
       pkg/gdblood_sys/gdextension_dispatch.c \
       pkg/gdblood_sys/author_lines_linux.c \
+      pkg/gdblood_sys/crash_log_linux.c \
       pkg/gdblood_sys/tests/dispatch_mock_test.c \
       -lm -pthread -ldl \
       -o "$work/dispatch_mock_test"

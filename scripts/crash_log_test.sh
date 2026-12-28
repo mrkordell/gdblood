@@ -32,8 +32,8 @@ for where in main thread; do
     continue
   fi
   [[ "$(grep -c "^ERROR: Stack overflow" "$log")" == 1 ]] || fail "$where: expected one report"
-  grep -qF "fall (examples/callback_checks/mishaps.blood:$(line_of fall))" "$log" || fail "$where: the function is missing"
-  grep -qF "Mishaps.make (examples/callback_checks/mishaps.blood:$(line_of endless))" "$log" || fail "$where: its caller is missing"
+  grep -qF "fall (callback_checks/mishaps.blood:$(line_of fall))" "$log" || fail "$where: the function is missing"
+  grep -qF "Mishaps.make (callback_checks/mishaps.blood:$(line_of endless))" "$log" || fail "$where: its caller is missing"
 done
 overflow abort --disable-crash-handler
 grep -q "^ERROR: The game crashed with signal 6, which is an abort" "$log" || fail "abort: the log does not say so"

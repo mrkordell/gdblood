@@ -68,7 +68,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/check_signatures.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`,
      and the same for `library_builds.c`, `author_lines_linux.c`, `crash_log_linux.c`, `live_answers.c` and `live_resources.c`
-   - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
+   - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/crash_log_linux.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
    - the `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
