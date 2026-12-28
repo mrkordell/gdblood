@@ -23,7 +23,6 @@ class LibraryBuilder:
 	# What `library_source.sh check` answers for a library that a build may replace.
 	const OUTDATED := 3
 
-	var _failed_path := ""
 	var _began := 0
 	var _export_path := ""
 	# The library of this export for each `.gdextension` file, in a folder that nothing else writes to.
@@ -34,7 +33,6 @@ class LibraryBuilder:
 		return "gdblood"
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, path: String, _flags: int) -> void:
-		_failed_path = ""
 		_export_path = path
 		_libraries.clear()
 		_began = int(Time.get_unix_time_from_system())
@@ -44,9 +42,8 @@ class LibraryBuilder:
 				continue
 			var reason := _prepare(extension, config, features, "debug" if is_debug else "release")
 			if not reason.is_empty():
-				_failed_path = path
-				get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR, "gdblood", reason)
 				add_shared_object(MISSING, [], "")
+				_fail(reason)
 				return
 
 	# Godot's own plugin has just named the library in the project for this file. Any command may replace that one before
@@ -57,23 +54,44 @@ class LibraryBuilder:
 
 	func _export_end() -> void:
 		for library: String in _libraries.values():
-			var exported := _export_path.get_base_dir().path_join(library.get_file())
-			if FileAccess.file_exists(exported) and FileAccess.get_modified_time(exported) >= _began \
-					and FileAccess.get_sha256(exported) != FileAccess.get_sha256(library):
-				printerr("ERROR: gdblood: Godot exported another library than the one that was built for this export.")
-				_failed_path = _export_path
+			var exported := _find_wrong_library(library)
+			if exported.is_empty():
+				continue
+			var reason := "%s has another %s than the one that was built for this export." % [exported, library.get_file()]
+			if exported.get_file() == library.get_file():
+				reason = "%s is not the library that was built for this export." % exported
+			var renamed := exported + ".wrong"
+			if DirAccess.rename_absolute(exported, renamed) == OK:
+				reason += " It is now called %s, so that nobody ships it." % renamed.get_file()
+			else:
+				reason += " Do not ship it."
+			_fail(reason + " Another plugin may have added it. Export again without that one.")
+		_libraries.clear()
 		_remove_folder(_folder)
-		_remove_what_failed()
 
-	# Godot leaves a program and a pack that look finished, and for a pack alone it even reports success.
-	func _remove_what_failed() -> void:
-		if _failed_path.is_empty():
-			return
-		for file: String in [_failed_path, _failed_path.get_basename() + ".pck"]:
-			# One from an earlier export is no part of this one.
-			if FileAccess.file_exists(file) and FileAccess.get_modified_time(file) >= _began:
-				DirAccess.remove_absolute(file)
-				printerr("gdblood: removed %s, because the export failed" % file)
+	# Returns the file of this export that has something else in place of `library`: the exported library, or the zip.
+	func _find_wrong_library(library: String) -> String:
+		var is_zip := _export_path.ends_with("zip")
+		var exported := _export_path if is_zip else _export_path.get_base_dir().path_join(library.get_file())
+		# One from an earlier export is no part of this one.
+		if not FileAccess.file_exists(exported) or FileAccess.get_modified_time(exported) < _began:
+			return ""
+		if not is_zip:
+			return "" if FileAccess.get_sha256(exported) == FileAccess.get_sha256(library) else exported
+		var zip := ZIPReader.new()
+		if zip.open(exported) != OK:
+			return exported
+		for file in zip.get_files():
+			if file.get_file() == library.get_file() and zip.read_file(file) != FileAccess.get_file_as_bytes(library):
+				return exported
+		return ""
+
+	# Godot ignores errors of plugins: a pack alone, or an export with a wrong library, would end with exit code 0. A
+	# call that is deferred here runs after Godot has set its own code. In the editor's window the message is enough.
+	func _fail(reason: String) -> void:
+		get_export_platform().add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR, "gdblood", reason)
+		if Array(OS.get_cmdline_args()).any(func(argument: String) -> bool: return argument.begins_with("--export-")):
+			(Engine.get_main_loop() as SceneTree).quit.call_deferred(1)
 
 	# Returns why the export cannot have the library, or nothing.
 	func _prepare(extension: String, config: ConfigFile, features: PackedStringArray, kind: String) -> String:
@@ -89,6 +107,9 @@ class LibraryBuilder:
 			return "There is no gdblood in a folder above %s to check the library with." % project
 		_make_folder(workspace.path_join(".gdblood/export"))
 		var own := _folder.path_join(library.get_file())
+		if own in _libraries.values():
+			return "%s and %s both have a library called %s, and an export has room for one. Rename one of them." \
+					% [_libraries.find_key(own), extension, library.get_file()]
 		var in_project := ProjectSettings.globalize_path(library)
 		var script := gdblood.path_join("scripts/library_source.sh")
 		var output := []

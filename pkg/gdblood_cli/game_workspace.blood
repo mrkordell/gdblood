@@ -261,6 +261,25 @@ pub fn GameWorkspace.check_symbols(workspace: GameWorkspace) fails { Stopped } {
     }
 }
 
+/// Fails when two games in one Godot project have a library with the same file name. Godot puts all libraries of an
+/// export into one folder, so one of the two would be lost.
+pub fn GameWorkspace.check_library_names(workspace: GameWorkspace) fails { Stopped } {
+    for i in 0..workspace.games.len() {
+        for other in 0..i {
+            if workspace.games[i].project_folder != workspace.games[other].project_folder { continue }
+            for library in workspace.games[i].libraries {
+                let name = file_name(library.path)
+                for taken in workspace.games[other].libraries {
+                    if file_name(taken.path) != name { continue }
+                    fail Stopped {
+                        reason: "${workspace.games[other].extension} and ${workspace.games[i].extension} both have a library called $name, and an export has room for one. Rename one of them."
+                    }
+                }
+            }
+        }
+    }
+}
+
 priv fn admits(symbols: Vec<str>, name: str) -> bool {
     for symbol in symbols {
         let is_open = symbol.ends_with("*")

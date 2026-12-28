@@ -1,7 +1,7 @@
 @tool
 extends EditorPlugin
 ## For verify.sh: replaces the library in the project after the export has checked it and before Godot copies it, as
-## `gdblood watch` can.
+## `gdblood watch` can. With OTHER_BUILD_LATE set it also adds that library to the export after gdblood's own.
 
 var _other := OtherBuild.new()
 
@@ -29,3 +29,7 @@ class OtherBuild:
 		file.close()
 		DirAccess.rename_absolute(library + ".new", library)
 		print("OTHER_BUILD")
+
+	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
+		if path == "res://space_race.gdextension" and OS.has_environment("OTHER_BUILD_LATE"):
+			add_shared_object("res://bin/libspace_race.debug.so", [], "")

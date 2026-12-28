@@ -146,6 +146,21 @@ if [[ -n "${GODOT:-}" ]]; then
       if readelf -S --wide "$exported" | grep -q '\.debug_line'; then exit 1; fi
       readelf -S --wide godot/bin/libspace_race.debug.so | grep -q '\.debug_line'
       [[ -z "$(ls .gdblood/export)" ]]
+      # A wrong library makes Godot fail, and does not keep the name a game would load.
+      for wrong in "$exported" "$new_game/exported/game.zip"; do
+        program="${wrong/%libspace_race.debug.so/game}"
+        # What other_build left there is not a build of ours.
+        rm godot/bin/libspace_race.debug.so*
+        gdblood/gdblood build --debug
+        if OTHER_BUILD_LATE=1 "$godot" --headless --path godot --export-release Linux "$program" >"$new_game/log" 2>&1; then
+          exit 1
+        fi
+        grep -q "ERROR: gdblood: $wrong " "$new_game/log"
+        [[ ! -e "$wrong" && -e "$wrong.wrong" ]]
+      done
+      rm godot/bin/libspace_race.debug.so*
+      gdblood/gdblood build --debug
+      "$godot" --headless --path godot --export-release Linux "$new_game/exported/game.zip"
       cp "$new_game/space_race.gdextension" "$new_game/project.godot" godot/
       rm -r godot/addons/other_build "$new_game/exported"
       export_pack() { "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"; }
@@ -153,9 +168,8 @@ if [[ -n "${GODOT:-}" ]]; then
       if grep -q ERROR "$new_game/log"; then exit 1; fi
       # The next export has to say why it has no library.
       echo '}' >>space_race/click_counter.blood
-      export_pack
+      if export_pack; then exit 1; fi
       grep -q 'ERROR: gdblood: ' "$new_game/log" && grep -q 'space_race cannot be built' "$new_game/log"
-      [[ ! -e "$new_game/game.pck" ]]
       sed -i '$d' space_race/click_counter.blood
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )

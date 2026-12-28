@@ -284,14 +284,18 @@ one trait.
   project between the check and Godot's copy, even with a debug build. Godot's plugin for extensions always names the one in
   the project, and nothing can take that back. But Godot copies in the order in which files are named, and asks its own
   plugins first. So ours names its file for the same `.gdextension` file and overwrites the other. It compares
-  the result afterwards, in case another Godot has another order.
+  the result afterwards, also inside a zip, because another plugin may add a library later. It deletes nothing, since the
+  target may hold files of someone else: a wrong library, or the zip it is in, only gets another name.
+- **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
+  into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
   disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
   answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
-  copies none and reports success, so the plugin also deletes what a failed export wrote.
+  copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
+  `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

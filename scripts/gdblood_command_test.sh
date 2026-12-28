@@ -30,8 +30,9 @@ wait_until() {
   fail "$message"
 }
 
+# expect_refusal MESSAGE [GAME]
 expect_refusal() {
-  if gdblood/gdblood build >"$work/log" 2>&1; then fail "built in spite of: $1"; fi
+  if gdblood/gdblood build "${@:2}" >"$work/log" 2>&1; then fail "built in spite of: $1"; fi
   grep -qF -- "$1" "$work/log" || fail "did not say: $1"
 }
 
@@ -131,6 +132,12 @@ both="$(written space; written tank)"
 gdblood/gdblood build space_race
 gdblood/gdblood build tank_race
 [[ "$(written space; written tank)" == "$both" ]] || fail "building one game wrote files of the other"
+mkdir godot/tank
+sed 's|/libspace_race|/tank/libspace_race|' godot/space_race.gdextension >godot/tank/tank_race.gdextension
+mv tank_project/tank_race.gdextension "$work/"
+expect_refusal "both have a library called libspace_race.debug.so, and an export has room for one" space_race
+mv "$work/tank_race.gdextension" tank_project/
+rm -r godot/tank
 printf '\n/// @method\npriv fn ClickCounter.hidden(me: ClickCounter) {}\n' >> tank_race/click_counter.blood
 gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
 grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not reported"

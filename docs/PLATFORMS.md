@@ -34,8 +34,12 @@ A script can read all this from a [`Logger`](https://docs.godotengine.org/en/sta
 
 Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library if
 its source, gdblood or Blood has changed, and Godot waits for that. If it cannot be built, the export fails, shows why,
-and leaves no program and no pack. `--export-pack` still ends with exit code 0 then, but there is no file.
+and on the command line ends with exit code 1. Do not use what a failed export wrote: Godot leaves a program or a pack
+that looks finished.
 
+- **If the export got another library than the one built for it**, it fails too, and that library or the zip with it is
+  renamed to end in `.wrong`.
+- **Two exports at once** need two target folders.
 - **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
   in Project Settings > Plugins; every build reminds you until you do.
 - **To export without Blood installed**, copy the library and the file beside it that ends in `.made-from`, for example
