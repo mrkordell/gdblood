@@ -73,7 +73,8 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
 - **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
   `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
-  without a word. In that function itself the call would never end. gdblood refuses such a pair.
+  without a word. In that function itself the call would never end. gdblood refuses such a pair, and also a trait for the
+  object whose method has the name of one that gdblood writes, such as `level` for the field `level`.
 - **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
   my_game.Barrel.State`. Otherwise Blood 0.0.25 says that the second `impl` is a duplicate definition.
 - **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
