@@ -1,0 +1,157 @@
+namespace gdblood
+
+// The methods and arithmetic of `Vector2i`, `Vector3i` and `Vector4i`, all of them worked out in Blood with
+// Godot's answers. Numbers that do not fit wrap around, as they do in Godot.
+//
+// Godot has `length` and `distance_to` of these in 64 bits.
+
+// Vector2i
+
+pub fn Vector2i.new(x: i32, y: i32) -> Vector2i { Vector2i { x, y } }
+pub fn Vector2i.zero() -> Vector2i { Vector2i { x: 0, y: 0 } }
+pub fn Vector2i.to_vector2(v: Vector2i) -> Vector2 { Vector2 { x: v.x.to_f32(), y: v.y.to_f32() } }
+@overflow(wrap)
+pub fn Vector2i.add(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x + b.x, y: a.y + b.y } }
+@overflow(wrap)
+pub fn Vector2i.sub(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x - b.x, y: a.y - b.y } }
+/// Each component by itself.
+@overflow(wrap)
+pub fn Vector2i.mul(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x * b.x, y: a.y * b.y } }
+/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
+pub fn Vector2i.div(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: quotient(a.x, b.x), y: quotient(a.y, b.y) } }
+/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
+pub fn Vector2i.rem(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: remainder(a.x, b.x), y: remainder(a.y, b.y) } }
+@overflow(wrap)
+pub fn Vector2i.scale(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: a.x * s, y: a.y * s } }
+pub fn Vector2i.unscale(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: quotient(a.x, s), y: quotient(a.y, s) } }
+@overflow(wrap)
+pub fn Vector2i.neg(v: Vector2i) -> Vector2i { Vector2i { x: -v.x, y: -v.y } }
+
+@overflow(wrap)
+pub fn Vector2i.abs(v: Vector2i) -> Vector2i { Vector2i { x: if v.x < 0 { -v.x } else { v.x }, y: if v.y < 0 { -v.y } else { v.y } } }
+pub fn Vector2i.sign(v: Vector2i) -> Vector2i { Vector2i { x: whole_sign(v.x), y: whole_sign(v.y) } }
+pub fn Vector2i.snapped(v: Vector2i, step: Vector2i) -> Vector2i { Vector2i { x: snap_whole(v.x, step.x), y: snap_whole(v.y, step.y) } }
+pub fn Vector2i.snappedi(v: Vector2i, step: i32) -> Vector2i { Vector2i { x: snap_whole(v.x, step), y: snap_whole(v.y, step) } }
+pub fn Vector2i.min(v: Vector2i, with_: Vector2i) -> Vector2i { Vector2i { x: std.num.min(v.x, with_.x), y: std.num.min(v.y, with_.y) } }
+pub fn Vector2i.mini(v: Vector2i, with_: i32) -> Vector2i { Vector2i { x: std.num.min(v.x, with_), y: std.num.min(v.y, with_) } }
+pub fn Vector2i.max(v: Vector2i, with_: Vector2i) -> Vector2i { Vector2i { x: std.num.max(v.x, with_.x), y: std.num.max(v.y, with_.y) } }
+pub fn Vector2i.maxi(v: Vector2i, with_: i32) -> Vector2i { Vector2i { x: std.num.max(v.x, with_), y: std.num.max(v.y, with_) } }
+pub fn Vector2i.clamp(v: Vector2i, min: Vector2i, max: Vector2i) -> Vector2i {
+    Vector2i { x: whole_between(v.x, min.x, max.x), y: whole_between(v.y, min.y, max.y) }
+}
+pub fn Vector2i.clampi(v: Vector2i, min: i32, max: i32) -> Vector2i { Vector2i { x: whole_between(v.x, min, max), y: whole_between(v.y, min, max) } }
+
+pub fn Vector2i.aspect(v: Vector2i) -> f32 { v.x.to_f32() / v.y.to_f32() }
+@overflow(wrap)
+pub fn Vector2i.length_squared(v: Vector2i) -> i64 {
+    v.x.to_i64() * v.x.to_i64() + v.y.to_i64() * v.y.to_i64()
+}
+pub fn Vector2i.length(v: Vector2i) -> f64 { std.f64.sqrt(v.length_squared().to_f64()) }
+pub fn Vector2i.distance_squared_to(v: Vector2i, to: Vector2i) -> i64 { to.sub(v).length_squared() }
+pub fn Vector2i.distance_to(v: Vector2i, to: Vector2i) -> f64 { to.sub(v).length() }
+pub fn Vector2i.min_axis_index(v: Vector2i) -> i64 { if v.x < v.y { 0 } else { 1 } }
+pub fn Vector2i.max_axis_index(v: Vector2i) -> i64 { if v.x < v.y { 1 } else { 0 } }
+
+// Vector3i
+
+pub fn Vector3i.new(x: i32, y: i32, z: i32) -> Vector3i { Vector3i { x, y, z } }
+pub fn Vector3i.zero() -> Vector3i { Vector3i { x: 0, y: 0, z: 0 } }
+pub fn Vector3i.to_vector3(v: Vector3i) -> Vector3 { Vector3 { x: v.x.to_f32(), y: v.y.to_f32(), z: v.z.to_f32() } }
+@overflow(wrap)
+pub fn Vector3i.add(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@overflow(wrap)
+pub fn Vector3i.sub(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+/// Each component by itself.
+@overflow(wrap)
+pub fn Vector3i.mul(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
+pub fn Vector3i.div(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: quotient(a.x, b.x), y: quotient(a.y, b.y), z: quotient(a.z, b.z) } }
+/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
+pub fn Vector3i.rem(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: remainder(a.x, b.x), y: remainder(a.y, b.y), z: remainder(a.z, b.z) } }
+@overflow(wrap)
+pub fn Vector3i.scale(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: a.x * s, y: a.y * s, z: a.z * s } }
+pub fn Vector3i.unscale(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: quotient(a.x, s), y: quotient(a.y, s), z: quotient(a.z, s) } }
+@overflow(wrap)
+pub fn Vector3i.neg(v: Vector3i) -> Vector3i { Vector3i { x: -v.x, y: -v.y, z: -v.z } }
+
+@overflow(wrap)
+pub fn Vector3i.abs(v: Vector3i) -> Vector3i { Vector3i { x: if v.x < 0 { -v.x } else { v.x }, y: if v.y < 0 { -v.y } else { v.y }, z: if v.z < 0 { -v.z } else { v.z } } }
+pub fn Vector3i.sign(v: Vector3i) -> Vector3i { Vector3i { x: whole_sign(v.x), y: whole_sign(v.y), z: whole_sign(v.z) } }
+pub fn Vector3i.snapped(v: Vector3i, step: Vector3i) -> Vector3i { Vector3i { x: snap_whole(v.x, step.x), y: snap_whole(v.y, step.y), z: snap_whole(v.z, step.z) } }
+pub fn Vector3i.snappedi(v: Vector3i, step: i32) -> Vector3i { Vector3i { x: snap_whole(v.x, step), y: snap_whole(v.y, step), z: snap_whole(v.z, step) } }
+pub fn Vector3i.min(v: Vector3i, with_: Vector3i) -> Vector3i { Vector3i { x: std.num.min(v.x, with_.x), y: std.num.min(v.y, with_.y), z: std.num.min(v.z, with_.z) } }
+pub fn Vector3i.mini(v: Vector3i, with_: i32) -> Vector3i { Vector3i { x: std.num.min(v.x, with_), y: std.num.min(v.y, with_), z: std.num.min(v.z, with_) } }
+pub fn Vector3i.max(v: Vector3i, with_: Vector3i) -> Vector3i { Vector3i { x: std.num.max(v.x, with_.x), y: std.num.max(v.y, with_.y), z: std.num.max(v.z, with_.z) } }
+pub fn Vector3i.maxi(v: Vector3i, with_: i32) -> Vector3i { Vector3i { x: std.num.max(v.x, with_), y: std.num.max(v.y, with_), z: std.num.max(v.z, with_) } }
+pub fn Vector3i.clamp(v: Vector3i, min: Vector3i, max: Vector3i) -> Vector3i {
+    Vector3i { x: whole_between(v.x, min.x, max.x), y: whole_between(v.y, min.y, max.y), z: whole_between(v.z, min.z, max.z) }
+}
+pub fn Vector3i.clampi(v: Vector3i, min: i32, max: i32) -> Vector3i { Vector3i { x: whole_between(v.x, min, max), y: whole_between(v.y, min, max), z: whole_between(v.z, min, max) } }
+
+@overflow(wrap)
+pub fn Vector3i.length_squared(v: Vector3i) -> i64 {
+    v.x.to_i64() * v.x.to_i64() + v.y.to_i64() * v.y.to_i64() + v.z.to_i64() * v.z.to_i64()
+}
+pub fn Vector3i.length(v: Vector3i) -> f64 { std.f64.sqrt(v.length_squared().to_f64()) }
+pub fn Vector3i.distance_squared_to(v: Vector3i, to: Vector3i) -> i64 { to.sub(v).length_squared() }
+pub fn Vector3i.distance_to(v: Vector3i, to: Vector3i) -> f64 { to.sub(v).length() }
+pub fn Vector3i.min_axis_index(v: Vector3i) -> i64 {
+    if v.x < v.y { if v.x < v.z { 0 } else { 2 } } else if v.y < v.z { 1 } else { 2 }
+}
+pub fn Vector3i.max_axis_index(v: Vector3i) -> i64 {
+    if v.x < v.y { if v.y < v.z { 2 } else { 1 } } else if v.x < v.z { 2 } else { 0 }
+}
+
+// Vector4i
+
+pub fn Vector4i.new(x: i32, y: i32, z: i32, w: i32) -> Vector4i { Vector4i { x, y, z, w } }
+pub fn Vector4i.zero() -> Vector4i { Vector4i { x: 0, y: 0, z: 0, w: 0 } }
+pub fn Vector4i.to_vector4(v: Vector4i) -> Vector4 { Vector4 { x: v.x.to_f32(), y: v.y.to_f32(), z: v.z.to_f32(), w: v.w.to_f32() } }
+@overflow(wrap)
+pub fn Vector4i.add(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
+@overflow(wrap)
+pub fn Vector4i.sub(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
+/// Each component by itself.
+@overflow(wrap)
+pub fn Vector4i.mul(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
+pub fn Vector4i.div(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: quotient(a.x, b.x), y: quotient(a.y, b.y), z: quotient(a.z, b.z), w: quotient(a.w, b.w) } }
+/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
+pub fn Vector4i.rem(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: remainder(a.x, b.x), y: remainder(a.y, b.y), z: remainder(a.z, b.z), w: remainder(a.w, b.w) } }
+@overflow(wrap)
+pub fn Vector4i.scale(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s } }
+pub fn Vector4i.unscale(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: quotient(a.x, s), y: quotient(a.y, s), z: quotient(a.z, s), w: quotient(a.w, s) } }
+@overflow(wrap)
+pub fn Vector4i.neg(v: Vector4i) -> Vector4i { Vector4i { x: -v.x, y: -v.y, z: -v.z, w: -v.w } }
+
+@overflow(wrap)
+pub fn Vector4i.abs(v: Vector4i) -> Vector4i { Vector4i { x: if v.x < 0 { -v.x } else { v.x }, y: if v.y < 0 { -v.y } else { v.y }, z: if v.z < 0 { -v.z } else { v.z }, w: if v.w < 0 { -v.w } else { v.w } } }
+pub fn Vector4i.sign(v: Vector4i) -> Vector4i { Vector4i { x: whole_sign(v.x), y: whole_sign(v.y), z: whole_sign(v.z), w: whole_sign(v.w) } }
+pub fn Vector4i.snapped(v: Vector4i, step: Vector4i) -> Vector4i { Vector4i { x: snap_whole(v.x, step.x), y: snap_whole(v.y, step.y), z: snap_whole(v.z, step.z), w: snap_whole(v.w, step.w) } }
+pub fn Vector4i.snappedi(v: Vector4i, step: i32) -> Vector4i { Vector4i { x: snap_whole(v.x, step), y: snap_whole(v.y, step), z: snap_whole(v.z, step), w: snap_whole(v.w, step) } }
+pub fn Vector4i.min(v: Vector4i, with_: Vector4i) -> Vector4i { Vector4i { x: std.num.min(v.x, with_.x), y: std.num.min(v.y, with_.y), z: std.num.min(v.z, with_.z), w: std.num.min(v.w, with_.w) } }
+pub fn Vector4i.mini(v: Vector4i, with_: i32) -> Vector4i { Vector4i { x: std.num.min(v.x, with_), y: std.num.min(v.y, with_), z: std.num.min(v.z, with_), w: std.num.min(v.w, with_) } }
+pub fn Vector4i.max(v: Vector4i, with_: Vector4i) -> Vector4i { Vector4i { x: std.num.max(v.x, with_.x), y: std.num.max(v.y, with_.y), z: std.num.max(v.z, with_.z), w: std.num.max(v.w, with_.w) } }
+pub fn Vector4i.maxi(v: Vector4i, with_: i32) -> Vector4i { Vector4i { x: std.num.max(v.x, with_), y: std.num.max(v.y, with_), z: std.num.max(v.z, with_), w: std.num.max(v.w, with_) } }
+pub fn Vector4i.clamp(v: Vector4i, min: Vector4i, max: Vector4i) -> Vector4i {
+    Vector4i { x: whole_between(v.x, min.x, max.x), y: whole_between(v.y, min.y, max.y), z: whole_between(v.z, min.z, max.z), w: whole_between(v.w, min.w, max.w) }
+}
+pub fn Vector4i.clampi(v: Vector4i, min: i32, max: i32) -> Vector4i { Vector4i { x: whole_between(v.x, min, max), y: whole_between(v.y, min, max), z: whole_between(v.z, min, max), w: whole_between(v.w, min, max) } }
+
+@overflow(wrap)
+pub fn Vector4i.length_squared(v: Vector4i) -> i64 {
+    v.x.to_i64() * v.x.to_i64() + v.y.to_i64() * v.y.to_i64() + v.z.to_i64() * v.z.to_i64() + v.w.to_i64() * v.w.to_i64()
+}
+pub fn Vector4i.length(v: Vector4i) -> f64 { std.f64.sqrt(v.length_squared().to_f64()) }
+pub fn Vector4i.distance_squared_to(v: Vector4i, to: Vector4i) -> i64 { to.sub(v).length_squared() }
+pub fn Vector4i.distance_to(v: Vector4i, to: Vector4i) -> f64 { to.sub(v).length() }
+/// Of equal components, the last.
+pub fn Vector4i.min_axis_index(v: Vector4i) -> i64 {
+    let least = std.num.min(std.num.min(v.x, v.y), std.num.min(v.z, v.w))
+    if v.w == least { 3 } else if v.z == least { 2 } else if v.y == least { 1 } else { 0 }
+}
+/// Of equal components, the first.
+pub fn Vector4i.max_axis_index(v: Vector4i) -> i64 {
+    let most = std.num.max(std.num.max(v.x, v.y), std.num.max(v.z, v.w))
+    if v.x == most { 0 } else if v.y == most { 1 } else if v.z == most { 2 } else { 3 }
+}

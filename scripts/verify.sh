@@ -82,6 +82,7 @@ if [[ -n "${GODOT:-}" ]]; then
     done
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
+    "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
     (
       cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |

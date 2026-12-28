@@ -30,6 +30,8 @@ Godot's `extension_api.json`:
 - `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.Operator`
 - `math_builtins`: all 16 plain value types, `Vector2` through `Projection`
 - `blood_utilities`: the utility functions that are written in Blood (see [Utility functions](#utility-functions))
+- The methods of value types that are written in Blood are in `blood_value_methods.blood` (see
+  [Methods of value types](#methods-of-value-types))
 - `engine_classes`: empty, which means every class a running game has, 954 in Godot 4.7. Only the
   classes of the editor itself are left out. See [How many classes to generate](#how-many-classes-to-generate)
 - `emit_global_constants`: `true`
@@ -59,7 +61,8 @@ the class's file has a `// not bound:` comment where the method would
 be. By default that is 3 of 14,867 methods and 57 of 1,233 virtual methods, all of which take raw C
 pointers. All 427 signals have a connector.
 112 of the 114 utility functions are bound; the summary names the other two and says what to use instead.
-The methods of builtin types (`Vector2.length`, ...) are not generated.
+All 368 methods of the value types are bound, and the summary says why each operator, constructor and constant that
+has no counterpart is left out.
 
 Before emitting files, `verify_math_builtin_offsets` checks every computed
 `@repr(C)` member offset and total struct size against `extension_api.json` and
@@ -70,8 +73,10 @@ aborts if any mismatch is found.
 | File | Contents |
 |---|---|
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
-| `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
+| `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy, Eq)` math structs matching `builtin_class_member_offsets` for `float_64` |
 | `pkg/gdblood/generated/godot_utility_functions.blood` | GDScript's global functions, such as `gdblood.lerp` and `gdblood.randi_range` |
+| `pkg/gdblood/generated/godot_value_methods.blood` | The methods of `Vector2` and the other value types that call Godot |
+| `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` |
 | `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to check `/// @override` |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
@@ -112,6 +117,27 @@ aborts if any mismatch is found.
   `TextEdit.copy` is `TextEdit.copy_`.
 - **`Basis`** has fields `row_x`, `row_y`, `row_z`. That is what is in memory;
   `basis.x` in GDScript is a column.
+
+## Methods of value types
+
+Like the utility functions below, 379 of the 485 methods, operators and constructors are written in Blood
+(`vector_math.blood`, `integer_vector_math.blood`, `rect_math.blood`, `transform_math.blood`, `color_math.blood`), because
+they only do arithmetic. Their answers are Godot's to the last bit, and they also work in `blood test`. The
+other 106 call Godot: what needs `sin`, `atan2` or `pow`, such as `Vector2.rotated`, all of `Projection`, and the methods
+below that depend on the build. `examples/callback_checks/godot_project/value_methods_test.gd` compares every one with
+GDScript's answer, edge values included.
+
+- **Numbers** are `f32`, and `i32` for the parts of a `Vector2i` and its like. Godot computes in these too, so nothing is
+  lost. `length` and `distance_to` of whole vectors are `f64`, as in Godot. Other whole numbers are `i64`.
+- **Intersections** that are null in GDScript when there is none, such as `Plane.intersects_ray`, are `Option<Vector3>`.
+- **Errors.** Where Godot logs an error and still answers, as for a `Rect2` of negative size, Blood gives the same answer
+  and logs nothing. A few answers depend on the build: `slide`, `bounce` and `reflect` with a normal that is not
+  normalized, `Quaternion.xform` and `inverse` of one that is not, and `affine_inverse` or `Basis.inverse` of something flat
+  give a default in the editor, and compute in an exported game. Those call Godot.
+- **Dividing whole vectors by 0** gives 0 in that part, where GDScript stops with an error.
+- **`to_vector2i` and its like** agree with Godot when each number fits in 32 bits. For others the result in Godot depends on
+  the processor.
+- **On processors other than x86-64** the last bit can differ, as below.
 
 ## Utility functions
 

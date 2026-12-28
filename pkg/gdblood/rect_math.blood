@@ -1,0 +1,399 @@
+namespace gdblood
+
+// The methods of `Rect2`, `Rect2i`, `AABB` and `Plane`, all of them worked out in Blood with Godot's
+// answers. For a negative size Godot also logs an error; `abs` gives the same area a positive one.
+//
+// As in `vector_math.blood`, the order of the operations and the way comparisons are written are Godot's.
+
+// Rect2
+
+pub fn Rect2.new(x: f32, y: f32, width: f32, height: f32) -> Rect2 {
+    Rect2 { position: Vector2 { x, y }, size: Vector2 { x: width, y: height } }
+}
+/// Cuts off the decimals, like `Vector2.to_vector2i`.
+pub fn Rect2.to_rect2i(rect: Rect2) -> Rect2i {
+    Rect2i { position: rect.position.to_vector2i(), size: rect.size.to_vector2i() }
+}
+/// The corner opposite `position`: Godot's `end`.
+pub fn Rect2.get_end(rect: Rect2) -> Vector2 { rect.position.add(rect.size) }
+priv fn rect2_between(start: Vector2, end: Vector2) -> Rect2 { Rect2 { position: start, size: end.sub(start) } }
+
+pub fn Rect2.get_center(rect: Rect2) -> Vector2 { rect.position.add(rect.size.scale(0.5)) }
+pub fn Rect2.get_area(rect: Rect2) -> f32 { rect.size.x * rect.size.y }
+pub fn Rect2.has_area(rect: Rect2) -> bool { rect.size.x > 0.0 && rect.size.y > 0.0 }
+pub fn Rect2.has_point(rect: Rect2, point: Vector2) -> bool {
+    let start = rect.position
+    let end = rect.get_end()
+    !(point.x < start.x || point.y < start.y || point.x >= end.x || point.y >= end.y)
+}
+pub fn Rect2.intersects(rect: Rect2, b: Rect2, include_borders: bool = false) -> bool {
+    let start = rect.position
+    let end = rect.get_end()
+    let b_start = b.position
+    let b_end = b.get_end()
+    if include_borders {
+        !(start.x > b_end.x || end.x < b_start.x || start.y > b_end.y || end.y < b_start.y)
+    } else {
+        !(start.x >= b_end.x || end.x <= b_start.x || start.y >= b_end.y || end.y <= b_start.y)
+    }
+}
+pub fn Rect2.encloses(rect: Rect2, b: Rect2) -> bool {
+    let end = rect.get_end()
+    let b_end = b.get_end()
+    b.position.x >= rect.position.x && b.position.y >= rect.position.y && b_end.x <= end.x && b_end.y <= end.y
+}
+/// All zero when the two do not overlap.
+pub fn Rect2.intersection(rect: Rect2, b: Rect2) -> Rect2 {
+    if !rect.intersects(b) { return Rect2.new(0.0, 0.0, 0.0, 0.0) }
+    rect2_between(b.position.max(rect.position), b.get_end().min(rect.get_end()))
+}
+pub fn Rect2.merge(rect: Rect2, b: Rect2) -> Rect2 {
+    rect2_between(b.position.min(rect.position), b.get_end().max(rect.get_end()))
+}
+pub fn Rect2.expand(rect: Rect2, to: Vector2) -> Rect2 {
+    rect2_between(to.min(rect.position), to.max(rect.get_end()))
+}
+pub fn Rect2.get_support(rect: Rect2, direction: Vector2) -> Vector2 {
+    Vector2 {
+        x: if direction.x > 0.0 { rect.position.x + rect.size.x } else { rect.position.x }
+        y: if direction.y > 0.0 { rect.position.y + rect.size.y } else { rect.position.y }
+    }
+}
+pub fn Rect2.grow(rect: Rect2, amount: f32) -> Rect2 {
+    Rect2.new(
+        rect.position.x - amount, rect.position.y - amount, rect.size.x + amount * 2.0, rect.size.y + amount * 2.0,
+    )
+}
+/// `side` is one of the `SIDE_` constants. Any other number changes nothing.
+pub fn Rect2.grow_side(rect: Rect2, side: i64, amount: f32) -> Rect2 {
+    rect.grow_individual(
+        if side == 0 { amount } else { 0.0 }, if side == 1 { amount } else { 0.0 },
+        if side == 2 { amount } else { 0.0 }, if side == 3 { amount } else { 0.0 },
+    )
+}
+pub fn Rect2.grow_individual(rect: Rect2, left: f32, top: f32, right: f32, bottom: f32) -> Rect2 {
+    Rect2.new(
+        rect.position.x - left, rect.position.y - top, rect.size.x + (left + right), rect.size.y + (top + bottom),
+    )
+}
+pub fn Rect2.abs(rect: Rect2) -> Rect2 {
+    Rect2 { position: rect.position.add(rect.size.minf(0.0)), size: rect.size.abs() }
+}
+pub fn Rect2.is_equal_approx(rect: Rect2, to: Rect2) -> bool {
+    rect.position.is_equal_approx(to.position) && rect.size.is_equal_approx(to.size)
+}
+pub fn Rect2.is_finite(rect: Rect2) -> bool { rect.position.is_finite() && rect.size.is_finite() }
+
+// Rect2i. Numbers that do not fit wrap around, as they do in Godot.
+
+pub fn Rect2i.new(x: i32, y: i32, width: i32, height: i32) -> Rect2i {
+    Rect2i { position: Vector2i { x, y }, size: Vector2i { x: width, y: height } }
+}
+pub fn Rect2i.to_rect2(rect: Rect2i) -> Rect2 {
+    Rect2 { position: rect.position.to_vector2(), size: rect.size.to_vector2() }
+}
+/// The corner opposite `position`: Godot's `end`.
+pub fn Rect2i.get_end(rect: Rect2i) -> Vector2i { rect.position.add(rect.size) }
+priv fn rect2i_between(start: Vector2i, end: Vector2i) -> Rect2i { Rect2i { position: start, size: end.sub(start) } }
+
+pub fn Rect2i.get_center(rect: Rect2i) -> Vector2i { rect.position.add(rect.size.unscale(2)) }
+@overflow(wrap)
+pub fn Rect2i.get_area(rect: Rect2i) -> i64 { (rect.size.x * rect.size.y).to_i64() }
+pub fn Rect2i.has_area(rect: Rect2i) -> bool { rect.size.x > 0 && rect.size.y > 0 }
+pub fn Rect2i.has_point(rect: Rect2i, point: Vector2i) -> bool {
+    let end = rect.get_end()
+    point.x >= rect.position.x && point.y >= rect.position.y && point.x < end.x && point.y < end.y
+}
+pub fn Rect2i.intersects(rect: Rect2i, b: Rect2i) -> bool {
+    let end = rect.get_end()
+    let b_end = b.get_end()
+    rect.position.x < b_end.x && end.x > b.position.x && rect.position.y < b_end.y && end.y > b.position.y
+}
+pub fn Rect2i.encloses(rect: Rect2i, b: Rect2i) -> bool {
+    let end = rect.get_end()
+    let b_end = b.get_end()
+    b.position.x >= rect.position.x && b.position.y >= rect.position.y && b_end.x <= end.x && b_end.y <= end.y
+}
+/// All zero when the two do not overlap.
+pub fn Rect2i.intersection(rect: Rect2i, b: Rect2i) -> Rect2i {
+    if !rect.intersects(b) { return Rect2i.new(0, 0, 0, 0) }
+    rect2i_between(b.position.max(rect.position), b.get_end().min(rect.get_end()))
+}
+pub fn Rect2i.merge(rect: Rect2i, b: Rect2i) -> Rect2i {
+    rect2i_between(b.position.min(rect.position), b.get_end().max(rect.get_end()))
+}
+pub fn Rect2i.expand(rect: Rect2i, to: Vector2i) -> Rect2i {
+    rect2i_between(to.min(rect.position), to.max(rect.get_end()))
+}
+pub fn Rect2i.grow(rect: Rect2i, amount: i32) -> Rect2i { rect.grow_individual(amount, amount, amount, amount) }
+/// `side` is one of the `SIDE_` constants. Any other number changes nothing.
+pub fn Rect2i.grow_side(rect: Rect2i, side: i64, amount: i32) -> Rect2i {
+    rect.grow_individual(
+        if side == 0 { amount } else { 0 }, if side == 1 { amount } else { 0 },
+        if side == 2 { amount } else { 0 }, if side == 3 { amount } else { 0 },
+    )
+}
+@overflow(wrap)
+pub fn Rect2i.grow_individual(rect: Rect2i, left: i32, top: i32, right: i32, bottom: i32) -> Rect2i {
+    Rect2i.new(
+        rect.position.x - left, rect.position.y - top, rect.size.x + left + right, rect.size.y + top + bottom,
+    )
+}
+pub fn Rect2i.abs(rect: Rect2i) -> Rect2i {
+    Rect2i { position: rect.position.add(rect.size.mini(0)), size: rect.size.abs() }
+}
+
+// AABB
+
+/// The corner opposite `position`: Godot's `end`.
+pub fn AABB.get_end(aabb: AABB) -> Vector3 { aabb.position.add(aabb.size) }
+priv fn aabb_between(start: Vector3, end: Vector3) -> AABB { AABB { position: start, size: end.sub(start) } }
+
+pub fn AABB.abs(aabb: AABB) -> AABB {
+    AABB { position: aabb.position.add(aabb.size.minf(0.0)), size: aabb.size.abs() }
+}
+pub fn AABB.get_center(aabb: AABB) -> Vector3 { aabb.position.add(aabb.size.scale(0.5)) }
+pub fn AABB.get_volume(aabb: AABB) -> f32 { aabb.size.x * aabb.size.y * aabb.size.z }
+pub fn AABB.has_volume(aabb: AABB) -> bool { aabb.size.x > 0.0 && aabb.size.y > 0.0 && aabb.size.z > 0.0 }
+/// Whether any side is longer than 0.
+pub fn AABB.has_surface(aabb: AABB) -> bool { aabb.size.x > 0.0 || aabb.size.y > 0.0 || aabb.size.z > 0.0 }
+pub fn AABB.has_point(aabb: AABB, point: Vector3) -> bool {
+    let start = aabb.position
+    let end = aabb.get_end()
+    !(point.x < start.x || point.y < start.y || point.z < start.z ||
+        point.x > end.x || point.y > end.y || point.z > end.z)
+}
+pub fn AABB.is_equal_approx(aabb: AABB, to: AABB) -> bool {
+    aabb.position.is_equal_approx(to.position) && aabb.size.is_equal_approx(to.size)
+}
+pub fn AABB.is_finite(aabb: AABB) -> bool { aabb.position.is_finite() && aabb.size.is_finite() }
+pub fn AABB.intersects(aabb: AABB, with_: AABB) -> bool {
+    let start = aabb.position
+    let end = aabb.get_end()
+    let other_start = with_.position
+    let other_end = with_.get_end()
+    !(start.x >= other_end.x || end.x <= other_start.x || start.y >= other_end.y || end.y <= other_start.y ||
+        start.z >= other_end.z || end.z <= other_start.z)
+}
+pub fn AABB.encloses(aabb: AABB, with_: AABB) -> bool {
+    let start = aabb.position
+    let end = aabb.get_end()
+    let other_start = with_.position
+    let other_end = with_.get_end()
+    start.x <= other_start.x && end.x >= other_end.x && start.y <= other_start.y && end.y >= other_end.y &&
+        start.z <= other_start.z && end.z >= other_end.z
+}
+/// Whether the plane passes through the box.
+pub fn AABB.intersects_plane(aabb: AABB, plane: Plane) -> bool {
+    let over = false
+    let under = false
+    for i in 0i64..8 {
+        // Not `is_point_over`, which can round to another answer.
+        if plane.distance_to(aabb.get_endpoint(i)) > 0.0 { over = true } else { under = true }
+    }
+    over && under
+}
+/// All zero when the two do not touch.
+pub fn AABB.intersection(aabb: AABB, with_: AABB) -> AABB {
+    let start = aabb.position
+    let end = aabb.get_end()
+    let other_start = with_.position
+    let other_end = with_.get_end()
+    if start.x > other_end.x || end.x < other_start.x || start.y > other_end.y || end.y < other_start.y ||
+        start.z > other_end.z || end.z < other_start.z {
+        return AABB { position: Vector3.zero(), size: Vector3.zero() }
+    }
+    aabb_between(start.max(other_start), end.min(other_end))
+}
+pub fn AABB.merge(aabb: AABB, with_: AABB) -> AABB {
+    aabb_between(aabb.position.min(with_.position), aabb.get_end().max(with_.get_end()))
+}
+pub fn AABB.expand(aabb: AABB, to_point: Vector3) -> AABB {
+    aabb_between(to_point.min(aabb.position), to_point.max(aabb.get_end()))
+}
+pub fn AABB.grow(aabb: AABB, by: f32) -> AABB {
+    let both = 2.0 * by
+    AABB {
+        position: aabb.position.sub(Vector3 { x: by, y: by, z: by })
+        size: aabb.size.add(Vector3 { x: both, y: both, z: both })
+    }
+}
+pub fn AABB.get_support(aabb: AABB, direction: Vector3) -> Vector3 {
+    let start = aabb.position
+    let size = aabb.size
+    Vector3 {
+        x: if direction.x > 0.0 { start.x + size.x } else { start.x }
+        y: if direction.y > 0.0 { start.y + size.y } else { start.y }
+        z: if direction.z > 0.0 { start.z + size.z } else { start.z }
+    }
+}
+priv fn axis_vector(index: i64) -> Vector3 {
+    Vector3 {
+        x: if index == 0 { 1.0 } else { 0.0 }
+        y: if index == 1 { 1.0 } else { 0.0 }
+        z: if index == 2 { 1.0 } else { 0.0 }
+    }
+}
+/// Of equal sides, the first.
+pub fn AABB.get_longest_axis_index(aabb: AABB) -> i64 {
+    let size = aabb.size
+    if size.z > greater(size.y, size.x) { 2 } else if size.y > size.x { 1 } else { 0 }
+}
+pub fn AABB.get_longest_axis(aabb: AABB) -> Vector3 { axis_vector(aabb.get_longest_axis_index()) }
+pub fn AABB.get_longest_axis_size(aabb: AABB) -> f32 {
+    greater(aabb.size.z, greater(aabb.size.y, aabb.size.x))
+}
+/// Of equal sides, the first.
+pub fn AABB.get_shortest_axis_index(aabb: AABB) -> i64 {
+    let size = aabb.size
+    if size.z < lesser(size.y, size.x) { 2 } else if size.y < size.x { 1 } else { 0 }
+}
+pub fn AABB.get_shortest_axis(aabb: AABB) -> Vector3 { axis_vector(aabb.get_shortest_axis_index()) }
+pub fn AABB.get_shortest_axis_size(aabb: AABB) -> f32 {
+    lesser(aabb.size.z, lesser(aabb.size.y, aabb.size.x))
+}
+/// One of the 8 corners. For any other number zero, where Godot also logs an error.
+pub fn AABB.get_endpoint(aabb: AABB, idx: i64) -> Vector3 {
+    if idx < 0 || idx > 7 { return Vector3.zero() }
+    let start = aabb.position
+    let end = aabb.get_end()
+    Vector3 {
+        x: if idx & 4 != 0 { end.x } else { start.x }
+        y: if idx & 2 != 0 { end.y } else { start.y }
+        z: if idx & 1 != 0 { end.z } else { start.z }
+    }
+}
+
+/// The part of a segment that is between two sides of the box, from 0 at its start to 1 at its end.
+priv fn segment_between_sides(from: f32, to: f32, start: f32, size: f32) -> Option<(f32, f32)> {
+    let end = start + size
+    let length = to - from
+    if from < to {
+        if from > end || to < start { return .None }
+        .Some((if from < start { (start - from) / length } else { 0.0 }, if to > end { (end - from) / length } else { 1.0 }))
+    } else {
+        if to > end || from < start { return .None }
+        .Some((if from > end { (end - from) / length } else { 0.0 }, if to < start { (start - from) / length } else { 1.0 }))
+    }
+}
+/// Where the segment enters the box, `from` when it starts inside, or `.None` when it misses.
+pub fn AABB.intersects_segment(aabb: AABB, from: Vector3, to: Vector3) -> Option<Vector3> {
+    let entry: f32 = 0.0
+    let exit: f32 = 1.0
+    let axes: [[f32; 4]; 3] = [
+        [from.x, to.x, aabb.position.x, aabb.size.x],
+        [from.y, to.y, aabb.position.y, aabb.size.y],
+        [from.z, to.z, aabb.position.z, aabb.size.z],
+    ]
+    for axis in axes {
+        let .Some((first, last)) = segment_between_sides(axis[0], axis[1], axis[2], axis[3]) else { return .None }
+        entry = greater(first, entry)
+        exit = lesser(last, exit)
+        if exit < entry { return .None }
+    }
+    .Some(from.add(to.sub(from).scale(entry)))
+}
+/// Where the ray enters the box, `from` when it starts inside, or `.None` when it misses.
+pub fn AABB.intersects_ray(aabb: AABB, from: Vector3, dir: Vector3) -> Option<Vector3> {
+    let end = aabb.get_end()
+    let entry: f32 = -100000000000000000000.0
+    let exit: f32 = 100000000000000000000.0
+    let entry_axis: u64 = 0
+    let axes: [[f32; 4]; 3] = [
+        [from.x, dir.x, aabb.position.x, end.x],
+        [from.y, dir.y, aabb.position.y, end.y],
+        [from.z, dir.z, aabb.position.z, end.z],
+    ]
+    for i in 0..3 {
+        let from_i = axes[i][0]
+        let dir_i = axes[i][1]
+        if dir_i == 0.0 {
+            if from_i < axes[i][2] || from_i > axes[i][3] { return .None }
+            continue
+        }
+        let first = (axes[i][2] - from_i) / dir_i
+        let last = (axes[i][3] - from_i) / dir_i
+        if first > last {
+            let turned = first
+            first = last
+            last = turned
+        }
+        if first >= entry {
+            entry = first
+            entry_axis = i
+        }
+        if last < exit {
+            if last < 0.0 { return .None }
+            exit = last
+        }
+        if entry > exit { return .None }
+    }
+    if entry < 0.0 { return .Some(from) }
+    // On that axis exactly the side of the box, without a rounding error.
+    let point = from.add(dir.scale(entry))
+    let side = if axes[entry_axis][1] >= 0.0 { axes[entry_axis][2] } else { axes[entry_axis][3] }
+    match entry_axis {
+        0 => point.x = side
+        1 => point.y = side
+        _ => point.z = side
+    }
+    .Some(point)
+}
+
+// Plane
+
+pub fn Plane.new(a: f32, b: f32, c: f32, d: f32) -> Plane { Plane { normal: Vector3 { x: a, y: b, z: c }, d } }
+/// The plane with this normal that goes through `point`.
+pub fn Plane.from_normal_and_point(normal: Vector3, point: Vector3) -> Plane { Plane { normal, d: normal.dot(point) } }
+/// The plane through three points, given clockwise as seen from above it.
+pub fn Plane.from_points(point1: Vector3, point2: Vector3, point3: Vector3) -> Plane {
+    Plane.from_normal_and_point(point1.sub(point3).cross(point1.sub(point2)).normalized(), point1)
+}
+/// The same plane facing the other way.
+pub fn Plane.neg(plane: Plane) -> Plane { Plane { normal: plane.normal.neg(), d: -plane.d } }
+
+/// All zero for a normal of length 0.
+pub fn Plane.normalized(plane: Plane) -> Plane {
+    let length = plane.normal.length()
+    if length == 0.0 { return Plane { normal: Vector3.zero(), d: 0.0 } }
+    Plane { normal: plane.normal.unscale(length), d: plane.d / length }
+}
+pub fn Plane.get_center(plane: Plane) -> Vector3 { plane.normal.scale(plane.d) }
+pub fn Plane.is_equal_approx(plane: Plane, to_plane: Plane) -> bool {
+    plane.normal.is_equal_approx(to_plane.normal) && is_near(plane.d, to_plane.d)
+}
+pub fn Plane.is_finite(plane: Plane) -> bool { plane.normal.is_finite() && std.f32.is_finite(plane.d) }
+pub fn Plane.is_point_over(plane: Plane, point: Vector3) -> bool { plane.normal.dot(point) > plane.d }
+/// Negative for a point below the plane.
+pub fn Plane.distance_to(plane: Plane, point: Vector3) -> f32 { plane.normal.dot(point) - plane.d }
+pub fn Plane.has_point(plane: Plane, point: Vector3, tolerance: f32 = 0.00001) -> bool {
+    std.f32.abs(plane.distance_to(point)) <= tolerance
+}
+pub fn Plane.project(plane: Plane, point: Vector3) -> Vector3 {
+    point.sub(plane.normal.scale(plane.distance_to(point)))
+}
+/// The point that three planes have in common.
+pub fn Plane.intersect_3(plane: Plane, b: Plane, c: Plane) -> Option<Vector3> {
+    let denominator = plane.normal.cross(b.normal).dot(c.normal)
+    if is_near_zero(denominator) { return .None }
+    let sum = b.normal.cross(c.normal).scale(plane.d)
+        .add(c.normal.cross(plane.normal).scale(b.d))
+        .add(plane.normal.cross(b.normal).scale(c.d))
+    .Some(sum.unscale(denominator))
+}
+pub fn Plane.intersects_ray(plane: Plane, from: Vector3, dir: Vector3) -> Option<Vector3> {
+    let slope = plane.normal.dot(dir)
+    if is_near_zero(slope) { return .None }
+    let distance = plane.distance_to(from) / slope
+    // The plane is behind the start of the ray.
+    if distance > NEARLY_ZERO { return .None }
+    .Some(from.add(dir.scale(-distance)))
+}
+pub fn Plane.intersects_segment(plane: Plane, from: Vector3, to: Vector3) -> Option<Vector3> {
+    let segment = from.sub(to)
+    let slope = plane.normal.dot(segment)
+    if is_near_zero(slope) { return .None }
+    let distance = plane.distance_to(from) / slope
+    if distance < -NEARLY_ZERO || distance > 1.0 + NEARLY_ZERO { return .None }
+    .Some(from.add(segment.scale(-distance)))
+}

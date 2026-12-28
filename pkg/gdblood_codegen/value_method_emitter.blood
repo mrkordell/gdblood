@@ -1,0 +1,246 @@
+namespace gdblood_codegen
+
+priv enum SkipOr<T> {
+    Bound(T)
+    Skipped(str)
+}
+
+/// One method of a value type as Blood has it, for a method, a constructor or an operator of Godot's.
+priv struct ValueCall {
+    owner: str
+    method: str
+    /// The value itself comes first, unless the method is static.
+    parameters: Vec<ArgumentSpec>
+    return_type: str
+    /// How GDScript writes it, with the parameters named `a`, `b` and so on.
+    expression: str
+    /// Finds Godot's function, and begins the call of it.
+    lookup: str
+    begin: str
+    /// For `point * transform`, which Blood writes as `transform.xform_inv(point)`.
+    is_swapped: bool = false
+}
+
+priv fn letter(index: u64) -> str {
+    let letters: view str = "abcdefghijkl"
+    letters[index..index + 1]
+}
+
+/// `a, b, c` for the parameters numbered `from` up to `to`.
+priv fn letters_between(from: u64, to: u64) -> str {
+    let names: Vec<str> = []
+    for i in from..to { names.push(letter(i)) }
+    std.text.join(names, ", ")
+}
+
+/// The numbers of a value type are 32 bits wide, and so are those its methods take and give. Lengths of whole
+/// vectors are the exception: Godot has them in 64 bits.
+priv fn value_number_type(call: ValueCall, godot_type: str, name: str) -> str {
+    let is_whole = call.owner == "Vector2i" || call.owner == "Vector3i" || call.owner == "Vector4i" || call.owner == "Rect2i"
+    if godot_type == "float" {
+        if is_whole && (call.method == "length" || call.method == "distance_to") { "f64" } else { "f32" }
+    } else if is_whole && name != "" && name != "side" { "i32" } else { "i64" }
+}
+
+/// Blood's type for a parameter, or for the result when `name` is empty.
+priv fn value_blood_type(call: ValueCall, godot_type: str, name: str) -> str {
+    match godot_type {
+        "float" | "int" => value_number_type(call, godot_type, name)
+        "String" => "str"
+        // Only the intersections, which are null when there is none.
+        "Variant" => "Option<Vector3>"
+        _ => godot_type.clone()
+    }
+}
+
+/// Every method, operator and constructor of the value types that Blood has, and in `coverage` the others.
+priv fn value_calls(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> Vec<ValueCall> {
+    let calls: Vec<ValueCall> = []
+    for godot_type in allowlist.math_builtins {
+        let .Some(spec) = api.find_builtin_view(godot_type) else { continue }
+        let tag = math_builtin_tag(godot_type) ?? 0
+        for m in spec.methods {
+            coverage.value_method_count += 1
+            let parameters: Vec<ArgumentSpec> = []
+            if !m.is_static { parameters.push(ArgumentSpec { name: "value", godot_type: godot_type.clone() }) }
+            for arg in m.arguments { parameters.push(arg.clone()) }
+            let count = parameters.len()
+            calls.push(ValueCall {
+                owner: godot_type.clone()
+                method: m.name.clone()
+                parameters: move parameters
+                return_type: m.return_type.clone()
+                // GDScript calls a static method on any value of the type.
+                expression: if m.is_static { "${godot_type}().${m.name}(${letters_between(0, count)})" } else { "a.${m.name}(${letters_between(1, count)})" }
+                lookup: "get_value_method(${tag}, std.bytes.of_str(\"${godot_type}\").view_of(), std.bytes.of_str(\"${m.name}\").view_of(), ${m.hash})"
+                begin: if m.is_static { "static_value_method" } else { "value_method" }
+            })
+        }
+        for o in spec.operators {
+            coverage.value_operator_count += 1
+            let is_unary = o.right_type == ""
+            let name = match value_operator_name(godot_type, o.name, o.right_type) {
+                .Bound(name) => name
+                .Skipped(reason) => {
+                    let shown = if is_unary { "${o.name} ${godot_type}" } else { "${godot_type} ${o.name} ${o.right_type}" }
+                    coverage.skipped_value_operators.push(SkippedMethod { class_name: "", method_name: shown, reason })
+                    continue
+                }
+            }
+            let is_swapped = !name.starts_with("${godot_type}.")
+            let left = ArgumentSpec { name: if is_swapped { "b" } else { "a" }, godot_type: godot_type.clone() }
+            let right = ArgumentSpec { name: if is_swapped { "a" } else { "b" }, godot_type: o.right_type.clone() }
+            let right_tag = math_builtin_tag(o.right_type) ?? if o.right_type == "float" { 3 } else { 2 }
+            let symbol = if is_unary { "-" } else { o.name.clone() }
+            calls.push(ValueCall {
+                owner: name.split(".")[0].clone()
+                method: name.split(".")[1].clone()
+                parameters: if is_unary { [move left] } else if is_swapped { [move right, move left] } else { [move left, move right] }
+                return_type: o.return_type.clone()
+                expression: if is_unary { "-a" } else if is_swapped { "b ${symbol} a" } else { "a ${symbol} b" }
+                lookup: "get_value_operator(${variant_operator_tag(o.name)}, ${tag}, ${right_tag})"
+                begin: "value_operator"
+                is_swapped
+            })
+        }
+        for c in spec.constructors {
+            coverage.value_constructor_count += 1
+            let name = match value_constructor_name(godot_type, c.index) {
+                .Bound(name) => name
+                .Skipped(reason) => {
+                    let types: Vec<str> = []
+                    for arg in c.arguments { types.push(arg.godot_type.clone()) }
+                    let shown = "${godot_type}(${std.text.join(types, ", ")})"
+                    coverage.skipped_value_constructors.push(SkippedMethod { class_name: "", method_name: shown, reason })
+                    continue
+                }
+            }
+            calls.push(ValueCall {
+                owner: name.split(".")[0].clone()
+                method: name.split(".")[1].clone()
+                parameters: c.arguments.clone()
+                return_type: godot_type.clone()
+                expression: "${godot_type}(${letters_between(0, c.arguments.len())})"
+                lookup: "get_value_constructor(${tag}, ${c.index})"
+                begin: "value_constructor"
+            })
+        }
+        coverage.value_constant_count += spec.constants.len()
+    }
+    move calls
+}
+
+/// A method that asks Godot.
+priv fn emit_value_call(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, call: ValueCall) {
+    let params: Vec<str> = []
+    let names: Vec<str> = []
+    for i in 0..call.parameters.len() {
+        let arg = call.parameters.get_view(i) ?? continue
+        let name = escape_blood_ident(arg.name)
+        let text = "${name}: ${value_blood_type(call, arg.godot_type, arg.name)}"
+        if default_value_literal(api, allowlist, arg.godot_type, arg.default_value) is .Some(literal) { text.push(" = ${literal}") }
+        params.push(text)
+        names.push(match value_blood_type(call, arg.godot_type, arg.name) {
+            "f32" => "${name}.to_f64()"
+            _ => name
+        })
+    }
+    let result = value_blood_type(call, call.return_type, "")
+    out.push_str("pub fn ${call.owner}.${escape_blood_ident(call.method)}(${std.text.join(params, ", ")}) -> ${result} needs { gdblood_sys.GdExtensionDispatch } {\n")
+    out.push_str("    let _function = gdblood_sys.GdExtensionDispatch.${call.lookup}\n")
+    push_dispatch_line(mut out, "ptrcall_begin_${call.begin}(_function)")
+    for i in 0..names.len() {
+        let place = if call.is_swapped { names.len() - 1 - i } else { i }
+        emit_ptrcall_push_arg(mut out, allowlist, call.parameters[place].godot_type, names[place])
+    }
+    if result == "f32" {
+        push_dispatch_line(mut out, "ptrcall_commit_f64().to_f32()")
+    } else {
+        emit_ptrcall_commit_return(mut out, api, allowlist, call.return_type)
+    }
+    out.push_str("}\n")
+}
+
+/// Emits the methods of `Vector2` and the other value types that Blood asks Godot for. Those that Blood has
+/// itself are in `pkg/gdblood` and only counted here.
+pub fn emit_value_methods(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "builtin_classes methods")
+    out.push_str("namespace gdblood\n")
+    let owner = ""
+    let kept_for_later: Vec<ValueCall> = []
+    for call in value_calls(api, allowlist, mut coverage) {
+        if is_value_method_in_blood(call.owner, call.method) {
+            coverage.blood_value_count += 1
+        } else {
+            kept_for_later.push(call.clone())
+        }
+    }
+    // Together by type, although `Vector3 * Quaternion` comes with `Vector3`.
+    for godot_type in allowlist.math_builtins {
+        for call in kept_for_later {
+            if call.owner != godot_type { continue }
+            if owner != godot_type {
+                owner = godot_type.clone()
+                out.push_str("\n// ${godot_type}\n")
+            }
+            emit_value_call(mut out, api, allowlist, call)
+        }
+    }
+    out.into_str_lossy()
+}
+
+/// Emits a function that calls any of these methods by name, and the list of them with what GDScript calls
+/// them, so that a scene can compare every one with Godot. Each call is written with the types Godot has for
+/// it, so a method in Blood with other ones does not compile.
+pub fn emit_value_method_calls(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
+    let rows = std.bytes.Bytes.new()
+    let arms = std.bytes.Bytes.new()
+    let ignored = BindingCoverage {}
+    for call in value_calls(api, allowlist, mut ignored) {
+        let required: u64 = 0
+        for i in 0..call.parameters.len() { if call.parameters[i].default_value == "" { required = i + 1 } }
+        push_value_check(mut rows, mut arms, call, call.parameters.len(), "")
+        if required < call.parameters.len() { push_value_check(mut rows, mut arms, call, required, " with its defaults") }
+    }
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "builtin_classes checks")
+    out.push_str("namespace callback_checks\n\n")
+    out.push_str("/// Name, what GDScript calls it, and the types of `a`, `b` and so on, with `|` between them.\n")
+    out.push_str("pub fn value_method_rows() -> Vec<str> {\n    [\n")
+    out.push_str(rows.into_str_lossy())
+    out.push_str("    ]\n}\n\n")
+    out.push_str("/// The name or an argument was not one of those in the list.\n")
+    out.push_str("@derive(Copy)\npub struct NotInTheList {}\n\n")
+    out.push_str("priv fn value_argument<T: gdblood.GodotType>(args: Vec<gdblood.Variant>, index: u64) -> T fails { NotInTheList } {\n")
+    out.push_str("    let found: Option<T> = gdblood.GodotType.from_variant(args.get_cloned(index) ?? .Nil)\n    found ?? fail NotInTheList {}\n}\n\n")
+    out.push_str("pub fn call_value_method(name: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } fails { NotInTheList } {\n    match name {\n")
+    out.push_str(arms.into_str_lossy())
+    out.push_str("        _ => fail NotInTheList {}\n    }\n}\n")
+    out.into_str_lossy()
+}
+
+/// The row and the call of one method with its first `count` arguments.
+priv fn push_value_check(mut rows: std.bytes.Bytes, mut arms: std.bytes.Bytes, call: ValueCall, count: u64, suffix: str) {
+    let types: Vec<str> = []
+    let args: Vec<str> = []
+    for i in 0..count {
+        let arg = call.parameters.get_view(i) ?? continue
+        types.push(arg.godot_type.clone())
+        let blood_type = value_blood_type(call, arg.godot_type, arg.name)
+        let shown = if math_builtin_tag(blood_type) is .Some(_) { "gdblood.${blood_type}" } else { blood_type }
+        args.push("value_argument<${shown}>(args, ${i})?")
+    }
+    let expression = call.expression.clone()
+    if count < call.parameters.len() {
+        // The arguments left out are the last of the letters.
+        let all = letters_between(0, call.parameters.len())
+        let left_out: str = all[letters_between(0, count).len()..]
+        expression = expression.replace(left_out, "").replace("(${left_out[2..]})", "()")
+    }
+    let name = "${call.owner}.${call.method}${suffix}"
+    rows.push_str("        \"${name}|${expression}|${std.text.join(types, " ")}\"\n")
+    let result = "gdblood.${call.owner}.${escape_blood_ident(call.method)}(${std.text.join(args, ", ")})"
+    let value = if call.return_type == "Variant" { "match ${result} { .Some(point) => .Vector3(point), .None => .Nil }" } else { "gdblood.GodotType.to_variant(${result})" }
+    arms.push_str("        \"${name}\" => ${value}\n")
+}

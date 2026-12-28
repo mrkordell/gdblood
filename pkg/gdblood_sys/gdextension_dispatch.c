@@ -99,6 +99,8 @@ typedef struct {
     GDExtensionInterfaceGetVariantFromTypeConstructor get_variant_from_type;
     GDExtensionInterfaceGetVariantToTypeConstructor get_variant_to_type;
     GDExtensionInterfaceVariantGetPtrUtilityFunction variant_get_ptr_utility_function;
+    GDExtensionInterfaceVariantGetPtrBuiltinMethod variant_get_ptr_builtin_method;
+    GDExtensionInterfaceVariantGetPtrOperatorEvaluator variant_get_ptr_operator_evaluator;
     GDExtensionInterfaceVariantGetPtrConstructor variant_get_ptr_constructor;
     GDExtensionInterfaceVariantConstruct variant_construct;
     GDExtensionInterfaceVariantCall variant_call;
@@ -296,13 +298,24 @@ typedef struct {
     } data;
 } gdblood_ptarg_t;
 
+// What a staged call calls. All but the first have no object.
+typedef enum {
+    GDBLOOD_CALL_METHOD = 0,
+    GDBLOOD_CALL_STATIC_METHOD,
+    GDBLOOD_CALL_UTILITY,
+    // Of a value such as a Vector2, which is the first argument.
+    GDBLOOD_CALL_VALUE_METHOD,
+    GDBLOOD_CALL_STATIC_VALUE_METHOD,
+    GDBLOOD_CALL_VALUE_CONSTRUCTOR,
+    GDBLOOD_CALL_VALUE_OPERATOR
+} gdblood_call_kind_t;
+
 typedef struct {
     void *method_bind;
     uint64_t object_id;
     int64_t arg_count;
     uint8_t overflowed;
-    uint8_t is_static;
-    uint8_t is_utility;
+    uint8_t kind;
     gdblood_ptarg_t args[GDBLOOD_MAX_STAGED_ARGS];
 } gdblood_ptrcall_stage_t;
 
@@ -460,8 +473,7 @@ static void gdblood_reset_ptrcall_stage(void) {
     g_ptrcall_stage.object_id = 0;
     g_ptrcall_stage.arg_count = 0;
     g_ptrcall_stage.overflowed = 0;
-    g_ptrcall_stage.is_static = 0;
-    g_ptrcall_stage.is_utility = 0;
+    g_ptrcall_stage.kind = GDBLOOD_CALL_METHOD;
 }
 
 static void gdblood_clear_ptrcall_stage(void) {
@@ -914,6 +926,8 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.get_variant_from_type, "get_variant_from_type_constructor");
     gdblood_load_symbol((void **)&g_rt.get_variant_to_type, "get_variant_to_type_constructor");
     gdblood_load_symbol((void **)&g_rt.variant_get_ptr_utility_function, "variant_get_ptr_utility_function");
+    gdblood_load_symbol((void **)&g_rt.variant_get_ptr_builtin_method, "variant_get_ptr_builtin_method");
+    gdblood_load_symbol((void **)&g_rt.variant_get_ptr_operator_evaluator, "variant_get_ptr_operator_evaluator");
     gdblood_load_symbol((void **)&g_rt.variant_get_ptr_constructor, "variant_get_ptr_constructor");
     gdblood_load_symbol((void **)&g_rt.variant_construct, "variant_construct");
     gdblood_load_symbol((void **)&g_rt.variant_call, "variant_call");
@@ -1472,6 +1486,39 @@ void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int
     return function;
 }
 
+// A method of a value type, such as `Vector2.rotated`, is kept beside the methods of classes.
+void *gdblood_sys_get_value_method(
+    int32_t variant_type, const uint8_t *type_name, size_t type_len, const uint8_t *name, size_t name_len, int64_t hash) {
+    if (!g_rt.variant_get_ptr_builtin_method || !g_rt.string_name_new_utf8 || !type_name || !name) {
+        return NULL;
+    }
+    uint64_t name_hash = gdblood_hash_bytes(name, name_len, gdblood_hash_bytes(type_name, type_len, (uint64_t)hash));
+    const gdblood_method_t *known = gdblood_known_method(name_hash, hash, type_name, type_len, name, name_len);
+    if (known) {
+        return known->method_bind;
+    }
+    const uint64_t age = atomic_load_explicit(&g_methods_age, memory_order_acquire);
+    gdblood_string_name_t name_sn = {{0}};
+    g_rt.string_name_new_utf8(&name_sn, (const char *)name, (GDExtensionInt)name_len);
+    void *method = (void *)g_rt.variant_get_ptr_builtin_method(
+        (GDExtensionVariantType)variant_type, &name_sn, (GDExtensionInt)hash);
+    gdblood_destroy_string_name_safe(&name_sn);
+    gdblood_remember_method(name_hash, hash, type_name, type_len, name, name_len, method, age);
+    return method;
+}
+
+// Godot has the next two in tables, so there is nothing to remember.
+void *gdblood_sys_get_value_constructor(int32_t variant_type, int32_t index) {
+    return g_rt.variant_get_ptr_constructor
+        ? (void *)g_rt.variant_get_ptr_constructor((GDExtensionVariantType)variant_type, index) : NULL;
+}
+
+void *gdblood_sys_get_value_operator(int32_t op, int32_t left_type, int32_t right_type) {
+    return g_rt.variant_get_ptr_operator_evaluator
+        ? (void *)g_rt.variant_get_ptr_operator_evaluator((GDExtensionVariantOperator)op,
+              (GDExtensionVariantType)left_type, (GDExtensionVariantType)right_type) : NULL;
+}
+
 static void *gdblood_construct_object(const uint8_t *class_name, size_t class_len) {
     if (!g_rt.classdb_construct_object3 || !g_rt.string_name_new_utf8 || !class_name) {
         return NULL;
@@ -1784,6 +1831,21 @@ static void gdblood_call_utility(
     ((GDExtensionPtrUtilityFunction)utility)(ret, args, (int)arg_count);
 }
 
+// Plain values cannot run a script, so unlike a method of an object these may be called inside `edit`.
+static void gdblood_call_on_value(const gdblood_ptrcall_stage_t *call, const GDExtensionConstTypePtr *args, void *ret) {
+    const int count = (int)call->arg_count;
+    if (call->kind == GDBLOOD_CALL_VALUE_CONSTRUCTOR) {
+        ((GDExtensionPtrConstructor)call->method_bind)(ret, args);
+    } else if (call->kind == GDBLOOD_CALL_STATIC_VALUE_METHOD) {
+        ((GDExtensionPtrBuiltInMethod)call->method_bind)(NULL, args, ret, count);
+    } else if (call->kind == GDBLOOD_CALL_VALUE_METHOD && count >= 1) {
+        // Godot declares the value as one it may change, which none of the bound methods does.
+        ((GDExtensionPtrBuiltInMethod)call->method_bind)((GDExtensionTypePtr)args[0], args + 1, ret, count - 1);
+    } else if (call->kind == GDBLOOD_CALL_VALUE_OPERATOR && count == 2) {
+        ((GDExtensionPtrOperatorEvaluator)call->method_bind)(args[0], args[1], ret);
+    }
+}
+
 static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
     // The engine can call back into Blood while this call runs (add_child runs
     // _ready), and that callback stages its own calls. Detach the arguments from
@@ -1800,16 +1862,18 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
     if (call.overflowed) {
         gdblood_report_internal_error(
             "staged ptrcall arguments do not fit (GDBLOOD_MAX_STAGED_ARGS)", "gdblood_ptrcall");
-    } else if ((call.is_static || call.is_utility) && !call.method_bind) {
+    } else if (call.kind != GDBLOOD_CALL_METHOD && !call.method_bind) {
         gdblood_report_refused_call(NULL, "not found in the running Godot version");
-    } else if (!call.is_static && !call.is_utility && !(object = gdblood_callee(call.method_bind, call.object_id))) {
+    } else if (call.kind == GDBLOOD_CALL_METHOD && !(object = gdblood_callee(call.method_bind, call.object_id))) {
         // Reported.
     } else if (bad_value) {
         gdblood_report_refused_argument(call.method_bind, bad_value);
     } else if (gdblood_find_staged_objects(&call)) {
         GDExtensionConstTypePtr arg_ptrs[GDBLOOD_MAX_STAGED_ARGS];
         gdblood_ptrcall_build_arg_ptrs(&call, arg_ptrs);
-        if (call.is_utility) {
+        if (call.kind >= GDBLOOD_CALL_VALUE_METHOD) {
+            gdblood_call_on_value(&call, arg_ptrs, ret_ptr);
+        } else if (call.kind == GDBLOOD_CALL_UTILITY) {
             uint8_t may_run_script = 0;
             for (int64_t i = 0; i < call.arg_count; ++i) {
                 may_run_script |= call.args[i].kind == GDBLOOD_PTARG_VARIANT &&
@@ -1835,13 +1899,35 @@ void gdblood_sys_ptrcall_begin(void *method_bind, uint64_t object_id) {
 void gdblood_sys_ptrcall_begin_static(void *method_bind) {
     gdblood_clear_ptrcall_stage();
     g_ptrcall_stage.method_bind = method_bind;
-    g_ptrcall_stage.is_static = 1;
+    g_ptrcall_stage.kind = GDBLOOD_CALL_STATIC_METHOD;
 }
 
 void gdblood_sys_ptrcall_begin_utility(void *utility) {
     gdblood_clear_ptrcall_stage();
     g_ptrcall_stage.method_bind = utility;
-    g_ptrcall_stage.is_utility = 1;
+    g_ptrcall_stage.kind = GDBLOOD_CALL_UTILITY;
+}
+
+static void gdblood_begin_value_call(void *function, gdblood_call_kind_t kind) {
+    gdblood_clear_ptrcall_stage();
+    g_ptrcall_stage.method_bind = function;
+    g_ptrcall_stage.kind = (uint8_t)kind;
+}
+
+void gdblood_sys_ptrcall_begin_value_method(void *method) {
+    gdblood_begin_value_call(method, GDBLOOD_CALL_VALUE_METHOD);
+}
+
+void gdblood_sys_ptrcall_begin_static_value_method(void *method) {
+    gdblood_begin_value_call(method, GDBLOOD_CALL_STATIC_VALUE_METHOD);
+}
+
+void gdblood_sys_ptrcall_begin_value_constructor(void *constructor) {
+    gdblood_begin_value_call(constructor, GDBLOOD_CALL_VALUE_CONSTRUCTOR);
+}
+
+void gdblood_sys_ptrcall_begin_value_operator(void *evaluator) {
+    gdblood_begin_value_call(evaluator, GDBLOOD_CALL_VALUE_OPERATOR);
 }
 
 void gdblood_sys_ptrcall_push_bool(uint8_t value) {

@@ -147,6 +147,10 @@ void *gdblood_sys_get_method_bind(
     const uint8_t *method_name, size_t method_len,
     int64_t hash);
 void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int64_t hash);
+void *gdblood_sys_get_value_method(
+    int32_t variant_type, const uint8_t *type_name, size_t type_len, const uint8_t *name, size_t name_len, int64_t hash);
+void *gdblood_sys_get_value_constructor(int32_t variant_type, int32_t index);
+void *gdblood_sys_get_value_operator(int32_t op, int32_t left_type, int32_t right_type);
 uint64_t gdblood_sys_construct_object(const uint8_t *class_name, size_t class_len);
 void gdblood_sys_object_destroy(uint64_t object_id);
 uint8_t gdblood_sys_object_is_alive(uint64_t object_id);
@@ -197,6 +201,11 @@ int64_t gdblood_sys_ptrcall_commit_string_name_last(void);
 void gdblood_sys_ptrcall_begin(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_begin_static(void *method_bind);
 void gdblood_sys_ptrcall_begin_utility(void *utility);
+// A method of a Vector2 or its like, whose value is the first argument to push.
+void gdblood_sys_ptrcall_begin_value_method(void *method);
+void gdblood_sys_ptrcall_begin_static_value_method(void *method);
+void gdblood_sys_ptrcall_begin_value_constructor(void *constructor);
+void gdblood_sys_ptrcall_begin_value_operator(void *evaluator);
 void gdblood_sys_ptrcall_push_bool(uint8_t value);
 void gdblood_sys_ptrcall_push_i64(int64_t value);
 void gdblood_sys_ptrcall_push_f64(double value);

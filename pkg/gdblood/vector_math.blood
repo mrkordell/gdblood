@@ -1,0 +1,338 @@
+namespace gdblood
+
+// The methods and arithmetic of `Vector2`, `Vector3` and `Vector4` that Blood works out by itself. Godot
+// answers for those that need `sin` or `atan2`, whose last digit can differ in Blood, and for `slide`,
+// `bounce` and `reflect`, whose answer to a normal of another length than 1 depends on the build of Godot.
+// `blood_value_methods` in `pkg/gdblood_codegen` lists the methods here.
+//
+// Each gives Godot's answer to the last bit, so the order of the operations is Godot's and is not to be
+// tidied up.
+
+// Vector2
+
+pub fn Vector2.new(x: f32, y: f32) -> Vector2 { Vector2 { x, y } }
+pub fn Vector2.zero() -> Vector2 { Vector2 { x: 0.0, y: 0.0 } }
+/// Cuts off the decimals. What becomes of a number that does not fit depends on the processor in Godot.
+pub fn Vector2.to_vector2i(v: Vector2) -> Vector2i { Vector2i { x: v.x.to_i32(), y: v.y.to_i32() } }
+pub fn Vector2.add(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x + b.x, y: a.y + b.y } }
+pub fn Vector2.sub(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x - b.x, y: a.y - b.y } }
+/// Each component by itself.
+pub fn Vector2.mul(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
+/// Each component by itself.
+pub fn Vector2.div(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x / b.x, y: a.y / b.y } }
+pub fn Vector2.scale(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x * s, y: a.y * s } }
+/// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
+pub fn Vector2.unscale(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x / s, y: a.y / s } }
+pub fn Vector2.neg(v: Vector2) -> Vector2 { Vector2 { x: -v.x, y: -v.y } }
+
+pub fn Vector2.abs(v: Vector2) -> Vector2 { Vector2 { x: std.f32.abs(v.x), y: std.f32.abs(v.y) } }
+pub fn Vector2.sign(v: Vector2) -> Vector2 { Vector2 { x: sign_of(v.x), y: sign_of(v.y) } }
+pub fn Vector2.floor(v: Vector2) -> Vector2 { Vector2 { x: std.f32.floor(v.x), y: std.f32.floor(v.y) } }
+pub fn Vector2.ceil(v: Vector2) -> Vector2 { Vector2 { x: std.f32.ceil(v.x), y: std.f32.ceil(v.y) } }
+pub fn Vector2.round(v: Vector2) -> Vector2 { Vector2 { x: std.f32.round(v.x), y: std.f32.round(v.y) } }
+pub fn Vector2.snapped(v: Vector2, step: Vector2) -> Vector2 { Vector2 { x: snap_to(v.x, step.x), y: snap_to(v.y, step.y) } }
+pub fn Vector2.snappedf(v: Vector2, step: f32) -> Vector2 { Vector2 { x: snap_to(v.x, step), y: snap_to(v.y, step) } }
+pub fn Vector2.posmod(v: Vector2, mod_: f32) -> Vector2 { Vector2 { x: positive_mod(v.x, mod_), y: positive_mod(v.y, mod_) } }
+pub fn Vector2.posmodv(v: Vector2, modv: Vector2) -> Vector2 { Vector2 { x: positive_mod(v.x, modv.x), y: positive_mod(v.y, modv.y) } }
+pub fn Vector2.min(v: Vector2, with_: Vector2) -> Vector2 { Vector2 { x: lesser(v.x, with_.x), y: lesser(v.y, with_.y) } }
+pub fn Vector2.minf(v: Vector2, with_: f32) -> Vector2 { Vector2 { x: lesser(v.x, with_), y: lesser(v.y, with_) } }
+pub fn Vector2.max(v: Vector2, with_: Vector2) -> Vector2 { Vector2 { x: greater(v.x, with_.x), y: greater(v.y, with_.y) } }
+pub fn Vector2.maxf(v: Vector2, with_: f32) -> Vector2 { Vector2 { x: greater(v.x, with_), y: greater(v.y, with_) } }
+pub fn Vector2.clamp(v: Vector2, min: Vector2, max: Vector2) -> Vector2 {
+    Vector2 { x: between(v.x, min.x, max.x), y: between(v.y, min.y, max.y) }
+}
+pub fn Vector2.clampf(v: Vector2, min: f32, max: f32) -> Vector2 { Vector2 { x: between(v.x, min, max), y: between(v.y, min, max) } }
+
+pub fn Vector2.dot(v: Vector2, with_: Vector2) -> f32 { v.x * with_.x + v.y * with_.y }
+pub fn Vector2.cross(v: Vector2, with_: Vector2) -> f32 { v.x * with_.y - v.y * with_.x }
+pub fn Vector2.orthogonal(v: Vector2) -> Vector2 { Vector2 { x: v.y, y: -v.x } }
+pub fn Vector2.aspect(v: Vector2) -> f32 { v.x / v.y }
+pub fn Vector2.length_squared(v: Vector2) -> f32 { v.dot(v) }
+pub fn Vector2.length(v: Vector2) -> f32 { std.f32.sqrt(v.dot(v)) }
+pub fn Vector2.distance_squared_to(v: Vector2, to: Vector2) -> f32 { to.sub(v).length_squared() }
+pub fn Vector2.distance_to(v: Vector2, to: Vector2) -> f32 { to.sub(v).length() }
+/// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
+pub fn Vector2.normalized(v: Vector2) -> Vector2 {
+    let size = v.length_squared()
+    if !v.is_finite() || size == 0.0 { Vector2.zero() } else { v.unscale(std.f32.sqrt(size)) }
+}
+pub fn Vector2.is_normalized(v: Vector2) -> bool { is_near_one(v.length_squared()) }
+pub fn Vector2.direction_to(v: Vector2, to: Vector2) -> Vector2 { to.sub(v).normalized() }
+pub fn Vector2.limit_length(v: Vector2, length: f32 = 1.0) -> Vector2 {
+    let size = v.length()
+    if size > 0.0 && length < size { v.unscale(size).scale(length) } else { v }
+}
+pub fn Vector2.move_toward(v: Vector2, to: Vector2, delta: f32) -> Vector2 {
+    let way = to.sub(v)
+    let size = way.length()
+    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.unscale(size).scale(delta)) }
+}
+pub fn Vector2.project(v: Vector2, b: Vector2) -> Vector2 { b.scale(v.dot(b) / b.length_squared()) }
+
+pub fn Vector2.lerp(v: Vector2, to: Vector2, weight: f32) -> Vector2 { Vector2 { x: mix(v.x, to.x, weight), y: mix(v.y, to.y, weight) } }
+pub fn Vector2.cubic_interpolate(
+    v: Vector2, b: Vector2, pre_a: Vector2, post_b: Vector2, weight: f32,
+) -> Vector2 {
+    Vector2 {
+        x: cubic_mix(v.x, b.x, pre_a.x, post_b.x, weight)
+        y: cubic_mix(v.y, b.y, pre_a.y, post_b.y, weight)
+    }
+}
+pub fn Vector2.cubic_interpolate_in_time(
+    v: Vector2, b: Vector2, pre_a: Vector2, post_b: Vector2, weight: f32, b_t: f32, pre_a_t: f32, post_b_t: f32,
+) -> Vector2 {
+    Vector2 {
+        x: cubic_mix_in_time(v.x, b.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t)
+        y: cubic_mix_in_time(v.y, b.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t)
+    }
+}
+pub fn Vector2.bezier_interpolate(
+    v: Vector2, control_1: Vector2, control_2: Vector2, end: Vector2, t: f32,
+) -> Vector2 {
+    Vector2 {
+        x: bezier_point(v.x, control_1.x, control_2.x, end.x, t)
+        y: bezier_point(v.y, control_1.y, control_2.y, end.y, t)
+    }
+}
+pub fn Vector2.bezier_derivative(
+    v: Vector2, control_1: Vector2, control_2: Vector2, end: Vector2, t: f32,
+) -> Vector2 {
+    Vector2 {
+        x: bezier_slope(v.x, control_1.x, control_2.x, end.x, t)
+        y: bezier_slope(v.y, control_1.y, control_2.y, end.y, t)
+    }
+}
+
+pub fn Vector2.is_equal_approx(v: Vector2, to: Vector2) -> bool {
+    is_near(v.x, to.x) && is_near(v.y, to.y)
+}
+pub fn Vector2.is_zero_approx(v: Vector2) -> bool { is_near_zero(v.x) && is_near_zero(v.y) }
+pub fn Vector2.is_finite(v: Vector2) -> bool { std.f32.is_finite(v.x) && std.f32.is_finite(v.y) }
+pub fn Vector2.min_axis_index(v: Vector2) -> i64 { if v.x < v.y { 0 } else { 1 } }
+pub fn Vector2.max_axis_index(v: Vector2) -> i64 { if v.x < v.y { 1 } else { 0 } }
+
+// Vector3
+
+pub fn Vector3.new(x: f32, y: f32, z: f32) -> Vector3 { Vector3 { x, y, z } }
+pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+/// Cuts off the decimals. What becomes of a number that does not fit depends on the processor in Godot.
+pub fn Vector3.to_vector3i(v: Vector3) -> Vector3i { Vector3i { x: v.x.to_i32(), y: v.y.to_i32(), z: v.z.to_i32() } }
+pub fn Vector3.add(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn Vector3.sub(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+/// Each component by itself.
+pub fn Vector3.mul(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+/// Each component by itself.
+pub fn Vector3.div(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
+pub fn Vector3.scale(a: Vector3, s: f32) -> Vector3 { Vector3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+/// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
+pub fn Vector3.unscale(a: Vector3, s: f32) -> Vector3 { Vector3 { x: a.x / s, y: a.y / s, z: a.z / s } }
+pub fn Vector3.neg(v: Vector3) -> Vector3 { Vector3 { x: -v.x, y: -v.y, z: -v.z } }
+
+pub fn Vector3.abs(v: Vector3) -> Vector3 { Vector3 { x: std.f32.abs(v.x), y: std.f32.abs(v.y), z: std.f32.abs(v.z) } }
+pub fn Vector3.sign(v: Vector3) -> Vector3 { Vector3 { x: sign_of(v.x), y: sign_of(v.y), z: sign_of(v.z) } }
+pub fn Vector3.floor(v: Vector3) -> Vector3 { Vector3 { x: std.f32.floor(v.x), y: std.f32.floor(v.y), z: std.f32.floor(v.z) } }
+pub fn Vector3.ceil(v: Vector3) -> Vector3 { Vector3 { x: std.f32.ceil(v.x), y: std.f32.ceil(v.y), z: std.f32.ceil(v.z) } }
+pub fn Vector3.round(v: Vector3) -> Vector3 { Vector3 { x: std.f32.round(v.x), y: std.f32.round(v.y), z: std.f32.round(v.z) } }
+pub fn Vector3.snapped(v: Vector3, step: Vector3) -> Vector3 { Vector3 { x: snap_to(v.x, step.x), y: snap_to(v.y, step.y), z: snap_to(v.z, step.z) } }
+pub fn Vector3.snappedf(v: Vector3, step: f32) -> Vector3 { Vector3 { x: snap_to(v.x, step), y: snap_to(v.y, step), z: snap_to(v.z, step) } }
+pub fn Vector3.posmod(v: Vector3, mod_: f32) -> Vector3 { Vector3 { x: positive_mod(v.x, mod_), y: positive_mod(v.y, mod_), z: positive_mod(v.z, mod_) } }
+pub fn Vector3.posmodv(v: Vector3, modv: Vector3) -> Vector3 { Vector3 { x: positive_mod(v.x, modv.x), y: positive_mod(v.y, modv.y), z: positive_mod(v.z, modv.z) } }
+pub fn Vector3.min(v: Vector3, with_: Vector3) -> Vector3 { Vector3 { x: lesser(v.x, with_.x), y: lesser(v.y, with_.y), z: lesser(v.z, with_.z) } }
+pub fn Vector3.minf(v: Vector3, with_: f32) -> Vector3 { Vector3 { x: lesser(v.x, with_), y: lesser(v.y, with_), z: lesser(v.z, with_) } }
+pub fn Vector3.max(v: Vector3, with_: Vector3) -> Vector3 { Vector3 { x: greater(v.x, with_.x), y: greater(v.y, with_.y), z: greater(v.z, with_.z) } }
+pub fn Vector3.maxf(v: Vector3, with_: f32) -> Vector3 { Vector3 { x: greater(v.x, with_), y: greater(v.y, with_), z: greater(v.z, with_) } }
+pub fn Vector3.clamp(v: Vector3, min: Vector3, max: Vector3) -> Vector3 {
+    Vector3 { x: between(v.x, min.x, max.x), y: between(v.y, min.y, max.y), z: between(v.z, min.z, max.z) }
+}
+pub fn Vector3.clampf(v: Vector3, min: f32, max: f32) -> Vector3 { Vector3 { x: between(v.x, min, max), y: between(v.y, min, max), z: between(v.z, min, max) } }
+/// 1 divided by each component.
+pub fn Vector3.inverse(v: Vector3) -> Vector3 { Vector3 { x: 1.0 / v.x, y: 1.0 / v.y, z: 1.0 / v.z } }
+
+pub fn Vector3.dot(v: Vector3, with_: Vector3) -> f32 { v.x * with_.x + v.y * with_.y + v.z * with_.z }
+pub fn Vector3.cross(v: Vector3, with_: Vector3) -> Vector3 {
+    Vector3 {
+        x: v.y * with_.z - v.z * with_.y
+        y: v.z * with_.x - v.x * with_.z
+        z: v.x * with_.y - v.y * with_.x
+    }
+}
+pub fn Vector3.outer(v: Vector3, with_: Vector3) -> Basis {
+    Basis { row_x: with_.scale(v.x), row_y: with_.scale(v.y), row_z: with_.scale(v.z) }
+}
+pub fn Vector3.length_squared(v: Vector3) -> f32 { v.dot(v) }
+pub fn Vector3.length(v: Vector3) -> f32 { std.f32.sqrt(v.dot(v)) }
+pub fn Vector3.distance_squared_to(v: Vector3, to: Vector3) -> f32 { to.sub(v).length_squared() }
+pub fn Vector3.distance_to(v: Vector3, to: Vector3) -> f32 { to.sub(v).length() }
+/// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
+pub fn Vector3.normalized(v: Vector3) -> Vector3 {
+    let size = v.length_squared()
+    if !v.is_finite() || size == 0.0 { Vector3.zero() } else { v.unscale(std.f32.sqrt(size)) }
+}
+pub fn Vector3.is_normalized(v: Vector3) -> bool { is_near_one(v.length_squared()) }
+pub fn Vector3.direction_to(v: Vector3, to: Vector3) -> Vector3 { to.sub(v).normalized() }
+pub fn Vector3.limit_length(v: Vector3, length: f32 = 1.0) -> Vector3 {
+    let size = v.length()
+    if size > 0.0 && length < size { v.unscale(size).scale(length) } else { v }
+}
+pub fn Vector3.move_toward(v: Vector3, to: Vector3, delta: f32) -> Vector3 {
+    let way = to.sub(v)
+    let size = way.length()
+    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.unscale(size).scale(delta)) }
+}
+pub fn Vector3.project(v: Vector3, b: Vector3) -> Vector3 { b.scale(v.dot(b) / b.length_squared()) }
+
+pub fn Vector3.lerp(v: Vector3, to: Vector3, weight: f32) -> Vector3 { Vector3 { x: mix(v.x, to.x, weight), y: mix(v.y, to.y, weight), z: mix(v.z, to.z, weight) } }
+pub fn Vector3.cubic_interpolate(
+    v: Vector3, b: Vector3, pre_a: Vector3, post_b: Vector3, weight: f32,
+) -> Vector3 {
+    Vector3 {
+        x: cubic_mix(v.x, b.x, pre_a.x, post_b.x, weight)
+        y: cubic_mix(v.y, b.y, pre_a.y, post_b.y, weight)
+        z: cubic_mix(v.z, b.z, pre_a.z, post_b.z, weight)
+    }
+}
+pub fn Vector3.cubic_interpolate_in_time(
+    v: Vector3, b: Vector3, pre_a: Vector3, post_b: Vector3, weight: f32, b_t: f32, pre_a_t: f32, post_b_t: f32,
+) -> Vector3 {
+    Vector3 {
+        x: cubic_mix_in_time(v.x, b.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t)
+        y: cubic_mix_in_time(v.y, b.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t)
+        z: cubic_mix_in_time(v.z, b.z, pre_a.z, post_b.z, weight, b_t, pre_a_t, post_b_t)
+    }
+}
+pub fn Vector3.bezier_interpolate(
+    v: Vector3, control_1: Vector3, control_2: Vector3, end: Vector3, t: f32,
+) -> Vector3 {
+    Vector3 {
+        x: bezier_point(v.x, control_1.x, control_2.x, end.x, t)
+        y: bezier_point(v.y, control_1.y, control_2.y, end.y, t)
+        z: bezier_point(v.z, control_1.z, control_2.z, end.z, t)
+    }
+}
+pub fn Vector3.bezier_derivative(
+    v: Vector3, control_1: Vector3, control_2: Vector3, end: Vector3, t: f32,
+) -> Vector3 {
+    Vector3 {
+        x: bezier_slope(v.x, control_1.x, control_2.x, end.x, t)
+        y: bezier_slope(v.y, control_1.y, control_2.y, end.y, t)
+        z: bezier_slope(v.z, control_1.z, control_2.z, end.z, t)
+    }
+}
+
+pub fn Vector3.is_equal_approx(v: Vector3, to: Vector3) -> bool {
+    is_near(v.x, to.x) && is_near(v.y, to.y) && is_near(v.z, to.z)
+}
+pub fn Vector3.is_zero_approx(v: Vector3) -> bool { is_near_zero(v.x) && is_near_zero(v.y) && is_near_zero(v.z) }
+pub fn Vector3.is_finite(v: Vector3) -> bool { std.f32.is_finite(v.x) && std.f32.is_finite(v.y) && std.f32.is_finite(v.z) }
+pub fn Vector3.min_axis_index(v: Vector3) -> i64 {
+    if v.x < v.y { if v.x < v.z { 0 } else { 2 } } else if v.y < v.z { 1 } else { 2 }
+}
+pub fn Vector3.max_axis_index(v: Vector3) -> i64 {
+    if v.x < v.y { if v.y < v.z { 2 } else { 1 } } else if v.x < v.z { 2 } else { 0 }
+}
+
+// Vector4
+
+pub fn Vector4.new(x: f32, y: f32, z: f32, w: f32) -> Vector4 { Vector4 { x, y, z, w } }
+pub fn Vector4.zero() -> Vector4 { Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }
+/// Cuts off the decimals. What becomes of a number that does not fit depends on the processor in Godot.
+pub fn Vector4.to_vector4i(v: Vector4) -> Vector4i { Vector4i { x: v.x.to_i32(), y: v.y.to_i32(), z: v.z.to_i32(), w: v.w.to_i32() } }
+pub fn Vector4.add(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
+pub fn Vector4.sub(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
+/// Each component by itself.
+pub fn Vector4.mul(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+/// Each component by itself.
+pub fn Vector4.div(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w } }
+pub fn Vector4.scale(a: Vector4, s: f32) -> Vector4 { Vector4 { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s } }
+/// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
+pub fn Vector4.unscale(a: Vector4, s: f32) -> Vector4 { Vector4 { x: a.x / s, y: a.y / s, z: a.z / s, w: a.w / s } }
+pub fn Vector4.neg(v: Vector4) -> Vector4 { Vector4 { x: -v.x, y: -v.y, z: -v.z, w: -v.w } }
+
+pub fn Vector4.abs(v: Vector4) -> Vector4 { Vector4 { x: std.f32.abs(v.x), y: std.f32.abs(v.y), z: std.f32.abs(v.z), w: std.f32.abs(v.w) } }
+pub fn Vector4.sign(v: Vector4) -> Vector4 { Vector4 { x: sign_of(v.x), y: sign_of(v.y), z: sign_of(v.z), w: sign_of(v.w) } }
+pub fn Vector4.floor(v: Vector4) -> Vector4 { Vector4 { x: std.f32.floor(v.x), y: std.f32.floor(v.y), z: std.f32.floor(v.z), w: std.f32.floor(v.w) } }
+pub fn Vector4.ceil(v: Vector4) -> Vector4 { Vector4 { x: std.f32.ceil(v.x), y: std.f32.ceil(v.y), z: std.f32.ceil(v.z), w: std.f32.ceil(v.w) } }
+pub fn Vector4.round(v: Vector4) -> Vector4 { Vector4 { x: std.f32.round(v.x), y: std.f32.round(v.y), z: std.f32.round(v.z), w: std.f32.round(v.w) } }
+pub fn Vector4.snapped(v: Vector4, step: Vector4) -> Vector4 { Vector4 { x: snap_to(v.x, step.x), y: snap_to(v.y, step.y), z: snap_to(v.z, step.z), w: snap_to(v.w, step.w) } }
+pub fn Vector4.snappedf(v: Vector4, step: f32) -> Vector4 { Vector4 { x: snap_to(v.x, step), y: snap_to(v.y, step), z: snap_to(v.z, step), w: snap_to(v.w, step) } }
+pub fn Vector4.posmod(v: Vector4, mod_: f32) -> Vector4 { Vector4 { x: positive_mod(v.x, mod_), y: positive_mod(v.y, mod_), z: positive_mod(v.z, mod_), w: positive_mod(v.w, mod_) } }
+pub fn Vector4.posmodv(v: Vector4, modv: Vector4) -> Vector4 { Vector4 { x: positive_mod(v.x, modv.x), y: positive_mod(v.y, modv.y), z: positive_mod(v.z, modv.z), w: positive_mod(v.w, modv.w) } }
+pub fn Vector4.min(v: Vector4, with_: Vector4) -> Vector4 { Vector4 { x: lesser(v.x, with_.x), y: lesser(v.y, with_.y), z: lesser(v.z, with_.z), w: lesser(v.w, with_.w) } }
+pub fn Vector4.minf(v: Vector4, with_: f32) -> Vector4 { Vector4 { x: lesser(v.x, with_), y: lesser(v.y, with_), z: lesser(v.z, with_), w: lesser(v.w, with_) } }
+pub fn Vector4.max(v: Vector4, with_: Vector4) -> Vector4 { Vector4 { x: greater(v.x, with_.x), y: greater(v.y, with_.y), z: greater(v.z, with_.z), w: greater(v.w, with_.w) } }
+pub fn Vector4.maxf(v: Vector4, with_: f32) -> Vector4 { Vector4 { x: greater(v.x, with_), y: greater(v.y, with_), z: greater(v.z, with_), w: greater(v.w, with_) } }
+pub fn Vector4.clamp(v: Vector4, min: Vector4, max: Vector4) -> Vector4 {
+    Vector4 { x: between(v.x, min.x, max.x), y: between(v.y, min.y, max.y), z: between(v.z, min.z, max.z), w: between(v.w, min.w, max.w) }
+}
+pub fn Vector4.clampf(v: Vector4, min: f32, max: f32) -> Vector4 { Vector4 { x: between(v.x, min, max), y: between(v.y, min, max), z: between(v.z, min, max), w: between(v.w, min, max) } }
+/// 1 divided by each component.
+pub fn Vector4.inverse(v: Vector4) -> Vector4 { Vector4 { x: 1.0 / v.x, y: 1.0 / v.y, z: 1.0 / v.z, w: 1.0 / v.w } }
+
+pub fn Vector4.dot(v: Vector4, with_: Vector4) -> f32 { v.x * with_.x + v.y * with_.y + v.z * with_.z + v.w * with_.w }
+pub fn Vector4.length_squared(v: Vector4) -> f32 { v.dot(v) }
+pub fn Vector4.length(v: Vector4) -> f32 { std.f32.sqrt(v.dot(v)) }
+pub fn Vector4.distance_squared_to(v: Vector4, to: Vector4) -> f32 { to.sub(v).length_squared() }
+pub fn Vector4.distance_to(v: Vector4, to: Vector4) -> f32 { to.sub(v).length() }
+/// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
+pub fn Vector4.normalized(v: Vector4) -> Vector4 {
+    let size = v.length_squared()
+    if !v.is_finite() || size == 0.0 { Vector4.zero() } else { v.unscale(std.f32.sqrt(size)) }
+}
+pub fn Vector4.is_normalized(v: Vector4) -> bool { is_near_one(v.length_squared()) }
+pub fn Vector4.direction_to(v: Vector4, to: Vector4) -> Vector4 { to.sub(v).normalized() }
+
+pub fn Vector4.lerp(v: Vector4, to: Vector4, weight: f32) -> Vector4 { Vector4 { x: mix(v.x, to.x, weight), y: mix(v.y, to.y, weight), z: mix(v.z, to.z, weight), w: mix(v.w, to.w, weight) } }
+pub fn Vector4.cubic_interpolate(
+    v: Vector4, b: Vector4, pre_a: Vector4, post_b: Vector4, weight: f32,
+) -> Vector4 {
+    Vector4 {
+        x: cubic_mix(v.x, b.x, pre_a.x, post_b.x, weight)
+        y: cubic_mix(v.y, b.y, pre_a.y, post_b.y, weight)
+        z: cubic_mix(v.z, b.z, pre_a.z, post_b.z, weight)
+        w: cubic_mix(v.w, b.w, pre_a.w, post_b.w, weight)
+    }
+}
+pub fn Vector4.cubic_interpolate_in_time(
+    v: Vector4, b: Vector4, pre_a: Vector4, post_b: Vector4, weight: f32, b_t: f32, pre_a_t: f32, post_b_t: f32,
+) -> Vector4 {
+    Vector4 {
+        x: cubic_mix_in_time(v.x, b.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t)
+        y: cubic_mix_in_time(v.y, b.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t)
+        z: cubic_mix_in_time(v.z, b.z, pre_a.z, post_b.z, weight, b_t, pre_a_t, post_b_t)
+        w: cubic_mix_in_time(v.w, b.w, pre_a.w, post_b.w, weight, b_t, pre_a_t, post_b_t)
+    }
+}
+
+pub fn Vector4.is_equal_approx(v: Vector4, to: Vector4) -> bool {
+    is_near(v.x, to.x) && is_near(v.y, to.y) && is_near(v.z, to.z) && is_near(v.w, to.w)
+}
+pub fn Vector4.is_zero_approx(v: Vector4) -> bool { is_near_zero(v.x) && is_near_zero(v.y) && is_near_zero(v.z) && is_near_zero(v.w) }
+pub fn Vector4.is_finite(v: Vector4) -> bool { std.f32.is_finite(v.x) && std.f32.is_finite(v.y) && std.f32.is_finite(v.z) && std.f32.is_finite(v.w) }
+/// Of equal components, the last.
+pub fn Vector4.min_axis_index(v: Vector4) -> i64 {
+    let index: i64 = 0
+    let found = v.x
+    if v.y <= found {
+        index = 1
+        found = v.y
+    }
+    if v.z <= found {
+        index = 2
+        found = v.z
+    }
+    if v.w <= found { 3 } else { index }
+}
+/// Of equal components, the first.
+pub fn Vector4.max_axis_index(v: Vector4) -> i64 {
+    let index: i64 = 0
+    let found = v.x
+    if v.y > found {
+        index = 1
+        found = v.y
+    }
+    if v.z > found {
+        index = 2
+        found = v.z
+    }
+    if v.w > found { 3 } else { index }
+}

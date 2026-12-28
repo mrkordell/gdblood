@@ -777,6 +777,42 @@ static GDExtensionPtrUtilityFunction mock_get_utility(GDExtensionConstStringName
     return NULL;
 }
 
+// Methods, constructors and operators of a Vector2, which is two floats.
+static int g_value_method_lookups = 0;
+static void mock_vector2_scaled_sum(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    assert(count == 1);
+    const float *v = base;
+    double sum = (double)(v[0] + v[1]) * *(const double *)args[0];
+    memcpy(ret, &sum, sizeof(sum));
+}
+static void mock_vector2_from_angle(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    assert(!base && count == 1);
+    const float v[2] = {(float)*(const double *)args[0], 1.0f};
+    memcpy(ret, v, sizeof(v));
+}
+static GDExtensionPtrBuiltInMethod mock_get_builtin_method(
+    GDExtensionVariantType type, GDExtensionConstStringNamePtr p_name, GDExtensionInt hash) {
+    const char *name = NULL;
+    memcpy(&name, p_name, sizeof(name));
+    g_value_method_lookups++;
+    if (type != GDEXTENSION_VARIANT_TYPE_VECTOR2 || hash != 5) return NULL;
+    if (strcmp(name, "scaled_sum") == 0) return mock_vector2_scaled_sum;
+    if (strcmp(name, "from_angle") == 0) return mock_vector2_from_angle;
+    return NULL;
+}
+static void mock_vector2_minus(GDExtensionConstTypePtr left, GDExtensionConstTypePtr right, GDExtensionTypePtr ret) {
+    const float *a = left, *b = right;
+    const float v[2] = {a[0] - b[0], a[1] - b[1]};
+    memcpy(ret, v, sizeof(v));
+}
+static GDExtensionPtrOperatorEvaluator mock_get_operator(
+    GDExtensionVariantOperator op, GDExtensionVariantType left, GDExtensionVariantType right) {
+    return op == GDEXTENSION_VARIANT_OP_SUBTRACT && left == GDEXTENSION_VARIANT_TYPE_VECTOR2 && right == left
+        ? mock_vector2_minus : NULL;
+}
+
 #define MOCK_FN(fn) ((GDExtensionInterfaceFunctionPtr)(uintptr_t)(fn))
 
 static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name) {
@@ -789,6 +825,8 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "string_to_utf8_chars") == 0) return MOCK_FN(mock_string_to_utf8);
     if (strcmp(p_name, "string_name_new_with_utf8_chars_and_len") == 0) return MOCK_FN(mock_string_name_new_utf8);
     if (strcmp(p_name, "variant_get_ptr_utility_function") == 0) return MOCK_FN(mock_get_utility);
+    if (strcmp(p_name, "variant_get_ptr_builtin_method") == 0) return MOCK_FN(mock_get_builtin_method);
+    if (strcmp(p_name, "variant_get_ptr_operator_evaluator") == 0) return MOCK_FN(mock_get_operator);
     if (strcmp(p_name, "variant_get_ptr_destructor") == 0) return MOCK_FN(mock_get_destructor);
     if (strcmp(p_name, "variant_new_nil") == 0) return MOCK_FN(mock_variant_new_nil);
     if (strcmp(p_name, "variant_new_copy") == 0) return MOCK_FN(mock_variant_new_copy);
@@ -1117,6 +1155,44 @@ static void test_utility_functions(void) {
     gdblood_sys_variant_box_free(gdblood_sys_utility_call_values(last, 1, 0));
     expect_refused("`last` not called: an argument is nested over 100 deep");
     assert(g_live_variants == 0 && g_live_strings == 0 && gdblood_sys_live_variant_boxes() == 0);
+}
+
+static void *find_value_method(const char *name) {
+    return gdblood_sys_get_value_method(
+        GDEXTENSION_VARIANT_TYPE_VECTOR2, (const uint8_t *)"Vector2", 7, (const uint8_t *)name, strlen(name), 5);
+}
+
+// The value is the first argument of its method, and a static method has none.
+static void test_value_methods(void) {
+    void *scaled_sum = find_value_method("scaled_sum");
+    int lookups = g_value_method_lookups;
+    assert(scaled_sum && find_value_method("scaled_sum") == scaled_sum && g_value_method_lookups == lookups);
+    gdblood_sys_ptrcall_begin_value_method(scaled_sum);
+    gdblood_sys_ptrcall_push_vec2(1.0f, 2.0f);
+    gdblood_sys_ptrcall_push_f64(4.0);
+    assert(gdblood_sys_ptrcall_commit_f64() == 12.0);
+
+    gdblood_sys_ptrcall_begin_static_value_method(find_value_method("from_angle"));
+    gdblood_sys_ptrcall_push_f64(0.5);
+    gdblood_sys_ptrcall_commit_pod_last();
+    assert(gdblood_sys_last_f32(0) == 0.5f && gdblood_sys_last_f32(1) == 1.0f);
+
+    gdblood_sys_ptrcall_begin_value_operator(gdblood_sys_get_value_operator(
+        GDEXTENSION_VARIANT_OP_SUBTRACT, GDEXTENSION_VARIANT_TYPE_VECTOR2, GDEXTENSION_VARIANT_TYPE_VECTOR2));
+    gdblood_sys_ptrcall_push_vec2(5.0f, 7.0f);
+    gdblood_sys_ptrcall_push_vec2(1.0f, 2.0f);
+    gdblood_sys_ptrcall_commit_pod_last();
+    assert(gdblood_sys_last_f32(0) == 4.0f && gdblood_sys_last_f32(1) == 5.0f);
+
+    // One that this Godot does not have is reported and gives zero.
+    void *missing[] = {find_value_method("missing"), gdblood_sys_get_value_operator(0, 0, 0)};
+    for (int i = 0; i < 2; ++i) {
+        if (i == 0) gdblood_sys_ptrcall_begin_value_method(missing[i]);
+        else gdblood_sys_ptrcall_begin_value_operator(missing[i]);
+        gdblood_sys_ptrcall_push_vec2(1.0f, 2.0f);
+        assert(gdblood_sys_ptrcall_commit_f64() == 0.0);
+        expect_refused("method not found in the running Godot version");
+    }
 }
 
 static void change(void *box, const uint8_t *method, size_t method_len, int64_t arg_count) {
@@ -1706,6 +1782,7 @@ int main(void) {
 
     test_freed_objects();
     test_utility_functions();
+    test_value_methods();
     test_changes_in_place();
 
     // 17. Classes written in Blood go through one dispatch export.

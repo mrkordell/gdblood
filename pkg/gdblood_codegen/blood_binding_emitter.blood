@@ -166,7 +166,7 @@ pub fn verify_math_builtin_offsets(api: ExtensionApi, allowlist: AllowlistConfig
     errors
 }
 
-/// Emits allowlisted `@repr(C) @derive(Copy)` Godot math value types using the
+/// Emits allowlisted `@repr(C) @derive(Copy, Eq)` Godot math value types using the
 /// exact member order and offsets from `builtin_class_member_offsets`.
 pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
     let out = std.bytes.Bytes.new()
@@ -185,7 +185,7 @@ pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str 
         out.push_str(" bytes in `")
         out.push_str(allowlist.build_configuration)
         out.push_str("`).\n")
-        out.push_str("@repr(C) @derive(Copy)\n")
+        out.push_str("@repr(C) @derive(Copy, Eq)\n")
         out.push_str("pub struct ")
         out.push_str(name)
         out.push_str(" {\n")
@@ -203,25 +203,6 @@ pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str 
         if math_builtin_tag(name) is .Some(variant_tag) {
             push_math_transfer_functions(mut out, api, allowlist, name, variant_tag)
         }
-    }
-
-    if allowlist.includes_math_builtin("Vector2") {
-        out.push_str("pub fn Vector2.new(x: f32, y: f32) -> Vector2 { Vector2 { x, y } }\n")
-        out.push_str("pub fn Vector2.zero() -> Vector2 { Vector2 { x: 0.0, y: 0.0 } }\n")
-        out.push_str("pub fn Vector2.add(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x + b.x, y: a.y + b.y } }\n")
-        out.push_str("pub fn Vector2.scale(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x * s, y: a.y * s } }\n\n")
-    }
-    if allowlist.includes_math_builtin("Vector3") {
-        out.push_str("pub fn Vector3.new(x: f32, y: f32, z: f32) -> Vector3 { Vector3 { x, y, z } }\n")
-        out.push_str("pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0, y: 0.0, z: 0.0 } }\n")
-        out.push_str("pub fn Vector3.add(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }\n\n")
-    }
-    if allowlist.includes_math_builtin("Rect2") {
-        out.push_str("pub fn Rect2.new(x: f32, y: f32, width: f32, height: f32) -> Rect2 { Rect2 { position: Vector2 { x, y }, size: Vector2 { x: width, y: height } } }\n\n")
-    }
-    if allowlist.includes_math_builtin("Color") {
-        out.push_str("pub fn Color.rgba(r: f32, g: f32, b: f32, a: f32) -> Color { Color { r, g, b, a } }\n")
-        out.push_str("pub fn Color.rgb(r: f32, g: f32, b: f32) -> Color { Color { r, g, b, a: 1.0 } }\n\n")
     }
 
     out.into_str_lossy()

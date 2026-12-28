@@ -188,6 +188,14 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         errors.append("check_forward_compatibility no longer recognizes every generated get_utility_function call")
     if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
         errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
+    value_type = re.compile(
+        r'\.get_value_method\((\d+), std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), '
+        r'std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)'
+    )
+    value_methods = {(int(tag), name, method, int(value)) for tag, name, method, value in value_type.findall(generated)}
+    constructors = {(int(tag), int(index)) for tag, index in re.findall(r"\.get_value_constructor\((\d+), (\d+)\)", generated)}
+    if len(value_type.findall(generated)) != generated.count(".get_value_method(") or not value_methods or not constructors:
+        errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
     if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
@@ -220,6 +228,17 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         for name, value in sorted(used_utilities):
             if utilities.get(name) != value:
                 errors.append(f"Godot {version} does not accept {name} with hash {value}")
+
+        types = {c["name"]: c for c in api["builtin_classes"]}
+        for _, name, method, value in sorted(value_methods):
+            if value not in {m["hash"] for m in types[name].get("methods", []) if m["name"] == method}:
+                errors.append(f"Godot {version} does not accept {name}.{method} with hash {value}")
+        # A constructor has no hash, only its place in the list.
+        built_for = {c["name"]: c for c in dumps[MINIMUM_GODOT][0]["builtin_classes"]}
+        names = {tag: name for tag, name, _, _ in value_methods}
+        for tag, index in sorted(constructors):
+            if tag not in names or types[names[tag]]["constructors"][index] != built_for[names[tag]]["constructors"][index]:
+                errors.append(f"Godot {version} changes constructor {index} of {names.get(tag, tag)}")
 
         missing_procs = procs - {proc["name"] for proc in interface["interface"]}
         if missing_procs:

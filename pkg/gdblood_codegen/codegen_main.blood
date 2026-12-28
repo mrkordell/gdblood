@@ -112,6 +112,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             GeneratedFile { name: "godot_global_enums.blood", source: emit_global_enums(api, allowlist) }
             GeneratedFile { name: "godot_builtin_math.blood", source: emit_math_builtins(api, allowlist) }
             GeneratedFile { name: "godot_utility_functions.blood", source: emit_utility_functions(api, allowlist, mut coverage) }
+            GeneratedFile { name: "godot_value_methods.blood", source: emit_value_methods(api, allowlist, mut coverage) }
             GeneratedFile { name: "method_arities.blood", source: emit_method_arities(api) }
             GeneratedFile { name: "overrides.tsv", source: emit_override_list(api, allowlist) }
         ]
@@ -121,6 +122,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             files.push(GeneratedFile {
                 name: "classes/${to_lower_snake_case(class_name)}.blood"
                 source: emit_engine_class(api, allowlist, spec, parameters, mut coverage)
+            })
+        }
+        // The checks of gdblood itself, which belong to an example and not to what a game loads.
+        if out_dir == "pkg/gdblood/generated" {
+            files.push(GeneratedFile {
+                name: "../../../examples/callback_checks/value_method_calls.blood"
+                source: emit_value_method_calls(api, allowlist)
             })
         }
         let stale = stale_files(out_dir, files)?

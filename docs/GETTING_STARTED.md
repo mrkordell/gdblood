@@ -151,22 +151,33 @@ gdblood.print([.String("rolled "), .Int(roll)])
 
 ### Vectors and other value types
 
-`Vector2`, `Color` and the others are plain structs with the fields that Godot documents. They have no operators, and
-most of their methods are missing. `Vector2` and `Vector3` have `add`, `Vector2` has `scale`, and the rest you write yourself:
+`Vector2`, `Color` and the others are plain structs with the fields that Godot documents, and all of Godot's methods
+under Godot's names:
 
 ```blood
-pub fn distance(from: gdblood.Vector2, to: gdblood.Vector2) -> f32 {
-    let x = to.x - from.x
-    let y = to.y - from.y
-    std.f32.sqrt(x * x + y * y)
+pub fn step_to(from: gdblood.Vector2, target: gdblood.Vector2, speed: f32) -> gdblood.Vector2 {
+    if from.distance_to(target) < speed { return target }
+    from.add(from.direction_to(target).scale(speed))
 }
 ```
 
+`==` compares two of them. The other operators are methods, because Blood has none for structs:
+
 | GDScript | Blood |
 |---|---|
-| `position + step` | `position.add(step)` |
-| `step * 2.0` | `step.scale(2.0)` |
-| `Vector2(3, 4)` | `gdblood.Vector2.new(3.0, 4.0)` |
+| `a + b`, `a - b`, `-a` | `a.add(b)`, `a.sub(b)`, `a.neg()` |
+| `a * b`, `a / b`, each part by itself | `a.mul(b)`, `a.div(b)` |
+| `a * 2.0`, `a / 2.0` | `a.scale(2.0)`, `a.unscale(2.0)` |
+| `a % b` of whole vectors | `a.rem(b)` |
+| `parent * child` of transforms, bases or quaternions | `parent.mul(child)` |
+| `transform * point`, `point * transform` | `transform.xform(point)`, `transform.xform_inv(point)` |
+| `transform * rect`, and an `AABB` or a `Plane` | `transform.xform_rect(rect)`, `xform_aabb`, `xform_plane` |
+| `Vector2(3, 4)`, `Vector2.ZERO` | `gdblood.Vector2.new(3.0, 4.0)`, `gdblood.Vector2.zero()` |
+| `Vector2i(position)`, `Vector2(cell)` | `position.to_vector2i()`, `cell.to_vector2()` |
+| `Basis(Vector3.UP, 0.5)` | `gdblood.Basis.from_axis_angle(gdblood.Vector3.new(0.0, 1.0, 0.0), 0.5)` |
+
+The numbers are `f32`, as in the fields, and `i32` in whole vectors. There are no constants such as `Vector2.UP` or
+`Color.RED`. [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and what is left out.
 
 ## Moving with input, and finding a node
 
