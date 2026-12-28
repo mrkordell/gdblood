@@ -9,6 +9,7 @@ trap 'rm -rf "$work"' EXIT
 
 echo "[1/7] Repository invariants"
 python3 scripts/check_invariants.py
+python3 scripts/check_signatures.py
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do

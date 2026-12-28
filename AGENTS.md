@@ -37,6 +37,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
   `4.8.stable.official.6b1d9928d`, used only for forward-compatibility checks
   (see "Supported Godot versions" in `docs/CODEGEN.md`).
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
+- `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
@@ -55,6 +56,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 5. Do not add `godot-cpp` or C++ sources, or any C to an extension.
 6. Run the full verification gate before committing (`./scripts/verify.sh`):
    - `python3 scripts/check_invariants.py`
+   - `python3 scripts/check_signatures.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`,
      and the same for `library_builds.c`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
