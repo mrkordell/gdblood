@@ -293,7 +293,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
 }
 
 /// `function Player.hurt my_game/player.blood:12` for every function of `game`, and the same with `declared` for its classes
-/// and their methods. Types and constants are among the functions, because their values are code too.
+/// and their methods. A rule is declared as Godot knows it, `Player.hurt` for `Player.State.hurt`. Types and constants are among the functions, because their values are code too.
 priv fn Source.list_places(source: Source, classes: Vec<ClassLines>, game: GamePackages) -> str {
     let out = ""
     let of_class: Set<str> = Set.new()
@@ -306,9 +306,10 @@ priv fn Source.list_places(source: Source, classes: Vec<ClassLines>, game: GameP
     for function in source.declared.functions {
         let file = source.files[function.file]
         if !game.packages.contains(file.package) || file.is_test() { continue }
-        let place = "${if function.owner == "" { "" } else { "${function.owner}." }}${function.name} ${file.path}:${function.line}\n"
-        out.push("function $place")
-        if of_class.contains(full_name(function.namespace_name, function.owner)) { out.push("declared $place") }
+        let place = "${function.name} ${file.path}:${function.line}\n"
+        out.push("function ${if function.owner == "" { "" } else { "${function.owner}." }}$place")
+        let class_name = owner_class(function)
+        if of_class.contains(full_name(function.namespace_name, class_name)) { out.push("declared $class_name.$place") }
     }
     for declared in source.declared.types {
         let file = source.files[declared.file]

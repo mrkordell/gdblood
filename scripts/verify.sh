@@ -238,7 +238,7 @@ if [[ -n "${GODOT:-}" ]]; then
     XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
     timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
-    "$godot" --headless --path examples/callback_checks/godot_project --script changed_test.gd -- debug
+    "$godot" --headless --path examples/callback_checks/godot_project --script changed_test.gd
     # Five errors with a program that never answers. Waiting for it once is allowed.
     PATH="$work/stuck:$PATH" timeout 60 "$godot" --headless --path examples/callback_checks/godot_project \
       --script author_lines_test.gd -- stuck
