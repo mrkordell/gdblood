@@ -462,14 +462,16 @@ priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
     ) != 0
 }
 
-/// Gives the object one property of the state `from`.
+/// Gives the object one property of the state `from`. With `is_compared` it keeps the state from before, as an `edit` does, and
+/// the same value is no change.
 priv fn take_property<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move from: T,
     index: u64,
+    is_compared: bool,
 ) needs { Godot } {
-    let (state, found) = take_state<T>(me, key, true)
+    let (state, found) = take_state<T>(me, key, !is_compared)
     Class.swap_property<T>(mut state, mut from, index)
     if found { return_state<T>(me, key, move state) }
 }
@@ -497,7 +499,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
             known
         }
         if has_own_conversion {
-            if fits { take_property<T>(me, key, move state, index) }
+            if fits { take_property<T>(me, key, move state, index, shows) }
         } else if found {
             let differs = if before is .Some(old) { !same_variant(old, Class.get_property<T>(state, index)) } else { true }
             if put_state<T>(me, key, Shared.new(move state), true, false) && differs { note_change<T>(me, key) }

@@ -17,7 +17,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   middle of another one of the same object is not the end yet. So `changed` never sees a half-done state, and you never call it.
 - **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
   and an `Eq` of your own is not asked. Whatever it cannot compare counts as changed, such as a `Variant` or a `Callable`, and so does every
-  `edit_in_place`. So a signal that `changed` sends is not sent when a value is set to what it was.
+  `edit_in_place`.
+- **A signal needs a comparison of its own.** `changed` also runs at the start and after a change to any other field. So take `was`,
+  below, and write `if was is .Some(old) && old.coins != s.coins { me.emit(..) }`.
 - **It first runs after `_ready`**, so `_ready` only has to connect signals. A class that is no node has no
   `_ready`: `changed` first runs after its first call, or in the next frame.
 - **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
@@ -39,8 +41,10 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **In `_process` it is the same**: at most once after each frame's call, and only if that changed something. A counter that grows
   in every frame is a change. Compare with `was`, below, if showing costs much.
 - **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
-  times gdblood stops it, and the error names the function that keeps changing the object. Two objects whose `changed` change each
-  other are stopped too, after a hundred turns.
+  times in a row gdblood logs an error, which names the function that keeps changing the object, and goes on after the next frame
+  or call. Two objects whose `changed` change each other get an error too. A long chain, in which each changes the next, is fine.
+- **Another object that `changed` changes** is shown right after this frame's calls, not inside your `changed`. Only a node that you
+  add is shown at once.
 - **After a mistake in `changed`** the change stays, and `changed` runs again after the next one.
 - **Showing only what differs.** With a third parameter `changed` also gets the state it last showed to its end:
   ```blood
@@ -116,7 +120,8 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   `hide` on a `Button` then answers some callers, and the engine's own answers others. `gdblood` refuses a property
   such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
   engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
-  matter: a function without a marker, such as `Roster.hide`, is free.
+  matter: a function without a marker, such as `Roster.hide`, is free. `gdblood` warns about a method named like one of
+  the engine's, but not about a signal.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 

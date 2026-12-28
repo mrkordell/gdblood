@@ -5,6 +5,9 @@ namespace callback_checks
 @derive(gdblood.Signal)
 pub struct ScoreBoard.Shown { pub score: i64 }
 
+@derive(gdblood.GodotType)
+pub enum Weather { Sunny, Rainy }
+
 /// A board with rules, and with a `changed` that writes down each time it runs.
 @derive(gdblood.Class)
 pub struct ScoreBoard.State {
@@ -12,8 +15,9 @@ pub struct ScoreBoard.State {
     pub score: i64 = 0
     pub names: Vec<str> = []
     @gdblood.Class(export) pub bonus: i64 = 0
-    /// What `changed` does besides: "trap", "free", "circle", "property", "note", "itself", "settle", "emit",
-    /// "mutual" or "pass on".
+    @gdblood.Class(export) pub weather: Weather = .Sunny
+    /// What `changed` does besides: "trap", "free", "circle", "property", "note", "itself", "settle", "settle late",
+    /// "slow", "emit", "mutual", "pass on" or "call on".
     pub trouble: str = ""
     pub frames: i64 = 0
     pub other: ScoreBoard = ScoreBoard.none()
@@ -90,6 +94,9 @@ pub fn ScoreBoard.look(me: ScoreBoard) -> i64 needs { gdblood.Godot } { me.read(
 /// @method
 pub fn ScoreBoard.join(me: ScoreBoard, other: ScoreBoard) needs { gdblood.Godot } { me.set_other(other) }
 
+/// @method
+pub fn ScoreBoard.State.follow(mut s: ScoreBoard.State, score: i64) { s.score = score }
+
 /// Changes another object, which Godot does not hear of.
 ///
 /// @method
@@ -156,6 +163,8 @@ pub fn ScoreBoard.changed(me: ScoreBoard, s: ScoreBoard.State) needs { gdblood.G
         "circle" => node.as_object().call("slider_moved", []).release()
         // A real one says nothing when it already has the value.
         "settle" => if s.score < 10 { node.as_object().call("slider_moved", []).release() }
+        "settle late" => if s.score < 30 { node.as_object().call("slider_moved", []).release() }
+        "slow" => gdblood.OS.singleton().delay_msec(3)
         "property" => node.as_object().set("bonus", .Int(s.bonus + 1))
         "note" => {
             let note = ScoreNote.new()
@@ -165,6 +174,7 @@ pub fn ScoreBoard.changed(me: ScoreBoard, s: ScoreBoard.State) needs { gdblood.G
         "itself" => me.set_score(s.score + 1)
         "mutual" => s.other.set_score(s.score + 1)
         "pass on" => if !s.other.is_null() { s.other.set_score(s.score) }
+        "call on" => if !s.other.is_null() { s.other.node().as_object().call("follow", [.Int(s.score)]).release() }
         "emit" => me.emit(ScoreBoard.Shown { score: s.score })
         _ => {}
     }

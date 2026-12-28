@@ -19,7 +19,10 @@ priv const ROW_KEY: str = "gdblood_row_key"
 ///
 /// A row whose key is still there stays the same node, so it keeps the focus, the scroll position and running
 /// tweens. A row whose key is gone is freed at the end of the frame. One that somebody else freed is made again.
-/// Two items with one key both get a row, and an error says so. Other children of `container` are left alone.
+/// Two items with one key both get a row, and an error says so.
+///
+/// The rows are the first children of `container`. Its other children always come after them, such as a button "Add". What belongs
+/// above the rows needs a place outside, such as a `VBoxContainer` with a heading and the container of the rows.
 ///
 /// For thousands of rows use an `ItemList` or a `Tree`, which draw their rows without a node for each.
 // Inlined, so that Blood sees which closures run here. Whatever needs none of them is in the functions below.
@@ -64,10 +67,7 @@ pub fn RowPlaces.find<K: GodotType + Eq + Hash + std.Show + std.Clone + std.Stor
             row.queue_free()
         }
     }
-    // Rows begin where the first one is, so a heading above them stays there.
-    let place = parent.get_child_count()
-    for row in kept { if !row.is_null() { place = std.num.min(place, row.get_index()) } }
-    RowPlaces { parent, kept, place }
+    RowPlaces { parent, kept }
 }
 
 /// Takes what an author made as the row number `index`.
@@ -88,8 +88,10 @@ pub fn RowPlaces.add<K: GodotType + std.Show + std.Clone + std.Storable>(mut row
 pub fn RowPlaces.next_row<R: GodotType>(mut rows: RowPlaces, index: u64) -> Option<R> needs { Godot } {
     let node = rows.kept[index]
     if node.is_null() { return .None }
-    if node.get_index() != rows.place { rows.parent.move_child(node, rows.place) }
+    // One that could not be made leaves no gap.
+    let place = rows.place
     rows.place += 1
+    if node.get_index() != place { rows.parent.move_child(node, place) }
     Variant.Object(node.as_object()).to<R>()
 }
 
