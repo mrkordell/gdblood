@@ -129,6 +129,7 @@ func _ready() -> void:
 	await _check_jobs()
 	await _check_callables()
 	await _check_waiting()
+	_check_shared_behaviour()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -160,6 +161,18 @@ func _keep_lambda(keeper: CallableKeeper) -> int:
 	var captured := RefCounted.new()
 	keeper.keep(func(value: int) -> int: return value if captured else -1)
 	return captured.get_instance_id()
+
+
+func _check_shared_behaviour() -> void:
+	var barrel := Barrel.new()
+	var gate := Gate.new()
+	barrel.hit(1)
+	_expect(barrel.modulate.g == 0.5 and not barrel.is_queued_for_deletion(), "a hit shows")
+	barrel.hit(1)
+	_expect(barrel.is_queued_for_deletion(), "a barrel bursts")
+	gate.hit(50)
+	_expect(gate.modulate.g == 0.5 and gate.name == "OpenGate", "a gate opens")
+	gate.free()
 
 
 func _wait_until(condition: Callable) -> bool:
