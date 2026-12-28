@@ -12,7 +12,7 @@ game="$folder/space-race"
 "$ROOT/gdblood" new "$game"
 cd "$game"
 # The click takes a signal, a handler, the state and a call into the engine.
-sed -i -e 's/^    me.node().add_child(button)$/&\n    button.as_object().emit_signal("pressed", [])/' \
+sed -i -e 's/^    me.node().add_child(button)$/&\n    let _ = button.as_object().emit_signal("pressed", [])/' \
   -e 's/^    me.button().set_text(.*/&\n    gdblood.print([.String(me.button().get_text())])/' space_race/main.blood
 gdblood/gdblood build
 "$godot" --headless --import --path godot
