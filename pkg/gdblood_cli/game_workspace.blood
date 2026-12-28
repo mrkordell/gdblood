@@ -94,7 +94,15 @@ priv fn texts_in_brackets(file: SourceFile, opening: u64) -> Vec<str> {
     texts
 }
 
-priv fn unquoted(text: str) -> str { if text.len() >= 2 { text[1..text.len() - 1].clone() } else { text.clone() } }
+/// What a string says: `Box/L` for `"Box/L"`, `r"Box/L"` and `r#"Box/L"#`. Escapes with a backslash stay as they are written.
+priv fn unquoted(text: str) -> str {
+    if text.len() < 2 { return text.clone() }
+    if !text.starts_with("r") { return text[1..text.len() - 1].clone().replace("$$$$", "$$") }
+    let hashes: u64 = 0
+    while byte_at(text, 1 + hashes) == '#' { hashes += 1 }
+    if text.len() < 3 + 2 * hashes { return text.clone() }
+    text[2 + hashes..text.len() - 1 - hashes].clone()
+}
 
 /// `pkg/*` is every package one level below `pkg`, and `pkg/**` every one below it.
 priv fn expand_member(root: str, member: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {

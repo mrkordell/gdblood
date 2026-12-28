@@ -53,11 +53,23 @@ func _check_lifecycle() -> void:
 func _check_exports() -> void:
 	var hero := $Hero
 	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to Waypoint", "the values of the scene")
-	_expect_equal(hero.get_route(), [$Waypoint] as Array[Node2D], "a list of nodes")
-	_expect_equal(hero.get_prices(), {"rope": 3}, "a dictionary")
-	var bag: Array[Item] = hero.get_bag()
+	_expect_equal(hero.route, [$Waypoint] as Array[Node2D], "a list of nodes")
+	_expect_equal(hero.prices, {"rope": 3}, "a dictionary")
+	var bag: Array[Item] = hero.bag
 	_expect_equal(bag.size(), 2, "a list that GDScript keeps as `Array[Item]`")
 	_expect_errors([], "values that fit")
+
+	var bay := DockingBay.new()
+	$Marker.add_child(bay)
+	bay.index = 7
+	bay.path = "left"
+	bay.parent = "station"
+	_expect_equal([bay.index, bay.path, bay.parent], [7, "left", "station"], "properties named like a getter of the engine's")
+	_expect_equal([bay.get_index(), str(bay.get_path()), bay.get_parent()],
+			[$Marker.get_child_count() - 1, str($Marker.get_path()) + "/" + bay.name, $Marker], "the engine's own getters")
+	_expect(not bay.has_method("set_index"), "a property adds no method")
+	bay.free()
+	_expect_errors([], "names that the engine has a getter for")
 
 	hero.set("weapon", Resource.new())
 	_expect_errors(["expected a Item, got a Resource"], "an object of another class")
@@ -258,6 +270,14 @@ func _check_scene_fields() -> void:
 	first.get_node(^"Right").turn(45.0)
 	_expect_equal([first.get_node(^"Left/Needle").rotation_degrees, first.get_node(^"Right/Needle").rotation_degrees,
 			second.get_node(^"Right/Needle").rotation_degrees].map(roundi), [30, 45, 0], "a class without `_ready`")
+
+	_expect_equal(first.look_around(), "40.0 Needle Cockpit", "nodes that no field keeps")
+	first.look_for_label("Panel/Fual")
+	first.look_for_label("Panel")
+	_expect_errors([
+		"`get_node_as` needs a Label at `Panel/Fual` of %s, but `Panel` has no `Fual`, only `Fuel`" % first.get_path(),
+		"`get_node_as` needs a Label at `Panel` of %s, but there is a Panel" % first.get_path(),
+	], "nodes to look for that are not there")
 
 	# As with `@onready`, a node that leaves the tree and comes back keeps its fields.
 	var fuel: ProgressBar = first.get_node(^"Panel/Fuel")

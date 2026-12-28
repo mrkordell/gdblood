@@ -1,0 +1,133 @@
+namespace gdblood_cli
+
+// A `rename` that is killed leaves some files with the new name and some without. What is written down here before the
+// first of them changes lets the next run finish it, from the files as they are by then: the author may have gone on
+// working in them.
+
+priv const UNFINISHED_FILE: str = ".gdblood/unfinished_rename.json"
+
+/// What a file was and what it becomes.
+@derive(std.Json)
+pub struct ChangedFile {
+    /// From the workspace's folder.
+    pub path: str
+    pub before: str
+    pub after: str
+}
+
+@derive(std.Json)
+pub struct UnfinishedRename {
+    /// As the author gave them: `Hero Knight`.
+    pub old: str
+    pub new: str
+    /// Blood renames in all the code or not at all, so it cannot go on from the middle. Scenes and scripts need no list.
+    pub code: Vec<ChangedFile>
+    pub projects: Vec<str>
+    /// The runs that wrote, by process id.
+    pub runs: Vec<i32> = []
+}
+
+pub fn UnfinishedRename.command(rename: UnfinishedRename) -> str { "gdblood rename ${rename.old} ${rename.new}" }
+
+pub fn read_unfinished_rename(root: str) -> Option<UnfinishedRename> needs { std.sys.Fs } fails { Stopped } {
+    let path = std.path.join(root, UNFINISHED_FILE)
+    if !exists(path) { return .None }
+    let text = read_file(path)?
+    let rename = std.json.decode<UnfinishedRename>(text) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "gdblood cannot read $UNFINISHED_FILE, which says how to finish a `rename`. Delete it, and rename what is left by hand" }
+    }
+    .Some(rename)
+}
+
+/// Stops a build of code and scenes that only half have the new name. The editor would drop values from the scenes.
+pub fn refuse_unfinished_rename(root: str) needs { std.sys.Fs } fails { Stopped } {
+    let rename = read_unfinished_rename(root)? ?? return
+    fail Stopped { reason: "a `rename` was interrupted, so some files have `${rename.new}` and some still have `${rename.old}`. Finish it with `${rename.command()}`. It keeps what you have changed since" }
+}
+
+/// Writes down that this process is about to change files.
+pub fn UnfinishedRename.begin(mut rename: UnfinishedRename, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    rename.runs.push(std.sys.Fs.temp_seed("").0)
+    std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
+    std.sys.Fs.write_atomic(std.path.join(root, UNFINISHED_FILE), std.bytes.of_str(std.json.encode<UnfinishedRename>(rename)).view_of())?
+}
+
+pub fn UnfinishedRename.end(_rename: UnfinishedRename, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.remove(std.path.join(root, UNFINISHED_FILE))?
+}
+
+/// Removes the half-written copies that killed runs left beside the files.
+pub fn UnfinishedRename.remove_leftovers(rename: UnfinishedRename, workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let paths: Vec<str> = [file.path.clone() for file in rename.code]
+    for project in rename.projects { for path in workspace.project_files(project, [""])? { paths.push(path.clone()) } }
+    let folders: Set<str> = Set.new()
+    for path in paths { folders.insert(std.path.parent(std.path.join(workspace.root, path)) catch { NotFound { .. } => workspace.root.clone() }) }
+    for folder in folders.items_view() {
+        if !exists(folder) { continue }
+        for entry in list_folder(folder)? { if rename.runs.any({ run => is_leftover(entry.name, run) }) { std.sys.Fs.remove(std.path.join(folder, entry.name))? } }
+    }
+}
+
+/// Whether `std.sys.Fs.write` of this process made the file, to move it over the real one: `.main.tscn.blood-tmp-812-0`.
+pub fn is_leftover(name: str, run: i32) -> bool {
+    let parts = name.split(".blood-tmp-$run-")
+    name.starts_with(".") && parts.len() == 2 && parts[1] != ""
+}
+
+/// A file after the rename, with what its author has changed since.
+pub struct CarriedOver {
+    pub text: str
+    /// The lines that are neither from before nor from after the rename.
+    pub added: Set<u64>
+}
+
+/// Makes the rename's changes in a file that may have some of them, all or none, and may have been edited since. A line
+/// that the author has changed or added stays as it is.
+pub fn carry_over(file: ChangedFile, now: str) -> CarriedOver {
+    let before = file.before.split("\n")
+    let after = file.after.split("\n")
+    let lines = now.split("\n")
+    let added: Set<u64> = Set.new()
+    if now == file.after || now == file.before { return CarriedOver { text: file.after.clone(), added } }
+    let old_count = if before.len() == after.len() { before.len() } else { 0 }
+    // What is the same at the start and at the end needs no table.
+    let start: u64 = 0
+    while start < old_count && start < lines.len() && (lines[start] == before[start] || lines[start] == after[start]) { start += 1 }
+    let tail: u64 = 0
+    while start + tail < old_count && start + tail < lines.len() {
+        let line = lines[lines.len() - 1 - tail]
+        if line != before[old_count - 1 - tail] && line != after[old_count - 1 - tail] { break }
+        tail += 1
+    }
+    let height = old_count - start - tail
+    let width = lines.len() - start - tail
+    // The length of the longest common part of what is below each pair of lines.
+    let common: Vec<u32> = Vec.filled((height + 1) * (width + 1), 0)
+    for up in 0..height {
+        let i = height - 1 - up
+        for left in 0..width {
+            let j = width - 1 - left
+            let is_pair = lines[start + j] == before[start + i] || lines[start + j] == after[start + i]
+            common[i * (width + 1) + j] = if is_pair {
+                common[(i + 1) * (width + 1) + j + 1] + 1
+            } else {
+                std.num.max(common[(i + 1) * (width + 1) + j], common[i * (width + 1) + j + 1])
+            }
+        }
+    }
+    let out: Vec<str> = after.slice(0, start)
+    let i: u64 = 0
+    for j in 0..width {
+        let line = lines[start + j]
+        while i < height && line != before[start + i] && line != after[start + i] && common[(i + 1) * (width + 1) + j] == common[i * (width + 1) + j] { i += 1 }
+        if i < height && (line == before[start + i] || line == after[start + i]) {
+            out.push(after[start + i].clone())
+            i += 1
+        } else {
+            out.push(line.clone())
+            added.insert(start + j + 1)
+        }
+    }
+    for k in 0..tail { out.push(after[old_count - tail + k].clone()) }
+    CarriedOver { text: std.text.join(out, "\n"), added }
+}

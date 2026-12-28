@@ -9,6 +9,7 @@ Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"]
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -302,13 +303,45 @@ def main() -> int:
                 failures += 1
                 print(f"FAILED calls in edit: `{command}` says something else than `check`\n{said.stdout}\n{said.stderr}")
         shutil.copy(source / good[COUNTER], game / COUNTER)
+    # The game has no binding for a class, a property or a signal that only a scene names, and needs none.
+    if not wanted or "only a scene" in wanted:
+        with (game / WALKER).open("a") as file:
+            file.write('\n/// @method\npub fn Walker.bell(_me: Walker) needs { gdblood.Godot } { gdblood.push_warning([.String("the bell rang")]) }\n')
+        with (game / SCENE).open("a") as file:
+            file.write('\n[node name="Bell" type="Timer" parent="."]\nwait_time = 0.1\none_shot = true\nautostart = true\n'
+                '\n[connection signal="timeout" from="Bell" to="Walker" method="bell"]\n')
+        status, answer = check(game)
+        engine = game / ".gdblood/engine/gdblood/generated/classes"
+        if status != 0 or [found["message"] for found in answer["warnings"]] != ["the bell rang"] or (engine / "timer.blood").exists():
+            failures += 1
+            print(f"FAILED a class that only a scene names: {json.dumps(answer, indent=2)}")
+        for changed, original in good.items():
+            shutil.copy(source / original, game / changed)
+    # What the build finds in the files and what Godot finds when it opens them are one problem, with the cure.
+    if not wanted or "renamed field" in wanted:
+        for path, old, new in [(WALKER, "pub steps", "@gdblood.Class(export) pub steps"), (SCENE, "position = Vector2(100, 100)", "position = Vector2(100, 100)\nsteps = 3")]:
+            text = (game / path).read_text()
+            assert old in text, f"{path} has no `{old}`"
+            (game / path).write_text(text.replace(old, new, 1))
+        status, answer = check(game)
+        if status != 0 or answer["warnings"]:
+            failures += 1
+            print(f"FAILED an exported field with a value: {json.dumps(answer, indent=2)}")
+        (game / WALKER).write_text(re.sub(r"\b(set_|add_)?steps\b", r"\1paces", (game / WALKER).read_text()))
+        status, answer = check(game)
+        about = [found for found in answer.get("problems", []) + answer["warnings"] if "steps" in found["message"]]
+        if status != 1 or len(about) != 1 or about[0]["line"] == 0 or "gdblood rename Walker.steps Walker.paces" not in about[0]["fix"]:
+            failures += 1
+            print(f"FAILED renamed field: {json.dumps(answer, indent=2)}")
+        for changed, original in good.items():
+            shutil.copy(source / original, game / changed)
     if leaves_godot(game):
         failures += 1
         print("FAILED killed `check`: Godot goes on")
     # What was generated for a class that is gone must not be the error: the scene is.
     (game / WALKER).unlink()
     status, answer = check(game)
-    if status != 1 or answer["problems"][0]["file"] != SCENE or "`Walker` does not exist" not in answer["problems"][0]["fix"]:
+    if status != 1 or answer["problems"][0]["file"] != SCENE or "`Walker`, and that class is gone" not in answer["problems"][0]["message"]:
         failures += 1
         print(f"FAILED deleted class: {json.dumps(answer, indent=2)}")
     shutil.copy(source / good[WALKER], game / WALKER)

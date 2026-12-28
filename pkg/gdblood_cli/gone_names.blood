@@ -1,0 +1,219 @@
+namespace gdblood_cli
+
+// What scenes and resources still have although the code has it no more, after something was renamed by hand.
+//
+// Values without a field are found by looking (`lost_values`). The rest needs a memory: a class that is gone could be
+// another extension's, a binary file does not say whose value it has, and a new name can only be offered by who knew the
+// old one. So gdblood remembers every name until no file has it.
+
+/// Something wrong in a scene or resource.
+pub struct SavedProblem {
+    pub problem: Problem
+    /// Every line of the file that has it.
+    lines: Vec<u64> = []
+    /// The class, if it is gone.
+    gone_class: str = ""
+}
+
+/// Whether `other`, which Godot found when it opened the file, is about the same.
+pub fn SavedProblem.covers(saved: SavedProblem, other: Problem) -> bool {
+    if saved.gone_class != "" { return other.message.contains("Cannot get class '${saved.gone_class}'") }
+    other.file == saved.problem.file && saved.lines.contains(other.line)
+}
+
+priv const NAMES_FILE: str = ".gdblood/names.tsv"
+
+/// A class, or a field as `Hero.health`, that a Godot project may have in its scenes.
+priv struct KnownName {
+    project: str
+    name: str
+    is_gone: bool = false
+    /// The only one that came as this one went, or empty.
+    new_name: str = ""
+}
+
+/// Finds scenes and resources with a class that is gone, or with a value that no field takes, for every build until they
+/// have none.
+///
+/// Godot drops a list of such objects when it opens the scene, and such a value, without saying so, and the next save
+/// makes that final. Looks only at the games in `needed`. No code of an extension runs then, so the build is the last moment to tell.
+pub fn GameWorkspace.find_old_names(workspace: GameWorkspace, plan: GeneratedPlan, needed: Vec<str>) -> Vec<SavedProblem> needs { std.sys.Fs } fails { Stopped } {
+    let path = std.path.join(workspace.root, NAMES_FILE)
+    let before = if exists(path) { read_file(path)? } else { "" }
+    let known = read_known_names(before)
+    let after: Vec<KnownName> = []
+    let found: Vec<SavedProblem> = []
+    let seen: Set<str> = Set.new()
+    for game in workspace.games {
+        let project = game.project_folder.clone()
+        if !seen.insert(project.clone()) { continue }
+        let packages: Vec<str> = []
+        for other in workspace.games { if other.project_folder == project { for name in workspace.packages_of(other) { packages.push(name.clone()) } } }
+        let here: Vec<KnownName> = []
+        for name in known { if name.project == project { here.push(name.clone()) } }
+        // What a package with errors has now is not certain. Another game's scenes are for its own build to check.
+        let is_wanted = workspace.games.any({ other => other.project_folder == project && needed.contains(other.package) })
+        if !is_wanted || packages.any({ package => plan.has_errors_in(package) }) {
+            for name in here { after.push(name.clone()) }
+            continue
+        }
+        let gone: Vec<KnownName> = []
+        for name in compare_names(here, names_in(plan, project, packages)) { if name.is_gone { gone.push(name.clone()) } else { after.push(name.clone()) } }
+        let classes: Map<str, ClassOffer> = Map.new()
+        for class in plan.offers { if packages.contains(class.package) { classes.insert(class.name.clone(), class.clone()) } }
+        if classes.is_empty() && gone.is_empty() { continue }
+        for name in workspace.find_uses(project, classes, gone, mut found)? { after.push(name.clone()) }
+    }
+    let text = ""
+    for name in after { text.push("${name.project}\t${name.name}\t${if name.is_gone { "gone" } else { "" }}\t${name.new_name}\n") }
+    if text == before { return found }
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(workspace.root, ".gdblood"))?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of())?
+    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    found
+}
+
+priv fn read_known_names(text: str) -> Vec<KnownName> {
+    let names: Vec<KnownName> = []
+    for line in text.lines() {
+        let columns = line.split("\t")
+        if columns.len() != 4 { continue }
+        names.push(KnownName { project: columns[0].clone(), name: columns[1].clone(), is_gone: columns[2] == "gone", new_name: columns[3].clone() })
+    }
+    names
+}
+
+priv fn names_in(plan: GeneratedPlan, project: str, packages: Vec<str>) -> Vec<KnownName> {
+    let names: Vec<KnownName> = []
+    for class in plan.offers {
+        if !packages.contains(class.package) { continue }
+        names.push(KnownName { project: project.clone(), name: class.name.clone() })
+        for field in class.saved { names.push(KnownName { project: project.clone(), name: "${class.name}.${field.name}" }) }
+    }
+    names
+}
+
+/// The names that are there now, and those known from earlier that are not. The fields of a class that is gone go with
+/// it: the class has to be renamed first.
+priv fn compare_names(known: Vec<KnownName>, now: Vec<KnownName>) -> Vec<KnownName> {
+    let all = now.clone()
+    for old in known {
+        if now.any({ name => name.name == old.name }) { continue }
+        let owner = split_owner(old.name).0
+        if owner != "" && !now.any({ name => name.name == owner }) { continue }
+        let name = old.clone()
+        if !old.is_gone {
+            name.is_gone = true
+            // Those that went and came together, of the same class if they are fields.
+            let went: Vec<str> = []
+            for other in known { if !other.is_gone && split_owner(other.name).0 == owner && !now.any({ name => name.name == other.name }) { went.push(other.name.clone()) } }
+            let came: Vec<str> = []
+            for other in now { if split_owner(other.name).0 == owner && !known.any({ name => name.name == other.name && !name.is_gone }) { came.push(other.name.clone()) } }
+            if went.len() == 1 && came.len() == 1 { name.new_name = came[0].clone() }
+        }
+        all.push(name)
+    }
+    all
+}
+
+/// Finds what the project's files have and the code has not. Returns those of the names that they still have.
+priv fn GameWorkspace.find_uses(workspace: GameWorkspace, project: str, classes: Map<str, ClassOffer>, gone: Vec<KnownName>, mut found: Vec<SavedProblem>) -> Vec<KnownName> needs { std.sys.Fs } fails { Stopped } {
+    let scenes = workspace.read_project(project, GameClasses {})?
+    let gone_names: Set<str> = Set.new()
+    for old in gone { gone_names.insert(old.name.clone()) }
+    let used: Set<str> = Set.new()
+    for (path, kind) in workspace.saved_files(project)? {
+        if kind == .Binary {
+            for old in gone {
+                let words = old.name.split(".")
+                let has_it = binary_has_words(std.path.join(workspace.root, path), words) catch {
+                    // `rename` stops at such a file.
+                    std.Malformed { .. } => false
+                    _ => ?
+                }
+                if !has_it { continue }
+                used.insert(old.name.clone())
+                found.push(SavedProblem { problem: Problem {
+                    file: path.clone(), line: 1, kind: "warning", stage: "scenes"
+                    message: "this binary file has the name `${words[words.len() - 1]}`, and `${old.name}` is gone"
+                    fix: "if you renamed it, take the old name back, save the file as .tscn or .tres in Godot and use that instead. Then run `${old.rename_command()}`"
+                } })
+            }
+            continue
+        }
+        let text = read_file(std.path.join(workspace.root, path))?
+        for old in gone {
+            if old.name.contains(".") || !text.contains(old.name) { continue }
+            let lines = uses_of(text, old.name)
+            if lines.is_empty() { continue }
+            used.insert(old.name.clone())
+            found.push(SavedProblem { problem: Problem {
+                file: path.clone(), line: lines[0], kind: "class_gone", stage: "scenes"
+                message: "this file has a `${old.name}`, and that class is gone"
+                fix: "${old.cure()} before you open the file: Godot drops a list with objects of a class it does not know"
+            }, lines, gone_class: old.name.clone() })
+        }
+        // By name, the place in `found`: one problem for each field of a file is enough.
+        let named: Map<str, u64> = Map.new()
+        for value in lost_values(text, scenes.objects_in(path, text), classes, gone_names) {
+            let name = "${value.class_name}.${value.field}"
+            if value.type_text == "" { used.insert(name.clone()) }
+            if named.get_cloned(name) is .Some(at) {
+                found[at].lines.push(value.line)
+                continue
+            }
+            let problem = Problem { file: path.clone(), line: value.line, kind: "property", stage: "scenes", message: "" }
+            if value.type_text != "" {
+                problem.message = "this value does not fit `$name`, which is a `${value.type_text}`, so the game starts with the default"
+                problem.fix = "set it again in the inspector, or correct it here"
+            } else {
+                let old = KnownName { project: project.clone(), name: name.clone(), is_gone: true }
+                for known in gone { if known.name == name { old = known.clone() } }
+                problem.message = "`${value.class_name}` has no property `${value.field}`, so Godot leaves its value out"
+                let offered: Vec<str> = if classes.get_cloned(value.class_name) is .Some(class) { [field.name.clone() for field in class.saved] } else { [] }
+                let meant = if old.new_name == "" { closest_names(value.field, offered, 1, 1.0) } else { [] }
+                if !meant.is_empty() { problem.message.push(". Did you mean `${meant[0]}`?") }
+                if value.doubt == "" {
+                    let or_delete = if old.new_name == "" { ". If you do not need the value, delete the line" } else { "" }
+                    problem.fix = "${old.cure()} before you open the file: the next save there drops the value$or_delete"
+                } else {
+                    if value.doubt == SCRIPT_DOUBT && (declares_variable(path, text, value.field) || workspace.has_script_with(project, value.field)?) { continue }
+                    problem.kind = "note"
+                    problem.message.push("${if meant.is_empty() { "." } else { "" }} This is not certain, because ${value.doubt}")
+                    problem.fix = "if it was a field of yours, run `${old.rename_command()}`"
+                }
+            }
+            named.insert(name, found.len())
+            found.push(SavedProblem { problem, lines: [value.line] })
+        }
+    }
+    let kept: Vec<KnownName> = []
+    for old in gone { if used.contains(old.name) { kept.push(old.clone()) } }
+    kept
+}
+
+/// Whether any script of the project declares the variable. Which script an object has may be up to another scene.
+priv fn GameWorkspace.has_script_with(workspace: GameWorkspace, project: str, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    for path in workspace.project_files(project, [".gd", ".cs"])? { if declares_variable(path, read_file(std.path.join(workspace.root, path))?, name) { return true } }
+    false
+}
+
+priv fn KnownName.cure(old: KnownName) -> str { "${if old.new_name == "" { "if you renamed it" } else { "if it is `${old.new_name}` now" }}, run `${old.rename_command()}`" }
+
+priv fn KnownName.rename_command(old: KnownName) -> str {
+    let class_name = split_owner(old.name).0
+    let new_name = if old.new_name != "" { old.new_name.clone() } else if class_name != "" { "$class_name.NEW_NAME" } else { "NEW_NAME" }
+    "gdblood rename ${old.name} $new_name"
+}
+
+/// The lines of a scene or resource file with an object of the class.
+pub fn uses_of(text: str, class_name: str) -> Vec<u64> {
+    let lines: Vec<u64> = []
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        if line.starts_with("[") && line.contains(" type=\"$class_name\"") { lines.push(number) }
+    }
+    lines
+}

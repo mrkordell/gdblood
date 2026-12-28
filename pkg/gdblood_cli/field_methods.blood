@@ -15,11 +15,26 @@ pub struct FieldOffer {
     pub own_function: str = ""
 }
 
+pub struct SavedField {
+    pub name: str
+    pub type_text: str
+    /// What a value of it looks like in a scene. Nothing if gdblood does not know.
+    pub kind: Option<ValueKind> = .None
+}
+
 /// What an object of a class can be asked for.
 pub struct ClassOffer {
     /// With its namespace: `my_game.ClickCounter`.
     pub path: str
     pub name: str
+    pub package: str = ""
+    /// What Godot saves in a scene for such an object: its exported fields and its properties.
+    pub saved: Vec<SavedField> = []
+    /// What the engine class has itself.
+    pub engine_class: str = ""
+    pub engine_names: Set<str> = Set.new()
+    /// Why the class may take a value of any name, or empty if it surely takes no others.
+    pub doubt: str = ""
     pub fields: Vec<FieldOffer> = []
 }
 
@@ -61,7 +76,15 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         let path = full_name(class.namespace_name, class.name)
         plan.files.push(begin_file(source.files[class.file].package, "$path$FIELDS_ENDING", class.namespace_name))
         let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members() }
-        let offer = ClassOffer { path, name: class.name.clone() }
+        let offer = ClassOffer { path, name: class.name.clone(), package: source.files[class.file].package.clone() }
+        for field in class.fields { if field.is_exported { offer.saved.push(source.saved_field(class, plain_name(field.name), field.type_text)) } }
+        for function in source.declared.functions {
+            let is_property = function.markers.any({ marker => marker.word == "property" }) && function.name.starts_with("get_")
+            if is_property && source.class_of(function, classes) == .Some(i) { offer.saved.push(source.saved_field(class, function.name[4..function.name.len()].clone(), function.result)) }
+        }
+        offer.engine_class = source.base_of(class)
+        offer.engine_names = source.bindings.names_of(offer.engine_class)
+        offer.doubt = source.doubt_about(class, functions[i])
         for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
         plan.offers.push(offer)
         let last = plan.files.len() - 1

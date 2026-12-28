@@ -60,6 +60,9 @@ pub fn example_of_method(owner: str, function: FunctionDeclaration, values: Vec<
     let given: Vec<str> = []
     let first: u64 = if is_method(function) { 1 } else { 0 }
     if first == 1 { parameters.push("$me: gdblood.$owner") }
+    // `T` of `get_node_as<T>`, which only the result names, so that the call has to say it.
+    let types = ""
+    for bound in function.bounds { if bound.type_text == "GodotType" { types = "<gdblood.Label>" } }
     for i in first..function.parameters.len() {
         let p = function.parameters[i]
         if p.default_text != "" { break }
@@ -73,6 +76,8 @@ pub fn example_of_method(owner: str, function: FunctionDeclaration, values: Vec<
         for entry in values { if entry.0 == p.name && !entry.1.is_empty() { constant = entry.1[0].clone() } }
         if constant != "" {
             given.push(if kind.starts_with("[") { "[$constant]" } else { constant })
+        } else if types != "" && p.name == "path" {
+            given.push("\"Panel/Title\"")
         } else if sample(kind) != "" {
             given.push(sample(kind))
         } else {
@@ -83,7 +88,7 @@ pub fn example_of_method(owner: str, function: FunctionDeclaration, values: Vec<
         }
     }
     let called = if first == 1 { me.clone() } else { "gdblood.$owner" }
-    let call = "$called.${function.name}(${std.text.join(given, ", ")})"
+    let call = "$called.${function.name}$types(${std.text.join(given, ", ")})"
     let result = function.result
     let body = if function.name == "new" {
         "let $me = $call${if result.starts_with("Ref<") { ".until_return()" } else { "" }}"

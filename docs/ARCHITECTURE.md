@@ -331,6 +331,15 @@ one trait.
 - **`BLOOD_DB` is not passed on.** It names one store for every folder. In another folder's store Blood 0.0.25 only warns,
   checks that folder's code, and says `ok`.
 - **An old file is deleted** when nothing writes it any more.
+- **`rename` lets Blood say what a name means.** A class goes through `blood rewrite`, in a copy of the workspace that
+  is only there meanwhile, `.gdblood/rename`. That has no rule for a field, so the copy gets the new declaration, and
+  each use that `blood check` then refuses gets the new name, until nothing is refused. In scenes a word changes only
+  where the format says it is the class or its property. Scripts do not say what `x.health` belongs to, so those lines
+  are listed, and so are those of a node whose scene is not found. Every file has to be committed to git first, and all
+  are written or none.
+- **`.gdblood/names.tsv` remembers every class and exported field** that the code had, until no scene uses it. A build
+  warns of those that are gone. The scenes alone would not tell: an unknown class may be another extension's. For
+  `check` they are errors, and what Godot says about the same line when it opens the scene is added to them, not repeated.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.
 - **A file saved during a build** may have been read by the command before the change and by Blood after it.
@@ -397,8 +406,16 @@ its engine half and gets a new struct through `recreate_instance_func`.
   no types. Between the builds the values are in the metadata of the `Engine` singleton, which no scene saves.
 - The new build fills all structs before the first call that could see one, on the main thread. It waits until
   every object has its struct, because objects refer to each other.
-- The new build names its classes before it starts. If one is missing that an open object has, it does not
-  start and the old build goes on, since Godot would make a plain engine object of it.
+- The new build names its classes before it starts. For each one that is missing it registers a stand-in in C, with the old
+  name, exported properties, defaults and signals, since Godot would make plain engine objects of the open ones. A stand-in
+  holds the values it is given and does nothing else. It ends when a build has the class again.
+- In the editor, objects of a class without `@tool` are Godot's placeholders. An extension cannot list them, and Godot gives
+  them back only the values that the class has a property for. So a property that the new build lacks is registered all the
+  same, for storage only, with its old default.
+- Where a stand-in could not keep the values, the new build does not start and the old one goes on: a class with another
+  engine base, a missing `@tool` class whose own code listed its properties, and a field that held an object of a missing
+  class. For the last, the new build loads every saved state into a struct that it throws away, with those objects taken as
+  gone (`GDBLOOD_EVENT_TRY`), and looks for each of them among the values that found no place.
 - `free_instance` saves what the object's `StateCell` holds. An `edit` on another thread gets a second to end;
   after that the state from before it is saved, and what it still changes is lost, with a warning.
 - The replaced build refuses every call from then on. Its boxes are freed, but its records of objects are kept,

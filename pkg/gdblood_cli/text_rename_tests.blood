@@ -1,0 +1,58 @@
+namespace gdblood_cli
+
+priv fn left_lines(renamed: RenamedText) -> Vec<u64> { [word.line for word in renamed.left] }
+
+test "a class is renamed in a scene, and a node with its name is not" {
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Item\" path=\"res://Item.tres\" id=\"Item\"]\n\n[sub_resource type=\"Item\" id=\"Item_1\"]\nItem = 3\nmetadata/Item = \"Item \\\" [x type=\\\"Item\\\"\"\n\n[node name=\"Item\" type=\"Item\" parent=\"Item\"]\nbag = Array[Item]([SubResource(\"Item_1\")])\nmore = {\n\"Item\": Dictionary[Item, ItemList]({})\n}\nto = NodePath(\"Item\")\n\n[connection signal=\"Item\" from=\"Item\" to=\".\" method=\"Item\"]\n"
+    let renamed = rename_in_scene(scene, "Item", "Ware")
+    assert renamed.text == "[gd_scene format=3]\n\n[ext_resource type=\"Ware\" path=\"res://Item.tres\" id=\"Item\"]\n\n[sub_resource type=\"Ware\" id=\"Item_1\"]\nItem = 3\nmetadata/Item = \"Item \\\" [x type=\\\"Item\\\"\"\n\n[node name=\"Item\" type=\"Ware\" parent=\"Item\"]\nbag = Array[Ware]([SubResource(\"Item_1\")])\nmore = {\n\"Item\": Dictionary[Ware, ItemList]({})\n}\nto = NodePath(\"Item\")\n\n[connection signal=\"Item\" from=\"Item\" to=\".\" method=\"Item\"]\n"
+    assert renamed.changes == 5 && left_lines(renamed) == [12]
+}
+
+test "a script inside a scene is left to the author" {
+    let renamed = rename_in_scene("[sub_resource type=\"GDScript\" id=\"1\"]\nscript/source = \"extends Item\nvar x: Items\n\"\n", "Item", "Ware")
+    assert renamed.changes == 0 && left_lines(renamed) == [2]
+}
+
+test "a class is renamed in a script, and other things with its name are not" {
+    let script = "extends Item\n# An Item.\nvar a: Array[Item] = [Item.new()]\nvar b = $$Item/Item.x + %Item.y + 7 %Item.SIZE\nvar c = Kind.Item if a is Item else \"Item\"\nvar d = \"an Item\" + '''\nItem'''\nvar e = {Item: 1}\n"
+    let renamed = rename_in_gdscript(script, "Item", "Ware")
+    assert renamed.text == "extends Ware\n# An Item.\nvar a: Array[Ware] = [Ware.new()]\nvar b = $$Item/Item.x + %Item.y + 7 %Ware.SIZE\nvar c = Kind.Item if a is Ware else \"Item\"\nvar d = \"an Item\" + '''\nItem'''\nvar e = {Ware: 1}\n"
+    assert left_lines(renamed) == [2, 5, 6, 7]
+    assert left_lines(rename_in_gdscript("var e = {Item = 1}\nfunc f(Item: int): pass", "Item", "Ware")) == [1, 2]
+}
+
+test "a script that declares the name itself is left to the author" {
+    for declared in ["enum Kind { Other, Item }", "const Item = preload(\"x.gd\")", "class Item:\n\tpass"] {
+        let renamed = rename_in_gdscript("$declared\nvar x = Item\n", "Item", "Ware")
+        assert renamed.changes == 0 && renamed.left.len() == 2
+    }
+}
+
+test "an extension file only names classes under its icons" {
+    let text = "[configuration]\nItem = 1\n\n[icons]\nItem = \"res://Item.svg\"\nItems = \"x\"\n"
+    let renamed = rename_in_extension_file(text, "Item", "Ware")
+    assert renamed.changes == 1 && renamed.text.contains("\nWare = \"res://Item.svg\"\nItems")
+}
+
+test "a binary file is searched, also a compressed one" {
+    let plain = std.bytes.of_str("RSRC....\x05Item\x00")
+    assert binary_has_word(plain, "Item")? && !binary_has_word(plain, "Ite")?
+    let packed = std.compress.zstd.compress(plain.view_of())
+    let file: Vec<u8> = std.bytes.of_str("RSCC")
+    let numbers: Vec<u64> = [2, 4096, plain.len(), packed.len()]
+    for number in numbers {
+        file.push((number % 256).to_u8())
+        file.push((number / 256).to_u8())
+        file.push(0)
+        file.push(0)
+    }
+    for byte in packed { file.push(byte) }
+    assert binary_has_word(file, "Item")? && !binary_has_word(file, "Items")?
+    assert (try binary_has_word(file[0..20].to_vec(), "Item")).ok() is .None
+}
+
+test "a theme's keys for the class are left to the author" {
+    let renamed = rename_in_scene("[gd_resource type=\"Theme\" format=3]\n\n[resource]\nShop/colors/font_color = Color(1, 0, 0, 1)\nBookShop/colors/font_color = Color(1, 0, 0, 1)\n", "Shop", "Store")
+    assert renamed.changes == 0 && left_lines(renamed) == [4]
+}

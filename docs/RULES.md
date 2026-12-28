@@ -59,9 +59,10 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   of the last import.
 - **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
-  `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`
-  hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give
-  to Godot matter: a function without a marker, such as `Roster.hide`, is free.
+  `hide` on a `Button` then answers some callers, and the engine's own answers others. `gdblood` refuses a property
+  such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
+  engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
+  matter: a function without a marker, such as `Roster.hide`, is free.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 

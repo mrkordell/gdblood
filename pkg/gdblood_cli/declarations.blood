@@ -763,3 +763,31 @@ pub fn is_constant_name(name: str) -> bool {
     }
     has_letter && name.len() > 1
 }
+
+/// `me.node().get_node_as<gdblood.Label>("Panel/Name")` in a function of a class.
+pub struct NodeCall {
+    pub line: u64
+    pub type_text: str
+    pub path: str
+}
+
+/// The calls of `get_node_as` on the class's own node, with the type and the path written out.
+pub fn find_node_calls(file: SourceFile, class_name: str) -> Vec<NodeCall> {
+    let calls: Vec<NodeCall> = []
+    let owner = ""
+    for i in 0..file.tokens.len() {
+        if file.token_is(i, "fn") && file.kind_at(i + 1) is .Some(.Name) { owner = split_owner(read_path(file, i + 1).0).0 }
+        if owner != class_name || i < 6 || !file.token_is(i, "get_node_as") || !file.token_is(i + 1, "<") { continue }
+        let words = ["me", ".", "node", "(", ")", "."].to_vec()
+        let is_own = true
+        for k in 0..words.len() { is_own = is_own && file.token_is(i - 6 + k, words[k]) }
+        let after = after_brackets(file, i + 1)
+        if !is_own || i >= 7 && file.token_is(i - 7, ".") || !file.token_is(after, "(") || !(file.kind_at(after + 1) is .Some(.Text)) || !file.token_is(after + 2, ")") { continue }
+        let written = file.token_text(after + 1)
+        // `$name` in a string is filled in when the game runs, and in a raw one it is only text.
+        if !written.starts_with("r") && written.replace("$$$$", "").contains("$$") { continue }
+        let path = unquoted(written)
+        calls.push(NodeCall { line: file.tokens[i].line, type_text: file.text[file.tokens[i + 1].end..file.tokens[after - 1].start].clone(), path })
+    }
+    calls
+}

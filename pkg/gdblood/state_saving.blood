@@ -17,6 +17,16 @@ pub struct SavedFields {
     priv notes: Vec<str> = []
     /// Fields whose saved value does not fit.
     priv not_kept: Vec<str> = []
+    /// The value that was asked for last.
+    priv taken: Variant = .Nil
+    /// Every value without a place in this build, also inside other values.
+    priv dropped: Vec<DroppedValue> = []
+}
+
+priv struct DroppedValue {
+    /// `Hero.things`
+    field: str
+    value: Variant
 }
 
 /// A saved value that does not fit the type its field has now.
@@ -67,6 +77,15 @@ priv fn SavedObjects.ask_godot(mut objects: SavedObjects) needs { Godot } {
                 object.fits = find_object(Object { id }, object.class_name, .Engine) != 0
             }
         }
+        objects.by_id.insert(id, known)
+    }
+}
+
+/// These objects have no struct in this build. A stand-in still is of the engine's class.
+priv fn SavedObjects.lose(mut objects: SavedObjects, ids: Vec<u64>) {
+    for id in ids {
+        let known = objects.by_id.lookup(id) ?? continue
+        for object in mut known { if object.is_blood { object.fits = false } }
         objects.by_id.insert(id, known)
     }
 }
@@ -217,6 +236,7 @@ pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { NotKept
         }
         if found {
             let entry = fields.entries.swap_remove(i) catch { NotFound => fail NotKept {} }
+            fields.taken = entry.value.clone()
             return entry.value
         }
     }
@@ -229,6 +249,7 @@ pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { NotKept
 pub fn note_not_kept(mut fields: SavedFields, name: str) {
     if !fields.is_new {
         fields.not_kept.push(name.clone())
+        fields.dropped.push(DroppedValue { field: "${fields.type_name}.$name", value: fields.taken.clone() })
         fields.notes.push("the saved value of `${fields.type_name}.$name` does not fit the field, which starts from its default")
     }
 }
@@ -369,7 +390,9 @@ pub fn close_saved(mut outer: SavedFields, inner: SavedFields) {
             _ => continue
         }
         outer.notes.push("`${inner.type_name}` has no field `$name` any more, and its value is dropped")
+        outer.dropped.push(DroppedValue { field: "${inner.type_name}.$name", value: entry.value.clone() })
     }
+    for dropped in inner.dropped { outer.dropped.push(dropped.clone()) }
     for note in inner.notes { outer.notes.push(note.clone()) }
 }
 
@@ -401,6 +424,62 @@ pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     close_saved(mut all, fields)
     for note in all.notes { reload_note(note) }
     kept
+}
+
+/// Refuses this build if it has no place for an object whose class is gone. A stand-in keeps that object, but not the
+/// fields that held it: their type names a class of this build. Nothing has been changed yet.
+@cold
+pub fn try_state<T: Class>() needs { Godot } {
+    let class_name = Class.class_name<T>()
+    let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
+    let saved = read_variant(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    let .Dictionary(entries) = saved else { return }
+    let fields = SavedFields { type_name: class_name.clone(), entries: entries.clone() }
+    let objects = SavedObjects {}
+    let trial = Class.create<T>(Object.none())
+    let trial_fields = fields.clone()
+    Class.load<T>(mut trial, mut trial_fields, mut objects)
+    let lost: Vec<u64> = []
+    for id in ids_in(.Dictionary(entries.clone())) { if gdblood_sys.GdExtensionDispatch.state_object_is_lost(id) != 0 { lost.push(id) } }
+    if lost.is_empty() { return }
+    objects.lose(lost)
+    Class.load<T>(mut trial, mut fields, mut objects)
+    let all = SavedFields { type_name: "", entries: [] }
+    close_saved(mut all, fields)
+    for dropped in all.dropped {
+        for id in lost { if holds_object(dropped.value, id) { gdblood_sys.GdExtensionDispatch.state_refuse(id, dropped.field) } }
+    }
+}
+
+/// Every object in a value, each once.
+priv fn ids_in(value: Variant) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    let values: Vec<Variant> = [value.clone()]
+    while !values.is_empty() {
+        let next = values.pop() catch { NotFound => break }
+        match next {
+            .Object(object) => { if object.id != 0 && !ids.contains(object.id) { ids.push(object.id) } }
+            .Array(items) => { for item in items { values.push(item.clone()) } }
+            .Dictionary(entries) => {
+                for entry in entries {
+                    values.push(entry.key.clone())
+                    values.push(entry.value.clone())
+                }
+            }
+            _ => {}
+        }
+    }
+    ids
+}
+
+priv fn holds_object(value: Variant, id: u64) -> bool {
+    match value {
+        .Object(object) => object.id == id
+        .Array(items) => items.any({ item => holds_object(item, id) })
+        .Dictionary(entries) => entries.any({ entry => holds_object(entry.key, id) || holds_object(entry.value, id) })
+        _ => false
+    }
 }
 
 @cold

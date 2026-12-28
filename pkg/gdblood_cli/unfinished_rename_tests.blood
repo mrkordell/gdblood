@@ -1,0 +1,24 @@
+namespace gdblood_cli
+
+priv const HALF: ChangedFile = ChangedFile { path: "a.blood", before: "use\nItem a\nx\nItem b\nend", after: "use\nWare a\nx\nWare b\nend" }
+
+test "an interrupted rename is finished from any mixture of old and new lines" {
+    for now in [HALF.before, HALF.after, "use\nWare a\nx\nItem b\nend", "use\nItem a\nx\nWare b\nend"] {
+        let done = carry_over(HALF, now)
+        assert done.text == HALF.after && done.added.is_empty()
+    }
+}
+
+test "what the author has written since the interruption stays" {
+    let done = carry_over(HALF, "new\nuse\nItem a\nItem c\nx\nItem b // changed\nItem b\n\nend\n")
+    assert done.text == "new\nuse\nWare a\nItem c\nx\nItem b // changed\nWare b\n\nend\n"
+    assert done.added.contains(1) && done.added.contains(4) && done.added.contains(6) && !done.added.contains(3) && !done.added.contains(7)
+    // Lines that are gone stay gone.
+    assert carry_over(HALF, "use\nItem b\nend").text == "use\nWare b\nend"
+    assert carry_over(HALF, "").text == ""
+}
+
+test "only the files that this process left are removed" {
+    assert is_leftover(".main.tscn.blood-tmp-812-0", 812)
+    assert !is_leftover(".main.tscn.blood-tmp-8123-0", 812) && !is_leftover("main.tscn.blood-tmp-812-0", 812) && !is_leftover(".main.tscn", 812)
+}

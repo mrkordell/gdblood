@@ -540,9 +540,231 @@ echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
 sed -i 's/Main/PressCounter/g' "$source"
 gdblood/gdblood generate 2>"$work/log"
-grep -q '^godot/old.tscn:3: warning: this file has a `Main`' "$work/log" || fail "did not name the scene: $(cat "$work/log")"
-rm godot/old.tscn
+grep -q '^godot/old.tscn:3: warning: this file has a `Main`' "$work/log" && grep -q '^  fix: .* run `gdblood rename Main PressCounter`' "$work/log" ||
+  fail "did not name the scene and the command: $(cat "$work/log")"
+gdblood/gdblood generate 2>"$work/log"
+grep -q 'run `gdblood rename Main PressCounter`' "$work/log" || fail "only the first build named the scene"
+printf 'RSRC Main ' > godot/skin.material
+gdblood/gdblood generate 2>"$work/log"
+grep -A1 '^godot/skin.material:1: warning: this binary file has the name `Main`' "$work/log" | grep -q '^  fix: .* `gdblood rename Main PressCounter`' ||
+  fail "did not name the binary resource: $(cat "$work/log")"
+rm godot/skin.material
+
+echo "\`rename\` changes the code, the scenes and the scripts together, or nothing"
+game_files() { cat "$source" godot/*.tscn godot/*.gd; }
+expect_no_rename() {
+  local before
+  before="$(game_files)"
+  if gdblood/gdblood rename "${@:2}" >"$work/log" 2>&1; then fail "renamed in spite of: $1"; fi
+  grep -qF -- "$1" "$work/log" || fail "did not say: $1"
+  [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
+  [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
+}
+printf 'extends Node\n# Not PressCounter\nvar counter := PressCounter.new()\n' > godot/counter.gd
+printf 'extends Node\nvar counter: Main\n' > godot/old.gd
+expect_no_rename "commit your files to git first" Main PressCounter
+git init -q
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "A game"
+gdblood/gdblood rename Main PressCounter
+grep -q 'type="PressCounter"' godot/old.tscn && grep -q 'type="PressCounter"' godot/main.tscn && grep -q 'counter: PressCounter' godot/old.gd ||
+  fail "did not finish what was renamed by hand"
+expect_no_rename "commit these files to git first" PressCounter Main
+git -c user.name=test -c user.email=test@example.com commit -qam "Renamed"
+expect_no_rename "Godot has a class \`Button\` of its own" PressCounter Button
+expect_no_rename "Godot has a type \`Color\` of its own" PressCounter Color
+expect_no_rename "there is no class \`Nobody\`" Nobody Somebody
+printf 'RSRC PressCounter ' > godot/panel.scn
+expect_no_rename "godot/panel.scn" PressCounter Main
+mv godot/panel.scn godot/skin.material
+expect_no_rename "godot/skin.material" PressCounter Main
+rm godot/skin.material
+mkdir "$work/elsewhere"
+printf '[gd_scene format=3]\n\n[node name="Far" type="PressCounter"]\n' > "$work/elsewhere/far.tscn"
+ln -s "$work/elsewhere" godot/elsewhere
+expect_no_rename "godot/elsewhere/far.tscn is " PressCounter Main
+rm godot/elsewhere
+mkdir parts
+printf '[gd_scene format=3]\n\n[node name="Near" type="PressCounter"]\n' > parts/near.tscn
+chmod 755 parts/near.tscn
+ln -s ../parts godot/parts
+ln -s .. godot/parts/round
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Links"
+printf '[gd_resource type="PressCounter" format=3]\n\n[resource]\n' > godot/look.theme
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Another ending"
+if [[ "$(id -u)" != 0 ]]; then
+  # The file in this folder is the last to be written, after others that have to be put back.
+  chmod 555 parts
+  expect_no_rename "nothing was renamed: " PressCounter Main
+  chmod 755 parts
+  [[ -z "$(git status --porcelain)" ]] || fail "a rename that could not write left changes: $(git status --porcelain)"
+fi
+before="$(game_files)"
+gdblood/gdblood rename PressCounter Main --dry-run >"$work/log" 2>&1
+[[ "$(game_files)" == "$before" ]] || fail "\`--dry-run\` changed a file"
+grep -qF '+ var counter := Main.new()' "$work/log" || fail "\`--dry-run\` did not show a changed line"
+gdblood/gdblood rename PressCounter Main >"$work/log" 2>&1
+[[ "$(cat "$source")" == "$good" ]] || fail "\`rename\` left the source different: $(diff <(printf '%s\n' "$good") "$source")"
+grep -q 'type="Main"' parts/near.tscn && [[ -x parts/near.tscn && -L godot/parts ]] || fail "did not rename behind a link"
+grep -q 'type="Main"' godot/look.theme || fail "did not rename in a text resource with another ending"
+grep -qF 'godot/counter.gd:2: # Not PressCounter' "$work/log" || fail "did not list a comment"
+git -c user.name=test -c user.email=test@example.com commit -qam "Back again"
+# With what gdblood writes for a type inside the class, and another class that has a method of the same name.
+cat > space_race/ship.blood <<'SHIP'
+namespace space_race
+
+pub struct Ship.Dent { pub depth: i64 = 0, pub cause: Ship.Cause = .Rock }
+pub enum Ship.Cause { Rock, Ship }
+
+@derive(gdblood.Class)
+pub struct Ship.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub fuel: i64 = 3
+    pub dents: Vec<Ship.Dent> = []
+    pub tank: Tank = Tank.none()
+}
+
+@derive(gdblood.Class)
+pub struct Tank.State {
+    pub node: gdblood.Node
+    pub fuel: i64 = 3
+}
+
+pub fn Ship.fill(me: Ship) needs { gdblood.Godot } {
+    me.push_dents(Ship.Dent { depth: 1 })
+    me.set_fuel(me.fuel() + me.tank().fuel())
+}
+SHIP
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Ships"
+gdblood/gdblood rename Ship Boat
+git -c user.name=test -c user.email=test@example.com commit -qam "Boats"
+gdblood/gdblood rename Boat.fuel Boat.petrol
+grep -qF 'me.set_petrol(me.petrol() + me.tank().fuel())' space_race/ship.blood && ! grep -q 'Ship\.\|: Ship' space_race/ship.blood || fail "did not rename a class with types of its own: $(cat space_race/ship.blood)"
+rm space_race/ship.blood
+gdblood/gdblood generate
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "No ships"
+
+echo "A \`rename\` that is killed is finished by the same command, with what was written since"
+mkdir godot/many
+for i in $(seq 400); do printf '[gd_scene format=3]\n\n[node name="N" type="Main"]\n' > "godot/many/$i.tscn"; done
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Many scenes"
+changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
+# In a group of its own, since a rename has children.
+setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
+renaming=$!
+wait_until "the rename did not begin to write" eval '[[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]'
+kill -9 -- "-$renaming"
+wait "$renaming" || true
+[[ "$(changed_scenes)" -lt 400 ]] || fail "the rename was done before it could be killed"
+echo "killed with $(changed_scenes) of 400 scenes renamed"
+if grep -L --exclude='.*' '^\[node name="N" type="[A-Za-z]*"\]$' -r godot/many | grep .; then fail "left a scene cut off"; fi
+cp .gdblood/unfinished_rename.json "$work/unfinished.json"
+# A file that the killed run was about to move into place, and one that is not ours.
+run="$(grep -o '"runs":\[[0-9]*' .gdblood/unfinished_rename.json | grep -o '[0-9]*$')"
+printf 'half' > "godot/many/.1.tscn.blood-tmp-$run-0"
+printf 'mine' > "godot/many/.1.tscn.blood-tmp-1$run-0"
+expect_refusal "Finish it with \`gdblood rename Main PressCounter\`"
+expect_no_rename "Finish it first with \`gdblood rename Main PressCounter\`" PressCounter Other
+if grep -q 'git restore' "$work/log"; then fail "told the author to throw work away"; fi
+# The author goes on, in a file with the new name, in one that may have either, and in one that is new; and commits it all.
+printf '\npub fn after_the_kill() -> i64 { 1 }\n// Main again\n' >> "$source"
+for i in 1 400; do printf '\n[node name="Mine" type="Label" parent="."]\ntext = "mine"\n' >> "godot/many/$i.tscn"; done
+printf '[gd_scene format=3]\n\n[node name="New" type="Main"]\n' > godot/many/new.tscn
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Half of it"
+printf 'RSRC Main ' > godot/skin.material
+expect_no_rename "the rename is still not finished: these binary files have the name \`Main\`" Main PressCounter
+grep -qF 'run `gdblood rename Main PressCounter` again' "$work/log" && grep -qF 'godot/skin.material' "$work/log" || fail "named no way out: $(cat "$work/log")"
+if grep -q 'nothing was renamed' "$work/log"; then fail "denied what the killed run had done"; fi
+rm godot/skin.material
+mv godot moved
+gdblood/gdblood rename Main PressCounter --dry-run >"$work/log" 2>&1 || fail "did not follow the moved project: $(cat "$work/log")"
+grep -qF 'the Godot project in godot is gone. Going on in moved' "$work/log" && grep -q '^moved/many/new.tscn: 1 line' "$work/log" || fail "did not plan for the moved project: $(cat "$work/log")"
+mv moved "$work/away"
+gdblood/gdblood rename Main PressCounter --dry-run >"$work/log" 2>&1 || fail "did not go on without the project: $(cat "$work/log")"
+grep -qF 'run `gdblood rename Main PressCounter` once more' "$work/log" || fail "did not say what to do if the project comes back"
+mv "$work/away" godot
+before="$(game_files)"
+gdblood/gdblood rename Main PressCounter --dry-run >"$work/log" 2>&1
+[[ "$(game_files)" == "$before" && -e .gdblood/unfinished_rename.json ]] || fail "\`--dry-run\` went on with a rename"
+gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1
+[[ "$(changed_scenes)" == 401 && ! -e .gdblood/unfinished_rename.json ]] || fail "did not finish the rename"
+grep -q 'fn after_the_kill' "$source" && grep -q 'text = "mine"' godot/many/1.tscn && grep -q 'text = "mine"' godot/many/400.tscn || fail "lost what the author wrote"
+grep -qF '// Main again' "$work/log" || fail "did not list the author's new line with the old name"
+[[ "$(find godot/many -name '.*')" == "godot/many/.1.tscn.blood-tmp-1$run-0" ]] || fail "wrong temporary files removed"
+gdblood/gdblood test
+# The code itself was only half renamed, and has been worked on.
+sed -i '1,15s/PressCounter/Main/g; s/fn after_the_kill/fn after_two_kills/' "$source"
+cp "$work/unfinished.json" .gdblood/unfinished_rename.json
+gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1
+[[ "$(grep -v '^//' "$source" | grep -c Main)" == 0 ]] && grep -q 'fn after_two_kills' "$source" || fail "did not finish the code"
+gdblood/gdblood test
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "All of it"
+gdblood/gdblood rename PressCounter Main >"$work/log" 2>&1
+rm -r godot/many
 printf '%s\n' "$good" > "$source"
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "Back once more"
+
+echo "A value that no field takes is a warning, also in a fresh clone"
+sed -i 's/    pub clicks: /    @gdblood.Class(export) pub clicks: /' "$source"
+printf 'clicks = "three"\nhealth = 3\nmetadata/health = 3\ntheme_override_colors/font_color = Color(1, 1, 1, 1)\n' >> godot/old.tscn
+rm .gdblood/names.tsv
+gdblood/gdblood generate 2>"$work/log"
+grep -q '^godot/old.tscn:4: warning: this value does not fit `Main.clicks`, which is a `i64`' "$work/log" || fail "did not name the value of another type"
+grep -A1 '^godot/old.tscn:5: warning: `Main` has no property `health`' "$work/log" | grep -q '^  fix: .* run `gdblood rename Main.health Main.NEW_NAME`' || fail "did not name the value without a field"
+[[ "$(grep -c warning "$work/log")" == 2 ]] || fail "warned of other values"
+cp godot/old.tscn "$work/old.tscn"
+printf 'script = ExtResource("1")\n' >> godot/old.tscn
+gdblood/gdblood generate 2>"$work/log"
+# Known from the last build, or not: only one of them is certain.
+printf 'mana = 3\n' >> godot/old.tscn
+gdblood/gdblood generate 2>"$work/log"
+grep -A1 'no property `mana`' "$work/log" >"$work/note" || fail "did not mention a value that a script may take"
+grep -q '^godot/old.tscn:9: note: .*the object has a script' "$work/note" || fail "did not say why it is not certain: $(cat "$work/note")"
+if grep -q 'delete' "$work/note"; then fail "told the author to delete a value that may be in use"; fi
+printf 'extends Node\n@export var mana := 1\n' > godot/mage.gd
+gdblood/gdblood generate 2>"$work/log"
+if grep -q '`mana`' "$work/log"; then fail "doubted a value that a script has a variable for"; fi
+rm godot/mage.gd
+cp "$work/old.tscn" godot/old.tscn
+sed -i '/^clicks\|^health\|^metadata\|^theme_/d' godot/old.tscn
+printf 'clicks = 3\n' >> godot/old.tscn
+git -c user.name=test -c user.email=test@example.com commit -qam "An exported field"
+expect_no_rename "every object of the class has a \`me.on\` already" Main.clicks Main.on
+expect_no_rename "Godot's \`Control\` has a \`theme\` already" Main.clicks Main.theme
+expect_no_rename "a field stays in its class" Main.clicks PressCounter.count
+gdblood/gdblood rename Main.clicks Main.count
+grep -qF 'me.set_count(me.count() + 1)' "$source" && grep -qx 'count = 3' godot/old.tscn || fail "did not rename the field"
+git -c user.name=test -c user.email=test@example.com commit -qam "A renamed field"
+sed -i 's/pub count: /pub total: /; s/me.count()/me.total()/; s/me.set_count(/me.set_total(/' "$source"
+for _ in 1 2; do
+  gdblood/gdblood generate 2>"$work/log"
+  grep -A1 '^godot/old.tscn:4: warning: `Main` has no property `count`' "$work/log" | grep -q '^  fix: .* run `gdblood rename Main.count Main.total`' ||
+    fail "did not name the value of a field renamed by hand: $(cat "$work/log")"
+done
+gdblood/gdblood rename Main.count Main.total
+grep -qx 'total = 3' godot/old.tscn || fail "did not finish the field renamed by hand"
+sed -i 's/@gdblood.Class(export) pub total: /pub total: /' "$source"
+printf '\n/// @property\npub fn Main.get_sum(me: Main) -> i64 needs { gdblood.Godot } { me.total() }\npub fn Main.set_sum(me: Main, value: i64) needs { gdblood.Godot } { me.set_total(value) }\n' >> "$source"
+expect_no_rename "Rename \`get_sum\` and \`set_sum\` in the code" Main.sum Main.total
+git -c user.name=test -c user.email=test@example.com commit -qam "A property"
+gdblood/gdblood rename Main.total Main.sum 2>"$work/log" && fail "renamed a field to a property that is there" || true
+sed -i 's/pub total: /pub clicks: /; s/total/clicks/g' "$source"
+gdblood/gdblood rename Main.total Main.sum
+grep -qx 'sum = 3' godot/old.tscn || fail "did not rename the value for a property"
+gdblood/gdblood generate 2>"$work/log"
+if grep -q warning "$work/log"; then fail "still warns: $(cat "$work/log")"; fi
+gdblood/gdblood test
+printf '%s\n' "$good" > "$source"
+gdblood/gdblood build
+rm -r .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
 
 echo "A path that a scene lacks is a warning, in a build and in a test"
 sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(node: "Panel\/Baar") pub bar: gdblood.Label/' "$source"

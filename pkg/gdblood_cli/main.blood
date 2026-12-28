@@ -16,6 +16,7 @@ priv const USAGE: str = """
       docs  NAME                      signature, description and an example: Button.pressed, _process, await
       source LOG                      say which source the game that wrote LOG was built from: what is there now,
                                       or which commit. Takes the build that the log names, too
+      rename OLD NEW [--dry-run]      rename a class or a field in the code, the scenes, the resources and the scripts
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
@@ -111,7 +112,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" }
+priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" || command == "rename" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -151,12 +152,10 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "check" => check_game(here, arguments.gdblood, arguments.passed_on)?
         "play" => play_game(here, arguments.gdblood, arguments.passed_on)?
         "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
+        "rename" => run_rename(arguments.gdblood, here, arguments.passed_on)?
         "generate" => {
             if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
-            let said: Vec<str> = []
-            let written = try generate_only(arguments.gdblood, here, arguments.is_clean, mut said)
-            for text in said { std.sys.Stdio.eprintln(text) }
-            let _ = written?
+            let _ = generate_and_say(arguments.gdblood, here, arguments.is_clean)?
             0
         }
         "source" => {
@@ -215,7 +214,7 @@ priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 nee
 
 /// Runs `blood VERB PACKAGES ARGUMENTS`. The author sees at once what it prints besides errors. Those go to `said`,
 /// explained. Returns its exit status.
-priv fn run_blood(
+pub fn run_blood(
     workspace: GameWorkspace,
     gdblood: str,
     game: Game,
@@ -239,6 +238,14 @@ priv fn run_blood(
     explain_errors(workspace, plan, errors, mut said)
     explain_build(workspace, gdblood, game, plan, errors, mut said)?
     if output.status is .Code { code } { code } else { 1 }
+}
+
+/// Writes the generated files of the whole workspace, and prints errors and warnings.
+pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let said: Vec<str> = []
+    let written = try generate_only(gdblood, here, is_clean, mut said)
+    for text in said { std.sys.Stdio.eprintln(text) }
+    written?
 }
 
 /// Writes the generated files of the whole workspace. Errors and warnings go to `said`.

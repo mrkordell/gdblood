@@ -439,6 +439,9 @@ enum {
     GDBLOOD_EVENT_FIND_LOST = 11,
     GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
     GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
+    // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
+    // take back. Answer 1.
+    GDBLOOD_EVENT_TRY = 18,
     // With GDBLOOD_JOBS_CLASS_ID as the class:
     GDBLOOD_EVENT_START_JOB_THREAD = 13,  // Call job_work(`member`) on a new thread; answers a handle to join.
     GDBLOOD_EVENT_JOIN_JOB_THREAD = 14,   // The thread with the handle `member` is done.
@@ -536,8 +539,12 @@ enum {
 };
 uint8_t gdblood_sys_state_is_moving(void);
 void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
-// That value, boxed, during GDBLOOD_EVENT_RESTORE; nil if the last build saved none.
+// That value, boxed, during GDBLOOD_EVENT_RESTORE and GDBLOOD_EVENT_TRY; nil if the last build saved none.
 void *gdblood_sys_state_saved_box(void);
+// Whether the object had a class that this build lacks. No field of this build can hold it.
+uint8_t gdblood_sys_state_object_is_lost(uint64_t object_id);
+// During GDBLOOD_EVENT_TRY: `field` of the class being served holds that object. Refuses this build.
+void gdblood_sys_state_refuse(uint64_t object_id, const uint8_t *field, size_t field_len);
 // Says once, after the reload, what became of the objects of the class being served.
 void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
 // The run of the `@steps` function `name` of an object: 0 if there was none, negative while no step is to come. Kept

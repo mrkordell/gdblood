@@ -509,3 +509,10 @@ test "the default of flags is a list" {
     assert enum_default(flags, 19) == "[.FILL, .EXPAND, .Other(UnknownValue { number: 16 })]"
     assert inspector_choices(flags) == "Fill:1,Expand:2,End:8"
 }
+
+test "a class that only makes up names with a slash takes no unknown field" {
+    let classes = read_made_up_properties("# A comment\n4.7\tButton\tslash\t\n4.7\tSkin\tplain\tbind_count\n4.8\tSkin\tplain\tbind_count mode\n4.8\tSpawner\tplain\t\n")
+    assert !classes.contains("Button") && classes.contains("Spawner")
+    let skin = classes.get_cloned("Skin") ?? Set.new()
+    assert skin.len() == 2 && skin.contains("mode")
+}

@@ -109,7 +109,7 @@ pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sy
     let bad: Vec<Problem> = []
     let warnings: Vec<Problem> = []
     for problem in found {
-        if problem.kind == "warning" {
+        if !problem.is_error() {
             warnings.push(problem.clone())
         } else if bad.is_empty() || bad[0].stage == problem.stage {
             // A scene that does not open explains what goes wrong when it runs.
@@ -197,7 +197,7 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     let others: Vec<str> = []
     for scene in state.scenes { if scene != state.main_scene { others.push(scene.clone()) } }
     if !others.is_empty() { left.push("whether these scenes run: ${some_of(others)}. They opened, and only the main scene was started") }
-    left.push("whether Godot knows the property names in .tres files and in [sub_resource] sections of scenes. It passes over a name it does not know and says nothing")
+    left.push("whether Godot's own classes have the property names in .tres files and in [sub_resource] sections of scenes. It passes over a name it does not know and says nothing")
     left.push("how it looks: nothing was drawn")
     left
 }
@@ -233,12 +233,14 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     if has_error(found) { return found }
     state.done.push("build")
     for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
-    for problem in check_scenes(knowledge, gdblood, options, mut state)? { found.push(problem.clone()) }
+    // What the files say, whether or not Godot can open them, and with the cure.
+    let saved = workspace.find_old_names(knowledge.plan, [game.package.clone()])?
+    for problem in check_scenes(knowledge, gdblood, options, saved, mut state)? { found.push(problem.clone()) }
     found
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
-    for problem in problems { if problem.kind != "warning" { return true } }
+    for problem in problems { if problem.is_error() { return true } }
     false
 }
 
@@ -471,10 +473,12 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
 
 /// Builds what `play` and `check` run: a debug build, whose errors name lines and whose fields can be read. If
 /// exported games load the same file, it stays a release build, so that no debug build is shipped by accident.
-pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_quiet: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+///
+/// With `is_reported` the caller has what a build warns of, and says it itself.
+pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
-    let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_quiet }
+    let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_reported }
     if libraries.shared is .None { return build_game(wanted)? }
     std.sys.Stdio.eprintln("gdblood: this makes a release build, whose fields cannot be read: $file names one library for `linux.debug` and `linux.release`. Give each its own.")
     wanted.builds = .Release
@@ -509,7 +513,7 @@ priv fn GameKnowledge.read_csharp_error(k: GameKnowledge, text: str) -> Option<P
 /// The scripts that Godot runs for `check` and `play`, in gdblood's folder.
 pub const GODOT_TOOLS: str = "pkg/gdblood_cli/godot_tools"
 
-priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let root = k.workspace.root
     let project = std.path.join(root, k.game.project_folder)
     let godot = find_godot()?
@@ -530,10 +534,10 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, mut 
     }
     let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
     remove_file(report)?
-    let found: Vec<Problem> = []
+    let found: Vec<Problem> = [known.problem.clone() for known in saved]
     let is_done = false
     for line in lines {
-        k.read_report_line(line, mut found, mut is_done, mut state) catch {
+        k.read_report_line(line, saved, mut found, mut is_done, mut state) catch {
             // A game that crashes may leave half a line, and is reported below.
             std.json.Bad { .. } => break
             Stopped { reason } => fail Stopped { reason }
@@ -554,7 +558,7 @@ priv fn AuthorSource.classes_and_hooks(source: AuthorSource) -> Vec<str> {
     }
 }
 
-priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, mut found: Vec<Problem>, mut is_done: bool, mut state: CheckState) needs { std.sys.Fs } fails { Stopped, std.json.Bad } {
+priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, saved: Vec<SavedProblem>, mut found: Vec<Problem>, mut is_done: bool, mut state: CheckState) needs { std.sys.Fs } fails { Stopped, std.json.Bad } {
     let bytes = std.bytes.of_str(line)
     let c = std.json.Cursor.new(bytes.view_of())
     if !(c.get_field("done")? is .None) {
@@ -576,6 +580,15 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, mut found: V
     }
     let error = EngineError.read(c)?
     let problem = k.explain_engine_error(error, if error.during == "run" { "run" } else { "scenes" })?
+    for i in 0..saved.len() {
+        if !saved[i].covers(problem) { continue }
+        // They are the first in `found`. Godot has seen the object, with its script; the cure is in the files.
+        if problem.kind == "property" {
+            found[i].message = problem.message.clone()
+            found[i].kind = problem.kind.clone()
+        }
+        return
+    }
     if !follows_from(problem, found) { add_once(mut found, problem) }
 }
 
@@ -587,11 +600,13 @@ priv fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
 /// Godot says "Failed to load" about each file that needs one it could not read, and complains about the stand-in for
 /// an unknown class.
 priv fn follows_from(problem: Problem, earlier: Vec<Problem>) -> bool {
-    if earlier.is_empty() { return false }
+    // A value that is left out keeps nothing from opening.
+    let causes = earlier.filter({ found => found.is_error() && found.kind != "property" && found.kind != "connection" })
+    if causes.is_empty() { return false }
     let says = problem.message
     if says.starts_with("Failed to load") || says.starts_with("Failed loading") || says.starts_with("Error loading") { return true }
     if says.starts_with("Node ") && says.contains(" of type ") { return true }
-    earlier[0].message.contains("does not exist") && says.contains("nonexistent signal")
+    causes[0].message.contains("does not exist") && says.contains("nonexistent signal")
 }
 
 pub fn describe_crash(output: std.sys.Output) -> Problem {

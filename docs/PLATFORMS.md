@@ -149,15 +149,32 @@ Nothing is added to scene files.
 
 What to know before turning it on:
 
-- **After you remove or rename a class, or make it extend another one, the editor has to start again.** Without the
-  class, its objects would turn into plain engine objects, and saving would lose their exported values. The old build
-  keeps running, and an error names the class. Save your scenes, then choose Project > Reload Current Project. This is
-  so for every class without `/// @tool`: Godot does not tell `gdblood` whether Undo or the clipboard still holds an
-  object of it. A `@tool` class that no object is left of can go in a live reload.
-- **Rename a class in your scene files too, before you open them.** `gdblood build` names each `.tscn` and `.tres` that
-  still has the old name. Godot keeps an object whose class it does not know, and a field that holds one, but it drops
-  a list or dictionary of them as it opens the scene. That is so for the classes of every extension. A GDScript class
-  has no such trouble, because a scene names its file.
+- **A class that you removed or renamed leaves a stand-in in the editor.** Its objects, also those that Undo or the
+  clipboard holds, keep their type, their exported values and their connections, so saving a scene loses nothing. The
+  log names the class. When a later build has the class again, the objects are whole again.
+- **The editor has to start again after a class extends another engine class.** Godot does not let an object change that.
+  The old build goes on, and an error names the class. The same goes for a `@tool` class that is gone and had a
+  `_get_property_list`: only its code knew those values. And the same for a `@tool` class with a field that held such an
+  object, as `Vec<Thing>` did before you renamed `Thing`: the error names each field that would lose it.
+- **A field that is gone from a class without `@tool`** keeps its values in the open objects until the editor closes, hidden
+  from the inspector, and scenes still save them. A warning names the class and the field, so that you can rename instead.
+- A class with exported fields that gets `@tool` while the editor runs needs Project > Reload Current Project. Until then the
+  old build goes on, because Godot would not give the open objects their values back.
+- **Rename a class with `gdblood rename Old New`**, which changes your scenes too. Godot keeps an object whose class it does
+  not know, and a field that holds one, but it drops a list or dictionary of them as it opens the scene. That is so for the
+  classes of every extension. An exported field has the same trouble: `gdblood rename Hero.health Hero.life`. If you
+  renamed either by hand, each build names the scenes that still have the old name, and the same command changes the rest.
+  For a class, do not count on that warning: gdblood only knows its old name from earlier builds in the same folder, so a
+  fresh clone does not warn. `gdblood rename` is the way to rename.
+- **Values without a field.** Each build looks through the text scenes and resources for values that your class has no
+  field for, or a field of another type, such as `hp = 8` where `hp` is a `str` now. Godot drops them without a word,
+  so the build warns with the file and the line. Where something else may take the value, it prints a note that says
+  what: a script on the node (if some script of the game declares that variable, it says nothing), a `_set` or
+  `_get_property_list` of yours, or an engine class that makes up properties while it runs, such as `TileMap` or
+  `SoftBody3D`. A field that gdblood remembers from an earlier build is a warning there too. Binary files are only
+  searched for names that it remembers.
+- **If `rename` is interrupted,** builds stop until the same command has finished it. It keeps what you have changed since,
+  and follows the Godot project if you have moved it inside the workspace.
 - A field with `node: "Panel/Bar"` keeps its node, and a new one is filled right after the reload. If you change the path
   of a field, its old node stays until the scene is opened again.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,

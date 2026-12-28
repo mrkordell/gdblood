@@ -75,12 +75,13 @@ static pthread_mutex_t g_sn_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_sn_table[MOCK_SN_CAP][256];
 static int g_sn_count = 0;
 
-// Stands in for Array (items) and PackedByteArray (bytes). Copies are deep.
+// Stands in for Array (items) and PackedByteArray (bytes).
 typedef struct {
     void **items;
     int64_t count;
     uint8_t *bytes;
     int64_t byte_count;
+    _Atomic int others;  // How many variants share it, besides the first.
 } mock_list_t;
 
 typedef struct {
@@ -254,7 +255,7 @@ static mock_list_t *mock_list_copy(const mock_list_t *src) {
     return list;
 }
 static void mock_list_free(mock_list_t *list) {
-    if (list) {
+    if (list && list->others-- == 0) {
         for (int64_t i = 0; i < list->count; ++i) {
             mock_variant_destroy(&list->items[i]);
         }
@@ -278,7 +279,12 @@ static void mock_variant_new_copy(GDExtensionUninitializedVariantPtr r_dest, GDE
         if (src->type == GDEXTENSION_VARIANT_TYPE_OBJECT) {
             mock_reference(src->data.obj, 1);
         }
-        if (mock_is_list(src->type)) {
+        if (src->type == GDEXTENSION_VARIANT_TYPE_ARRAY || src->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY) {
+            // In Godot the copies of these are the same list.
+            if (src->data.list) {
+                src->data.list->others++;
+            }
+        } else if (mock_is_list(src->type)) {
             dst->data.list = mock_list_copy(src->data.list);
         }
         if ((src->type == GDEXTENSION_VARIANT_TYPE_STRING || src->type == GDEXTENSION_VARIANT_TYPE_STRING_NAME) && src->data.str) {
@@ -453,6 +459,27 @@ static void mock_variant_construct(
 static GDExtensionBool g_has_engine_meta = 0;
 static gdblood_variant_t g_engine_meta;
 static void mock_answered_job(int64_t result);
+// A dictionary is a list of keys and values in turn. Returns the place of the key, or -1.
+static int64_t mock_find_key(const mock_variant_t *self, GDExtensionConstVariantPtr p_key) {
+    const mock_variant_t *key = NULL;
+    memcpy(&key, p_key, sizeof(key));
+    const uint8_t is_text = key->type == GDEXTENSION_VARIANT_TYPE_STRING || key->type == GDEXTENSION_VARIANT_TYPE_STRING_NAME;
+    for (int64_t i = 0; self && self->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && i < self->data.list->count; i += 2) {
+        const mock_variant_t *found = NULL;
+        memcpy(&found, &self->data.list->items[i], sizeof(found));
+        const uint8_t found_text =
+            found->type == GDEXTENSION_VARIANT_TYPE_STRING || found->type == GDEXTENSION_VARIANT_TYPE_STRING_NAME;
+        if (is_text != found_text) {
+            continue;
+        }
+        if (is_text ? strcmp(found->data.str, key->data.str) == 0
+                    : found->type == GDEXTENSION_VARIANT_TYPE_INT && found->data.i64 == key->data.i64) {
+            return i;
+        }
+    }
+    return -1;
+}
+static uint8_t g_has_main_loop = 0;
 static void mock_variant_call(
     GDExtensionVariantPtr p_self, GDExtensionConstStringNamePtr p_method,
     const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
@@ -487,6 +514,23 @@ static void mock_variant_call(
             mock_list_append(keys, &self->data.list->items[i]);
         }
         mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_ARRAY)->data.list = keys;
+    } else if (strcmp(method, "has") == 0) {
+        GDExtensionBool has = mock_find_key(self, args[0]) >= 0;
+        mock_from_bool(r_return, &has);
+    } else if (strcmp(method, "erase") == 0) {
+        const int64_t at = mock_find_key(self, args[0]);
+        if (at >= 0) {
+            mock_list_t *list = self->data.list;
+            mock_variant_destroy(&list->items[at]);
+            mock_variant_destroy(&list->items[at + 1]);
+            memmove(&list->items[at], &list->items[at + 2], (size_t)(list->count - at - 2) * sizeof(void *));
+            list->count -= 2;
+        }
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "get_main_loop") == 0 && g_has_main_loop) {
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_OBJECT)->data.obj = (void *)(uintptr_t)MOCK_NODE;
+    } else if (strcmp(method, "class_get_property_list") == 0 || strcmp(method, "class_get_signal_list") == 0) {
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_ARRAY)->data.list = mock_list_new();
     } else if (strcmp(method, "push_back") == 0) {
         assert(argc == 1);
         mock_list_append(self->data.list, args[0]);
@@ -525,21 +569,15 @@ static void mock_variant_get_indexed(
 static void mock_variant_get(
     GDExtensionConstVariantPtr p_self, GDExtensionConstVariantPtr p_key,
     GDExtensionUninitializedVariantPtr r_ret, GDExtensionBool *r_valid) {
-    const mock_variant_t *self = NULL, *key = NULL;
+    const mock_variant_t *self = NULL;
     memcpy(&self, p_self, sizeof(self));
-    memcpy(&key, p_key, sizeof(key));
-    *r_valid = 0;
-    // A dictionary is a list of keys and values in turn, and only integer keys are looked up.
-    for (int64_t i = 0; self && self->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && i < self->data.list->count; i += 2) {
-        const mock_variant_t *found = NULL;
-        memcpy(&found, &self->data.list->items[i], sizeof(found));
-        if (found->type == GDEXTENSION_VARIANT_TYPE_INT && found->data.i64 == key->data.i64) {
-            *r_valid = 1;
-            mock_variant_new_copy(r_ret, &self->data.list->items[i + 1]);
-            return;
-        }
+    const int64_t at = mock_find_key(self, p_key);
+    *r_valid = at >= 0;
+    if (at >= 0) {
+        mock_variant_new_copy(r_ret, &self->data.list->items[at + 1]);
+    } else {
+        mock_variant_new_nil(r_ret);
     }
-    mock_variant_new_nil(r_ret);
 }
 static GDExtensionBool mock_can_convert_strict(GDExtensionVariantType from, GDExtensionVariantType to) {
     return from == to;
@@ -549,9 +587,18 @@ static void mock_variant_set(
     GDExtensionBool *r_valid) {
     mock_variant_t *self = NULL;
     memcpy(&self, p_self, sizeof(self));
+    *r_valid = 1;
+    const mock_variant_t *key = NULL;
+    memcpy(&key, p_key, sizeof(key));
+    const uint8_t is_array = self->type == GDEXTENSION_VARIANT_TYPE_ARRAY;
+    const int64_t at = is_array ? key->data.i64 : mock_find_key(self, p_key) + 1;
+    if (is_array || at > 0) {
+        mock_variant_destroy(&self->data.list->items[at]);
+        mock_variant_new_copy(&self->data.list->items[at], p_value);
+        return;
+    }
     mock_list_append(self->data.list, p_key);
     mock_list_append(self->data.list, p_value);
-    *r_valid = 1;
 }
 static void *mock_list_in_variant(GDExtensionVariantPtr p_self) {
     mock_variant_t *self = NULL;
@@ -625,6 +672,8 @@ static GDExtensionMethodBindPtr mock_get_method_bind(
     return g_godot_lacks_methods ? NULL : (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
 }
 static char g_registered_class[64];
+static GDExtensionClassCreationInfo6 g_stand_in_info;  // Of the class `Gone`.
+static int g_stand_in_properties = 0, g_stand_in_signals = 0;
 static void mock_register_class6(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     GDExtensionConstStringNamePtr parent, const GDExtensionClassCreationInfo6 *info) {
@@ -633,6 +682,10 @@ static void mock_register_class6(
     memcpy(&name, cls, sizeof(name));
     snprintf(g_registered_class, sizeof(g_registered_class), "%s", name);
     g_register_class_calls++;
+    if (strcmp(name, "Gone") == 0) {
+        g_stand_in_info = *info;
+        return;
+    }
     g_last_create_fn = info->create_instance_func;
     g_last_class_info = *info;
 }
@@ -648,18 +701,34 @@ static void mock_register_property(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     const GDExtensionPropertyInfo *info, GDExtensionConstStringNamePtr setter,
     GDExtensionConstStringNamePtr getter) {
-    (void)lib; (void)cls; (void)info; (void)setter; (void)getter;
+    (void)lib; (void)info; (void)setter; (void)getter;
+    const char *name = NULL;
+    memcpy(&name, cls, sizeof(name));
+    g_stand_in_properties += strcmp(name, "Gone") == 0;
 }
 static void mock_register_signal(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     GDExtensionConstStringNamePtr sig, const GDExtensionPropertyInfo *args, GDExtensionInt argc) {
-    (void)lib; (void)cls; (void)sig; (void)args; (void)argc;
+    (void)lib; (void)sig; (void)args; (void)argc;
+    const char *name = NULL;
+    memcpy(&name, cls, sizeof(name));
+    g_stand_in_signals += strcmp(name, "Gone") == 0;
 }
 static int g_reloading = 0;
+static void *g_open_stand_in = NULL;
 static void mock_object_set_instance_binding(
     GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks);
 static void mock_unregister_class(GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls) {
-    (void)lib; (void)cls;
+    (void)lib;
+    const char *name = NULL;
+    memcpy(&name, cls, sizeof(name));
+    if (strcmp(name, "Gone") == 0) {
+        if (g_open_stand_in) {
+            g_stand_in_info.free_instance_func(g_stand_in_info.class_userdata, g_open_stand_in);
+            g_open_stand_in = NULL;
+        }
+        return;
+    }
     g_registered_class[0] = 0;
     // In a reload Godot frees the struct of each open object of the class, and keeps the object.
     if (g_reloading) {
@@ -1110,6 +1179,9 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_UNLOAD:
             gdblood_sys_unregister_blood_class(1);
             return 0;
+        case GDBLOOD_EVENT_TRY:
+            assert(instance == 0);
+            return 1;
         case GDBLOOD_EVENT_RESTORE: {
             assert(instance == 77);
             void *saved = gdblood_sys_state_saved_box();
@@ -1670,6 +1742,122 @@ static void test_reload(GDExtensionInitialization *init) {
     g_last_class_info.free_instance_func(class_tag, instance);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
     g_resource_references[0] = 0;
+}
+
+static const mock_variant_t *mock_of(const void *variant) {
+    const mock_variant_t *mock = NULL;
+    memcpy(&mock, variant, sizeof(mock));
+    return mock;
+}
+
+static void push_named(const char *name) {
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)name, strlen(name));
+}
+
+// Reads the only property of a stand-in's object.
+static int64_t count_of(void *kept) {
+    gdblood_string_name_t name;
+    mock_string_name_new_utf8(&name, "count", 5);
+    gdblood_variant_t value = {{0}};
+    mock_variant_new_nil(&value);
+    assert(g_stand_in_info.get_func(kept, &name, &value));
+    const int64_t count = mock_of(&value)->data.i64;
+    mock_variant_destroy(&value);
+    mock_destroy_string_name(&name);
+    return count;
+}
+
+static uint8_t set_number(void *kept, const char *property, int64_t number) {
+    gdblood_string_name_t name;
+    mock_string_name_new_utf8(&name, property, (GDExtensionInt)strlen(property));
+    gdblood_variant_t value = {{0}};
+    mock_var_alloc(&value, GDEXTENSION_VARIANT_TYPE_INT)->data.i64 = number;
+    const uint8_t is_known = g_stand_in_info.set_func(kept, &name, &value);
+    mock_variant_destroy(&value);
+    mock_destroy_string_name(&name);
+    return is_known;
+}
+
+static void start_next_build(GDExtensionInitialization *init) {
+    memset(init, 0, sizeof(*init));
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+}
+
+// A class of the last build that this one lacks keeps its name, and its objects keep their values.
+static void test_stand_ins(GDExtensionInitialization *init) {
+    void *object = (void *)(uintptr_t)MOCK_NODE;
+    const int64_t id = (int64_t)mock_get_instance_id(object);
+    gdblood_sys_value_push_i64(0);  // The classes.
+    push_named("Gone");
+    push_named("name"), push_named("count");
+    push_named("type"), gdblood_sys_value_push_i64(GDEXTENSION_VARIANT_TYPE_INT);
+    push_named("class_name"), push_named("");
+    push_named("hint"), gdblood_sys_value_push_i64(0);
+    push_named("hint_string"), push_named("");
+    push_named("usage"), gdblood_sys_value_push_i64(6);
+    push_named("default"), gdblood_sys_value_push_i64(5);
+    gdblood_sys_value_push_dictionary(7);
+    gdblood_sys_value_push_array(1);
+    push_named("name"), push_named("opened");
+    push_named("args"), gdblood_sys_value_push_array(0);
+    gdblood_sys_value_push_dictionary(2);
+    gdblood_sys_value_push_array(1);
+    push_named("Node");
+    gdblood_sys_value_push_i64(1);
+    gdblood_sys_value_push_array(5);
+    gdblood_sys_value_push_array(1);
+    gdblood_sys_value_push_i64(id);  // An open object, with its fields.
+    push_named("Gone");
+    push_named("count"), gdblood_sys_value_push_i64(9);
+    push_named("hidden"), gdblood_sys_value_push_i64(7);
+    gdblood_sys_value_push_dictionary(2);
+    gdblood_sys_value_push_array(0);
+    push_named("Node");
+    gdblood_sys_value_push_array(4);
+    gdblood_sys_value_push_dictionary(2);
+    gdblood_variant_t saved = {{0}};
+    mock_variant_new_nil(&saved);
+    gdblood_sys_value_pop_into(&saved, GDEXTENSION_VARIANT_TYPE_NIL);
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(!g_has_engine_meta);
+    mock_variant_new_copy(&g_engine_meta, &saved);
+    g_has_engine_meta = 1;
+    mock_variant_destroy(&saved);
+
+    g_has_main_loop = 1;
+    for (int build = 1; build <= 2; ++build) {
+        memset(&g_stand_in_info, 0, sizeof(g_stand_in_info));
+        start_next_build(init);
+        assert(g_stand_in_info.set_func && g_stand_in_properties == build && g_stand_in_signals == build);
+        void *kept = g_stand_in_info.recreate_instance_func(g_stand_in_info.class_userdata, object);
+        assert(count_of(kept) == 5);  // Until Godot gives back what was set.
+        assert(set_number(kept, "count", 3) && !set_number(kept, "hidden", 3) && count_of(kept) == 3);
+        g_open_stand_in = kept;
+        g_reloading = 1;
+        g_last_instance = NULL;
+        init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+        g_reloading = 0;
+        assert(!g_open_stand_in && g_has_engine_meta);
+    }
+    // The object's own build gets what only it knows, and the property as it was last.
+    gdblood_variant_t key = {{0}}, entry = {{0}}, fields = {{0}};
+    GDExtensionBool valid = 0, out_of_bounds = 0;
+    mock_var_alloc(&key, GDEXTENSION_VARIANT_TYPE_INT)->data.i64 = id;
+    mock_variant_get(&g_engine_meta, &key, &entry, &valid);
+    assert(valid);
+    mock_variant_get_indexed(&entry, 1, &fields, &valid, &out_of_bounds);
+    const mock_list_t *left = mock_of(&fields)->data.list;
+    assert(left->count == 4 && strcmp(mock_of(&left->items[0])->data.str, "hidden") == 0);
+    assert(mock_of(&left->items[3])->data.i64 == 3);
+    mock_variant_destroy(&fields);
+    mock_variant_destroy(&entry);
+    mock_variant_destroy(&key);
+    g_has_main_loop = 0;
+    g_has_engine_meta = 0;
+    mock_variant_destroy(&g_engine_meta);
+    start_next_build(init);
+    assert(g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
 }
 
 static void run_thread(void *(*body)(void *)) {
@@ -2540,6 +2728,7 @@ static void test_blood_classes(void) {
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();
+    test_stand_ins(&init);
 
     // Unloading waits for the jobs, and lets the objects that are left hear of it.
     const int64_t answers = g_answers;

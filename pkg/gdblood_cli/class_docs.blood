@@ -24,7 +24,7 @@ priv fn Source.class_page(source: Source, lines: ClassLines, class: TypeDeclarat
         for marker in function.markers {
             if marker.word == "property" && function.name.starts_with("get_") {
                 let name = function.name[4..function.name.len()].clone()
-                properties.push(source.show_member(home, MemberPage { name, type_text: function.result.clone(), setter: "set_$name", getter: function.name.clone(), doc: function.doc.clone() }))
+                properties.push(source.show_member(home, MemberPage { name, type_text: function.result.clone(), doc: function.doc.clone() }))
             }
             // Handlers are for signals; a page of them would only hide what a scene is meant to call.
             if marker.word != "method" && marker.word != "static" { continue }
@@ -50,13 +50,11 @@ priv fn Source.class_page(source: Source, lines: ClassLines, class: TypeDeclarat
 priv struct MemberPage {
     name: str
     type_text: str
-    setter: str = ""
-    getter: str = ""
     doc: str
 }
 
 priv fn Source.show_member(source: Source, namespace_name: str, m: MemberPage) -> str {
-    "<member name=\"${m.name}\" type=\"${source.godot_type(namespace_name, m.type_text)}\" setter=\"${m.setter}\" getter=\"${m.getter}\">${in_xml(m.doc)}</member>"
+    "<member name=\"${m.name}\" type=\"${source.godot_type(namespace_name, m.type_text)}\" setter=\"\" getter=\"\">${in_xml(m.doc)}</member>"
 }
 
 priv fn Source.parameter_entries(source: Source, namespace_name: str, parameters: Vec<Parameter>, first: u64) -> str {

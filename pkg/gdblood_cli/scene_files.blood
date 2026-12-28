@@ -1,40 +1,78 @@
 namespace gdblood_cli
 
-/// Names the scenes and resources that still use a class that is gone.
-///
-/// Godot drops a list of such objects when it opens the scene, without saying so, and the next save makes that
-/// final. No code of an extension runs then, so the build is the last moment to tell.
-pub fn GameWorkspace.warn_about_scenes(workspace: GameWorkspace, class_name: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
-    let seen: Set<str> = Set.new()
-    for game in workspace.games {
-        for path in workspace.project_files(game.project_folder, [".tscn", ".tres"])? {
-            if !seen.insert(path.clone()) { continue }
-            let line = first_use_of(read_file(std.path.join(workspace.root, path))?, class_name) ?? continue
-            std.sys.Stdio.eprintln("$path:$line: warning: this file has a `$class_name`, and that class is gone. If you renamed it, write the new name everywhere in this file before you open it: Godot drops a list with objects of a class it does not know")
-        }
-    }
-}
-
-/// The files of a Godot project with one of these endings, from the workspace's folder.
-priv fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+/// The files of a Godot project with one of these endings, from the workspace's folder. Like Godot, it follows links.
+pub fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let files: Vec<str> = []
-    let folders: Vec<str> = [project.clone()]
+    // Each with the real folders on the way to it, so that a link to one of them does not lead round for ever.
+    let folders: Vec<(str, Vec<str>)> = [(project.clone(), [])]
     let at: u64 = 0
     while at < folders.len() {
-        let folder = folders[at].clone()
+        let (folder, above) = folders[at].clone()
         at += 1
-        let entries = list_folder(std.path.join(workspace.root, folder))?
+        let here = std.path.join(workspace.root, folder)
         // Godot leaves such a folder out of the project.
-        if exists(std.path.join(workspace.root, std.path.join(folder, ".gdignore"))) { continue }
-        for entry in entries {
+        if exists(std.path.join(here, ".gdignore")) { continue }
+        let real = std.sys.Fs.resolve(here) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        if above.contains(real) { continue }
+        above.push(real)
+        for entry in list_folder(here)? {
+            // Godot does not see it.
+            if entry.name.starts_with(".") { continue }
             let path = std.path.join(folder, entry.name)
-            if entry.kind is .Dir && !entry.name.starts_with(".") { folders.push(path.clone()) }
-            if !(entry.kind is .File) { continue }
-            for ending in endings { if entry.name.ends_with(ending) { files.push(path.clone()) } }
+            match kind_behind(std.path.join(here, entry.name), entry.kind) {
+                .Dir => { folders.push((path, above.clone())) }
+                .File => { if endings.any({ ending => entry.name.ends_with(ending) }) { files.push(path) } }
+                _ => {}
+            }
         }
     }
     files.sort()
     files
+}
+
+/// What a link leads to, or `.Symlink` if that is nothing. Anything else is what it is.
+priv fn kind_behind(path: str, kind: std.sys.FileKind) -> std.sys.FileKind needs { std.sys.Fs } {
+    if !(kind is .Symlink) { return kind }
+    try { std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?.kind } catch { std.sys.IoError { .. } => .Symlink }
+}
+
+/// How Godot has saved a scene or resource.
+@derive(Copy, Eq)
+pub enum SavedAs { Text, Binary }
+
+/// The scenes and resources of a Godot project, from the workspace's folder. A resource may have an ending of its own,
+/// such as `.material`, `.theme` or one that a plugin chose, so the start of each file tells.
+pub fn GameWorkspace.saved_files(workspace: GameWorkspace, project: str) -> Vec<(str, SavedAs)> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<(str, SavedAs)> = []
+    for path in workspace.project_files(project, [""])? {
+        if saved_as(path, start_of_file(std.path.join(workspace.root, path))?) is .Some(kind) { files.push((path.clone(), kind)) }
+    }
+    files
+}
+
+pub fn saved_as(path: str, start: str) -> Option<SavedAs> {
+    if start.starts_with("RSRC") || start.starts_with("RSCC") { return .Some(.Binary) }
+    let text = start.trim_start()
+    if text.starts_with("[gd_scene") || text.starts_with("[gd_resource") || path.ends_with(".tscn") || path.ends_with(".tres") { return .Some(.Text) }
+    if path.ends_with(".scn") || path.ends_with(".res") { .Some(.Binary) } else { .None }
+}
+
+priv fn start_of_file(path: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let bytes = std.bytes.Bytes.new()
+    try {
+        let file = std.sys.Fs.open(path, .Read)?
+        let read = try std.sys.Fs.read_at(file, 0, 64, mut bytes)
+        std.sys.Fs.close(move file)?
+        let _ = read?
+    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    bytes.into_str_lossy()
+}
+
+/// Whether a binary scene or resource has all these words. A file that gdblood cannot unpack may have them.
+pub fn binary_has_words(path: str, words: Vec<str>) -> bool needs { std.sys.Fs } fails { Stopped, std.Malformed } {
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    for word in words { if !binary_has_word(bytes, word)? { return false } }
+    true
 }
 
 /// Compares the fields that hold a node of the scene with the scenes of every game in `needed` that uses their class.
@@ -50,7 +88,7 @@ pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasse
     problems
 }
 
-priv fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: GameClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
+pub fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: GameClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
     let project = SceneProject {}
     for path in workspace.project_files(folder, [".tscn", ".gd", ".cs"])? {
         let resource = "res://${if folder == "" { path.clone() } else { path[folder.len() + 1..path.len()].clone() }}"
@@ -66,15 +104,6 @@ priv fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classe
             project.scripts.insert(resource, if is_known { read_making(text, EARLY_IN_SCRIPTS) } else { .Early })
         }
     }
+    project.follow_uids()
     project
-}
-
-/// The first line of a scene or resource file with an object of the class.
-priv fn first_use_of(text: str, class_name: str) -> Option<u64> {
-    let number: u64 = 0
-    for line in text.lines() {
-        number += 1
-        if line.starts_with("[") && line.contains(" type=\"$class_name\"") { return .Some(number) }
-    }
-    .None
 }
