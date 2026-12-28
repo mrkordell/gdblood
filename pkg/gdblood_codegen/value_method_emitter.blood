@@ -72,7 +72,7 @@ priv fn value_calls(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage:
                 return_type: m.return_type.clone()
                 // GDScript calls a static method on any value of the type.
                 expression: if m.is_static { "${godot_type}().${m.name}(${letters_between(0, count)})" } else { "a.${m.name}(${letters_between(1, count)})" }
-                lookup: "get_value_method(${tag}, std.bytes.of_str(\"${godot_type}\").view_of(), std.bytes.of_str(\"${m.name}\").view_of(), ${m.hash})"
+                lookup: "get_value_method(${tag}, \"${godot_type}\", \"${m.name}\", ${m.hash})"
                 begin: if m.is_static { "static_value_method" } else { "value_method" }
             })
         }
@@ -145,12 +145,12 @@ priv fn emit_value_call(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: 
         })
     }
     let result = value_blood_type(call, call.return_type, "")
-    out.push_str("pub fn ${call.owner}.${escape_blood_ident(call.method)}(${std.text.join(params, ", ")}) -> ${result} needs { gdblood_sys.GdExtensionDispatch } {\n")
+    out.push_str("pub fn ${call.owner}.${escape_blood_ident(call.method)}(${std.text.join(params, ", ")}) -> ${result} needs { Godot } {\n")
     out.push_str("    let _function = gdblood_sys.GdExtensionDispatch.${call.lookup}\n")
     push_dispatch_line(mut out, "ptrcall_begin_${call.begin}(_function)")
     for i in 0..names.len() {
         let place = if call.is_swapped { names.len() - 1 - i } else { i }
-        emit_ptrcall_push_arg(mut out, allowlist, call.parameters[place].godot_type, names[place])
+        emit_ptrcall_push_arg(mut out, api, allowlist, call.parameters[place].godot_type, names[place])
     }
     if result == "f32" {
         push_dispatch_line(mut out, "ptrcall_commit_f64().to_f32()")

@@ -59,9 +59,9 @@ priv fn emit_blood_utility(
 }
 
 priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec) {
-    let lookup = "gdblood_sys.GdExtensionDispatch.get_utility_function(std.bytes.of_str(\"${f.name}\").view_of(), ${f.hash})"
+    let lookup = "gdblood_sys.GdExtensionDispatch.get_utility_function(\"${f.name}\", ${f.hash})"
     if f.name == "lerp" {
-        out.push_str("pub fn lerp<T: Blendable + GodotType + std.Copy>(${utility_parameters(api, allowlist, f, true)}) -> T needs { gdblood_sys.GdExtensionDispatch } {\n")
+        out.push_str("pub fn lerp<T: Blendable + GodotType + std.Copy>(${utility_parameters(api, allowlist, f, true)}) -> T needs { Godot } {\n")
         out.push_str("    if Blendable.blend(from, to, weight) is .Some(_blend) { return _blend }\n")
         out.push_str("    blend_in_godot(${lookup}, from, to, weight)\n}\n")
         return
@@ -70,7 +70,7 @@ priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: All
     let params = if f.is_vararg { "values: Vec<Variant>" } else { utility_parameters(api, allowlist, f, false) }
     let result = ""
     if f.return_type != "" && map_return_type(api, allowlist, f.return_type) is .Mapped(t) { result = " -> ${t}" }
-    out.push_str("pub fn ${escape_blood_ident(f.name)}(${params})${result} needs { gdblood_sys.GdExtensionDispatch } {\n")
+    out.push_str("pub fn ${escape_blood_ident(f.name)}(${params})${result} needs { Godot } {\n")
     out.push_str("    let _function = ${lookup}\n")
     if f.is_vararg {
         out.push_str("    for _value in values { push_value_variant(_value) }\n")
@@ -84,7 +84,7 @@ priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: All
     } else {
         push_dispatch_line(mut out, "ptrcall_begin_utility(_function)")
         for arg in f.arguments {
-            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, escape_blood_ident(arg.name))
+            emit_ptrcall_push_arg(mut out, api, allowlist, arg.godot_type, escape_blood_ident(arg.name))
         }
         emit_ptrcall_commit_return(mut out, api, allowlist, f.return_type)
     }

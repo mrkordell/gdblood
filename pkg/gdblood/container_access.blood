@@ -85,7 +85,7 @@ priv fn read_key<K: GodotType>(key: Variant) -> Option<K> {
 // there, a freed object, a type that a typed container refuses, a container that is read-only.
 
 /// Adds an item to the end of a held `Array`.
-pub fn Held.push<T, V: GodotType>(held: Held<T>, move item: V) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Held.push<T, V: GodotType>(held: Held<T>, move item: V) needs { Godot } {
     held.call("push_back", [GodotType.to_variant(move item)]).release()
 }
 
@@ -94,27 +94,27 @@ pub fn Held.set<T, K: GodotType, V: GodotType>(
     held: Held<T>,
     move key: K,
     move item: V,
-) needs { gdblood_sys.GdExtensionDispatch } {
+) needs { Godot } {
     held.call("set", [GodotType.to_variant(move key), GodotType.to_variant(move item)]).release()
 }
 
 /// Removes a key from a held `Dictionary`, or the first item equal to `key` from a held `Array`.
-pub fn Held.erase<T, K: GodotType>(held: Held<T>, move key: K) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Held.erase<T, K: GodotType>(held: Held<T>, move key: K) needs { Godot } {
     held.call("erase", [GodotType.to_variant(move key)]).release()
 }
 
 /// Empties a held `Array` or `Dictionary`.
-pub fn Held.clear<T>(held: Held<T>) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Held.clear<T>(held: Held<T>) needs { Godot } {
     held.call("clear", []).release()
 }
 
 /// Calls any method that GDScript has on a held `Array` or `Dictionary`, such as `sort_custom` with a
 /// `.Callable`. After a call that failed the result is `.Nil`.
-pub fn Held.call<T>(held: Held<T>, method: str, args: Vec<Variant>) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Held.call<T>(held: Held<T>, method: str, args: Vec<Variant>) -> Held<Variant> needs { Godot } {
     for arg in args { push_value_variant(arg) }
     let box = gdblood_sys.GdExtensionDispatch.variant_box_call(
         held.owner,
-        std.bytes.of_str(method).view_of(),
+        method,
         args.len().to_i64(),
     )
     hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)

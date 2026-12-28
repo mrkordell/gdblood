@@ -95,13 +95,12 @@ priv fn sanitize_param_name(name: str) -> str {
     escape_blood_ident(name)
 }
 
-priv fn is_singleton_class(api: ExtensionApi, class_name: str) -> bool {
-    for s in api.singletons {
-        if s.name == class_name && s.godot_type == class_name {
-            return true
-        }
+/// The place of the singleton among all of them, or `.None` if the class is not one.
+priv fn singleton_number(api: ExtensionApi, class_name: str) -> Option<u64> {
+    for i in 0..api.singletons.len() {
+        if api.singletons[i].name == class_name && api.singletons[i].godot_type == class_name { return .Some(i) }
     }
-    false
+    .None
 }
 
 /// Statement that puts `expr` on the value stack as a Variant.
@@ -135,7 +134,7 @@ priv fn push_dispatch_line(mut out: std.bytes.Bytes, call: str) {
     out.push_str("    gdblood_sys.GdExtensionDispatch.${call}\n")
 }
 
-priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, allowlist: AllowlistConfig, godot_type: str, ident: str) {
+priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str, ident: str) {
     if is_integer_type(godot_type) {
         push_dispatch_line(mut out, "ptrcall_push_i64(${ident})")
         return
@@ -147,12 +146,12 @@ priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, allowlist: AllowlistConf
         "Vector3" => push_dispatch_line(mut out, "ptrcall_push_vec3(${ident}.x, ${ident}.y, ${ident}.z)")
         "Color" => push_dispatch_line(mut out, "ptrcall_push_color(${ident}.r, ${ident}.g, ${ident}.b, ${ident}.a)")
         "RID" => push_dispatch_line(mut out, "ptrcall_push_i64(${ident}.id)")
-        "String" => push_dispatch_line(mut out, "ptrcall_push_string_utf8(std.bytes.of_str(${ident}).view_of())")
-        "StringName" => push_dispatch_line(mut out, "ptrcall_push_string_name_utf8(std.bytes.of_str(${ident}).view_of())")
+        "String" => push_dispatch_line(mut out, "ptrcall_push_string_utf8(${ident})")
+        "StringName" => push_dispatch_line(mut out, "ptrcall_push_string_name_utf8(${ident})")
         _ => {
             if math_builtin_tag(godot_type) is .Some(_) {
-                out.push_str("    stage_${to_lower_snake_case(godot_type)}(${ident})\n")
-                push_dispatch_line(mut out, "ptrcall_push_staged_pod()")
+                let byte_size = api.builtin_size(allowlist.build_configuration, godot_type) ?? 0
+                out.push_str("    GodotCalls.push_${to_lower_snake_case(godot_type)}(${ident}, ${byte_size})\n")
                 return
             }
             if allowlist.includes_engine_class(godot_type) {
@@ -186,7 +185,7 @@ priv fn emit_object_return(mut out: std.bytes.Bytes, api: ExtensionApi, class_na
         // Godot hands over one reference with the object.
         handle = "adopt_ref(${handle}, _id)"
     }
-    out.push_str("    let _id = gdblood_sys.GdExtensionDispatch.${call}\n")
+    out.push_str("    let _id = ${call}\n")
     out.push_str("    if _id == 0 { .None } else { .Some(${handle}) }\n")
 }
 
@@ -220,7 +219,7 @@ priv fn emit_ptrcall_commit_return(
                 return
             }
             if allowlist.includes_engine_class(ret_type) {
-                emit_object_return(mut out, api, ret_type, "ptrcall_commit_obj()")
+                emit_object_return(mut out, api, ret_type, "gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()")
                 return
             }
             let tag: i64 = if builtin_type_binding(ret_type) is .Some(b) { b.variant_tag } else { 28 }
@@ -230,54 +229,95 @@ priv fn emit_ptrcall_commit_return(
     }
 }
 
-/// Emits a call with no allocation and no staging when one scalar argument or result makes that possible.
-priv fn emit_direct_ptrcall(
+/// The cells a plain value takes in a numbered call, or nothing if it cannot go in cells.
+priv fn cell_expressions(api: ExtensionApi, allowlist: AllowlistConfig, godot_type: str, value: str) -> Vec<str> {
+    if is_integer_type(godot_type) { return ["cell_i64(${value})"] }
+    match godot_type {
+        "float" => return ["cell_f64(${value})"]
+        "bool" => return ["cell_bool(${value})"]
+        "RID" => return ["cell_i64(${value}.id)"]
+        _ => {}
+    }
+    if allowlist.includes_engine_class(godot_type) { return ["${value}.id"] }
+    let out: Vec<str> = []
+    if math_builtin_tag(godot_type) is .None { return out }
+    let parts = math_builtin_components(api, allowlist, godot_type)
+    if parts.len() > 4 { return out }
+    let i: u64 = 0
+    while i < parts.len() {
+        let kind = if parts[i].is_float { "f32" } else { "i32" }
+        if i + 1 < parts.len() {
+            out.push("cell_${kind}x2(${value}.${parts[i].path}, ${value}.${parts[i + 1].path})")
+        } else {
+            out.push("cell_${kind}(${value}.${parts[i].path})")
+        }
+        i += 2
+    }
+    out
+}
+
+/// The end of the names of the `GodotCalls` functions with this result, or `.None` if none has it.
+priv fn numbered_result(allowlist: AllowlistConfig, godot_type: str) -> Option<str> {
+    if is_integer_type(godot_type) { return .Some("i64") }
+    match godot_type {
+        "" => .Some("void")
+        "bool" | "RID" => .Some("i64")
+        "float" => .Some("f64")
+        _ => {
+            if math_builtin_tag(godot_type) is .Some(_) {
+                .Some(to_lower_snake_case(godot_type))
+            } else if allowlist.includes_engine_class(godot_type) {
+                .Some("object")
+            } else {
+                .None
+            }
+        }
+    }
+}
+
+/// Whether `GodotCalls` has a `call1_` function that takes this type and returns nothing, and what it is called.
+priv fn single_argument(godot_type: str) -> Option<str> {
+    if is_integer_type(godot_type) { return .Some("i64") }
+    match godot_type {
+        "float" => .Some("f64")
+        "Vector2" | "Vector3" | "Rect2" | "Vector4" | "Plane" | "Quaternion" | "Color" => .Some(to_lower_snake_case(godot_type))
+        "Transform2D" | "AABB" | "Basis" | "Transform3D" | "Projection" => .Some(to_lower_snake_case(godot_type))
+        _ => .None
+    }
+}
+
+/// Emits a call in one step, when the arguments and the result are plain values.
+priv fn emit_numbered_call(
     mut out: std.bytes.Bytes,
     api: ExtensionApi,
     allowlist: AllowlistConfig,
     m: ClassMethodSpec,
+    method: str,
 ) -> bool {
-    if m.is_static {
-        return false
-    }
-    let ret = m.return_type
-    if m.arguments.is_empty() {
-        if ret == "" {
-            push_dispatch_line(mut out, "ptrcall_void_0(_mb, obj.id)")
-        } else if ret == "float" {
-            push_dispatch_line(mut out, "ptrcall_f64_0(_mb, obj.id)")
-        } else if is_integer_type(ret) {
-            push_dispatch_line(mut out, "ptrcall_i64_0(_mb, obj.id)")
-        } else if ret == "bool" {
-            push_dispatch_line(mut out, "ptrcall_bool_0(_mb, obj.id) != 0")
-        } else if allowlist.includes_engine_class(ret) {
-            emit_object_return(mut out, api, ret, "ptrcall_obj_0(_mb, obj.id)")
-        } else {
-            return false
+    if m.is_static { return false }
+    let .Some(result) = numbered_result(allowlist, m.return_type) else { return false }
+    let call = "GodotCalls.call0_${result}(${method}, obj.id)"
+    let single: Option<str> = if m.arguments.len() == 1 && m.return_type == "" { single_argument(m.arguments[0].godot_type) } else { .None }
+    if single is .Some(kind) {
+        call = "GodotCalls.call1_${kind}(${method}, obj.id, ${argument_value(allowlist, m.arguments[0])})"
+    } else if !m.arguments.is_empty() {
+        let cells: Vec<str> = []
+        let layout: u64 = 0
+        for arg in m.arguments {
+            let own = cell_expressions(api, allowlist, arg.godot_type, argument_value(allowlist, arg))
+            if own.is_empty() || cells.len() + own.len() > 8 { return false }
+            let begins: u64 = if allowlist.includes_engine_class(arg.godot_type) { 2 } else { 1 }
+            layout += begins << (cells.len() * 2)
+            for cell in own { cells.push(cell.clone()) }
         }
-        return true
+        let size: u64 = if cells.len() <= 4 { 4 } else { 8 }
+        while cells.len() < size { cells.push("0") }
+        call = "GodotCalls.call${size}_${result}(${method}, obj.id, ${layout}, ${std.text.join(cells, ", ")})"
     }
-    if m.arguments.len() != 1 || ret != "" {
-        return false
-    }
-    let p = argument_value(allowlist, m.arguments[0])
-    let t = m.arguments[0].godot_type
-    if t == "float" {
-        push_dispatch_line(mut out, "ptrcall_void_f64(_mb, obj.id, ${p})")
-    } else if is_integer_type(t) {
-        push_dispatch_line(mut out, "ptrcall_void_i64(_mb, obj.id, ${p})")
-    } else if t == "bool" {
-        push_dispatch_line(mut out, "ptrcall_void_bool(_mb, obj.id, if ${p} { 1 } else { 0 })")
-    } else if t == "Vector2" {
-        push_dispatch_line(mut out, "ptrcall_void_vec2(_mb, obj.id, ${p}.x, ${p}.y)")
-    } else if t == "Vector3" {
-        push_dispatch_line(mut out, "ptrcall_void_vec3(_mb, obj.id, ${p}.x, ${p}.y, ${p}.z)")
-    } else if t == "Color" {
-        push_dispatch_line(mut out, "ptrcall_void_color(_mb, obj.id, ${p}.r, ${p}.g, ${p}.b, ${p}.a)")
-    } else if allowlist.includes_engine_class(t) {
-        push_dispatch_line(mut out, "ptrcall_void_obj(_mb, obj.id, ${p}.id)")
-    } else {
-        return false
+    match m.return_type {
+        "bool" => out.push_str("    ${call} != 0\n")
+        "RID" => out.push_str("    RID { id: ${call} }\n")
+        _ => if result == "object" { emit_object_return(mut out, api, m.return_type, call) } else { out.push_str("    ${call}\n") }
     }
     true
 }
@@ -387,7 +427,7 @@ priv fn push_method_head(
         out.push_str("obj: ${class_name}")
         if !signature.params.is_empty() { out.push_str(", ") }
     }
-    out.push_str("${std.text.join(signature.params, ", ")})${signature.result} needs { gdblood_sys.GdExtensionDispatch } {")
+    out.push_str("${std.text.join(signature.params, ", ")})${signature.result} needs { Godot } {")
 }
 
 /// Emits one bound method. The caller has checked `skip_reason`.
@@ -408,13 +448,19 @@ priv fn emit_method(
             out.push_str("    let _${arg.name} = Is${arg.godot_type}.to_${to_lower_snake_case(arg.godot_type)}(${ident})\n")
         }
     }
-    out.push_str("    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str(\"${class_name}\").view_of(), std.bytes.of_str(\"${m.name}\").view_of(), ${m.hash})\n")
+    // Counted before this method was emitted, so no two methods share it.
+    let method = "${coverage.method_count - 1}, \"${class_name}.${m.name}\", ${m.hash}"
     if m.is_vararg {
+        out.push_str("    let _mb = GodotCalls.find(${method})\n")
         emit_vararg_call(mut out, api, allowlist, m)
-    } else if !emit_direct_ptrcall(mut out, api, allowlist, m) {
-        push_dispatch_line(mut out, if m.is_static { "ptrcall_begin_static(_mb)" } else { "ptrcall_begin(_mb, obj.id)" })
+    } else if !emit_numbered_call(mut out, api, allowlist, m, method) {
+        if m.is_static {
+            push_dispatch_line(mut out, "ptrcall_begin_static(GodotCalls.find(${method}))")
+        } else {
+            out.push_str("    GodotCalls.begin(${method}, obj.id)\n")
+        }
         for arg in m.arguments {
-            emit_ptrcall_push_arg(mut out, allowlist, arg.godot_type, argument_value(allowlist, arg))
+            emit_ptrcall_push_arg(mut out, api, allowlist, arg.godot_type, argument_value(allowlist, arg))
         }
         emit_ptrcall_commit_return(mut out, api, allowlist, m.return_type)
     }
@@ -424,7 +470,7 @@ priv fn emit_method(
 /// Emits the handle struct with its conversions, constructor and casts.
 priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
     let name = spec.name.clone()
-    let needs = " needs { gdblood_sys.GdExtensionDispatch } {\n"
+    let needs = " needs { Godot } {\n"
     out.push_str("/// Typed handle wrapper for Godot class `${name}`")
     if spec.inherits != "" {
         out.push_str(" (inherits `${spec.inherits}`)")
@@ -441,9 +487,9 @@ priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist
     out.push_str("pub fn ${name}.as_gd(obj: ${name}) -> Gd<${name}> { Gd.from_id(obj.id) }\n")
     out.push_str("pub fn ${name}.from_gd(handle: Gd<${name}>) -> ${name} { ${name} { id: handle.id } }\n")
 
-    if is_singleton_class(api, name) {
+    if singleton_number(api, name) is .Some(number) {
         out.push_str("pub fn ${name}.singleton() -> ${name}${needs}")
-        out.push_str("    ${name}.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str(\"${name}\").view_of()))\n}\n")
+        out.push_str("    ${name}.from_id(GodotCalls.singleton(${number}, \"${name}\"))\n}\n")
     } else if spec.is_instantiable && spec.is_refcounted {
         out.push_str("pub fn ${name}.new() -> Ref<${name}>${needs}")
         out.push_str("    let _id = construct_id(\"${name}\")\n")

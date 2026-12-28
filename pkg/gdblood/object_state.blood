@@ -212,7 +212,7 @@ priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move 
         let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
         if spent != 0 {
             let name = Class.class_name<T>()
-            gdblood_sys.GdExtensionDispatch.state_copied(std.bytes.of_str(name).view_of(), end, spent)
+            gdblood_sys.GdExtensionDispatch.state_copied(name, end, spent)
         }
     }
     state
@@ -281,7 +281,7 @@ priv fn keep_resources<T: Class>(handle: u64, state: T) -> bool needs { Godot } 
 /// Reports that `me` is no object, and gives the closure something to work on.
 priv fn blank_state<T: Class>(me: Instance<T>) -> T needs { Godot } {
     let text = gone_text(me.object, Class.class_name<T>())
-    gdblood_sys.GdExtensionDispatch.frame_report(std.bytes.of_str(text).view_of())
+    gdblood_sys.GdExtensionDispatch.frame_report(text)
     Class.create<T>(Object.none())
 }
 
