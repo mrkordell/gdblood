@@ -115,16 +115,17 @@ priv fn is_godot_list(s: std.meta.Schema, element: std.meta.Ty) -> bool {
     }
 }
 
-/// Whether a value of type `ty` can be kept whole. A field with a default need not be: it is left out.
-priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: Vec<std.meta.Def>) -> bool {
+/// Whether a value of type `ty` can be kept whole. Without `every_field`, a field with a default need not be: it is
+/// left out.
+priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: Vec<std.meta.Def>, every_field: bool) -> bool {
     match saved_form(s, mut b, ty, within) {
         .Godot | .Number | .Run | .Instance(_) => true
-        .List(element) | .Set(element) => can_save(s, mut b, element, within)
-        .Array(element, _) => can_save(s, mut b, element, within)
-        .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
+        .List(element) | .Set(element) => can_save(s, mut b, element, within, every_field)
+        .Array(element, _) => can_save(s, mut b, element, within, every_field)
+        .Map(key, value) => can_save(s, mut b, key, within, every_field) && can_save(s, mut b, value, within, every_field)
         .Tuple(items) => {
             for item in items {
-                if !can_save(s, mut b, item, within) { return false }
+                if !can_save(s, mut b, item, within, every_field) { return false }
             }
             true
         }
@@ -134,12 +135,12 @@ priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, w
             match shape {
                 .Struct { fields, .. } => {
                     for f in fields {
-                        if f.default is .Required && !can_save(s, mut b, f.ty, inner) { return false }
+                        if (every_field || f.default is .Required) && !can_save(s, mut b, f.ty, inner, every_field) { return false }
                     }
                 }
                 _ => {
                     for f in shape_fields(shape) {
-                        if !can_save(s, mut b, f.ty, inner) { return false }
+                        if !can_save(s, mut b, f.ty, inner, every_field) { return false }
                     }
                 }
             }
@@ -237,7 +238,7 @@ priv fn save_fields(
             steps.push(call_fn(s, mut b, "save_godot_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
             continue
         }
-        let saved = if can_save(s, mut b, f.ty, within) {
+        let saved = if can_save(s, mut b, f.ty, within, false) {
             save_expr(s, mut b, part, f.ty, within)?
         } else {
             call_fn(s, mut b, "save_nothing", [], [])?
@@ -365,7 +366,7 @@ priv fn load_fields(
         let from = std.meta.inout_arg(saved)
         let place = std.meta.field_expr(mut b, slot, f.name)
         let name = text(mut b, f.name)
-        if !can_save(s, mut b, f.ty, within) {
+        if !can_save(s, mut b, f.ty, within, false) {
             steps.push(call_fn(s, mut b, "note_cannot_keep", [], [from, name])?)
             continue
         }

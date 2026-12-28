@@ -44,9 +44,17 @@ typedef struct {
     uint16_t call;
     uint8_t takes[GDBLOOD_TAPE_MOST_TAKEN];
     size_t takes_len;
+    // Between two calls of `gdblood_tape_catch`: what Blood handed over.
+    uint8_t catches;
+    uint8_t *caught;
+    uint32_t caught_len;
+    // The lowest address of its stack, once the thread has another one for the handler of a stack overflow.
+    uintptr_t stack_low;
+    uintptr_t event_at;  // Where on the stack its outer event began.
     // Recording: the piece of the file this thread writes to, and the last end of another thread's event it knows of.
     uint8_t *piece;
     uint32_t piece_at;
+    uint32_t piece_sum;
     uint32_t piece_number;
     uint32_t segment;
     uint32_t part;
@@ -60,6 +68,12 @@ extern _Thread_local gdblood_tape_thread_t gdblood_tape_this;
 static inline gdblood_tape_thread_t *gdblood_tape_on(void) {
     gdblood_tape_thread_t *t = &gdblood_tape_this;
     return t->depth && !t->paused ? t : NULL;
+}
+
+// Whether a fault at `at` is that of a stack that is full. The kernel keeps a gap below it, and a large frame can
+// reach far into it.
+static inline uint8_t gdblood_tape_is_overflow(const gdblood_tape_thread_t *t, uintptr_t at) {
+    return t->stack_low > 1 && at < t->stack_low + 64 * 1024 && at + 2 * 1024 * 1024 > t->stack_low;
 }
 
 // The steps of a wrapper. `ask` says whether the real function has to run.
@@ -88,8 +102,10 @@ void gdblood_tape_note(const uint8_t *utf8, size_t len);
 //   T end u64: events of other threads up to this one have ended by now
 //   H when u64: the edit of an object begins    G when u64: it is done
 //   R trapped u8, result i64, [text of the trap], and for one that is in no other: end u64
+//   I kind u8, what the job that the next call starts gets: 0 cannot be saved, 1 [bytes],
+//     2 length u32, hash u64, and a [hash u64] for each of its parts
 //   X text: what the trap of the event before it means, where Blood's own words do not say it
-//   O class u16, object u64, its fields    Z
+//   O class u16, object u64, its fields    Z the last stamp u64
 // O is how each object was when the segment began, up to Z. The first segment has none.
 //
 // An object goes by the number that Godot gave it, which no other object ever gets. How gdblood keeps its state is
@@ -125,22 +141,52 @@ void gdblood_tape_drop(gdblood_tape_objects_t *objects, uint64_t object_id);
 // segment, of which the oldest is given up when there are enough: each begins with all objects as they were.
 #define GDBLOOD_TAPE_PIECE_BYTES (256u * 1024u)
 #define GDBLOOD_TAPE_TEXT_BYTES 4096u
-#define GDBLOOD_TAPE_MAGIC 0x31706174646f6c62ULL  // "blodtap1"
+#define GDBLOOD_TAPE_MAGIC 0x32706174646f6c62ULL  // "blodtap2"
 #define GDBLOOD_TAPE_NAMES 0xffffffffu  // The segment with the names of classes and functions, which is never given up.
 
 typedef struct {
     uint64_t magic;
     uint32_t version;
-    _Atomic uint32_t first_segment;  // The oldest that is whole.
-    _Atomic uint32_t closed;         // The game ended by itself.
+    uint32_t reserved;
+    // These are written with gdblood_tape_twice, or are still 0.
+    _Atomic uint64_t first_segment;  // The oldest that is whole.
+    _Atomic uint64_t closed;         // 1: the game ended by itself.
+    _Atomic uint64_t ended;          // Why the tape ends before the game did, one of GDBLOOD_TAPE_ENDED_*.
+    _Atomic uint64_t overflowed;     // The thread whose stack overflowed, which ended the game.
+    _Atomic uint64_t stack_room;     // How many bytes that thread had left when its outer event began.
+    // The last stamp. Beginnings and ends of events and of edits have one each, so none can go missing unseen.
+    _Atomic uint64_t stamp;
 } gdblood_tape_head_t;  // After GDBLOOD_TAPE_TEXT_BYTES of text for whoever opens the file.
+
+// With its complement above it, so that a damaged number is noticed.
+static inline uint64_t gdblood_tape_twice(uint32_t value) { return (uint64_t)~value << 32 | value; }
+
+enum {
+    GDBLOOD_TAPE_ENDED_NO_ROOM = 1,
+    GDBLOOD_TAPE_ENDED_FULL = 2,
+};
 
 typedef struct {
     _Atomic uint32_t segment;  // 0 while nobody has the piece.
     uint32_t thread;
     uint32_t part;
-    _Atomic uint32_t used;  // Bytes, with this.
+    uint32_t reserved;
+    // How many bytes are used, with this, and above that their checksum. One store, which a crash cannot cut in two.
+    _Atomic uint64_t used_and_sum;
 } gdblood_tape_piece_t;
+
+static inline uint32_t gdblood_tape_sum(uint32_t sum, const void *bytes, size_t size) {
+    for (const uint8_t *at = (const uint8_t *)bytes, *end = at + size; at < end; ++at) {
+        sum = (sum ^ *at) * 16777619u;
+    }
+    return sum;
+}
+
+// The checksum of a piece without content.
+static inline uint32_t gdblood_tape_first_sum(const gdblood_tape_piece_t *piece, uint32_t segment) {
+    const uint32_t head[3] = {segment, piece->thread, piece->part};
+    return gdblood_tape_sum(2166136261u, head, sizeof(head));
+}
 
 // For gdextension_dispatch.c.
 typedef struct {
@@ -155,11 +201,40 @@ typedef struct {
 
 void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, const char *game, const char *godot);
 void gdblood_tape_stop(void);
+// Gives the thread a stack for the handler of a stack overflow.
+void gdblood_tape_prepare_stack(gdblood_tape_thread_t *t);
 // After an event that trapped.
 void gdblood_tape_explain_trap(const char *message);
 // Around the call of a job's handler. Without a `box` or in one that is 0 there is no result. It can change the box.
 void gdblood_tape_job_ends(uint64_t object_id, const char *name, uint64_t function, uint64_t *box, const char *problem);
 void gdblood_tape_job_answered(void);
+// A job is about to start with the value in the box `input`, which moves to another box.
+void gdblood_tape_job_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t *input, const uint8_t *name, size_t len);
+// Has Blood write down the value in a box: `t->caught`, which the caller frees, is NULL if its type cannot be. Returns
+// the box that has it now.
+uint64_t gdblood_tape_catch(gdblood_tape_thread_t *t, int32_t request, uint64_t function, uint64_t box);
+// What is longer is on the tape as a hash.
+#define GDBLOOD_TAPE_LONG_INPUT (64u * 1024u)
+static inline uint64_t gdblood_tape_hash(const uint8_t *bytes, size_t size) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (size_t i = 0; i < size; ++i) {
+        hash = (hash ^ bytes[i]) * 1099511628211ULL;
+    }
+    return hash;
+}
+// A value that Blood wrote, in parts: the fields of a struct with their names as keys, or the elements of a list.
+typedef struct {
+    const uint8_t *key, *value;
+    size_t key_len, value_len;
+} gdblood_tape_part_t;
+size_t gdblood_tape_value_size(const uint8_t *bytes, size_t len);  // 0 if it is damaged.
+uint32_t gdblood_tape_part_count(const uint8_t *bytes, size_t len);
+// Begins with an `at` of 0. Answers 0 if the value is damaged.
+uint8_t gdblood_tape_next_part(const uint8_t *bytes, size_t len, size_t *at, gdblood_tape_part_t *part);
+// Of many parts, this many share a hash.
+#define GDBLOOD_TAPE_MOST_HASHES 1024u
+static inline uint32_t gdblood_tape_group(uint32_t count) { return count / GDBLOOD_TAPE_MOST_HASHES + 1; }
+uint32_t gdblood_tape_part_hashes(const uint8_t *bytes, size_t len, uint64_t *hashes);
 // While playing: the job is not run, so nobody else takes its input.
 void gdblood_tape_drop_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t input);
 // What Blood was asked for: the state of an object, or what a job made.
@@ -175,6 +250,7 @@ void gdblood_tape_play_answer(gdblood_tape_thread_t *t, void *value, size_t size
 void gdblood_tape_play_answer_bytes(gdblood_tape_thread_t *t, void *bytes, size_t size);
 void gdblood_tape_play_answered(gdblood_tape_thread_t *t);
 uint64_t gdblood_tape_play_handle(uint64_t object_id);
+void gdblood_tape_play_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t *input, const uint8_t *name, size_t len);
 void gdblood_tape_play_edited(void);
 void gdblood_tape_play_dropped(void);
 uint64_t gdblood_tape_play_object(void);

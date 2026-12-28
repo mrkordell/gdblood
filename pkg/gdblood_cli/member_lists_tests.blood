@@ -128,6 +128,8 @@ test "a background job gets a constant, and a line in the export without an engi
     // For a tape.
     assert plan.files[0].text.contains("@derive(gdblood.TapedResult) pub struct TapedCountUp { pub result: Vec<i64> }")
     assert export.contains("call.tape(shop.Counter.REST, { move result => shop.TapedCounterRest { result: move result } }, { move taped => taped.result })")
+    assert plan.files[0].text.contains("@derive(gdblood.TapedResult) pub struct TapedCountUp_Input { pub result: i64 }")
+    assert export.contains("call.tape_input(shop.COUNT_UP, { move input => shop.TapedCountUp_Input { result: move input } }, { move taped => taped.result })")
     // This is what keeps every job away from the scene.
     assert start > 0 && !export.contains("GdExtensionDispatch") && !export.contains("gdblood.Godot")
 }
@@ -299,4 +301,16 @@ priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till",
 priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
     for list in plan.files { if list.file_name == file_name { return list.text.clone() } }
     ""
+}
+
+test "a clock that a tape does not have is reported, also under another name" {
+    let warned = plan_with("fn f() -> u64 { std.perf.now_ns() }")
+    assert only_says(warned, "a replay cannot know what `std.perf.now_ns()` answered")
+    assert warned.problems[0].is_warning
+    assert only_says(plan_with("fn f() -> u64 { let clock: fn() -> u64 = { => std.perf.now_ns() }\nclock() }"), "`std.perf.now_ns()`")
+    assert only_says(plan_with("fn f() { let _ = std.perf.Span.begin() }"), "`std.perf.Span()`")
+    assert problems_of(plan_with("/// @background\npub fn work() { let _ = std.perf.now_ns() }")) == ""
+    // Only gdblood's own packages know what they do.
+    let mine = plan_files([("gdblood_race/car.blood", "gdblood_race", "namespace gdblood_race\nfn f() -> u64 { std.perf.now_ns() }")])
+    assert problems_of(mine).contains("now_ns")
 }

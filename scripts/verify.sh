@@ -14,7 +14,7 @@ python3 scripts/generate_call_tape.py --check
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  for source in gdextension_dispatch library_builds call_tape call_tape_player generated/call_tape_wrappers; do
+  for source in gdextension_dispatch library_builds call_tape call_tape_player call_tape_values generated/call_tape_wrappers; do
     for recorder in -UGDBLOOD_RECORDER -DGDBLOOD_RECORDER; do
       clang -std=c11 -Wall -Wextra -Werror -fPIC "$recorder" \
         -Ipkg/gdblood_sys \

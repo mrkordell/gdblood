@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,7 +53,6 @@ static struct {
     atomic_uchar on;
     _Atomic uint32_t segment;
     atomic_uint threads;
-    _Atomic uint64_t stamp;     // Orders the beginnings and ends of events of different threads.
     _Atomic uint64_t last_end;
     // Outer events that run now, and whether new ones have to wait.
     atomic_uint running;
@@ -69,6 +69,7 @@ static struct {
     int64_t snapshot_ns;
     uint64_t segment_events;
     uint64_t events_wanted;  // For tests: a new segment after this many events.
+    uint32_t most_pieces;
     uint8_t cannot_snapshot;
     const gdblood_tape_live_t *asked;  // The object whose state comes next.
     // The job that ended, until its handler begins.
@@ -78,11 +79,10 @@ static struct {
         const char *problem;
         uint64_t function;
         uint64_t box;
-        uint8_t *result;
+        uint8_t *result;  // NULL if it cannot be saved.
         uint32_t result_len;
-        uint8_t has_result;
     } job;
-} g_tape = {.file = -1, .lock = PTHREAD_MUTEX_INITIALIZER};
+} g_tape = {.file = -1, .most_pieces = MOST_PIECES * 2, .lock = PTHREAD_MUTEX_INITIALIZER};
 
 static int64_t now_ns(void) {
     struct timespec now;
@@ -90,8 +90,10 @@ static int64_t now_ns(void) {
     return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
 }
 
-static void give_up(const char *why) {
+static void give_up(uint32_t reason, const char *why) {
     if (atomic_exchange(&g_tape.on, 0)) {
+        // The first piece has had room for this since the game began.
+        atomic_store(&g_tape.head->ended, gdblood_tape_twice(reason));
         char text[4400];
         snprintf(text, sizeof(text), "The tape %s ends here: %s. The game goes on without one.", g_tape.path, why);
         g_tape.host.report(text);
@@ -124,7 +126,7 @@ static uint8_t take_piece(gdblood_tape_thread_t *t, uint32_t segment) {
     while (number < g_tape.piece_count && g_tape.segment_of[number] != 0) {
         number++;
     }
-    uint8_t *mapped = number < MOST_PIECES * 2 ? map_piece(number, number >= g_tape.piece_count) : NULL;
+    uint8_t *mapped = number < g_tape.most_pieces ? map_piece(number, number >= g_tape.piece_count) : NULL;
     if (mapped) {
         g_tape.pieces[number] = mapped;
         g_tape.segment_of[number] = segment;
@@ -133,7 +135,11 @@ static uint8_t take_piece(gdblood_tape_thread_t *t, uint32_t segment) {
     }
     pthread_mutex_unlock(&g_tape.lock);
     if (!mapped) {
-        give_up(number < MOST_PIECES * 2 ? "there is no room on the disk" : "it is full, and there was no moment to write down all objects and drop the oldest minute");
+        if (number < g_tape.most_pieces) {
+            give_up(GDBLOOD_TAPE_ENDED_NO_ROOM, "there is no room on the disk");
+        } else {
+            give_up(GDBLOOD_TAPE_ENDED_FULL, "it is full, and there was no moment to write down all objects and drop the oldest minute");
+        }
         return 0;
     }
     if (t->segment != segment) {
@@ -146,7 +152,8 @@ static uint8_t take_piece(gdblood_tape_thread_t *t, uint32_t segment) {
     gdblood_tape_piece_t *head = (gdblood_tape_piece_t *)mapped;
     head->thread = t->number;
     head->part = t->part++;
-    atomic_store(&head->used, (uint32_t)sizeof(*head));
+    t->piece_sum = gdblood_tape_first_sum(head, segment);
+    atomic_store(&head->used_and_sum, (uint64_t)t->piece_sum << 32 | sizeof(*head));
     atomic_store(&head->segment, segment);
     t->piece = mapped;
     t->piece_number = number;
@@ -154,12 +161,20 @@ static uint8_t take_piece(gdblood_tape_thread_t *t, uint32_t segment) {
     return 1;
 }
 
+// Makes what was written so far part of the tape.
+static void finish_record(gdblood_tape_thread_t *t) {
+    if (t->piece) {
+        atomic_store_explicit(&((gdblood_tape_piece_t *)t->piece)->used_and_sum, (uint64_t)t->piece_sum << 32 | t->piece_at,
+            memory_order_release);
+    }
+}
+
 static void write_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size) {
     const uint8_t *from = (const uint8_t *)bytes;
     while (size > 0 && t->piece) {
         size_t room = GDBLOOD_TAPE_PIECE_BYTES - t->piece_at;
         if (room == 0) {
-            atomic_store_explicit(&((gdblood_tape_piece_t *)t->piece)->used, t->piece_at, memory_order_release);
+            finish_record(t);
             uint32_t segment = t->segment;
             t->piece = NULL;
             if (!take_piece(t, segment)) {
@@ -169,6 +184,7 @@ static void write_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size
         }
         size_t part = size < room ? size : room;
         memcpy(t->piece + t->piece_at, from, part);
+        t->piece_sum = gdblood_tape_sum(t->piece_sum, from, part);
         t->piece_at += (uint32_t)part;
         from += part;
         size -= part;
@@ -176,13 +192,6 @@ static void write_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size
 }
 
 static void write_letter(gdblood_tape_thread_t *t, uint8_t letter) { write_bytes(t, &letter, 1); }
-
-// Makes what was written so far part of the tape.
-static void finish_record(gdblood_tape_thread_t *t) {
-    if (t->piece) {
-        atomic_store_explicit(&((gdblood_tape_piece_t *)t->piece)->used, t->piece_at, memory_order_release);
-    }
-}
 
 // Lets go of the pieces of a segment that is over, and with `forget` of the segment itself.
 static void leave_segment(uint32_t segment, uint8_t forget) {
@@ -196,7 +205,9 @@ static void leave_segment(uint32_t segment, uint8_t forget) {
         }
         if (g_tape.pieces[i]) {
             if (forget) {
+                // A reader takes a piece with content that belongs to nobody for damaged, if it is of a segment that counts.
                 atomic_store(&((gdblood_tape_piece_t *)g_tape.pieces[i])->segment, 0);
+                atomic_store(&((gdblood_tape_piece_t *)g_tape.pieces[i])->used_and_sum, 0);
             }
             munmap(g_tape.pieces[i], GDBLOOD_TAPE_PIECE_BYTES);
             g_tape.pieces[i] = NULL;
@@ -237,10 +248,7 @@ void gdblood_tape_bytes(gdblood_tape_thread_t *t, const void *bytes, size_t size
         put(t, bytes, size);
         return;
     }
-    uint64_t hash = 14695981039346656037ULL;
-    for (size_t i = 0; i < size; ++i) {
-        hash = (hash ^ ((const uint8_t *)bytes)[i]) * 1099511628211ULL;
-    }
+    const uint64_t hash = gdblood_tape_hash((const uint8_t *)bytes, size);
     put(t, bytes, GDBLOOD_TAPE_LONG_BYTES - sizeof(hash));
     put(t, &hash, sizeof(hash));
 }
@@ -304,7 +312,7 @@ void gdblood_tape_edit(gdblood_tape_thread_t *t, uint8_t begins) {
         return;
     }
     // Nobody else can edit the object at this moment, so the stamps give the true order of its edits.
-    const uint64_t when = atomic_fetch_add(&g_tape.stamp, 1) + 1;
+    const uint64_t when = atomic_fetch_add(&g_tape.head->stamp, 1) + 1;
     write_letter(t, begins ? 'H' : 'G');
     write_bytes(t, &when, sizeof(when));
     finish_record(t);
@@ -382,13 +390,16 @@ void gdblood_tape_drop(gdblood_tape_objects_t *objects, uint64_t object_id) {
 
 void gdblood_tape_fields(const uint8_t *fields, size_t len) {
     gdblood_tape_thread_t *t = &gdblood_tape_this;
-    if (!g_tape.asked) {
-        g_tape.job.result = (uint8_t *)malloc(len > 0 ? len : 1);
-        if (g_tape.job.result) {
-            memcpy(g_tape.job.result, fields, len);
-            g_tape.job.result_len = (uint32_t)len;
-            g_tape.job.has_result = 1;
+    if (t->catches) {
+        free(t->caught);
+        t->caught = (uint8_t *)malloc(len > 0 ? len : 1);
+        t->caught_len = (uint32_t)len;
+        if (t->caught) {
+            memcpy(t->caught, fields, len);
         }
+        return;
+    }
+    if (!g_tape.asked) {
         return;
     }
     const uint16_t class_number = (uint16_t)g_tape.asked->class_id;
@@ -448,14 +459,16 @@ static void begin_segment(void) {
         g_tape.cannot_snapshot = 1;
         return;
     }
+    const uint64_t stamp = atomic_load(&g_tape.head->stamp);
     write_letter(t, 'Z');
+    write_bytes(t, &stamp, sizeof(stamp));
     finish_record(t);
     atomic_store(&g_tape.segment, old + 1);
     leave_segment(old, 0);
-    uint32_t first = atomic_load(&g_tape.head->first_segment);
+    uint32_t first = (uint32_t)atomic_load(&g_tape.head->first_segment);
     while (first < old && (old + 1 - first >= KEPT_SEGMENTS || count_used_pieces() + SEGMENT_PIECES > MOST_PIECES)) {
         // Before its pieces go, so that no reader takes a part for the whole.
-        atomic_store(&g_tape.head->first_segment, ++first);
+        atomic_store(&g_tape.head->first_segment, gdblood_tape_twice(++first));
         leave_segment(first - 1, 1);
     }
     g_tape.segment_events = 0;
@@ -495,6 +508,43 @@ static uint8_t kind_of(int32_t event) {
     }
 }
 
+// Blood can only look at a value in a box by taking it out, so it comes back in another one.
+uint64_t gdblood_tape_catch(gdblood_tape_thread_t *t, int32_t request, uint64_t function, uint64_t box) {
+    t->catches = 1;
+    t->caught = NULL;
+    t->caught_len = 0;
+    const uint64_t answer = gdblood_background(request, function, 0, box);
+    t->catches = 0;
+    return answer;
+}
+
+void gdblood_tape_job_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t *input, const uint8_t *name, size_t len) {
+    if (t->plays) {
+        gdblood_tape_play_input(t, function, input, name, len);
+        return;
+    }
+    *input = gdblood_tape_catch(t, GDBLOOD_JOB_SAVE_INPUT, function, *input);
+    const uint8_t kind = !t->caught ? 0 : t->caught_len <= GDBLOOD_TAPE_LONG_INPUT ? 1 : 2;
+    write_letter(t, 'I');
+    write_bytes(t, &kind, sizeof(kind));
+    if (kind) {
+        write_bytes(t, &t->caught_len, sizeof(t->caught_len));
+    }
+    if (kind == 1) {
+        write_bytes(t, t->caught, t->caught_len);
+    } else if (kind == 2) {
+        const uint64_t hash = gdblood_tape_hash(t->caught, t->caught_len);
+        uint64_t hashes[GDBLOOD_TAPE_MOST_HASHES];
+        const uint32_t size = gdblood_tape_part_hashes(t->caught, t->caught_len, hashes) * (uint32_t)sizeof(hashes[0]);
+        write_bytes(t, &hash, sizeof(hash));
+        write_bytes(t, &size, sizeof(size));
+        write_bytes(t, hashes, size);
+    }
+    finish_record(t);
+    free(t->caught);
+    t->caught = NULL;
+}
+
 void gdblood_tape_job_ends(uint64_t object_id, const char *name, uint64_t function, uint64_t *box, const char *problem) {
     if (!atomic_load(&g_tape.on)) {
         return;
@@ -503,9 +553,12 @@ void gdblood_tape_job_ends(uint64_t object_id, const char *name, uint64_t functi
     g_tape.job.problem = problem ? problem : "";
     g_tape.job.function = function;
     if (box && *box) {
-        // Blood can only look at the result by taking it out, so it comes back in another box.
-        *box = gdblood_background(GDBLOOD_JOB_SAVE_RESULT, function, 0, *box);
+        gdblood_tape_thread_t *t = &gdblood_tape_this;
+        *box = gdblood_tape_catch(t, GDBLOOD_JOB_SAVE_RESULT, function, *box);
         g_tape.job.box = *box;
+        g_tape.job.result = t->caught;
+        g_tape.job.result_len = t->caught_len;
+        t->caught = NULL;
     }
     g_tape.job.object_id = object_id;
     gdblood_tape_this.tells_of_job = 1;
@@ -528,14 +581,105 @@ static void write_job(gdblood_tape_thread_t *t) {
     write_bytes(t, &g_tape.job.function, sizeof(g_tape.job.function));
     write_bytes(t, &g_tape.job.box, sizeof(g_tape.job.box));
     write_text(t, g_tape.job.problem, (uint32_t)strlen(g_tape.job.problem));
-    write_bytes(t, &g_tape.job.has_result, sizeof(g_tape.job.has_result));
-    if (g_tape.job.has_result) {
+    const uint8_t has_result = g_tape.job.result != NULL;
+    write_bytes(t, &has_result, sizeof(has_result));
+    if (has_result) {
         write_text(t, g_tape.job.result, g_tape.job.result_len);
     }
     t->tells_of_job = 0;  // What the handler calls is not told of it again.
 }
 
+// ---------------------------------------------------------------------------
+// A stack overflow
+//
+// Whoever handles this signal needs another stack. So each thread that runs an event gets one, and the tape says what
+// ended the game. Every other fault goes to the handler that was there before.
+// ---------------------------------------------------------------------------
+
+#define SIGNAL_STACK_BYTES (256u * 1024u)
+
+static struct sigaction g_before_segv, g_before_bus;
+static pthread_key_t g_signal_stacks;
+
+static void free_signal_stack(void *stack) {
+    const stack_t none = {.ss_flags = SS_DISABLE};
+    stack_t now;
+    if (sigaltstack(NULL, &now) == 0 && now.ss_sp == stack) {
+        sigaltstack(&none, NULL);
+    }
+    free(stack);
+}
+
+void gdblood_tape_prepare_stack(gdblood_tape_thread_t *t) {
+    pthread_attr_t attributes;
+    void *low = NULL;
+    size_t size = 0;
+    t->stack_low = 1;
+    if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+        pthread_attr_getstack(&attributes, &low, &size);
+        pthread_attr_destroy(&attributes);
+        t->stack_low = (uintptr_t)low;
+    }
+    stack_t now;
+    if (sigaltstack(NULL, &now) == 0 && (now.ss_flags & SS_DISABLE)) {
+        const stack_t own = {.ss_sp = malloc(SIGNAL_STACK_BYTES), .ss_size = SIGNAL_STACK_BYTES};
+        if (own.ss_sp && sigaltstack(&own, NULL) == 0) {
+            if (!t->plays) {
+                pthread_setspecific(g_signal_stacks, own.ss_sp);
+            }
+        } else {
+            free(own.ss_sp);
+        }
+    }
+}
+
+static void on_fault(int number, siginfo_t *info, void *context) {
+    const gdblood_tape_thread_t *t = &gdblood_tape_this;
+    const uintptr_t at = (uintptr_t)info->si_addr;
+    if (t->depth && gdblood_tape_is_overflow(t, at)) {
+        static const char text[] = "gdblood: the stack overflowed: a function calls itself without an end. "
+            "`gdblood replay` says which one, with the tape ";
+        atomic_store(&g_tape.head->stack_room, gdblood_tape_twice((uint32_t)(t->event_at - t->stack_low)));
+        atomic_store(&g_tape.head->overflowed, gdblood_tape_twice(t->number));
+        ssize_t ignored = write(STDERR_FILENO, text, sizeof(text) - 1);
+        ignored = write(STDERR_FILENO, g_tape.path, strlen(g_tape.path));
+        ignored = write(STDERR_FILENO, "\n", 1);
+        (void)ignored;
+    }
+    const struct sigaction *before = number == SIGBUS ? &g_before_bus : &g_before_segv;
+    if (before->sa_flags & SA_SIGINFO) {
+        before->sa_sigaction(number, info, context);
+    } else if (before->sa_handler == SIG_DFL || before->sa_handler == SIG_IGN) {
+        // The same fault comes again, and ends the game.
+        signal(number, SIG_DFL);
+    } else {
+        before->sa_handler(number);
+    }
+}
+
+static void watch_for_overflow(void) {
+    struct sigaction ours;
+    memset(&ours, 0, sizeof(ours));
+    ours.sa_sigaction = on_fault;
+    if (pthread_key_create(&g_signal_stacks, free_signal_stack) != 0) {
+        return;
+    }
+    static const int numbers[] = {SIGSEGV, SIGBUS};
+    struct sigaction *const before[] = {&g_before_segv, &g_before_bus};
+    for (int i = 0; i < 2; ++i) {
+        // As whoever was there before wants to be called: .NET turns some of these into exceptions.
+        sigaction(numbers[i], NULL, before[i]);
+        ours.sa_mask = before[i]->sa_mask;
+        ours.sa_flags = SA_SIGINFO | SA_ONSTACK | (before[i]->sa_flags & (SA_NODEFER | SA_RESTART));
+        sigaction(numbers[i], &ours, NULL);
+    }
+}
+
 static void enter_outer_event(gdblood_tape_thread_t *t, int32_t event) {
+    if (!t->stack_low) {
+        gdblood_tape_prepare_stack(t);
+    }
+    t->event_at = (uintptr_t)__builtin_frame_address(0);
     // On the main thread and between two events is the one moment when every object can be looked at.
     if (event == GDBLOOD_EVENT_CALL && g_tape.host.is_quiet() && is_segment_over()) {
         atomic_store(&g_tape.holds, 1);
@@ -585,7 +729,7 @@ int64_t gdblood_tape_dispatch(int32_t event, int64_t class_id, int64_t member, u
     write_bytes(t, &member_number, sizeof(member_number));
     write_bytes(t, &object, sizeof(object));
     if (is_outer) {
-        const uint64_t begin = atomic_fetch_add(&g_tape.stamp, 1) + 1;
+        const uint64_t begin = atomic_fetch_add(&g_tape.head->stamp, 1) + 1;
         write_bytes(t, &begin, sizeof(begin));
         t->seen_end = atomic_load(&g_tape.last_end);
     }
@@ -622,7 +766,7 @@ int64_t gdblood_tape_dispatch(int32_t event, int64_t class_id, int64_t member, u
         write_bytes(t, text, len);
     }
     if (is_outer) {
-        const uint64_t end = atomic_fetch_add(&g_tape.stamp, 1) + 1;
+        const uint64_t end = atomic_fetch_add(&g_tape.head->stamp, 1) + 1;
         write_bytes(t, &end, sizeof(end));
         finish_record(t);
         uint64_t last = atomic_load(&g_tape.last_end);
@@ -747,16 +891,15 @@ void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, con
         return;
     }
     g_tape.host = *host;
-    if (!open_file(folder)) {
-        if (wanted) {
-            char text[4400];
-            snprintf(text, sizeof(text), "cannot write the tape %s", g_tape.path);
-            host->report(text);
-        }
-        return;
+    struct stat file;
+    uint8_t *first = NULL;
+    if (open_file(folder) && fstat(g_tape.file, &file) == 0 && S_ISREG(file.st_mode)) {
+        first = map_piece(0, 1);
     }
-    uint8_t *first = map_piece(0, 1);
     if (!first) {
+        char text[4400];
+        snprintf(text, sizeof(text), "there is no tape of this game, because the file %s cannot be written", g_tape.path);
+        host->report(text);
         return;
     }
     snprintf((char *)first, GDBLOOD_TAPE_TEXT_BYTES,
@@ -769,12 +912,15 @@ void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, con
         game);
     g_tape.head = (gdblood_tape_head_t *)(first + GDBLOOD_TAPE_TEXT_BYTES);
     g_tape.head->version = GDBLOOD_TAPE_VERSION;
-    atomic_store(&g_tape.head->first_segment, 1);
+    atomic_store(&g_tape.head->first_segment, gdblood_tape_twice(1));
     g_tape.piece_count = 1;
     atomic_store(&g_tape.segment, 1);
     const char *events = getenv("GDBLOOD_RECORD_SEGMENT_EVENTS");
     g_tape.events_wanted = events ? strtoull(events, NULL, 10) : 0;
     g_tape.segment_began_ns = now_ns();
+    const char *pieces = getenv("GDBLOOD_RECORD_PIECES");
+    g_tape.most_pieces = pieces ? (uint32_t)strtoul(pieces, NULL, 10) : g_tape.most_pieces;
+    watch_for_overflow();
 
     gdblood_tape_thread_t *t = &gdblood_tape_this;
     atomic_store(&g_tape.on, 1);
@@ -792,7 +938,7 @@ void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, con
 
 void gdblood_tape_stop(void) {
     if (atomic_exchange(&g_tape.on, 0)) {
-        atomic_store(&g_tape.head->closed, 1);
+        atomic_store(&g_tape.head->closed, gdblood_tape_twice(1));
     }
 }
 

@@ -19,8 +19,9 @@ that session. You can also add fields, functions and classes; the tape still fit
 A tape works because Blood code learns everything from Godot: which function is called, with what, and what each
 call into Godot answers. All of that is on the tape. An event is one call from Godot into your code.
 
-[Background jobs](GETTING_STARTED.md#heavy-work-on-other-threads) do not run again. The tape has what each one made and when your handler got it, so its
-threads, files and clocks do not matter. To look into the job itself, call its function from a test.
+[Background jobs](GETTING_STARTED.md#heavy-work-on-other-threads) do not run again. The tape has what each one got and made, and when your handler
+heard of it, so its threads, files and clocks do not matter. If your code gives a job another input now, the replay stops
+there and names the field. Of an input above 64 KB the tape has hashes, so it names only the outermost field. To look into the job itself, call its function from a test.
 
 ## Options
 
@@ -38,11 +39,22 @@ threads, files and clocks do not matter. To look into the job itself, call its f
 
 | | |
 |---|---|
-| 0 | Everything was as in the recording, traps included, to its end or to where you asked it to stop |
+| 0 | Everything on the tape was compared and is as in the recording, traps included |
 | 1 | The tape cannot be played, or the game cannot be built |
 | 3 | The replay parts from the tape. It shows the call your code makes now and the one it made then |
 | 4 | An event got past the trap that ended it in the recording. If you fixed that mistake, this is what you want to see. The tape has no answers for what comes after |
 | 5 | The replay itself crashed |
+| 6 | Nothing differed, but not everything could be compared. The last lines say what, and how much |
+
+A trap is the same if its kind and its message are. The line may differ, as you edit the file.
+
+Status 6 has these reasons. With `--json` they are in `not_compared`:
+
+- You stopped it with `--until`.
+- The tape ends before the game did, because the disk or the tape was full. The game's log has a warning about that too.
+- The tape has only the last minutes, and a field could not be saved. It started from its default value.
+- A job got an input of a type that a tape cannot hold.
+- The game died while it wrote the last step.
 
 After a change that makes other calls into Godot, status 3 is normal: the tape has no answer to a new question.
 
@@ -67,9 +79,13 @@ five of them. The editor keeps none for itself.
 | `gdblood build --with-recorder` | Puts the recorder in the release library too. `run` and `watch` take it as well |
 
 A tape is cut into minutes. Each begins with the state of every Blood object, and the last five are kept, or fewer if they
-are large. A tape takes at most 160 MB. If your computer is full, the game goes on without one.
+are large. A tape takes at most 160 MB, or up to twice that if Blood code on other threads never pauses. If your
+computer is full, the game goes on without one. The log says so, and so does the replay.
 
 The file is complete up to the last call when a game crashes or is killed. A replay then ends in the event that the game died in.
+That is also true of a stack overflow, on every thread. The game's log names it, which Godot cannot.
+
+Each block of the file has a checksum. `replay` refuses a tape that is damaged or has a part missing.
 
 ## What is on it
 
@@ -94,12 +110,12 @@ This is not promised:
   that would slow every one of them down. If it mattered, the replay stops with status 3 or 4 and says that another
   thread was busy. The trap of two threads that wait for each other cannot be replayed.
 - **State that cannot be saved.** When a tape has only the last minutes, a field starts with its default value if
-  [a reload could not save it](PLATFORMS.md#reloading-in-the-editor) either. If the replay then parts from the tape, it names those fields.
-- **Jobs that make something a tape cannot hold.** That is a type that contains itself, and most types of `std` other
-  than `Vec`, `Map`, `Set`, `Option` and `Result`. The replay stops at the handler with status 1 and names the job. If your code gives a
-  job another input than in the recording, nobody notices: the handler still gets what the job made then.
+  [a reload could not save it](PLATFORMS.md#reloading-in-the-editor) either. The replay names those fields and ends with status 6 at best.
+- **Jobs that get or make something a tape cannot hold.** That is a type that contains itself, and most types of `std` other
+  than `Vec`, `Map`, `Set`, `Option` and `Result`. For a result, the replay stops at the handler with status 1 and names the
+  job. For an input it goes on, and ends with status 6 at best.
 - **Your own C libraries.** What code of your own reaches through `extern service` runs again in the replay, and is not on the tape.
 - **Clocks and files outside of Godot.** Blood keeps its clock, files and random numbers out of every function that needs only
-  `gdblood.Godot`. `std.perf.now_ns()` gets past that, so `build` warns about it. Use `Time.get_ticks_usec()`.
+  `gdblood.Godot`. `std.perf.now_ns()` and a few others in `std.perf` get past that, so `build` warns about them. Use `Time.get_ticks_usec()`.
 - **Speed.** The recorder makes each call into Godot slower. Do not measure a build that has it.
 - **Windows and macOS.** Both the recorder and `gdblood replay` are for Linux so far. They were tested on x86_64.

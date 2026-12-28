@@ -10,22 +10,26 @@
 #include "call_tape.h"
 
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "gdextension_dispatch.h"
 
 enum {
-    SAME = 0,      // Every event and every call was the same, to the end or to where it was asked to stop.
+    SAME = 0,       // Everything on the tape was compared and was the same. Only `finish` decides that.
     UNREADABLE = 1,
     PARTED = 3,
     PAST_TRAP = 4,  // An event got past the trap that ended it in the recording.
     CRASHED = 5,
+    INCOMPLETE = 6,  // Nothing differed, but not everything was compared.
 };
 
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object)
@@ -45,6 +49,7 @@ typedef struct {
     size_t len;
     size_t at;
     uint32_t thread;
+    uint32_t parts;
     edit_t *edits;
     size_t edit_count;
     // Its outer events in the segment's list, and how many of them were played.
@@ -96,6 +101,11 @@ typedef struct {
 } text_t;
 
 #define RECENT_CALLS 12
+// How many times as much stack as in the game the event has that overflowed it. This build is optimized in another
+// way than the game's, so a function can take several times as much, or as little.
+#define MORE_STACK 4u
+// The kernel keeps at least 128 MiB free for the stack of a program.
+#define MOST_STACK (100u * 1024u * 1024u)
 #define MOST_TRAPS_SHOWN 20
 
 static struct {
@@ -108,6 +118,14 @@ static struct {
     class_names_t now[GDBLOOD_MAX_CLASSES];
     char game[256], godot[64], began[64];
     uint8_t is_closed;
+    uint32_t ended;       // One of GDBLOOD_TAPE_ENDED_*.
+    uint32_t overflowed;  // The thread whose stack overflowed at the end.
+    uint32_t stack_room;
+    uint64_t stamp;
+    // What the tape has, to compare with what was played.
+    uint64_t all_events, all_calls, all_stamps, open_events, cut_records;
+    uint32_t unchecked_inputs;
+    text_t unchecked_jobs;
     // Options.
     uint8_t json;
     int trace;
@@ -146,6 +164,7 @@ static struct {
     text_t traps;
     uint32_t trap_count;
     text_t notes;
+    uint32_t note_count;
     text_t pending;  // A line of the trace that waits for its answer.
 } g_play;
 
@@ -180,19 +199,77 @@ __attribute__((format(printf, 2, 3))) static void add(text_t *t, const char *for
     add_bytes(t, line, len < 0 ? 0 : (size_t)len < sizeof(line) ? (size_t)len : sizeof(line) - 1);
 }
 
+// How many bytes the character at `at` has, or 0 if a terminal should not get it: a byte that is no text, or one of the
+// characters that control a terminal or turn the direction of the text.
+static size_t size_of_character(const uint8_t *at, size_t len) {
+    if (at[0] < 0x80) {
+        return at[0] >= 0x20 && at[0] != 0x7f;
+    }
+    const size_t size = at[0] >= 0xf0 && at[0] < 0xf5 ? 4 : at[0] >= 0xe0 ? 3 : at[0] >= 0xc2 ? 2 : 0;
+    if (!size || size > len || at[0] >= 0xf5) {
+        return 0;
+    }
+    uint32_t code = at[0] & (0x7f >> size);
+    for (size_t i = 1; i < size; ++i) {
+        if ((at[i] & 0xc0) != 0x80) {
+            return 0;
+        }
+        code = code << 6 | (at[i] & 0x3f);
+    }
+    const uint8_t is_too_long = (size == 3 && code < 0x800) || (size == 4 && code < 0x10000);
+    const uint8_t turns = (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+    return is_too_long || turns || code < 0xa0 || code > 0x10ffff || (code >= 0xd800 && code < 0xe000) ? 0 : size;
+}
+
+// Text that may come from the tape. Whoever made that file must not get to write to the author's terminal, or a line
+// that looks like one of the replay's own: so without `keeps_lines` the end of a line is spelled out too.
+static void add_text(text_t *t, const char *text, size_t len, uint8_t keeps_lines) {
+    for (size_t i = 0; i < len;) {
+        const uint8_t *at = (const uint8_t *)text + i;
+        const size_t size = size_of_character(at, len - i);
+        if (size || (keeps_lines && *at == '\n')) {
+            add_bytes(t, (const char *)at, size ? size : 1);
+        } else if (*at == '\n' || *at == '\t') {
+            add(t, *at == '\n' ? "\\n" : "\\t");
+        } else {
+            add(t, "\\x%02x", *at);
+        }
+        i += size ? size : 1;
+    }
+}
+
+// The message of a trap can have several lines. All but the first are indented.
+static void add_lines(text_t *t, const char *text, size_t len) {
+    while (len > 0) {
+        const char *end = (const char *)memchr(text, '\n', len);
+        const size_t line = end ? (size_t)(end - text) : len;
+        add_text(t, text, line, 0);
+        if (!end) {
+            return;
+        }
+        add(t, "\n    ");
+        text = end + 1;
+        len -= line + 1;
+    }
+}
+
 // `text` as a string of JSON.
 static void add_json(text_t *t, const char *text) {
+    const size_t len = text ? strlen(text) : 0;
     add_bytes(t, "\"", 1);
-    for (const uint8_t *c = (const uint8_t *)(text ? text : ""); *c; ++c) {
-        if (*c == '"' || *c == '\\') {
-            add(t, "\\%c", *c);
-        } else if (*c == '\n') {
-            add_bytes(t, "\\n", 2);
-        } else if (*c < 0x20) {
-            add(t, "\\u%04x", *c);
+    for (size_t i = 0; i < len;) {
+        const uint8_t *at = (const uint8_t *)text + i;
+        const size_t size = size_of_character(at, len - i);
+        if (*at == '"' || *at == '\\') {
+            add(t, "\\%c", *at);
+        } else if (size) {
+            add_bytes(t, (const char *)at, size);
+        } else if (*at < 0x80) {
+            add(t, "\\u%04x", *at);
         } else {
-            add_bytes(t, (const char *)c, 1);
+            add(t, "\\ufffd");
         }
+        i += size ? size : 1;
     }
     add_bytes(t, "\"", 1);
 }
@@ -272,8 +349,8 @@ static size_t add_values(text_t *t, const char *letters, const uint8_t *bytes, s
         memcpy(&word, value, stored < 8 ? stored : 8);
         if (name && *letter == 'M') {
             found->len = 0;
-            add_bytes(found, (const char *)value, stored);
-            *name = found->text;
+            add_text(found, (const char *)value, stored, 0);
+            *name = text_of(found);
             continue;
         }
         if (name && *letter == 'm' && name_of_method(word)) {
@@ -296,7 +373,14 @@ static size_t add_values(text_t *t, const char *letters, const uint8_t *bytes, s
                 is_text &= value[i] >= 0x20 || value[i] == '\n' || value[i] == '\t';
             }
             if (is_text) {
-                add(t, "\"%.*s\"", (int)(shown < 200 ? shown : 200), (const char *)value);
+                size_t part = shown < 200 ? shown : 200;
+                // Not in the middle of a character.
+                while (part > 0 && part < stored && (value[part] & 0xc0) == 0x80) {
+                    part--;
+                }
+                add(t, "\"");
+                add_text(t, (const char *)value, part, 0);
+                add(t, "\"");
             } else {
                 add(t, "[%u bytes]", count);
             }
@@ -434,9 +518,30 @@ static uint8_t take_job(stream_t *in, job_record_t *out) {
     return !out->has_result || (take_into(in, &out->result_len, 4) && (out->result = take(in, out->result_len)));
 }
 
-static void fail_to_read(const char *why) {
+__attribute__((noreturn)) static void fail_to_read(const char *why) {
     fprintf(stderr, "gdblood: this tape cannot be played: %s\n", why);
     _Exit(UNREADABLE);
+}
+
+typedef struct {
+    uint8_t kind;
+    const uint8_t *bytes;   // All of it, if the kind is 1.
+    const uint8_t *hashes;  // Of its parts, if it is 2.
+    uint32_t len, hashes_len;
+    uint64_t hash;
+} input_record_t;
+
+// After its letter.
+static uint8_t take_input(stream_t *in, input_record_t *out) {
+    memset(out, 0, sizeof(*out));
+    if (!take_into(in, &out->kind, 1) || out->kind > 2 || (out->kind && !take_into(in, &out->len, 4))) {
+        return 0;
+    }
+    if (out->kind == 1) {
+        return (out->bytes = take(in, out->len)) != NULL;
+    }
+    return out->kind == 0 || (take_into(in, &out->hash, 8) && take_into(in, &out->hashes_len, 4) &&
+        (out->hashes = take(in, out->hashes_len)));
 }
 
 // The reason of a trap whose record was just read.
@@ -452,7 +557,7 @@ static void take_reason(stream_t *in, result_record_t *trap) {
 }
 
 // Goes past the objects at the beginning of a segment. 0 if they are not all there.
-static uint8_t skip_snapshot(stream_t *in) {
+static uint8_t skip_snapshot(stream_t *in, uint64_t *stamp) {
     while (in->at < in->len && in->bytes[in->at] == 'O') {
         uint32_t len = 0;
         in->at++;
@@ -460,7 +565,7 @@ static uint8_t skip_snapshot(stream_t *in) {
             return 0;
         }
     }
-    return in->at < in->len && in->bytes[in->at++] == 'Z';
+    return in->at < in->len && in->bytes[in->at++] == 'Z' && take_into(in, stamp, 8);
 }
 
 static uint8_t begins_with_snapshot(const stream_t *in) {
@@ -469,15 +574,15 @@ static uint8_t begins_with_snapshot(const stream_t *in) {
 
 // Lists the outer events of a stream.
 static void find_events(segment_t *segment, stream_t *in) {
-    uint16_t open[1024];  // Calls that are not answered yet, as an event can be in one.
-    size_t open_count = 0;
+    uint16_t *open = NULL;  // Calls that are not answered yet, as an event can be in one.
+    size_t open_count = 0, open_capacity = 0;
     outer_event_t *event = NULL;
     size_t first_open = 0;  // Of the edits that the running outer event has not ended.
     uint64_t seen = 0;
     in->at = 0;
     in->first_event = segment->event_count;
-    if (begins_with_snapshot(in) && !skip_snapshot(in)) {
-        return;
+    if (begins_with_snapshot(in) && !skip_snapshot(in, &seen)) {
+        fail_to_read("the file is damaged");
     }
     while (in->at < in->len) {
         const size_t begin = in->at;
@@ -488,6 +593,8 @@ static void find_events(segment_t *segment, stream_t *in) {
         switch (letter & ~GDBLOOD_TAPE_OUTER) {
             case 'E':
                 is_whole = take_event(in, letter & GDBLOOD_TAPE_OUTER, &started);
+                g_play.all_events += is_whole;
+                g_play.all_stamps += is_whole && (letter & GDBLOOD_TAPE_OUTER);
                 if (is_whole && (letter & GDBLOOD_TAPE_OUTER)) {
                     segment->events =
                         (outer_event_t *)grow(segment->events, (segment->event_count + 1) * sizeof(outer_event_t));
@@ -498,6 +605,7 @@ static void find_events(segment_t *segment, stream_t *in) {
                 break;
             case 'R':
                 is_whole = take_result(in, letter & GDBLOOD_TAPE_OUTER, &ended);
+                g_play.all_stamps += is_whole && (letter & GDBLOOD_TAPE_OUTER);
                 if (is_whole && (letter & GDBLOOD_TAPE_OUTER) && event) {
                     event->end = ended.end;
                     // A trap ends an edit without a mark.
@@ -509,18 +617,33 @@ static void find_events(segment_t *segment, stream_t *in) {
                 }
                 break;
             case 'C':
-                is_whole = open_count < sizeof(open) / sizeof(open[0]) && take_into(in, &open[open_count], 2) &&
-                    open[open_count] < GDBLOOD_TAPE_CALL_COUNT &&
-                    skip_values(in, gdblood_tape_calls[open[open_count]].takes, 1);
+                if (open_count == open_capacity) {
+                    open_capacity = 2 * open_capacity + 64;
+                    open = (uint16_t *)grow(open, open_capacity * sizeof(open[0]));
+                }
+                is_whole = take_into(in, &open[open_count], 2);
+                if (is_whole && open[open_count] >= GDBLOOD_TAPE_CALL_COUNT) {
+                    fail_to_read("the file is damaged");
+                }
+                is_whole = is_whole && skip_values(in, gdblood_tape_calls[open[open_count]].takes, 1);
                 open_count += is_whole;
+                g_play.all_calls += is_whole;
                 break;
             case 'A':
-                is_whole = open_count > 0 && skip_values(in, gdblood_tape_calls[open[open_count - 1]].answers, 0);
+                if (open_count == 0) {
+                    fail_to_read("the file is damaged");
+                }
+                is_whole = skip_values(in, gdblood_tape_calls[open[open_count - 1]].answers, 0);
                 open_count -= is_whole;
                 break;
             case 'J': {
                 job_record_t job;
                 is_whole = take_job(in, &job);
+                break;
+            }
+            case 'I': {
+                input_record_t input;
+                is_whole = take_input(in, &input);
                 break;
             }
             case 'X': {
@@ -534,6 +657,7 @@ static void find_events(segment_t *segment, stream_t *in) {
             case 'H':
             case 'G':
                 is_whole = take_into(in, &seen, 8);
+                g_play.all_stamps += is_whole;
                 if (is_whole && letter == 'H') {
                     in->edits = (edit_t *)grow(in->edits, (in->edit_count + 1) * sizeof(edit_t));
                     in->edits[in->edit_count++] = (edit_t){begin, 0};
@@ -557,8 +681,12 @@ static void find_events(segment_t *segment, stream_t *in) {
         // A record that the game did not finish.
         if (!is_whole) {
             in->len = begin;
+            g_play.cut_records++;
         }
     }
+    // The answer of a call that the game died in is not missing: there was none.
+    g_play.open_events += event && event->end == UINT64_MAX;
+    free(open);
 }
 
 static int compare_segments(const void *a, const void *b) {
@@ -607,7 +735,18 @@ static void add_name(class_names_t *classes, int64_t class_id, int64_t member, c
     names->member_count[side] = index;
 }
 
-static void read_names(char *text) {
+static void read_names(char *all) {
+    text_t clean = {0};
+    add_text(&clean, all, strlen(all), 1);
+    if (!clean.text) {
+        return;
+    }
+    // The tab between two values.
+    char *text = clean.text;
+    for (char *tab; (tab = strstr(text, "\\t"));) {
+        *tab = '\t';
+        memmove(tab + 1, tab + 2, strlen(tab + 2) + 1);
+    }
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         long long class_id = 0, member = 0;
         int at = 0;
@@ -623,6 +762,7 @@ static void read_names(char *text) {
             add_name(g_play.recorded, class_id, member, line + at);
         }
     }
+    free(clean.text);
 }
 
 typedef struct {
@@ -644,75 +784,160 @@ static int compare_pieces(const void *a, const void *b) {
     return x->part < y->part ? -1 : x->part > y->part;
 }
 
+static uint8_t is_sum_right(const uint8_t *at, const gdblood_tape_piece_t *piece, uint32_t segment) {
+    const uint32_t used = (uint32_t)piece->used_and_sum;
+    return used >= sizeof(*piece) && used <= GDBLOOD_TAPE_PIECE_BYTES &&
+        gdblood_tape_sum(gdblood_tape_first_sum(piece, segment), at + sizeof(*piece), used - sizeof(*piece)) ==
+        (uint32_t)(piece->used_and_sum >> 32);
+}
+
+// Whether a piece that belongs to no segment did belong to one that counts, and lost its number.
+static uint8_t is_lost(const uint8_t *at, const gdblood_tape_piece_t *piece, uint32_t first, uint32_t last) {
+    if ((uint32_t)piece->used_and_sum <= sizeof(*piece)) {
+        return 0;
+    }
+    uint8_t is_lost = is_sum_right(at, piece, GDBLOOD_TAPE_NAMES);
+    for (uint32_t segment = first; segment <= last && !is_lost; ++segment) {
+        is_lost = is_sum_right(at, piece, segment);
+    }
+    return is_lost;
+}
+
+static uint32_t take_twice(uint64_t both) {
+    if (both && both != gdblood_tape_twice((uint32_t)both)) {
+        fail_to_read("the file is damaged, at its beginning");
+    }
+    return (uint32_t)both;
+}
+
+// Everything the recorder promises of a tape is checked here, so that a part that is missing cannot go unnoticed:
+// what each piece holds, that no piece is missing, and that no event or edit is.
 static void read_tape(const char *path) {
-    FILE *file = fopen(path, "rb");
-    if (!file) {
+    // Without waiting for somebody at the other end, if it is a pipe.
+    const int file = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    struct stat about;
+    if (file < 0 || fstat(file, &about) != 0) {
         fail_to_read("there is no such file, or it may not be read");
     }
-    fseek(file, 0, SEEK_END);
-    const long size = ftell(file);
-    rewind(file);
-    uint8_t *bytes = (uint8_t *)grow(NULL, (size_t)size + 1);
-    const size_t len = fread(bytes, 1, (size_t)size, file);
-    fclose(file);
-    gdblood_tape_head_t head;
-    if (len < GDBLOOD_TAPE_PIECE_BYTES) {
-        fail_to_read("it is not a tape");
+    if (!S_ISREG(about.st_mode)) {
+        fail_to_read("it is a folder or a device, and not a file");
     }
-    memcpy(&head, bytes + GDBLOOD_TAPE_TEXT_BYTES, sizeof(head));
-    if (head.magic != GDBLOOD_TAPE_MAGIC) {
-        fail_to_read("it is not a tape");
+    const size_t size = (size_t)about.st_size;
+    gdblood_tape_head_t head;
+    if (size < GDBLOOD_TAPE_PIECE_BYTES || pread(file, &head, sizeof(head), GDBLOOD_TAPE_TEXT_BYTES) != sizeof(head) ||
+        head.magic != GDBLOOD_TAPE_MAGIC) {
+        fail_to_read("it is not a tape, or one of an older gdblood");
     }
     if (head.version != GDBLOOD_TAPE_VERSION) {
         fail_to_read("another version of gdblood recorded it, whose calls into Godot differ. Replay it with that version");
     }
-    g_play.is_closed = head.closed != 0;
+    uint8_t *bytes = (uint8_t *)grow(NULL, size);
+    for (size_t done = 0; done < size;) {
+        const ssize_t part = read(file, bytes + done, size - done);
+        if (part <= 0) {
+            fail_to_read("it cannot be read to its end");
+        }
+        done += (size_t)part;
+    }
+    close(file);
+    const uint32_t first = take_twice(head.first_segment);
+    g_play.is_closed = take_twice(head.closed) != 0;
+    g_play.ended = take_twice(head.ended);
+    g_play.overflowed = take_twice(head.overflowed);
+    g_play.stack_room = take_twice(head.stack_room);
+    g_play.stamp = head.stamp;
 
-    const size_t most = len / GDBLOOD_TAPE_PIECE_BYTES;
+    const size_t most = size / GDBLOOD_TAPE_PIECE_BYTES;
+    // The game can die while it adds a piece. Then there are only zeros.
+    for (size_t i = most * GDBLOOD_TAPE_PIECE_BYTES; i < size; ++i) {
+        if (bytes[i]) {
+            fail_to_read("the file is damaged: its end is missing");
+        }
+    }
     piece_t *pieces = (piece_t *)grow(NULL, most * sizeof(piece_t));
     size_t count = 0;
+    uint32_t last_segment = first;
+    char why[96];
     for (size_t i = 1; i < most; ++i) {
         gdblood_tape_piece_t piece;
         const uint8_t *at = bytes + i * GDBLOOD_TAPE_PIECE_BYTES;
         memcpy(&piece, at, sizeof(piece));
-        if (piece.segment >= head.first_segment && piece.used >= sizeof(piece) && piece.used <= GDBLOOD_TAPE_PIECE_BYTES) {
-            pieces[count++] = (piece_t){at + sizeof(piece), piece.part, piece.used - (uint32_t)sizeof(piece), piece.thread, piece.segment};
+        if (piece.segment == 0) {
+            continue;
+        }
+        if (!is_sum_right(at, &piece, piece.segment)) {
+            snprintf(why, sizeof(why), "the file is damaged, in block %zu of %zu", i, most - 1);
+            fail_to_read(why);
+        }
+        if (piece.segment >= first) {
+            pieces[count++] = (piece_t){at + sizeof(piece), piece.part, (uint32_t)piece.used_and_sum - (uint32_t)sizeof(piece),
+                piece.thread, piece.segment};
+            last_segment = piece.segment != GDBLOOD_TAPE_NAMES && piece.segment > last_segment ? piece.segment : last_segment;
+        }
+    }
+    for (size_t i = 1; i < most; ++i) {
+        gdblood_tape_piece_t piece;
+        const uint8_t *at = bytes + i * GDBLOOD_TAPE_PIECE_BYTES;
+        memcpy(&piece, at, sizeof(piece));
+        if (piece.segment == 0 && is_lost(at, &piece, first, last_segment)) {
+            snprintf(why, sizeof(why), "the file is damaged, in block %zu of %zu", i, most - 1);
+            fail_to_read(why);
         }
     }
     qsort(pieces, count, sizeof(pieces[0]), compare_pieces);
     text_t names = {0};
+    uint32_t name_parts = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (pieces[i].segment == GDBLOOD_TAPE_NAMES) {
+        stream_t *stream = pieces[i].segment == GDBLOOD_TAPE_NAMES ? NULL : stream_in(segment_numbered(pieces[i].segment), pieces[i].thread);
+        if (pieces[i].part != (stream ? stream->parts++ : name_parts++)) {
+            fail_to_read("the file is damaged: a block is missing");
+        }
+        if (!stream) {
             add_bytes(&names, (const char *)pieces[i].bytes, pieces[i].used);
             continue;
         }
-        stream_t *stream = stream_in(segment_numbered(pieces[i].segment), pieces[i].thread);
         stream->bytes = (uint8_t *)grow(stream->bytes, stream->len + pieces[i].used);
         memcpy(stream->bytes + stream->len, pieces[i].bytes, pieces[i].used);
         stream->len += pieces[i].used;
     }
     free(pieces);
     free(bytes);
-    if (names.text) {
-        read_names(names.text);
+    if (!names.text) {
+        fail_to_read("the file is damaged: it does not say what its numbers mean");
     }
+    read_names(names.text);
     free(names.text);
-    qsort(g_play.segments, g_play.segment_count, sizeof(segment_t), compare_segments);
-    // The game may have ended while it wrote down the objects for a new segment. The one before has everything.
     if (g_play.segment_count > 0) {
-        segment_t *last = &g_play.segments[g_play.segment_count - 1];
-        uint8_t is_whole = last->number == 1;
-        for (size_t i = 0; i < last->stream_count; ++i) {
-            last->streams[i].at = 0;
-            is_whole |= begins_with_snapshot(&last->streams[i]) && skip_snapshot(&last->streams[i]);
+        qsort(g_play.segments, g_play.segment_count, sizeof(segment_t), compare_segments);
+    }
+    // The game may have ended while it wrote down the objects for a new segment. The one before has everything.
+    uint64_t stamp = 0, last_stamp = 0;
+    for (size_t i = 0; i < g_play.segment_count; ++i) {
+        segment_t *segment = &g_play.segments[i];
+        uint8_t is_whole = segment->number == 1;
+        for (size_t s = 0; s < segment->stream_count; ++s) {
+            segment->streams[s].at = 0;
+            is_whole |= begins_with_snapshot(&segment->streams[s]) && skip_snapshot(&segment->streams[s], &last_stamp);
         }
-        g_play.segment_count -= !is_whole;
+        if (!is_whole && i > 0 && i + 1 == g_play.segment_count) {
+            g_play.segment_count--;
+        } else if (!is_whole || segment->number != first + i) {
+            fail_to_read("the file is damaged: a minute of it is missing");
+        }
+        stamp = i == 0 ? last_stamp : stamp;
     }
     for (size_t i = 0; i < g_play.segment_count; ++i) {
         segment_t *segment = &g_play.segments[i];
         for (size_t s = 0; s < segment->stream_count; ++s) {
             find_events(segment, &segment->streams[s]);
         }
+    }
+    // Each thread can die between counting an event and writing it down.
+    const uint64_t streams = g_play.segment_count ? g_play.segments[g_play.segment_count - 1].stream_count : 0;
+    const uint64_t may_miss = g_play.is_closed && !g_play.open_events ? 0 : streams;
+    const uint64_t missing = g_play.stamp - stamp - g_play.all_stamps;
+    if (!g_play.ended && missing > may_miss) {
+        fail_to_read("the file is damaged: events are missing");
     }
 }
 
@@ -807,9 +1032,59 @@ static void show_errors(void) {
     }
 }
 
+// A reason why something on the tape was not compared. Each one is counted, and keeps a replay from being called the same.
+__attribute__((format(printf, 3, 4))) static void add_reason(text_t *t, uint32_t *count, const char *format, ...) {
+    char line[2048];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (g_play.json) {
+        add(t, *count ? ", " : "");
+        add_json(t, line);
+    } else {
+        add(t, "  - %s\n", line);
+    }
+    ++*count;
+}
+
+static const char *plural(uint64_t count) { return count == 1 ? "" : "s"; }
+
+static uint32_t add_reasons(text_t *t) {
+    uint32_t count = 0;
+    if (g_play.ended) {
+        add_reason(t, &count, "The tape ends before the game did: %s.", g_play.ended == GDBLOOD_TAPE_ENDED_NO_ROOM
+            ? "there was no room left on the disk" : g_play.ended == GDBLOOD_TAPE_ENDED_FULL
+            ? "it was full, and Blood code ran at every moment when its oldest minute could have been dropped" : "for an unknown reason");
+    }
+    // The calls that the last event of the tape has left are among these.
+    if (g_play.all_events > g_play.events || g_play.all_calls > g_play.calls) {
+        const uint64_t events = g_play.all_events - g_play.events, calls = g_play.all_calls - g_play.calls;
+        add_reason(t, &count, "%llu event%s and %llu call%s of the tape were not played.", (unsigned long long)events, plural(events),
+            (unsigned long long)calls, plural(calls));
+    }
+    if (g_play.cut_records) {
+        add_reason(t, &count, "%llu step%s at the end of the tape could not be written whole.", (unsigned long long)g_play.cut_records,
+            plural(g_play.cut_records));
+    }
+    if (g_play.unchecked_inputs) {
+        add_reason(t, &count, "%u background job%s got an input of a type that a tape cannot hold, which may differ: %s.",
+            g_play.unchecked_inputs, plural(g_play.unchecked_inputs), text_of(&g_play.unchecked_jobs));
+    }
+    if (g_play.note_count) {
+        add_reason(t, &count, "%u field%s of the objects the tape begins with did not get the value from then%s", g_play.note_count,
+            plural(g_play.note_count), g_play.json ? "." : ":");
+        if (!g_play.json) {
+            add_bytes(t, text_of(&g_play.notes), g_play.notes.len);
+        }
+    }
+    return count;
+}
+
+// `now` and `then` can be of the tape, and have several lines.
 __attribute__((noreturn)) static void finish(int status, const char *what, const char *now, const char *then) {
-    static const char *const results[] = {"same", "unreadable", "", "parted", "past_trap", "crashed"};
-    text_t event = {0}, out = {0}, calls = {0};
+    static const char *const results[] = {"same", "unreadable", "", "parted", "past_trap", "crashed", "incomplete"};
+    text_t event = {0}, out = {0}, calls = {0}, reasons = {0};
     print_trace(NULL);
     show_errors();
     if (g_play.number) {
@@ -817,6 +1092,9 @@ __attribute__((noreturn)) static void finish(int status, const char *what, const
     }
     if (status != SAME || what) {
         add_recent_calls(&calls);
+    }
+    if (add_reasons(&reasons) && status == SAME) {
+        status = INCOMPLETE;
     }
     const uint8_t shared = (status == PARTED || status == PAST_TRAP) && overlaps_another_thread();
     if (g_play.json) {
@@ -828,7 +1106,9 @@ __attribute__((noreturn)) static void finish(int status, const char *what, const
             add_json(&out, what);
             add(&out, ", \"event\": %llu, \"function\": ", (unsigned long long)g_play.number);
             add_json(&out, text_of(&event));
-            add(&out, ", \"object\": %llu, \"calls_before\": [%s]", (unsigned long long)g_play.object, text_of(&calls));
+            add(&out, ", \"object\": %llu, \"calls_before\": [", (unsigned long long)g_play.object);
+            add_bytes(&out, text_of(&calls), calls.len);
+            add(&out, "]");
         }
         if (now) {
             add(&out, ", \"now\": ");
@@ -841,33 +1121,52 @@ __attribute__((noreturn)) static void finish(int status, const char *what, const
         if (shared) {
             add(&out, ", \"other_threads\": true");
         }
-        add(&out, ", \"traps\": [%s], \"not_restored\": [%s]}\n", text_of(&g_play.traps), text_of(&g_play.notes));
+        add(&out, ", \"traps\": [");
+        add_bytes(&out, text_of(&g_play.traps), g_play.traps.len);
+        add(&out, "], \"not_compared\": [");
+        add_bytes(&out, text_of(&reasons), reasons.len);
+        add(&out, "], \"not_restored\": [");
+        add_bytes(&out, text_of(&g_play.notes), g_play.notes.len);
+        add(&out, "]}\n");
     } else {
-        if (status == SAME && !what) {
-            add(&out, "Played %llu events and %llu calls into Godot, all as in the recording.\n%s",
-                (unsigned long long)g_play.events, (unsigned long long)g_play.calls,
-                g_play.is_closed ? "" : "The game did not end by itself: it crashed outside of Blood code, or was killed.\n");
-        } else {
-            add(&out, "%s in event %llu, %s of object #%llu, after %llu calls: %s\n",
+        if (what) {
+            add(&out, "%s in event %llu, %s of object #%llu, after %llu calls: ",
                 status == PARTED ? "The replay parts from the tape" : status == PAST_TRAP ? "Past the trap"
                 : status == CRASHED ? "The replay crashed" : "Stopped",
                 (unsigned long long)g_play.number, text_of(&event), (unsigned long long)g_play.object,
-                (unsigned long long)g_play.calls, what);
+                (unsigned long long)g_play.calls);
+            add_text(&out, what, strlen(what), 0);
+            add(&out, "\n");
             if (now) {
-                add(&out, "  now:      %s\n", now);
+                add(&out, "  now:      ");
+                add_lines(&out, now, strlen(now));
+                add(&out, "\n");
             }
             if (then) {
-                add(&out, "  recorded: %s\n", then);
+                add(&out, "  recorded: ");
+                add_lines(&out, then, strlen(then));
+                add(&out, "\n");
             }
             if (calls.len) {
-                add(&out, "  its last calls before that:\n%s", calls.text);
+                add(&out, "  its last calls before that:\n");
+                add_bytes(&out, calls.text, calls.len);
             }
             if (shared) {
                 add(&out, "  Another thread ran Blood code at the same time. If both used one object, its order is not on the tape.\n");
             }
+        } else if (status == SAME) {
+            add(&out, "Played %llu events and %llu calls into Godot, all as in the recording.\n",
+                (unsigned long long)g_play.events, (unsigned long long)g_play.calls);
+        } else {
+            add(&out, "Played %llu events and %llu calls into Godot.\n", (unsigned long long)g_play.events,
+                (unsigned long long)g_play.calls);
         }
-        if (status == PARTED && g_play.notes.len) {
-            add(&out, "  What the tape did not have for the objects it began with:\n%s", g_play.notes.text);
+        if (!what && !g_play.is_closed && !g_play.ended) {
+            add(&out, "The game did not end by itself: it crashed outside of Blood code, or was killed.\n");
+        }
+        if (reasons.len) {
+            add(&out, "%s\n", status == INCOMPLETE ? "Nothing differed so far, but not everything could be compared:" : "Not compared:");
+            add_bytes(&out, reasons.text, reasons.len);
         }
     }
     fwrite(out.text, 1, out.len, stdout);
@@ -979,7 +1278,7 @@ static uint64_t ask_for_job(int32_t request, uint64_t function, uint64_t box) {
     const uint8_t before = g_play.answers_itself;
     g_play.answers_itself = 1;
     t->depth++;
-    const uint64_t answer = gdblood_background(request, function, 0, box);
+    const uint64_t answer = request == GDBLOOD_JOB_SAVE_INPUT ? gdblood_tape_catch(t, request, function, box) : gdblood_background(request, function, 0, box);
     t->depth--;
     g_play.answers_itself = before;
     return answer;
@@ -1097,6 +1396,7 @@ static void restore_snapshot(stream_t *in) {
         }
     }
     in->at++;
+    take(in, 8);
     // All of them first, because one can hold another.
     for (size_t i = 0; i < g_play.snapshot_count; ++i) {
         const snapshot_t *object = &g_play.snapshots[i];
@@ -1129,11 +1429,14 @@ void gdblood_tape_note(const uint8_t *utf8, size_t len) {
     if (strstr(text_of(&g_play.notes), text)) {
         return;
     }
+    g_play.note_count++;
     if (g_play.json) {
         add_bytes(&g_play.notes, ", ", g_play.notes.len ? 2 : 0);
         add_json(&g_play.notes, text);
     } else {
-        add(&g_play.notes, "    %s\n", text);
+        add(&g_play.notes, "    ");
+        add_text(&g_play.notes, text, strlen(text), 0);
+        add(&g_play.notes, "\n");
     }
 }
 
@@ -1149,6 +1452,36 @@ void gdblood_tape_name_method(
     g_play.methods = grow(g_play.methods, (g_play.method_count + 1) * sizeof(g_play.methods[0]));
     g_play.methods[g_play.method_count].method = key;
     g_play.methods[g_play.method_count++].name = strdup(text);
+}
+
+// Whether the thread that is played had a stack overflow, and its event is the one that this ended.
+static uint8_t overflows_here(void) {
+    return g_play.overflowed && g_play.stream && g_play.stream->thread == g_play.overflowed && g_play.outer &&
+        g_play.outer->end == UINT64_MAX;
+}
+
+// Gives the event that ended in a stack overflow enough stack to get to its last call here too.
+static void set_stack_room(void) {
+    gdblood_tape_thread_t *t = &gdblood_tape_this;
+    pthread_attr_t attributes;
+    void *low = NULL;
+    size_t size = 0;
+    struct rlimit limit;
+    if (pthread_getattr_np(pthread_self(), &attributes) != 0) {
+        return;
+    }
+    pthread_attr_getstack(&attributes, &low, &size);
+    pthread_attr_destroy(&attributes);
+    const uintptr_t top = (uintptr_t)low + size, here = (uintptr_t)__builtin_frame_address(0);
+    size_t wanted = ((top - here + (size_t)MORE_STACK * g_play.stack_room) + 4095) & ~(size_t)4095;
+    wanted = wanted < MOST_STACK ? wanted : MOST_STACK;
+    if (getrlimit(RLIMIT_STACK, &limit) == 0 && wanted <= limit.rlim_max) {
+        limit.rlim_cur = wanted;
+        if (setrlimit(RLIMIT_STACK, &limit) == 0) {
+            t->stack_low = top - wanted;
+            t->event_at = here;
+        }
+    }
 }
 
 static void play_event(void);
@@ -1184,6 +1517,9 @@ static void play_outer_event(outer_event_t *event) {
         g_play.stream = in;
         in->at = event->at;
         in->played++;
+        if (overflows_here()) {
+            set_stack_room();
+        }
         play_event();
         event++;
     } while (in->played < in->event_count && event->recovers);
@@ -1225,8 +1561,23 @@ static void play_edits_before(stream_t *in) {
 }
 
 __attribute__((noreturn)) static void finish_at_end_of_tape(uint8_t in_call) {
-    finish(SAME, in_call ? "the recording ends in the last of these calls. The game died there, or was killed"
-                         : "the recording ends here. The game died in Blood code, or was killed", NULL, NULL);
+    // In the game the stack was full by now.
+    if (overflows_here() && gdblood_tape_this.event_at - (uintptr_t)__builtin_frame_address(0) < g_play.stack_room / MORE_STACK) {
+        finish(PAST_TRAP, "the stack overflow that ended the game did not come", "it goes on, and is not deep in the stack", "the stack overflowed");
+    }
+    finish(SAME, g_play.ended ? "the tape ends here, but the game went on"
+        : overflows_here() ? "the recording ends here, where the stack overflowed: a function calls itself without an end"
+        : g_play.is_closed ? "the recording ends here, as the game closed while another thread ran this"
+        : in_call ? "the recording ends in the last of these calls. The game died there, or was killed"
+        : "the recording ends here. The game died in Blood code, or was killed", NULL, NULL);
+}
+
+static void skip_input(stream_t *in) {
+    input_record_t input;
+    if (in->at < in->len && in->bytes[in->at] == 'I') {
+        in->at++;
+        take_input(in, &input);
+    }
 }
 
 // What the recording has between two calls. An edit that was added or taken away since changes nothing for Godot.
@@ -1274,6 +1625,11 @@ uint8_t gdblood_tape_play_ask(gdblood_tape_thread_t *t) {
     const gdblood_tape_thread_t asked = *t;
     go_past_marks(in);
     *t = asked;  // An event that just ran made calls of its own.
+    if (in->at >= in->len) {
+        finish_at_end_of_tape(0);
+    }
+    // What gdblood_tape_play_input has compared, or if this is another call, what nobody will.
+    skip_input(in);
     if (in->at >= in->len) {
         finish_at_end_of_tape(0);
     }
@@ -1398,6 +1754,221 @@ void gdblood_tape_play_answered(gdblood_tape_thread_t *t) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The input of a background job
+// ---------------------------------------------------------------------------
+
+// A value as Blood wrote it: a number or a short text, or how large it is.
+static void add_value(text_t *t, const uint8_t *value, size_t len) {
+    const uint32_t count = gdblood_tape_part_count(value, len);
+    int64_t number;
+    double fraction;
+    uint32_t length;
+    switch (len > 0 ? value[0] : 0) {
+        case 0: add(t, "nothing"); return;
+        case 1: add(t, value[1] ? "true" : "false"); return;
+        case 2: memcpy(&number, value + 1, 8); add(t, "%lld", (long long)number); return;
+        case 3: memcpy(&fraction, value + 1, 8); add(t, "%.17g", fraction); return;
+        case 4:
+        case 21:
+            add(t, "\"");
+            add_text(t, (const char *)value + 5, len - 5 < 200 ? len - 5 : 200, 0);
+            add(t, len - 5 > 200 ? "...\"" : "\"");
+            return;
+        case 27: add(t, "a value with %u part%s", count, plural(count)); return;
+        case 28: add(t, "a list of %u", count); return;
+        case 23: case 24: case 25: case 26: memcpy(&number, value + 1, 8); add(t, "#%llu", (unsigned long long)number); return;
+        default:
+            if (len >= 5 && value[0] >= 29) {
+                memcpy(&length, value + 1, 4);
+                add(t, "a list of %u", length);
+            } else {
+                add(t, "%zu bytes", len - 1);
+            }
+            return;
+    }
+}
+
+static void add_step(text_t *path, const gdblood_tape_part_t *part, uint32_t index) {
+    if (!part->key_len) {
+        add(path, "[%u]", index);
+    } else if (part->key[0] == 4 || part->key[0] == 21) {
+        add(path, path->len ? "." : "");
+        add_text(path, (const char *)part->key + 5, part->key_len - 5, 0);
+    } else {
+        add(path, "[");
+        add_value(path, part->key, part->key_len);
+        add(path, "]");
+    }
+}
+
+// In a list of numbers, the first that differs.
+static uint8_t find_number(text_t *path, const uint8_t *now, const uint8_t *then, size_t len, text_t *now_text, text_t *then_text) {
+    static const char letters[] = {'b', 'i', 'l', 'f', 'd'};
+    const uint8_t type = now[0] >= 29 && now[0] - 29u < sizeof(letters) && now[0] == then[0] ? now[0] - 29 : 255;
+    if (type == 255 || memcmp(now + 1, then + 1, 4) != 0) {
+        return 0;
+    }
+    const size_t size = size_of_letter(letters[type]);
+    for (size_t at = 5; at + size <= len; at += size) {
+        if (memcmp(now + at, then + at, size) != 0) {
+            add(path, "[%zu]", (at - 5) / size);
+            add_number(now_text, letters[type], now + at);
+            add_number(then_text, letters[type], then + at);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Goes down to the first value that differs, and says which one it is.
+static void find_difference(text_t *path, const uint8_t **now, size_t *now_len, const uint8_t **then, size_t *then_len) {
+    for (;;) {
+        const uint32_t count = gdblood_tape_part_count(*now, *now_len);
+        if (!count || (*now)[0] != (*then)[0] || gdblood_tape_part_count(*then, *then_len) != count) {
+            return;
+        }
+        size_t at_now = 0, at_then = 0;
+        gdblood_tape_part_t a, b;
+        uint32_t i = 0;
+        for (; i < count; ++i) {
+            if (!gdblood_tape_next_part(*now, *now_len, &at_now, &a) || !gdblood_tape_next_part(*then, *then_len, &at_then, &b) ||
+                a.key_len != b.key_len || (a.key_len && memcmp(a.key, b.key, a.key_len) != 0)) {
+                return;
+            }
+            if (a.value_len != b.value_len || memcmp(a.value, b.value, a.value_len) != 0) {
+                break;
+            }
+        }
+        if (i == count) {
+            return;
+        }
+        add_step(path, &a, i);
+        *now = a.value;
+        *now_len = a.value_len;
+        *then = b.value;
+        *then_len = b.value_len;
+    }
+}
+
+// The same for an input of which the tape only has hashes.
+static void find_part_that_differs(text_t *path, const uint8_t *now, size_t len, const input_record_t *then) {
+    uint64_t hashes[GDBLOOD_TAPE_MOST_HASHES];
+    const uint32_t count = gdblood_tape_part_hashes(now, len, hashes);
+    const uint32_t group = gdblood_tape_group(gdblood_tape_part_count(now, len));
+    if (count * sizeof(hashes[0]) != then->hashes_len) {
+        return;
+    }
+    size_t at = 0;
+    gdblood_tape_part_t part;
+    for (uint32_t i = 0; i < count; ++i) {
+        for (uint32_t k = 0; k < group && gdblood_tape_next_part(now, len, &at, &part); ++k) {
+            if (k == 0 && hashes[i] != word_at(then->hashes + 8 * i)) {
+                add_step(path, &part, i * group);
+                if (group > 1) {
+                    add(path, " or one of the next %u", group - 1);
+                }
+                return;
+            }
+        }
+    }
+}
+
+// The job does not run, and its result is that of the recording. So this is the only moment to notice that it would
+// get something else now.
+void gdblood_tape_play_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t *input, const uint8_t *name, size_t len) {
+    stream_t *in = g_play.stream;
+    if (g_play.answers_itself) {
+        return;
+    }
+    go_past_marks(in);
+    stream_t ahead = *in;
+    input_record_t then;
+    uint16_t call = 0;
+    uint64_t recorded_function = 0;
+    if (ahead.at >= ahead.len || ahead.bytes[ahead.at++] != 'I' || !take_input(&ahead, &then)) {
+        return;  // It starts none in the recording, as gdblood_tape_play_ask will find.
+    }
+    ahead.at++;
+    if (!take_into(&ahead, &call, 2) || call != GDBLOOD_TAPE_JOB_START || !take_into(&ahead, &recorded_function, 8) ||
+        recorded_function != function) {
+        return;  // Nor this one.
+    }
+    text_t job = {0}, what = {0}, path = {0}, now = {0}, recorded = {0};
+    add_text(&job, (const char *)name, len, 0);
+    if (then.kind == 0) {
+        g_play.unchecked_inputs++;
+        add(&what, "`%s`", job.text);
+        if (!strstr(text_of(&g_play.unchecked_jobs), what.text)) {
+            add(&g_play.unchecked_jobs, "%s%s", g_play.unchecked_jobs.len ? ", " : "", what.text);
+        }
+        free(job.text);
+        free(what.text);
+        return;
+    }
+    *input = ask_for_job(GDBLOOD_JOB_SAVE_INPUT, function, *input);
+    if (!t->caught) {
+        add(&what, "the job `%s` gets an input of a type that a tape cannot hold, and did not in the recording", job.text);
+        finish(PARTED, what.text, NULL, NULL);
+    }
+    const uint8_t *a = t->caught, *b = then.bytes;
+    size_t a_len = t->caught_len, b_len = then.len;
+    const uint8_t is_same = a_len == b_len &&
+        (then.kind == 1 ? memcmp(a, b, a_len) == 0 : gdblood_tape_hash(a, a_len) == then.hash);
+    if (!is_same) {
+        if (then.kind == 1) {
+            find_difference(&path, &a, &a_len, &b, &b_len);
+            if (a_len != b_len || !find_number(&path, a, b, a_len, &now, &recorded)) {
+                add_value(&recorded, b, b_len);
+                add_value(&now, a, a_len);
+            }
+        } else {
+            find_part_that_differs(&path, a, a_len, &then);
+            add(&recorded, "%u bytes, of which the tape only has hashes", then.len);
+            add(&now, "%zu bytes", a_len);
+        }
+        add(&what, "the job `%s` gets another input", job.text);
+        if (path.len) {
+            add(&what, ", which differs in `");
+            add_bytes(&what, path.text, path.len);
+            add(&what, "`");
+        }
+        finish(PARTED, what.text, now.text, recorded.text);
+    }
+    free(job.text);
+    free(t->caught);
+    t->caught = NULL;
+}
+
+// A trap without the place where it was, which moves as the author edits the file: its kind, and what it says.
+static void add_essence(text_t *t, const char *text, size_t len) {
+    char *all = strndup(text, len);
+    const char *from = all;
+    for (char *file; (file = strstr(from, ".blood:"));) {
+        // " in FUNCTION at FILE.blood:LINE" with or without the function and a column.
+        char *end = file + strlen(".blood:"), *begin = file;
+        while (begin > from && begin[-1] != ' ' && begin[-1] != '\n') {
+            begin--;
+        }
+        for (; (*end >= '0' && *end <= '9') || (*end == ':' && end[1] >= '0' && end[1] <= '9'); ++end) {
+        }
+        const uint8_t has_place = begin - from >= 4 && memcmp(begin - 4, " at ", 4) == 0;
+        if (has_place) {
+            begin -= 4;
+            for (char *in = begin; in - from >= 4 && *in != '\n'; --in) {
+                if (memcmp(in - 4, " in ", 4) == 0) {
+                    begin = in - 4;
+                    break;
+                }
+            }
+        }
+        add_bytes(t, from, (size_t)(begin - from));
+        from = end;
+    }
+    add_bytes(t, from, strlen(from));
+    free(all);
+}
+
 static void note_trap(const result_record_t *ended) {
     char *text = trap_text();
     text_t name = {0};
@@ -1405,6 +1976,14 @@ static void note_trap(const result_record_t *ended) {
     if (!ended) {
         finish(PARTED, "it traps, and did not in the recording", text, NULL);
     }
+    text_t essence = {0}, recorded = {0};
+    add_essence(&essence, text, strlen(text));
+    add_essence(&recorded, ended->trap, ended->trap_len);
+    if (strcmp(essence.text, recorded.text) != 0) {
+        finish(PARTED, "it traps for another reason than in the recording", text, strndup(ended->trap, ended->trap_len));
+    }
+    free(essence.text);
+    free(recorded.text);
     g_play.trap_count++;
     if (g_play.json) {
         if (g_play.trap_count <= MOST_TRAPS_SHOWN) {
@@ -1425,11 +2004,14 @@ static void note_trap(const result_record_t *ended) {
     } else if (g_play.trap_count <= MOST_TRAPS_SHOWN) {
         text_t calls = {0};
         add_recent_calls(&calls);
+        text_t shown = {0};
+        add_lines(&shown, text, strlen(text));
         print_trace("Trap in event %llu, %s of object #%llu, as in the recording:\n  %s", (unsigned long long)g_play.number,
-            name.text, (unsigned long long)g_play.object, text);
+            name.text, (unsigned long long)g_play.object, text_of(&shown));
         if (calls.len) {
             printf("  its last calls before that:\n%s", calls.text);
         }
+        free(shown.text);
         free(calls.text);
     } else if (g_play.trap_count == MOST_TRAPS_SHOWN + 1) {
         print_trace("More traps follow, which are not shown.");
@@ -1490,12 +2072,17 @@ static void play_event(void) {
             }
             free(part.text);
         } else if (job.name) {
-            add(&ended, ", told that the job `%.*s` ended%s%.*s", (int)job.name_len, job.name, job.problem_len ? ": " : "",
-                (int)job.problem_len, job.problem);
+            add(&ended, ", told that the job `");
+            add_text(&ended, job.name, job.name_len, 0);
+            add(&ended, "` ended%s", job.problem_len ? ": " : "");
+            add_lines(&ended, job.problem, job.problem_len);
         }
         if (g_play.json) {
-            print_trace("{\"event\": %llu, \"function\": \"%s\", \"object\": %llu, \"depth\": %u, \"thread\": %u%s}",
-                (unsigned long long)g_play.number, name.text, (unsigned long long)started.object, t->depth, in->thread, text_of(&ended));
+            text_t function = {0};
+            add_json(&function, name.text);
+            print_trace("{\"event\": %llu, \"function\": %s, \"object\": %llu, \"depth\": %u, \"thread\": %u%s}",
+                (unsigned long long)g_play.number, function.text, (unsigned long long)started.object, t->depth, in->thread, text_of(&ended));
+            free(function.text);
         } else {
             print_trace("%*sevent %llu: %s of object #%llu%s%s", (int)(4 * t->depth), "", (unsigned long long)g_play.number, name.text,
                 (unsigned long long)started.object, in->thread == g_play.segments[0].streams[0].thread ? "" : " on another thread",
@@ -1543,6 +2130,10 @@ static void play_event(void) {
         }
         finish_at_end_of_tape(0);
     }
+    skip_input(in);
+    if (in->at >= in->len) {
+        finish_at_end_of_tape(0);
+    }
     const uint8_t next = in->bytes[in->at];
     if ((next & ~GDBLOOD_TAPE_OUTER) != 'R') {
         if (trapped) {
@@ -1586,10 +2177,29 @@ static void play_event(void) {
     t->call = outer_call;
 }
 
-static void crash(int signal_number) {
-    // Not safe in general. This program has nothing left to lose but the message.
+static void give_up_on_crash(int signal_number) {
+    (void)signal_number;
+    _Exit(CRASHED);
+}
+
+static void crash(int signal_number, siginfo_t *info, void *context) {
+    (void)context;
+    // What follows is not safe in general. This program has nothing left to lose but the message, and if the
+    // crash was in the middle of `malloc` it waits for itself.
     signal(signal_number, SIG_DFL);
-    finish(CRASHED, strsignal(signal_number), NULL, NULL);
+    signal(SIGALRM, give_up_on_crash);
+    alarm(10);
+    sigset_t alarms;
+    sigemptyset(&alarms);
+    sigaddset(&alarms, SIGALRM);
+    pthread_sigmask(SIG_UNBLOCK, &alarms, NULL);
+    if ((signal_number != SIGSEGV && signal_number != SIGBUS) || !gdblood_tape_is_overflow(&gdblood_tape_this, (uintptr_t)info->si_addr)) {
+        finish(CRASHED, strsignal(signal_number), NULL, NULL);
+    }
+    if (overflows_here()) {
+        finish(SAME, "the stack overflows, as in the recording: a function calls itself without an end", NULL, NULL);
+    }
+    finish(CRASHED, "the stack overflows, and did not in the recording: a function calls itself without an end", NULL, NULL);
 }
 
 static uint64_t option(const char *name) {
@@ -1603,16 +2213,22 @@ int gdblood_tape_play(const char *path) {
     g_play.until = option("GDBLOOD_REPLAY_UNTIL");
     g_play.from = option("GDBLOOD_REPLAY_FROM");
     g_play.function = getenv("GDBLOOD_REPLAY_FUNCTION") ? getenv("GDBLOOD_REPLAY_FUNCTION") : "";
+    gdblood_tape_this.plays = 1;
+    gdblood_tape_prepare_stack(&gdblood_tape_this);
     static const int signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
     for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); ++i) {
         struct sigaction now;
         if (sigaction(signals[i], NULL, &now) == 0 && now.sa_handler == SIG_DFL) {
-            signal(signals[i], crash);
+            memset(&now, 0, sizeof(now));
+            now.sa_sigaction = crash;
+            now.sa_flags = SA_SIGINFO | SA_ONSTACK;
+            sigemptyset(&now.sa_mask);
+            sigaction(signals[i], &now, NULL);
         }
     }
     read_tape(path);
     if (g_play.segment_count == 0 || !gdblood_dispatch) {
-        fail_to_read("it has no events");
+        fail_to_read(g_play.ended == GDBLOOD_TAPE_ENDED_NO_ROOM ? "there was no room on the disk for its events" : "it has no events");
     }
     find_names_of_this_build();
     if (g_play.from > 1) {
@@ -1625,14 +2241,14 @@ int gdblood_tape_play(const char *path) {
     }
     if (!g_play.json) {
         printf("%s, recorded %s with Godot %s. %s\n", g_play.game, g_play.began, g_play.godot,
-            g_play.segments[0].number == 1 ? "The tape has the whole session." : "The tape has the last minutes of the session.");
+            g_play.segments[0].number == 1 && g_play.ended ? "The tape has the beginning of the session."
+            : g_play.segments[0].number == 1 ? "The tape has the whole session." : "The tape has the last minutes of the session.");
         fflush(stdout);
     }
     if (total == 0) {
         finish(SAME, NULL, NULL, NULL);
     }
 
-    gdblood_tape_this.plays = 1;
     for (size_t i = 0; i < g_play.segment_count; ++i) {
         segment_t *segment = g_play.segment = &g_play.segments[i];
         for (size_t s = 0; i == 0 && s < segment->stream_count; ++s) {

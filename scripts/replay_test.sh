@@ -122,6 +122,36 @@ pub fn Runner.stumbled(me: gdblood.Instance<Runner>, result: gdblood.JobResult<i
     if result is .Failed { me.node().set_z_index(1) }
 }
 
+pub struct Order { pub name: str, pub sizes: Vec<i64> }
+pub struct Branch { pub children: Vec<Branch> = [] }
+
+/// @background
+pub fn pack(order: Order) -> i64 { order.sizes.len().to_i64() }
+
+/// @background
+pub fn count_branches(branch: Branch) -> i64 { branch.children.len().to_i64() }
+
+/// @method
+pub fn Runner.start_packing(me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
+    let _ = me.start_job(PACK, Order { name: "small", sizes: [1, 2, 3] }, Runner.STUMBLED)
+    // Too long for the tape, which has hashes of its parts.
+    let sizes: Vec<i64> = Vec.filled(20000, 7)
+    let _ = me.start_job(PACK, Order { name: "large", sizes: move sizes }, Runner.STUMBLED)
+}
+
+/// @method
+pub fn Runner.start_counting(me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
+    let _ = me.start_job(COUNT_BRANCHES, Branch {}, Runner.STUMBLED)
+}
+
+/// @method
+pub fn Runner.fall(me: gdblood.Instance<Runner>, depth: i64) -> i64 needs { gdblood.Godot } {
+    me.node().set_z_index(1)
+    fall_on(depth)
+}
+
+priv fn fall_on(depth: i64) -> i64 { if depth == 0 { 0 } else { fall_on(depth - 1) + fall_on(depth / 1000) } }
+
 /// @method
 pub fn Runner.lap_progress(me: gdblood.Instance<Runner>) -> f64 needs { gdblood.Godot } { me.lap().progress() }
 
@@ -138,6 +168,8 @@ extends Node
 
 var frame := 0
 var threads: Array[Thread] = []
+# A thread may not look for a node.
+@onready var first := $First
 
 func _ready() -> void:
 	$First.meet($Second)
@@ -145,7 +177,8 @@ func _ready() -> void:
 		for i in 3:
 			var thread := Thread.new()
 			thread.start(func() -> void:
-				for j in 3000: $Second.add_slowly(i))
+				# Nobody uses `add_total` on this one, whose order is not on the tape.
+				for j in 3000: first.add_slowly(i))
 			threads.append(thread)
 
 func _process(_delta: float) -> void:
@@ -156,6 +189,12 @@ func _process(_delta: float) -> void:
 		if frame > 5 and has_node("Second"): $Second.lap_progress()
 		# Its handler hears of the end after this frame.
 		while frame == 45 and has_node("Second") and $Second.lap_progress() < 1.0: OS.delay_msec(10)
+	if frame == 10 and OS.has_environment("WITH_ORDERS"): $First.start_packing()
+	if frame == 10 and OS.has_environment("WITH_BRANCHES"): $First.start_counting()
+	if frame == 30 and OS.has_environment("FALLS"): $First.fall(100000000)
+	if frame == 30 and OS.has_environment("THREAD_FALLS"):
+		threads.append(Thread.new())
+		threads[0].start(func() -> void: first.fall(100000000))
 	if frame == 35:
 		for thread in threads: thread.wait_to_finish()
 	if frame == 70 and OS.has_environment("WITH_BUG"): $First.coin_at(1000)
@@ -186,6 +225,31 @@ echo "A trap names the author's line"
 record WITH_BUG=1
 replay 0 "$trap_line"
 
+printf '%s\n' "$runner" | sed 's/^    me.read() { s => s.coins\[index/    assert index < 5\n&/' > coin_run/runner.blood
+replay 3 "it traps for another reason than in the recording"
+printf '%s\n' "$runner" > coin_run/runner.blood
+
+echo "A damaged tape, or what is none, is refused"
+cp "$tape" "$work/whole"
+python3 - "$tape" <<'PYTHON'
+import sys
+with open(sys.argv[1], "r+b") as tape:
+    data = tape.read()
+    tape.seek(data.index(b"out of bounds"))
+    tape.write(b"X")
+PYTHON
+replay 1 "the file is damaged, in block"
+head -c 300000 "$work/whole" > "$tape"
+replay 1 "the file is damaged"
+rm "$tape"
+mkfifo "$tape"
+replay 1 "not a file"
+rm "$tape"
+mkdir "$tape"
+replay 1 "not a file"
+rmdir "$tape"
+mv "$work/whole" "$tape"
+
 echo "The source may have new classes, functions, fields and edits"
 sed -i 's/^    pub total: i64 = 0/    pub best: i64 = 7\n&/' coin_run/runner.blood
 sed -i 's/^    let friend = me.friend()/    me.edit() { mut s => s.best += 1 }\n&/' coin_run/runner.blood
@@ -198,7 +262,8 @@ sed -i 's/^    let friend = me.friend()/    dbg(worth)\n&/' coin_run/runner.bloo
 said="coin_run/runner.blood:$(grep -n 'dbg(worth)' coin_run/runner.blood | cut -d: -f1): "
 replay 0 "$said"
 shown="$(grep -c "$said" "$work/log")"
-replay 0 "before it, as asked" --until 20
+replay 6 "before it, as asked" --until 20
+grep -q "calls of the tape were not played" "$work/log" || fail "it does not say what \`--until\` left out"
 replay 0 "Runner._process of object" --events --function Runner._process --from 200
 [[ "$(grep -c "$said" "$work/log")" -lt "$shown" ]] || fail "--from did not shorten what \`dbg\` says"
 replay 0 '"trap":' --json --from 200
@@ -224,10 +289,15 @@ grep -q "last minutes of the session" "$work/log" || fail "the tape was not cut"
 echo "What a cut tape cannot restore is named where the replay parts from it"
 printf '%s\n' "$runner" | sed 's/^    pub total: i64 = 0/&\n    pub tree: Branch = Branch {}/' |
   sed 's/^    let friend = me.friend()/    me.edit() { mut s => s.tree.children.push(Branch {}) }\n    me.node().set_z_index(me.read() { s => s.tree.children.len().to_i64() })\n&/' > coin_run/runner.blood
-printf '\npub struct Branch { pub children: Vec<Branch> = [] }\n' >> coin_run/runner.blood
 gdblood/gdblood build
 record GDBLOOD_RECORD_SEGMENT_EVENTS=30
 replay 3 "Branch.children\` starts from its default"
+printf '%s\n' "$runner" | sed 's/^    pub total: i64 = 0/&\n    pub tree: Branch = Branch {}/' |
+  sed 's/^    let friend = me.friend()/    me.edit() { mut s => s.tree.children.push(Branch {}) }\n&/' > coin_run/runner.blood
+gdblood/gdblood build
+record GDBLOOD_RECORD_SEGMENT_EVENTS=30
+replay 6 "Branch.children\` starts from its default"
+if grep -q "as in the recording" "$work/log"; then fail "it calls a replay from another state the same"; fi
 printf '%s\n' "$runner" > coin_run/runner.blood
 gdblood/gdblood build
 
@@ -240,9 +310,26 @@ for events in 0 30; do
   grep -q "OS.kill(" "$work/log" || fail "the call that the game died in is missing"
 done
 
+echo "A tape that is full says so, in the game and in the replay"
+record GDBLOOD_RECORD_PIECES=3 WITH_THREADS=1
+grep -q "WARNING: The tape .* ends here: it is full" "$work/log" || fail "the game did not say that its tape ended"
+replay 6 "The tape ends before the game did: it was full"
+
+echo "A stack overflow ends the game and the replay in the same event"
+for falls in FALLS THREAD_FALLS; do
+  record "$falls=1" 2>/dev/null
+  grep -q "gdblood: the stack overflowed" "$work/log" || fail "the game did not say what ended it"
+  replay 0 "Runner.fall of object"
+  grep -q "the stack overflows, as in the recording" "$work/log" || fail "the replay ended in another way"
+done
+printf '%s\n' "$runner" | sed 's/fall_on(depth \/ 1000)/0/; s/fall_on(depth - 1)/0/' > coin_run/runner.blood
+replay 4 "the stack overflow that ended the game did not come"
+printf '%s\n' "$runner" > coin_run/runner.blood
+
 echo "Edits from several threads keep their order"
 record WITH_THREADS=1
 replay 0 "all as in the recording"
+replay 0 "on another thread" --events --function Runner.add_slowly
 
 echo "What background jobs made is on the tape, and they do not run again"
 for events in 0 30; do
@@ -260,6 +347,17 @@ replay 3 "it makes something else than in the recording"
 printf '%s\n' "$runner" > coin_run/runner.blood
 gdblood/gdblood build
 
+echo "What a job gets is compared too"
+record WITH_ORDERS=1
+replay 0 "all as in the recording"
+printf '%s\n' "$runner" | sed 's/sizes: \[1, 2, 3\]/sizes: [1, 5, 3]/' > coin_run/runner.blood
+replay 3 "the job \`coin_run.pack\` gets another input, which differs in \`sizes[1]\`"
+printf '%s\n' "$runner" | sed 's/Vec.filled(20000, 7)/Vec.filled(20000, 8)/' > coin_run/runner.blood
+replay 3 "the job \`coin_run.pack\` gets another input, which differs in \`sizes\`"
+printf '%s\n' "$runner" > coin_run/runner.blood
+record WITH_BRANCHES=1
+replay 6 "1 background job got an input of a type that a tape cannot hold, which may differ: \`coin_run.count_branches\`"
+
 echo "No tape when the author wants none"
 GDBLOOD_RECORD=0 timeout 120 "$godot" --headless --path godot --quit-after 10 >"$work/log" 2>&1 </dev/null
 if grep -q "keeps a tape" "$work/log"; then fail "it recorded all the same"; fi
@@ -267,7 +365,7 @@ timeout 120 "$godot" --headless --editor --path godot --quit-after 10 >"$work/lo
 if grep -q "keeps a tape" "$work/log"; then fail "the editor kept a tape"; fi
 
 echo "A clock that the tape does not have is reported when the game is built"
-sed -i 's/^    let friend = me.friend()/    let _now = std.perf.now_ns()\n&/' coin_run/runner.blood
+sed -i 's/^    let friend = me.friend()/    let clock: fn() -> u64 = { => std.perf.now_ns() }\n    let _now = clock()\n&/' coin_run/runner.blood
 gdblood/gdblood build >"$work/log" 2>&1 || fail "a warning stopped the build"
 grep -qE 'coin_run/runner.blood:[0-9]+: warning: .*now_ns' "$work/log" || fail "the clock was not reported"
 echo "replay: passed"

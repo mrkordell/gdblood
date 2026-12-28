@@ -31,8 +31,7 @@ pub fn rebuild_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     fill_state<T>(me, SavedFields { type_name: Class.class_name<T>(), entries: move entries }, true)
 }
 
-/// The result of a background job, on a tape. The `gdblood` command writes a struct around the result of each job
-/// for this, because a derive needs a type of its own.
+/// What a background job gets or makes, on a tape. The `gdblood` command writes a struct around each of them for this, because a derive needs a type of its own.
 @deriver(
     gdblood.derive_taped_result,
     uses: [
@@ -82,7 +81,7 @@ pub trait TapedResult {
     fn load(value: Variant, mut notes: SavedFields, mut objects: SavedObjects) -> Self fails { NotKept }
 }
 
-/// Hands what a job made to the recorder.
+/// Hands what a job gets or made to the recorder.
 @cold
 priv fn tape_result<T: TapedResult>(result: T) needs { gdblood_sys.Jobs } {
     let out = std.bytes.Bytes.new()

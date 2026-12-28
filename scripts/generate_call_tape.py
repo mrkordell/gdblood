@@ -138,7 +138,7 @@ class Wrapper:
                 # The place of the method in the bindings, which its name says better.
                 pass
             elif self.short == "job_start" and name == "input":
-                # A box, which is another one in every run.
+                # A box, which is another one in every run. `gdblood_tape_job_input` looks into it.
                 pass
             elif kind in SCALARS:
                 self.inputs += {"object_id": "o", "argument_id": "o", "hash": "H"}.get(name, SCALARS[kind])
@@ -195,6 +195,8 @@ class Wrapper:
         else:
             real = f"return {self.real_call()};" if returns else f"{{ {self.real_call()}; return; }}"
             lines.append(f"    if (!t) {real}")
+            if self.short == "job_start":
+                lines.append("    gdblood_tape_job_input(t, function, &input, name, name_len);")
             lines.append(f"    gdblood_tape_call(t, GDBLOOD_TAPE_{self.short.upper()});")
             lines += [f"    {line}" for line in self.put]
             if returns:

@@ -2042,6 +2042,7 @@ uint64_t real_gdblood_sys_job_start(uint64_t function, uint64_t input, uint64_t 
 uint64_t gdblood_sys_job_start(uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len) {
     gdblood_tape_thread_t *t = gdblood_tape_on();
     if (!t) return real_gdblood_sys_job_start(function, input, object_id, name, name_len);
+    gdblood_tape_job_input(t, function, &input, name, name_len);
     gdblood_tape_call(t, GDBLOOD_TAPE_JOB_START);
     gdblood_tape_value(t, &function, sizeof(function));
     gdblood_tape_value(t, &object_id, sizeof(object_id));

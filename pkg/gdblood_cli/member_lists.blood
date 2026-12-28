@@ -143,9 +143,11 @@ priv struct JobLine {
     constant: ListLine
     /// The struct that a tape needs for its result.
     taped: ListLine
-    /// The line of the entry file that runs it, and the one for a tape.
+    taped_input: ListLine
+    /// The line of the entry file that runs it, and those for a tape.
     call: ListLine
     tape_call: ListLine
+    tape_input_call: ListLine
 }
 
 /// A game's own package, and then every package it uses.
@@ -205,20 +207,29 @@ priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
     }
 }
 
-/// Reports `std.perf.now_ns()`. Blood keeps the other clocks out of a method, but lets this one into any
-/// function. Its answer is not on a tape, so a game that acts on it may part from its replay (docs/REPLAY.md).
+// What `std.perf` lets any function have that is another in every run.
+priv const HIDDEN_CLOCKS: [str; 7] = ["now_ns", "Span", "Bencher", "thread_id", "heap_allocs", "heap_bytes", "buffer_copies"]
+
+/// Reports `std.perf.now_ns()`, also where a function only gets another name for it. Blood keeps the other clocks out
+/// of a method, but lets this one into any function. Its answer is not on a tape, so a game that acts on it may part
+/// from its replay (docs/REPLAY.md).
 priv fn Source.warn_hidden_clock(source: Source, mut plan: GeneratedPlan) {
     for index in 0..source.files.len() {
         let file = source.files[index]
-        if file.is_test() || file.package.starts_with("gdblood") { continue }
+        if file.is_test() || is_own_package(file.package) { continue }
         for i in 2..file.tokens.len() {
-            if !file.token_is(i, "now_ns") || !file.token_is(i - 1, ".") || !file.token_is(i - 2, "perf") { continue }
+            if !file.token_is(i - 1, ".") || !file.token_is(i - 2, "perf") { continue }
+            let clock = ""
+            for name in HIDDEN_CLOCKS { if file.token_is(i, name) { clock = name.clone() } }
+            if clock == "" { continue }
             // What a job makes is on the tape.
             if source.is_in_job(index, file.tokens[i].line) { continue }
-            plan.report(file, file.tokens[i].line, "a replay cannot know what `std.perf.now_ns()` answered. Use `gdblood.Time.get_ticks_usec()` for anything the game acts on.", true)
+            plan.report(file, file.tokens[i].line, "a replay cannot know what `std.perf.$clock()` answered. Use `gdblood.Time.get_ticks_usec()` for anything the game acts on.", true)
         }
     }
 }
+
+priv fn is_own_package(name: str) -> bool { name == "gdblood" || name == "gdblood_sys" || name == "gdblood_codegen" }
 
 /// Whether the last function that begins at or above `line` is marked `@background`.
 priv fn Source.is_in_job(source: Source, file: u64, line: u64) -> bool {
@@ -456,6 +467,17 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
         taped: ListLine {
             sort_key: constant.clone()
             text: "@derive(gdblood.TapedResult) pub struct $taped { pub result: ${function.result} }"
+            function: .Some(index)
+        }
+        // No name of a job turns into one with an underscore.
+        taped_input: ListLine {
+            sort_key: constant.clone()
+            text: "@derive(gdblood.TapedResult) pub struct ${taped}_Input { pub result: $input }"
+            function: .Some(index)
+        }
+        tape_input_call: ListLine {
+            sort_key: path.clone()
+            text: "call.tape_input(${full_name(function.namespace_name, constant)}, { move input => ${full_name(function.namespace_name, taped)}_Input { result: move input } }, { move taped => taped.result })"
             function: .Some(index)
         }
         tape_call: ListLine {
@@ -1050,6 +1072,7 @@ priv fn Source.write_jobs(source: Source, jobs: Vec<JobLine>, mut plan: Generate
         plan.files[place].push_line("")
         source.write_line(job.constant, "", mut plan.files[place])
         source.write_line(job.taped, "", mut plan.files[place])
+        source.write_line(job.taped_input, "", mut plan.files[place])
     }
 }
 
@@ -1133,6 +1156,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     for line in BACKGROUND_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS).split("\n") { list.push_line(line) }
     for job in jobs { if game.packages.contains(job.package) { source.write_line(job.call, "        ", mut list) } }
     for job in jobs { if game.packages.contains(job.package) { source.write_line(job.tape_call, "        ", mut list) } }
+    for job in jobs { if game.packages.contains(job.package) { source.write_line(job.tape_input_call, "        ", mut list) } }
     for line in ["        call.answer()", "    }", "}"] { list.push_line(line) }
     plan.files.push(list)
 }

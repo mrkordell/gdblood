@@ -133,7 +133,7 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
 }
 
 /// What the C layer wants from the exported function: to run a job, or something with a value whose type only the job knows.
-priv enum JobRequest { Run, DropInput, DropResult, SaveResult, LoadResult }
+priv enum JobRequest { Run, DropInput, DropResult, SaveResult, LoadResult, SaveInput }
 
 /// One call of the exported `gdblood_background`, offered to every job of the game in turn.
 pub struct JobCall {
@@ -144,7 +144,7 @@ pub struct JobCall {
 }
 
 pub fn JobCall.from_callback(request: i32, id: u64, box: u64) -> JobCall {
-    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, 3 => .SaveResult, _ => .LoadResult }, id, box }
+    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, 3 => .SaveResult, 4 => .LoadResult, _ => .SaveInput }, id, box }
 }
 
 /// The box with the result of a job that ran.
@@ -167,7 +167,7 @@ pub fn JobCall.job<A: std.Storable + std.Portable, R: std.Storable + std.Portabl
         }
         .DropInput => { let _ = std.hot.try_box_drop<A>(call.box) }
         .DropResult => { let _ = std.hot.try_box_drop<R>(call.box) }
-        .SaveResult | .LoadResult => {}
+        .SaveResult | .LoadResult | .SaveInput => {}
     }
 }
 
@@ -181,14 +181,7 @@ pub fn JobCall.tape<A: std.Storable + std.Portable, R: std.Storable + std.Portab
 ) needs { gdblood_sys.Jobs } {
     if job.id != call.id { return }
     match call.request {
-        .SaveResult => {
-            call.answer = call.box
-            if !TapedResult.can_tape<T>() { return }
-            let .Some(result) = std.hot.try_box_into_inner<R>(call.box) else { return }
-            let taped = wrap(move result)
-            tape_result<T>(taped)
-            call.answer = boxed_again<R>(unwrap(move taped))
-        }
+        .SaveResult => call.answer = tape_boxed<R, T>(call.box, wrap, unwrap)
         .LoadResult => {
             if untape_result<T>() is .Some(taped) {
                 call.answer = boxed_again<R>(unwrap(move taped))
@@ -196,6 +189,31 @@ pub fn JobCall.tape<A: std.Storable + std.Portable, R: std.Storable + std.Portab
         }
         _ => {}
     }
+}
+
+/// Writes what `job` gets to a tape, so that a replay can tell whether it still gets the same.
+@cold
+pub fn JobCall.tape_input<A: std.Storable + std.Portable, R: std.Storable + std.Portable, T: TapedResult>(
+    mut call: JobCall,
+    job: Background<A, R>,
+    wrap: (move A) -> T,
+    unwrap: (move T) -> A,
+) needs { gdblood_sys.Jobs } {
+    if job.id == call.id && call.request is .SaveInput { call.answer = tape_boxed<A, T>(call.box, wrap, unwrap) }
+}
+
+/// Answers the box that has the value now.
+@cold
+priv fn tape_boxed<V: std.Storable + std.Portable, T: TapedResult>(
+    box: u64,
+    wrap: (move V) -> T,
+    unwrap: (move T) -> V,
+) -> u64 needs { gdblood_sys.Jobs } {
+    if !TapedResult.can_tape<T>() { return box }
+    let .Some(value) = std.hot.try_box_into_inner<V>(box) else { return box }
+    let taped = wrap(move value)
+    tape_result<T>(taped)
+    boxed_again<V>(unwrap(move taped))
 }
 
 /// 0 if there is no room.

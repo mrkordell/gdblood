@@ -426,6 +426,7 @@ enum {
     GDBLOOD_JOB_DROP_RESULT = 2,
     // For a tape (call_tape.h):
     GDBLOOD_JOB_SAVE_RESULT = 3,  // Hand the result to gdblood_sys_snapshot_state; answers a box that has it again.
+    GDBLOOD_JOB_SAVE_INPUT = 5,   // As for the result, with the input.
     GDBLOOD_JOB_LOAD_RESULT = 4,  // Put what gdblood_sys_snapshot_copy has in a box; answers 0 if it does not fit.
 };
 
