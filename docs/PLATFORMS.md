@@ -134,8 +134,9 @@ What crosses to the new build, by field name:
 - A new field starts from its default. A field that was removed or renamed, or has another type now, is
   dropped with a warning in the log.
 - A type may contain itself, as in `children: Vec<Branch>` in a `Branch`. Godot takes no value that is nested over
-  100 deep, which is 50 levels of such a tree. An error names the field that loses what is deeper. In a generic type,
-  as in `inner: Vec<Nest<T>>` in a `Nest<T>`, such a field starts from its default, with a warning.
+  100 deep, which is 50 levels of such a tree, and 33 if the children are in a `Map` or an `Option<Vec<..>>`. An error names the
+  field that loses what is deeper. In a generic type, as in `inner: Vec<Nest<T>>` in a `Nest<T>`, such a field starts
+  from its default, with a warning. A type that contains itself cannot hold objects, and the build says so.
 
 Nothing is added to scene files.
 

@@ -426,6 +426,34 @@ priv fn load_field(
     std.meta.let_expr(mut b, name, variant_type_of(s, mut b)?, taken, loaded)
 }
 
+/// `load_field` for a field that has no default to fall back on.
+priv fn load_required_field(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    saved: std.meta.Expr,
+    f: std.meta.Field,
+    within: StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let loaded = load_field(s, mut b, saved, f, within)?
+    let .Named { def, args } = type_node(b, f.ty) else { return loaded }
+    let empty = match std.meta.def_info(s, def).path {
+        "std.Vec" => list_of(mut b, [])
+        "std.Option" => std.meta.enum_unit(mut b, def, "None")
+        "std.Map" => call_fn(s, mut b, "empty_map", args, [])?
+        "std.Set" => call_fn(s, mut b, "empty_set", args, [])?
+        _ => { return loaded }
+    }
+    let name = "field${within.depth}"
+    let value = std.meta.local(mut b, name)
+    let objects = std.meta.read_arg(std.meta.param(mut b, 2))
+    let field_name = text(mut b, f.name)
+    let start = try_fn(s, mut b, "start_empty", [], [std.meta.inout_arg(saved), field_name, objects])?
+    let typed = std.meta.let_expr(mut b, name, f.ty, empty, value)
+    let rest = std.meta.block_tail(mut b, [start], typed)
+    let failure = std.meta.push_pat(mut b, .Struct { ty: use_fn(s, "NotKept")?, fields: [] })
+    std.meta.push_expr(mut b, .Try { body: loaded, arms: [std.meta.arm(mut b, failure, rest)], pass_on: false })
+}
+
 priv fn variant_type_of(s: std.meta.Schema, mut b: std.meta.Builder) -> std.meta.Ty fails { std.meta.Refused } {
     std.meta.push_ty(mut b, .Named { def: use_fn(s, "Variant")?, args: [] })
 }
@@ -497,7 +525,7 @@ priv fn load_expr(
                     let rest: Vec<std.meta.Field> = []
                     for f in fields {
                         if f.default is .Required {
-                            first.push(std.meta.FieldInit { name: f.name.clone(), value: load_field(s, mut b, saved, f, inner)? })
+                            first.push(std.meta.FieldInit { name: f.name.clone(), value: load_required_field(s, mut b, saved, f, inner)? })
                         } else {
                             rest.push(f.clone())
                         }
@@ -510,10 +538,13 @@ priv fn load_expr(
                 }
                 .Enum { variants, .. } => {
                     let choice = try_fn(s, mut b, "no_such_variant", [ty], [])?
+                    // An option without its value is `None`, which what is around it takes care of.
+                    let is_option = std.meta.def_info(s, def).path == "std.Option"
                     for v in variants {
                         let parts: Vec<std.meta.FieldInit> = []
                         for f in v.fields {
-                            parts.push(std.meta.FieldInit { name: f.name.clone(), value: load_field(s, mut b, saved, f, inner)? })
+                            let part = if is_option { load_field(s, mut b, saved, f, inner)? } else { load_required_field(s, mut b, saved, f, inner)? }
+                            parts.push(std.meta.FieldInit { name: f.name.clone(), value: part })
                         }
                         let whole = if v.positional {
                             std.meta.positional_variant(mut b, def, v.name, parts)

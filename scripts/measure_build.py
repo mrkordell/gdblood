@@ -95,14 +95,20 @@ def main() -> int:
         used["functions"] = emit["scan_hits"] + emit["scan_misses"]
         used["code"] = measured["query"]["staged_ordinal_bytes"] // 1024
         used["objects"] = emit["compiled"] + emit["obj_host_hits"]
+    has_failed = code != 0
     for name in limits:
         limit = getattr(options, name)
         said = f"{name}: {used.get(name, 'not measured')}"
         print(said if limit is None else f"{said}, at most {limit}")
-        # A build that failed by itself has said why, and has nothing to measure.
-        if limit is not None and used.get(name, 0 if code else limit + 1) > limit:
+        if limit is None:
+            continue
+        if used.get(name, 0) > limit:
             print(f"the build needs too much: {name}", file=sys.stderr)
             code = code or 1
+        elif not has_failed and not used.get(name):
+            # Every build has some of each, so the profile has changed. One that failed by itself has said why.
+            print(f"cannot tell what the build needs: {name}", file=sys.stderr)
+            code = 1
     return code
 
 

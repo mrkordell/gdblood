@@ -389,6 +389,9 @@ func _check_deep_state() -> void:
 	_reload("after")
 	var messages := "\n".join(_log.take())
 	_expect(messages.contains("`ReloadChain.chain` is nested over 100 deep, and a reload loses what is deeper"), "report of a deep state: " + messages)
+	_expect(messages.contains("`Vine.vines` starts empty"), "report of an enum that is too deep: " + messages)
+	_expect_equal(chains[0].call(&"count_leaves"), 20, "an enum that contains itself")
+	_expect_equal(chains[1].call(&"count_leaves"), 50, "the upper levels of an enum that is too deep")
 	_expect_equal(chains[0].call(&"get_numbers"), PackedInt64Array([20, 19]), "structs that contain each other")
 	_expect_equal(chains[1].call(&"get_numbers"), PackedInt64Array([10000, 9999]), "what is not too deep")
 	for chain in chains:
