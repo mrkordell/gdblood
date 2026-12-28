@@ -202,6 +202,7 @@ func _run_rounds(rounds: int) -> void:
 	await _check_bad_libraries()
 	_check_edits()
 	await _check_jobs()
+	_check_deep_state()
 
 	for i in THREADS:
 		var thread := Thread.new()
@@ -373,6 +374,24 @@ func _check_edits() -> void:
 	for other in others:
 		_expect_equal(other.call(&"tick", 0), other.call(&"counts")[0], "an object after its edit ended in the old build")
 		other.free()
+	_reload("before")
+	_log.take()
+
+
+# Saving stops where Godot would refuse the value, long before the stack is full.
+func _check_deep_state() -> void:
+	var chains: Array[Node] = []
+	for links: int in [20, 10000]:
+		chains.append(ClassDB.instantiate(&"ReloadChain"))
+		chains[-1].call(&"grow", links)
+	_log.take()
+	_reload("after")
+	var messages := "\n".join(_log.take())
+	_expect(messages.contains("a field is nested over 100 deep, and a reload loses what is deeper"), "report of a deep state: " + messages)
+	_expect_equal(chains[0].call(&"get_numbers"), PackedInt64Array([20, 19]), "structs that contain each other")
+	_expect_equal(chains[1].call(&"get_numbers"), PackedInt64Array([10000, 9999]), "what is not too deep")
+	for chain in chains:
+		chain.free()
 	_reload("before")
 	_log.take()
 

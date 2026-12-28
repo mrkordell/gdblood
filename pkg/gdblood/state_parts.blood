@@ -7,9 +7,11 @@
 ///
 /// ```blood
 /// @derive(gdblood.StateCode)
-/// pub struct League.GodotState { whole: League, part0: Team, part1: Player }
+/// pub struct League.GdbloodStateCode { whole: League, part0: Team, part1: Player }
 /// impl gdblood.StatePart for League {
-///     fn save(part: League) -> gdblood.Variant { League.GodotState.save(part) }
+///     fn save(part: League, depth: u64) -> gdblood.Variant {
+///         if depth > gdblood.DEEPEST_NESTING { gdblood.save_too_deep() } else { League.GdbloodStateCode.save(part, depth + 1) }
+///     }
 ///     ..
 /// }
 /// ```
@@ -29,7 +31,9 @@ pub trait ClassState {
 
 /// A struct or an enum in the state of a class. Written by the `gdblood` command.
 pub trait StatePart {
-    fn save(part: Self) -> Variant
+    /// `depth` is how many other parts this one is in. A part may contain itself, and Godot takes no value that is nested
+    /// deeper than `DEEPEST_NESTING`, so saving stops there and does not use up the stack.
+    fn save(part: Self, depth: u64) -> Variant
     /// The part that was saved as `value`, or nothing if it does not fit. `outer` takes the notes.
     fn load(value: Variant, mut outer: SavedFields, mut objects: SavedObjects) -> Option<Self>
     fn resources(part: Self, mut out: Vec<u64>)
@@ -112,6 +116,8 @@ pub struct StateWalk {
     parts: Vec<u64> = []
     /// The class's exported fields.
     exported: Vec<str> = []
+    /// The place of `depth` among the parameters of the function that saves.
+    depth_param: u32 = 1
 }
 
 /// Whether `ty` is within itself, or too deep to look into.
@@ -148,7 +154,8 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
 
     let entry = std.meta.push_ty(mut b, .Named { def: use_fn(s, "DictionaryEntry")?, args: [] })
     let entries = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry] })
-    let ids = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [std.meta.u64_ty(mut b)] })
+    let count = std.meta.u64_ty(mut b)
+    let ids = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [count] })
     let saved_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedFields")?, args: [] })
     let objects_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedObjects")?, args: [] })
     let nothing = std.meta.push_ty(mut b, .Unit)
@@ -171,6 +178,7 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
 
     if is_class {
         walk.exported = std.meta.attr_str(fields[0].attrs, "exported", "")?.split(",")
+        walk.depth_param = 2
         let inner = walk.inside(s, b, whole)
         let out = std.meta.param(mut b, 1)
         let saves = save_fields(s, mut b, out, state, kept_fields(shape), inner)?
@@ -178,7 +186,7 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         let save = std.meta.block_stmts(mut b, saves)
         let load = std.meta.block_stmts(mut b, loads)
         return std.meta.items(b, [
-            state_function("$name.save", [parameter("state", whole, .Read), parameter("out", entries, .Inout)], nothing, save)
+            state_function("$name.save", [parameter("state", whole, .Read), parameter("out", entries, .Inout), parameter("depth", count, .Read)], nothing, save)
             state_function(
                 "$name.load",
                 [parameter("state", whole, .Inout), parameter("saved", saved_type, .Inout), parameter("objects", objects_type, .Inout)],
@@ -209,7 +217,7 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     }
     let variant = variant_type_of(s, mut b)?
     std.meta.items(b, [
-        state_function("$name.save", [parameter("part", whole, .Read)], variant, save)
+        state_function("$name.save", [parameter("part", whole, .Read), parameter("depth", count, .Read)], variant, save)
         state_function(
             "$name.load",
             [parameter("value", variant, .Read), parameter("outer", saved_type, .Inout), parameter("objects", objects_type, .Inout)],

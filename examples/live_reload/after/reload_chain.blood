@@ -1,0 +1,26 @@
+namespace live_reload
+
+/// Two structs that contain each other, and that only this file can name.
+priv struct Link { pub number: i64 = 0, pub knots: Vec<Knot> = [] }
+priv struct Knot { pub links: Vec<Link> = [] }
+
+/// Its state can be nested far deeper than Godot lets a value be.
+///
+/// @tool
+@derive(gdblood.Class)
+pub struct ReloadChain {
+    pub node: gdblood.Node
+    priv chain: Link = Link {}
+}
+
+/// @method
+pub fn ReloadChain.grow(me: gdblood.Instance<ReloadChain>, links: i64) needs { gdblood.Godot } {
+    let chain = Link {}
+    for i in 1..links + 1 { chain = Link { number: i, knots: [Knot { links: [move chain] }] } }
+    me.edit() { mut s => s.chain = chain.clone() }
+}
+
+/// @method
+pub fn ReloadChain.get_numbers(me: gdblood.Instance<ReloadChain>) -> Vec<i64> needs { gdblood.Godot } {
+    me.read() { s => [s.chain.number, if s.chain.knots.is_empty() { -1 } else { s.chain.knots[0].links[0].number }] }
+}

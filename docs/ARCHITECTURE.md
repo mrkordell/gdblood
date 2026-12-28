@@ -233,7 +233,8 @@ export having to name each one.
 - **What it writes.** It splits the source of every package a game uses into tokens and finds the marked
   functions and the fields of each class. In each package's `gdblood_generated/` it writes for each class
   `.._members.blood`, with the lists of members and the handler constants, and `.._fields.blood`, with the methods
-  for its fields. `.._state.blood` stands for a struct or an enum in the state of a class. (In one file for all
+  for its fields. `.._state.blood` stands for a struct or an enum in the state of a class, and `.._jobs.blood` has the
+  constants of the background jobs of a namespace. (In one file for all
   classes, a new method or field would move the lines of every class below it,
   and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
   the packages it uses. Every game has its own, so building one leaves the others alone.
@@ -379,8 +380,10 @@ field methods either: what it adds may be named after the class, but not after t
 **Each type in a state has code of its own.** The derive of a class can write functions only under names that are fixed
 in advance, so it cannot write one for each struct it finds. It used to write the code in place, again for each way
 that leads to a struct, and a career with four leagues of teams of players was more than Blood takes. So the command
-writes a struct such as `League.GodotState` for each of them, which has a derive of its own (`state_parts.blood`).
-Types with parameters, such as `Option<Player>`, are still written out in place.
+writes a struct such as `League.GdbloodStateCode` for each of them, which has a derive of its own (`state_parts.blood`).
+Types with parameters, such as `Option<Player>`, are still written out in place. So is a
+`priv` struct of another namespace, which generated code cannot name. A type that leads back to itself is saved as deep as
+Godot lets a value be nested, and the log says that a reload loses what is deeper.
 
 **The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
 could keep it in a constant. Older versions of Blood then loaded every package again after any edit to a file with a

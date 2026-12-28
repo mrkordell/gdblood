@@ -1,7 +1,7 @@
 namespace gdblood_cli
 
 /// The struct that tells gdblood's deriver what a type is made of. See `state_parts.blood` in gdblood.
-pub const STATE_CODE: str = "GodotState"
+pub const STATE_CODE: str = "GdbloodStateCode"
 
 /// Writes the code for the state of each class, and a file for each struct and enum in one. In place, a type
 /// would be written out again for each way that leads to it, which Blood refuses for a few thousand of them.
@@ -20,7 +20,9 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         let name = part.name.clone()
         let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
         file.push_line("impl gdblood.StatePart for $name {")
-        file.push_line("    fn save(part: $name) -> gdblood.Variant { $name.$STATE_CODE.save(part) }")
+        file.push_line("    fn save(part: $name, depth: u64) -> gdblood.Variant {")
+        file.push_line("        if depth > gdblood.DEEPEST_NESTING { gdblood.save_too_deep() } else { $name.$STATE_CODE.save(part, depth + 1) }")
+        file.push_line("    }")
         file.push_line("    fn load(value: gdblood.Variant, $saved) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut objects) }")
         file.push_line("    fn resources(part: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(part, mut out) }")
         file.push_line("}")
@@ -36,7 +38,7 @@ pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file
     source.write_state_type(class, "@gdblood.StateCode(class: true, exported: \"${std.text.join(exported, ",")}\") ", parts, mut file)
     let name = class.name.clone()
     file.push_line("impl gdblood.ClassState for $name {")
-    file.push_line("    fn save(state: $name, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out) }")
+    file.push_line("    fn save(state: $name, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out, 1) }")
     file.push_line("    fn load(mut state: $name, mut saved: gdblood.SavedFields, mut objects: gdblood.SavedObjects) { $name.$STATE_CODE.load(mut state, mut saved, mut objects) }")
     file.push_line("    fn resources(state: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(state, mut out) }")
     file.push_line("}")
@@ -52,7 +54,11 @@ priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attri
         meaning: "`$name`, which is in the state of a class: gdblood cannot save it when the editor reloads"
     })
     let names: Vec<str> = []
-    for found in parts { names.push(full_name(source.declared.types[found].namespace_name, source.declared.types[found].name)) }
+    for found in parts {
+        let part = source.declared.types[found]
+        // Blood takes the whole name of a `priv` type only in the file that declares it.
+        names.push(if part.namespace_name == declared.namespace_name { part.name.clone() } else { full_name(part.namespace_name, part.name) })
+    }
     names.sort_by() { a, b => std.text.cmp(a, b) }
     for i in 0..names.len() { file.push_line("    part$i: ${names[i]}") }
     file.push_line("}")
@@ -73,7 +79,9 @@ priv fn Source.find_parts(source: Source, declared: TypeDeclaration, mut parts: 
             let inner = source.declared.types[found]
             // An object of a class is somewhere else, whatever refers to it.
             if has_derive(inner, "Class") || source.files[inner.file].is_test() { continue }
-            if !inner.is_alias && !inner.is_special {
+            // Outside its namespace, only its own file can name a `priv` type.
+            let is_hidden = inner.is_private && inner.namespace_name != declared.namespace_name
+            if !inner.is_alias && !inner.is_special && !is_hidden {
                 if !parts.contains(found) { parts.push(found) }
                 continue
             }
