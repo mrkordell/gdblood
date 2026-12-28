@@ -25,7 +25,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only |
-| `gdblood/gdblood test` | Run the extension's own tests |
+| `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`.
@@ -116,7 +116,8 @@ out a method called `name` and logs `already has member 'name'`. `gdblood` only 
 `blood check`, `blood test` and your editor use what the last build wrote. After a new marker or field, or
 in a fresh clone, run `gdblood/gdblood generate` first.
 
-A build skips functions that nothing uses yet, mistakes included. `blood check` looks at all of them.
+A build skips functions that nothing uses yet, mistakes included. `gdblood/gdblood test` finds those too: it checks all
+of your code before it runs the tests. With arguments after `--`, such as `-- -k score`, it only runs the tests you picked.
 
 ## Finding the engine's methods
 

@@ -38,7 +38,17 @@ cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 gdblood/gdblood test
+[[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 good="$(cat "$source")"
+
+echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
+printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a mistake"; fi
+grep -q "click_counter.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line"
+printf '%s\n' "$good" > "$source"
+printf '@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }\n' > space_race/door.blood
+expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make its first line \`namespace space_race\`."
+rm space_race/door.blood
 
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
 before="$(sha256sum "$library")"

@@ -25,12 +25,11 @@ glibc 2.38, while Godot's own Linux binaries need 2.28. Steam's `sniper` runtime
 libc.so.6: version `GLIBC_ABI_DT_RELR' not found
 ```
 
-`scripts/steam_linux_clang.sh` wraps Clang to link against an older glibc. `gdblood new` does not copy it, so use the
-one in your clone of this repository, by its full path. Here it builds an example:
+`steam_linux_clang.sh` wraps Clang to link against an older glibc. In the folder of your game:
 
 ```sh
-GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/scripts/steam_linux_clang.sh" \
-  ./gdblood build hello_gdblood
+GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/gdblood/scripts/steam_linux_clang.sh" \
+  gdblood/gdblood build
 ```
 
 With a glibc 2.31 sysroot the library needs only glibc 2.17, and the exported example passes its

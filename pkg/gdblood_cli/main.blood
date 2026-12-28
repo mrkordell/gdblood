@@ -8,7 +8,7 @@ priv const USAGE: str = """
       run   [GAME] [-- GODOT ARGS]    build, then start the game
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
-      test  [GAME] [-- BLOOD ARGS]    run the extension's own tests
+      test  [GAME] [-- BLOOD ARGS]    check all of the extension's code and run its tests
       generate                        only write `gdblood_generated/`, for `blood check` or an editor
 
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
@@ -102,13 +102,11 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "test" => {
             let workspace = generate_only(here)?
             let game = workspace.choose_game(arguments.name, here)?
-            let blood_arguments: Vec<str> = ["test"]
-            for package in workspace.packages_of(game) { blood_arguments.push(package.clone()) }
-            for argument in arguments.passed_on { blood_arguments.push(argument.clone()) }
-            let command = command_in(workspace.root, blood_program()?, blood_arguments)
-            command.stdout = .Inherit
-            command.stderr = .Inherit
-            if std.sys.Process.run_status(command)?.status is .Code { code } { code } else { 1 }
+            let packages = workspace.packages_of(game)
+            // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
+            // wants a quick answer.
+            let checked = if arguments.passed_on.is_empty() { run_blood(workspace, "check", packages, [])? } else { 0 }
+            if checked == 0 { run_blood(workspace, "test", packages, arguments.passed_on)? } else { checked }
         }
         "" | "help" | "--help" | "-h" => {
             std.sys.Stdio.write_out("$USAGE\n")?
@@ -116,6 +114,22 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         }
         _ => fail Stopped { reason: "unknown command ${arguments.command}\n$USAGE" }
     }
+}
+
+/// Runs `blood VERB PACKAGES ARGUMENTS`, with its output shown to the author. Returns its exit status.
+priv fn run_blood(
+    workspace: GameWorkspace,
+    verb: str,
+    packages: Vec<str>,
+    passed_on: Vec<str>,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let blood_arguments: Vec<str> = [verb.clone()]
+    for package in packages { blood_arguments.push(package.clone()) }
+    for argument in passed_on { blood_arguments.push(argument.clone()) }
+    let command = command_in(workspace.root, blood_program()?, blood_arguments)
+    command.stdout = .Inherit
+    command.stderr = .Inherit
+    if std.sys.Process.run_status(command)?.status is .Code { code } { code } else { 1 }
 }
 
 /// Writes the generated files of the whole workspace.
