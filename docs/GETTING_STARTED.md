@@ -178,11 +178,14 @@ A rule has no `me`, so `changed` sends it. GDScript can call `reset`:
 /// @method
 pub fn Main.State.reset(mut s: Main.State) { s.clicks = 0 }
 
-pub fn Main.changed(me: Main, s: Main.State) needs { gdblood.Godot } {
+pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs { gdblood.Godot } {
     s.button.set_text(my_game_rules.click_text(s.clicks))
-    me.emit(Main.Counted { count: s.clicks })
+    if was is .Some(old) && old.clicks != s.clicks { me.emit(Main.Counted { count: s.clicks }) }
 }
 ```
+
+Compare with `was`, the state shown last. `changed` also runs at the start, where `was` is empty and nobody has clicked, and
+after a change to any other field. A label can be set again without harm, but whoever hears `Counted` would count too often.
 
 The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
 the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/Main.svg` in the
@@ -202,7 +205,8 @@ unmarked function with the name of a Godot method, about one that nothing calls,
 `changed`.
 
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
-out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
+out a method called `name` and logs `already has member 'name'`. `gdblood` refuses a name of yours used twice, and warns about a
+function with the name of a method that the engine class has, such as `rotate` in a `Node2D`.
 
 After you add, rename or delete a class, a marker or a field, use `gdblood/gdblood check`. It writes the generated files
 first. `blood check`, `blood test` and your editor work on your files too, with what the last command wrote. Run
@@ -670,9 +674,23 @@ pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
   when the item changes. `TeamRow.new()` or a scene's `instantiate` does as well as `Button.new()`.
 - **The third fills a row**, each time. It may use the rest of the state too, as in `row.set_disabled(player.price > s.coins)`.
 
-A row whose key is still there stays the same node, so it keeps the keyboard, the scroll position and running tweens. The others are
-freed for you. Rows in rows are a `show_rows` in the third function. For thousands of rows use an `ItemList` or a `Tree`, which draw
-them without a node for each.
+A text key is borrowed from the item, so give the handler a `.clone()` of it, which it keeps:
+
+```blood
+/// @handler with name
+pub fn Roster.State.cut_named(mut s: Roster.State, name: str) { s.players.retain() { player => player.name != name } }
+
+pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.players, { player => player.name.clone() },
+        { name => let row = gdblood.Button.new(); row.on_pressed(me, Roster.CUT_NAMED.with(name.clone())); row },
+        { row, player => row.set_text("Cut ${player.name}") })
+}
+```
+
+A row whose key is still there stays the same node, so it keeps the keyboard, the scroll position and running tweens. The others
+are freed for you. The rows are always the first children of the node, and whatever else it has comes after them, such as an
+"Add" button. A heading needs a place outside: a `VBoxContainer` with the heading and the node of the rows. Rows in rows are a
+`show_rows` in the third function. For thousands of rows use an `ItemList` or a `Tree`, which draw them without a node for each.
 
 `Roster.CUT_PLAYER` without `with`, or with a value of another type, does not compile. If you free rows
 yourself, use `queue_free`: one of them holds the button whose signal is still running.

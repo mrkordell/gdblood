@@ -76,6 +76,10 @@ test "`changed` has one form, and needs no marker" {
     ]
     for text in wrong { assert only_says(plan_with(text), "it has to be `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`") }
     assert only_says(plan_with("/// @handler\n$CHANGED"), "Remove its marker")
+    assert only_says(plan_with("pub fn Counter.changed($me, s: Counter.State) {}"), "it has to be `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`")
+    for text in ["pub fn Counter.State.changed(mut s: Counter.State) {}", "/// @method\npub fn Counter.State.changed(mut s: Counter.State) {}"] {
+        assert only_says(plan_with("$text\n"), "gdblood never runs `Counter.State.changed`. What shows the state is a function of the object, `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`")
+    }
     // A handler for a signal of that name, and a class that has nothing to show.
     let other = plan_with("/// @handler\npub fn Counter.changed($me) {}\n/// @method\npub fn Counter.State.add(mut s: Counter.State) {}")
     assert problems_of(other) == "" && !other.files[0].text.contains("m.changed(")
@@ -101,4 +105,30 @@ test "only a class with a `changed` compares its state" {
     let compared: Vec<bool> = []
     for plan in [plain, shown] { for file in plan.files { if file.file_name == "game.Row_state.blood" { compared.push(file.text.contains("impl gdblood.ComparedPart for game.Row")) } } }
     assert compared == [false, true]
+}
+
+priv fn explain_on_state(plan: GeneratedPlan, name: str) -> str {
+    explain_missing_method(plan, "no method `.$name` on `shop.Counter.State` (shop.Counter.State.add) at shop/counter.blood:13:5") ?? ""
+}
+
+priv fn missing_me_at(line: u64) -> str { "[load] rejected unbound_name: me (shop/counter.blood) at shop/counter.blood:$line:5" }
+
+test "an object's method in a rule is told how a rule does it" {
+    let plan = plan_with("pub fn Counter.State.add(mut state: Counter.State) {\n}\npub fn Counter.show(me: Counter) {}\nfn f() { Counter.show }")
+    assert explain_on_state(plan, "set_count").starts_with("shop/counter.blood:13: error: `state` is the state, which has the fields themselves: write `state.count = ..`.")
+    assert explain_on_state(plan, "add_count").contains("write `state.count += ..`") && explain_on_state(plan, "count").contains("write `state.count`.")
+    for name in ["emit", "show"] { assert explain_on_state(plan, name).contains("`$name` is a method of the object. Do that in `pub fn Counter.changed(") }
+    assert explain_on_state(plan, "edit").contains("use and change its fields here") && explain_on_state(plan, "other") == ""
+
+    let rule = plan.state_functions[0].clone()
+    assert rule.last_line == rule.line + 1
+    assert (plan.explain_object_in_rule(missing_me_at(rule.last_line)) ?? "").starts_with("shop/counter.blood:${rule.last_line}: error: `Counter.State.add` is a rule and has no `me`. Read and change the fields of `state`")
+    assert plan.explain_object_in_rule(missing_me_at(rule.last_line + 1)) is .None
+}
+
+test "a rule that lacks a marker or has the wrong owner is told so" {
+    let plan = plan_with("pub fn Counter.State.add(mut s: Counter.State) {}")
+    let error = "no method `.add` on `shop.Counter` (shop.f) at shop/counter.blood:14:5"
+    assert (explain_missing_method(plan, error) ?? "").contains("the rule `Counter.State.add` has no marker, so an object has no `add`. Mark it `/// @method`")
+    assert only_says(plan_with("/// @method\npub fn Counter.buy(mut s: Counter.State) {}"), "`Counter.buy` receives the state, so it is a rule: name it `Counter.State.buy`")
 }

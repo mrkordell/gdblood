@@ -5,7 +5,7 @@ pub const COUNT_LIMIT: i64 = 10
 
 priv const COLOR_ACCENT: gdblood.Color = gdblood.Color { r: 0.98, g: 0.72, b: 0.22, a: 1.0 }
 
-/// Emitted once the panel shows another count, and when it is ready.
+/// Emitted once the panel shows another count.
 @derive(gdblood.Signal)
 pub struct CounterPanel.CountChanged {
     pub count: i64
@@ -38,10 +38,12 @@ pub fn clamp_count(count: i64) -> i64 {
 }
 
 /// Shows the count on the label, glides the meter to it, and tells whoever listens.
-pub fn CounterPanel.changed(me: CounterPanel, s: CounterPanel.State) needs { gdblood.Godot } {
+///
+/// This also runs at the start, where `was` is empty, and after a change to any other field. The signal is only about the count.
+pub fn CounterPanel.changed(me: CounterPanel, s: CounterPanel.State, was: Option<view CounterPanel.State>) needs { gdblood.Godot } {
     s.count_label.set_text("${s.count} of $COUNT_LIMIT")
     glide_fill(s.meter.node(), s.count.to_f64())
-    me.emit(CounterPanel.CountChanged { count: s.count })
+    if was is .Some(old) && old.count != s.count { me.emit(CounterPanel.CountChanged { count: s.count }) }
 }
 
 pub fn CounterPanel._ready(me: CounterPanel) needs { gdblood.Godot } {

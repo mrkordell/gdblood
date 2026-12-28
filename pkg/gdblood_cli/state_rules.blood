@@ -69,12 +69,22 @@ pub fn Source.shows_state(source: Source, function: FunctionDeclaration) -> bool
     is_named_so && function.parameters.len() > 1 && source.is_state(function.namespace_name, function.parameters[1].type_text)
 }
 
+/// Reports a rule with the name of the function that shows the state. gdblood would never run it.
+priv fn Source.refuses_rule_changed(source: Source, function: FunctionDeclaration, mut plan: GeneratedPlan) {
+    let class_name = owner_class(function)
+    plan.report(source.files[function.file], function.line, "gdblood never runs `${function.owner}.$SHOWING_FUNCTION`. What shows the state is a function of the object, `${changed_signature(class_name)}`. If this is a rule, give it another name.")
+}
+
 /// Lists the function `changed(me, s)` of each class that has one.
 pub fn Source.list_changed(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     for index in 0..source.declared.functions.len() {
         let function = source.declared.functions[index]
-        if function.name != SHOWING_FUNCTION || class_of_state(function.owner) is .Some(_) { continue }
+        if function.name != SHOWING_FUNCTION { continue }
         let c = source.class_of(function, classes) ?? continue
+        if class_of_state(function.owner) is .Some(_) {
+            source.refuses_rule_changed(function, mut plan)
+            continue
+        }
         let file = source.files[function.file]
         let class_name = function.owner.clone()
         let name = "$class_name.$SHOWING_FUNCTION"
@@ -90,7 +100,7 @@ pub fn Source.list_changed(source: Source, mut classes: Vec<ClassLines>, mut pla
         } else {
             let state = state_type(class_name)
             let has_last = count == 3 && function.parameters[2].convention == "" && function.parameters[2].type_text == "Option<view ${function.parameters[1].type_text}>"
-            let is_plain = !function.is_private && !function.is_generic && !function.can_fail && function.result == "()"
+            let is_plain = !function.is_private && !function.is_generic && !function.can_fail && function.result == "()" && !function.needs.is_empty()
             let is_right = is_plain && has_state && source.receives_object(function, classes[c].class) && function.parameters[0].convention == "" && function.parameters[1].convention == "" && (count == 2 || has_last)
             if is_right { "" } else { "gdblood runs `$name` after every change, and it has to be `${changed_signature(class_name)}`. `was: Option<view $state>` as a third parameter gets the state it showed last." }
         }
@@ -136,6 +146,59 @@ pub fn GeneratedPlan.explain_engine_in_rule(plan: GeneratedPlan, line: str) -> O
     .None
 }
 
+/// Reads "rejected unbound_name: me (shop/till.blood) at shop/till.blood:15:38" and says why a rule has no `me`.
+pub fn GeneratedPlan.explain_object_in_rule(plan: GeneratedPlan, line: str) -> Option<str> {
+    if !line.contains("unbound_name: me ") { return .None }
+    let parts = line.split(" at ")
+    let place = parts[parts.len() - 1].split(":")
+    if parts.len() < 2 || place.len() < 2 { return .None }
+    let number = std.num.parse_u64(place[1]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    for rule in plan.state_functions {
+        if rule.file_path != place[0] || number < rule.line || number > rule.last_line { continue }
+        return .Some("${place[0]}:$number: error: `${rule.name}` is a rule and has no `me`. Read and change the fields of `${rule.state}`. What needs the object belongs in `${changed_signature(rule.class_name)}`, which runs after every change.")
+    }
+    .None
+}
+
+/// What to do about `s.<missing>()`, which Blood does not find on the state of the class. Whoever knows `me` tries its methods.
+pub fn ClassOffer.explain_missing_on_state(offer: ClassOffer, missing: str, state: str) -> Option<str> {
+    for field in offer.fields {
+        let name = field.name.clone()
+        let place = "$state.$name"
+        let instead = if missing == name {
+            place.clone()
+        } else if missing == "set_$name" {
+            "$place = .."
+        } else if missing == "add_$name" {
+            "$place += .."
+        } else if missing == "toggle_$name" {
+            "$place = !$place"
+        } else if missing == "push_$name" {
+            "$place.push(..)"
+        } else if missing == "insert_$name" {
+            "$place.insert(..)"
+        } else if missing == "${name}_len" {
+            "$place.len()"
+        } else if missing == "${name}_copy" {
+            "$place.clone()"
+        } else if missing == "${name}_at" {
+            "$place[i]"
+        } else if missing == "set_${name}_at" {
+            "$place[i] = .."
+        } else if missing == "${name}_lookup" {
+            "$place.lookup(..)"
+        } else {
+            continue
+        }
+        return .Some("`$state` is the state, which has the fields themselves: write `$instead`. `$missing` is a method of the object.")
+    }
+    if missing == "read" || missing == "edit" || missing == "edit_in_place" {
+        return .Some("`$state` is the state already: use and change its fields here, without `$missing`")
+    }
+    if !offer.object_functions.contains(missing) { return .None }
+    .Some("`$state` is the state, and `$missing` is a method of the object. Do that in `${changed_signature(offer.name)}`, which runs after every change, or in another function with `me`.")
+}
+
 /// A function that receives a class's state and not the object.
 pub struct StateFunction {
     /// With its namespace: `shop.Counter.State.clicked`.
@@ -143,6 +206,9 @@ pub struct StateFunction {
     pub name: str
     pub class_name: str
     pub state: str
+    pub file_path: str
+    pub line: u64
+    pub last_line: u64
 }
 
 pub fn Source.state_functions(source: Source, classes: Vec<ClassLines>) -> Vec<StateFunction> {
@@ -152,7 +218,15 @@ pub fn Source.state_functions(source: Source, classes: Vec<ClassLines>) -> Vec<S
         // One with `needs` may well call Godot.
         if source.class_of(function, classes) is .None || !function.needs.is_empty() || function.parameters.is_empty() { continue }
         let name = "${function.owner}.${function.name}"
-        found.push(StateFunction { path: full_name(function.namespace_name, name), name, class_name, state: function.parameters[0].name.clone() })
+        found.push(StateFunction {
+            path: full_name(function.namespace_name, name)
+            name
+            class_name
+            state: function.parameters[0].name.clone()
+            file_path: source.files[function.file].path.clone()
+            line: function.line
+            last_line: function.last_line
+        })
     }
     found
 }
