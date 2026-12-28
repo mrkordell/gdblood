@@ -51,7 +51,7 @@ test "each marker becomes a line of the list" {
         pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
-    assert plan.files[0].file_name == "shop_members.blood"
+    assert plan.files[0].file_name == "shop.Counter_members.blood"
     let expected: Vec<str> = [
         "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
         "pub const Counter.MOVED: gdblood.Handler<Counter, str, (i64, str)> = gdblood.Handler { name: \"moved\" }"
@@ -141,10 +141,11 @@ test "a background job gets a constant, and a line in the export without an engi
         pub fn Counter.counted_up(me: gdblood.Instance<Counter>, result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
-    assert plan.files[0].text.contains("\npub const COUNT_UP: gdblood.Background<i64, Vec<i64>> = gdblood.Background { id: ")
-    assert plan.files[0].text.contains("\npub const Counter.REST: gdblood.Background<(), ()> = gdblood.Background { id: ")
-    assert plan.files[0].text.contains("\n@derive(gdblood.JobValues) pub struct CountUpJobValues { pub input: i64, pub result: Vec<i64> }")
-    assert plan.files[0].text.contains("\n@derive(gdblood.JobValues) pub struct Counter.RestJobValues { pub input: (), pub result: () }")
+    let jobs = list_named(plan, "shop_jobs.blood")
+    assert jobs.contains("\npub const COUNT_UP: gdblood.Background<i64, Vec<i64>> = gdblood.Background { id: ")
+    assert jobs.contains("\npub const Counter.REST: gdblood.Background<(), ()> = gdblood.Background { id: ")
+    assert jobs.contains("\n@derive(gdblood.JobValues) pub struct CountUpJobValues { pub input: i64, pub result: Vec<i64> }")
+    assert jobs.contains("\n@derive(gdblood.JobValues) pub struct Counter.RestJobValues { pub input: (), pub result: () }")
     let entry = entry_of(plan, "shop")
     assert entry.contains("gdblood.refuse_objects_in<shop.CountUpJobValues>()")
     let start = entry.find("@export(\"gdblood_background\")") ?? 0
@@ -166,10 +167,11 @@ test "a handler takes a job's result by `move`, and a job shares a frozen value"
         pub fn Counter.told_row(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>, row: i64) needs { gdblood.Godot } {}
         """)
     assert problems_of(plan) == ""
-    let list = plan.files[0].text.clone()
+    let list = list_named(plan, "shop_jobs.blood")
     assert list.contains("\npub const TELL: gdblood.BackgroundSharing<League, i64, str> = gdblood.BackgroundSharing { id: ")
     assert list.contains("pub struct TellJobValues { pub frozen: League, pub input: i64, pub result: str }")
-    assert list.contains("m.job_handler(Counter.TOLD, Counter.told)") && list.contains("m.job_handler_with(Counter.TOLD_ROW, Counter.told_row)")
+    let members = list_named(plan, "shop.Counter_members.blood")
+    assert members.contains("m.job_handler(Counter.TOLD, Counter.told)") && members.contains("m.job_handler_with(Counter.TOLD_ROW, Counter.told_row)")
     assert entry_of(plan, "shop").contains("call.job_sharing(shop.TELL, { frozen, move input => shop.tell(frozen, move input) })")
     assert only_says(plan_with("/// @method\npub fn Counter.told(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>) {}"), "cannot be `move`")
 }
@@ -308,12 +310,12 @@ test "names, comments and brackets in odd places do not change the list" {
     let plan = plan_files([("shop/odd.blood", "shop", ODD_LAYOUT)])
     assert problems_of(plan) == ""
     assert plan.class_count == 2
-    let back = list_named(plan, "shop.back_members.blood")
+    let back = list_named(plan, "shop.back.Shelf_members.blood")
     assert back.contains("m.method1(\"match\", \"if\", ")
     assert back.contains("m.method2(\"moved\", \"text\", \"row\", Shelf.moved)")
     assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
     assert !back.contains("fake")
-    assert list_named(plan, "shop.front_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
+    assert list_named(plan, "shop.front.Shelf_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
 }
 
 test "a file with CRLF line endings gives the same lists" {
@@ -328,7 +330,7 @@ test "one class can be spread over several files" {
     let more = "namespace shop\n/// @method\npub fn Counter.reset(me: gdblood.Instance<Counter>) {}"
     let plan = plan_files([("shop/more.blood", "shop", more), ("shop/counter.blood", "shop", COUNTER)])
     assert problems_of(plan) == ""
-    assert list_named(plan, "shop_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
+    assert list_named(plan, "shop.Counter_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
 }
 
 test "a class marked `@tool` also runs in the editor" {
@@ -455,7 +457,7 @@ test "a class with more members than Blood takes in one function has its list in
     for i in 0..500 { source.push("/// @method\npub fn Counter.m$i(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}") }
     let plan = plan_with(std.text.join(source, "\n"))
     assert problems_of(plan) == ""
-    let text = list_named(plan, "shop_members.blood")
+    let text = list_named(plan, "shop.Counter_members.blood")
     let calls = numbered_calls(text)
     let listed: Vec<str> = []
     for line in text.lines() { if line.starts_with("    m.") && !line.contains("m.property") && !line.contains("m.signals") { listed.push(line.trim().clone()) } }
@@ -548,7 +550,7 @@ test "a field for a node of the scene is listed with its line" {
     let class = "@derive(gdblood.Class)\npub struct Dial {\n    pub node: gdblood.Button\n    @gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button\n    @gdblood.Class(node: \"%Next\") priv next: Option<gdblood.Instance<Counter>>\n}"
     let plan = plan_with(class)
     assert problems_of(plan) == ""
-    assert plan.files[0].text.contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
+    assert list_named(plan, "shop.Dial_members.blood").contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
     assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].wanted == "Button" && plan.scene_classes.fields[1].wanted == "Counter"
     assert plan.scene_classes.fields[1].is_optional && plan.scene_classes.fields[1].node_path == "%Next"
     assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")

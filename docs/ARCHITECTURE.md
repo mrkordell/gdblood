@@ -231,10 +231,10 @@ export having to name each one.
 `gdblood` compiles it when it is missing or out of date.
 
 - **What it writes.** It splits the source of every package a game uses into tokens and finds the marked
-  functions and the fields of each class. In each package's `gdblood_generated/` it writes `.._members.blood`
-  for each namespace, with the lists of members and the handler constants, and `.._fields.blood` for each
-  class, with the methods for its fields. (In one file for all classes, a new field would move the lines of
-  every class below it, and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
+  functions and the fields of each class. In each package's `gdblood_generated/` it writes for each class
+  `.._members.blood`, with the lists of members and the handler constants, and `.._fields.blood`, with the methods
+  for its fields. (In one file for all classes, a new method or field would move the lines of every class below it,
+  and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
   the packages it uses. Every game has its own, so building one leaves the others alone.
 - **Its own scanner.** `blood map` could have named the functions, but it is slow and refuses a file
   that uses a constant that is not written yet.

@@ -365,7 +365,7 @@ if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running
 sleep 0.4
 printf '\n/// @method\npub fn ClickCounter.written_later(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
 in_library() { grep -q "$1" "$debug_library"; }
-wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race_members.blood
+wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race.ClickCounter_members.blood
 wait_until "the library lacks the second half of a file" in_library written_later
 printf '%s\n' "$good" > "$source"
 kill -INT "$watcher"
@@ -389,7 +389,7 @@ EOF
 chmod +x "$work/slow_blood"
 BLOOD="$work/slow_blood" gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "changed during the build" "$work/log" || fail "the change was not noticed"
-grep -q ClickCounter.late space_race/gdblood_generated/space_race_members.blood || fail "the list lacks the late method"
+grep -q ClickCounter.late space_race/gdblood_generated/space_race.ClickCounter_members.blood || fail "the list lacks the late method"
 printf '%s\n' "$good" > "$source"
 
 echo "ok: the gdblood command"

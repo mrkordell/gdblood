@@ -186,7 +186,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.warn_unused(classes, mut plan)
 
     plan.class_count = classes.len()
-    source.write_namespaces(classes, mut plan)
+    source.write_members(classes, mut plan)
     source.write_jobs(jobs, mut plan)
     source.write_fields(classes, mut plan)
     for game in games {
@@ -1294,19 +1294,15 @@ pub fn begin_file(package: str, file_name: str, namespace_name: str) -> Generate
     list
 }
 
-/// Writes the list of members for each package and namespace that has classes.
-priv fn Source.write_namespaces(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
-    let current = ""
+/// Writes the list of members of each class, in a file of its own: in one for several, a new method would move the lines
+/// of the classes below, and Blood would compile those again.
+priv fn Source.write_members(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     for i in source.order_classes(classes) {
         let declared = source.declared.types[classes[i].class]
-        let package = source.files[declared.file].package
-        let place = "$package ${declared.namespace_name}"
-        if place != current {
-            current = place
-            plan.files.push(begin_file(package, "${declared.namespace_name}_members.blood", declared.namespace_name))
-        }
-        let last = plan.files.len() - 1
-        source.write_class(classes[i], declared.name, mut plan.files[last])
+        let path = full_name(declared.namespace_name, declared.name)
+        let file = begin_file(source.files[declared.file].package, "${path}_members.blood", declared.namespace_name)
+        source.write_class(classes[i], declared.name, mut file)
+        plan.files.push(move file)
     }
 }
 
@@ -1323,10 +1319,10 @@ pub fn Source.order_classes(source: Source, classes: Vec<ClassLines>) -> Vec<u64
     order
 }
 
-/// Adds the constants of the jobs to the lists of their namespaces.
+/// Writes the constants of the jobs of each namespace.
 priv fn Source.write_jobs(source: Source, jobs: Vec<JobLine>, mut plan: GeneratedPlan) {
     for job in jobs {
-        let file_name = "${job.namespace_name}_members.blood"
+        let file_name = "${job.namespace_name}_jobs.blood"
         let place = plan.files.len()
         for i in 0..plan.files.len() { if plan.files[i].package == job.package && plan.files[i].file_name == file_name { place = i } }
         if place == plan.files.len() { plan.files.push(begin_file(job.package, file_name, job.namespace_name)) }
