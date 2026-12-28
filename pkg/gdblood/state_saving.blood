@@ -158,8 +158,33 @@ pub fn save_too_deep() -> Variant { .Array([.Nil]) }
 pub fn save_state<T: Class>(state: T) needs { Godot } {
     let fields: Vec<DictionaryEntry> = []
     Class.save<T>(state, mut fields)
+    let too_deep = ""
+    for field in fields {
+        if too_deep != "" || !is_too_deep(field.value, 1) { continue }
+        match field.key {
+            .String(name) => too_deep = name.clone()
+            .StringName(name) => too_deep = name.clone()
+            _ => {}
+        }
+    }
     push_value_dictionary(fields)
-    gdblood_sys.GdExtensionDispatch.state_save()
+    gdblood_sys.GdExtensionDispatch.state_save(too_deep)
+}
+
+/// Whether Godot's limit cuts something off a value that has `depth` containers around it.
+priv fn is_too_deep(value: Variant, depth: u64) -> bool {
+    match value {
+        .Array(items) => {
+            if depth >= DEEPEST_NESTING { return !items.is_empty() }
+            for item in items { if is_too_deep(item, depth + 1) { return true } }
+        }
+        .Dictionary(entries) => {
+            if depth >= DEEPEST_NESTING { return !entries.is_empty() }
+            for entry in entries { if is_too_deep(entry.key, depth + 1) || is_too_deep(entry.value, depth + 1) { return true } }
+        }
+        _ => {}
+    }
+    false
 }
 
 // Loading. Everything from here to `restore_state` is called by derived code.

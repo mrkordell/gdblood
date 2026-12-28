@@ -5539,12 +5539,15 @@ static void gdblood_save_placeholders(void) {
     gdblood_destroy_variant_safe(&editor);
 }
 
-void gdblood_sys_state_save(void) {
+void gdblood_sys_state_save(const uint8_t *too_deep, size_t len) {
     const gdblood_instance_t *instance = g_frame->instance;
     const gdblood_class_t *cls = &g_classes[instance->class_id];
     // A field may hold an object that was freed; it is null in the saved value.
     if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE) {
-        gdblood_report_in_caller("a field is nested over 100 deep, and a reload loses what is deeper");
+        char message[1024];
+        snprintf(message, sizeof(message), "`%.*s.%.*s` is nested over 100 deep, and a reload loses what is deeper",
+            (int)cls->name_len, cls->name, (int)len, (const char *)too_deep);
+        gdblood_report_in_caller(message);
     }
     gdblood_variant_t fields = gdblood_value_pop();
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);

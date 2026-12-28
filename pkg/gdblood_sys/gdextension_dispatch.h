@@ -525,7 +525,7 @@ void gdblood_sys_state_release_dropped(void);
 // Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
 // first: push one value that holds its fields and call state_save.
 uint8_t gdblood_sys_state_is_moving(void);
-void gdblood_sys_state_save(void);
+void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
 // That value, boxed, during GDBLOOD_EVENT_RESTORE; nil if the last build saved none.
 void *gdblood_sys_state_saved_box(void);
 // Says once, after the reload, what became of the objects of the class being served.

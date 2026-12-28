@@ -182,6 +182,37 @@ printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdb
 gdblood/gdblood build
 [[ ! -e space_race/gdblood_generated/gone_members.blood ]] || fail "an old file is still there"
 
+echo "The rules lose the code for a struct that left the state, and no file of the author's"
+written_rules=space_race_rules/gdblood_generated
+expect_rules() {
+  gdblood/gdblood build
+  local files
+  files="$(ls "$written_rules")"
+  [[ "$files" == "$(printf '%s\n' "$@" Mine_state.blood notes.txt | sort)" ]] || fail "the rules have other files: $files"
+}
+mkdir -p "$written_rules"
+printf 'namespace space_race_rules\n' > "$written_rules/Mine_state.blood"
+printf '// Written by gdblood. A note about it.\n' > "$written_rules/notes.txt"
+printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
+sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
+expect_rules space_race_rules.Row_state.blood
+sed -i 's/struct Row /struct Line /' "$rules"
+sed -i 's/space_race_rules\.Row/space_race_rules.Line/' "$source"
+expect_rules space_race_rules.Line_state.blood
+printf '%s\n' "$good_rules" > "$rules"
+printf 'namespace space_race_rules.board\n\npub struct Line { pub score: i64 = 0 }\n' > space_race_rules/board.blood
+sed -i 's/space_race_rules\.Line/space_race_rules.board.Line/' "$source"
+expect_rules space_race_rules.board.Line_state.blood
+rm space_race_rules/board.blood
+sed -i 's/space_race_rules\.board\.Line/Line/' "$source"
+printf '\npub struct Line { pub score: i64 = 0 }\n' >> "$source"
+expect_rules
+[[ -e space_race/gdblood_generated/space_race.Line_state.blood ]] || fail "the struct has no code where it went"
+printf '%s\n' "$good" > "$source"
+expect_rules
+[[ ! -e space_race/gdblood_generated/space_race.Line_state.blood ]] || fail "a deleted struct still has code"
+rm -r "$written_rules"
+
 echo "An edit inside a function leaves the generated files alone"
 lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
 sed -i 's/Clicked once/Clicked one time/' "$rules"

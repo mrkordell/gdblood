@@ -54,26 +54,28 @@ priv fn read_bindings(workspace: GameWorkspace) -> Bindings needs { std.sys.Fs }
     Bindings.read(read_file(std.path.join(workspace.root, "${gdblood.folder}/generated/overrides.tsv"))?, files)
 }
 
+/// Every package gets the files the plan has for it and loses the others that gdblood wrote: a class, a struct in a
+/// state, a namespace or a whole package may be gone. That goes for packages without gdblood too, whose structs may be
+/// in a state.
 priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Stopped } {
-    let current: Set<str> = Set.new()
-    for file in plan.files {
-        let package = workspace.find_package(file.package) ?? continue
-        if plan.has_errors_in(package.name) { continue }
-        let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
-        let path = std.path.join(folder, file.file_name)
-        current.insert(path.clone())
-        if exists(path) && read_file(path)? == file.text { continue }
-        std.sys.Fs.make_dir_all(folder)?
-        std.sys.Fs.write_atomic(path, std.bytes.of_str(file.text).view_of())?
-    }
-    // A class, a namespace or a whole package may be gone.
     let gone: Vec<str> = []
     for package in workspace.packages {
+        if plan.has_errors_in(package.name) { continue }
         let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
-        if !package.is_extension_code() || !exists(folder) || plan.has_errors_in(package.name) { continue }
+        let current: Set<str> = Set.new()
+        for file in plan.files {
+            if file.package != package.name { continue }
+            let path = std.path.join(folder, file.file_name)
+            current.insert(path.clone())
+            if exists(path) && read_file(path)? == file.text { continue }
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic(path, std.bytes.of_str(file.text).view_of())?
+        }
+        if !exists(folder) { continue }
         for entry in std.sys.Fs.list(folder)? {
             let path = std.path.join(folder, entry.name)
-            if !(entry.kind is .File) || current.contains(path) { continue }
+            if !(entry.kind is .File) || !entry.name.ends_with(".blood") || current.contains(path) { continue }
+            // Whatever its name, a file without the mark is the author's.
             if !read_file(path)?.starts_with(GENERATED_BANNER) { continue }
             if entry.name.ends_with(FIELDS_ENDING) { gone.push(class_of_fields_file(entry.name)) }
             std.sys.Fs.remove(path)?

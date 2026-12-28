@@ -1122,7 +1122,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(gdblood_sys_state_is_moving() == g_reloading);
             if (g_reloading) {
                 gdblood_sys_value_push_i64(1234);
-                gdblood_sys_state_save();
+                gdblood_sys_state_save((const uint8_t *)"", 0);
             }
             return 0;
         case GDBLOOD_EVENT_EXPLAIN:
