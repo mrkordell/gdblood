@@ -5710,7 +5710,8 @@ typedef struct gdblood_job_thread {
 // Jobs that never end could hold all of them. So if jobs wait and none could begin for this long, there is one
 // thread more each time. A long list of jobs that do end never gets there.
 #define GDBLOOD_LONGEST_STANDSTILL_MS 1000
-// Nobody needs so many at once. More likely jobs that should have ended go on, so the log names them.
+// Nobody needs so many at once. More likely jobs that should have ended go on, or each does a small part of some heavy
+// work, so the log names them.
 #define GDBLOOD_MANY_JOB_THREADS 64
 
 // How long an extension that is unloaded waits for jobs that do not ask whether to stop, and when it says so.
@@ -6013,9 +6014,10 @@ static void gdblood_warn_about_many_jobs(int threads) {
     }
     gdblood_unlock(&g_jobs_lock);
     // Only this thread frees jobs, so the name is still there.
-    char text[GDBLOOD_MAX_NAME_BYTES + 256];
-    snprintf(text, sizeof(text), "%d background jobs run at once and do not end, %d of them `%s`. Each has a thread. "
-        "Cancel the ones that are not needed any more, and let the job ask `gdblood.Progress`.", threads, most, name);
+    char text[GDBLOOD_MAX_NAME_BYTES + 384];
+    snprintf(text, sizeof(text), "%d background jobs run at once and have run for long, %d of them `%s`. Each has a thread. "
+        "For many pieces of heavy work start one job, and use `std.tasks.par_map` in it. Cancel the jobs that are not needed "
+        "any more, and let them ask `gdblood.Progress`.", threads, most, name);
     g_rt.print_warning(text, name, "gdblood", 0, 0);
 }
 

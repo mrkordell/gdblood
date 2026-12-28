@@ -2289,15 +2289,28 @@ static void test_jobs(void) {
     // One of them ends just when the next may pass them: every job is answered once, and no more run than have to.
     int64_t heard = answered + 4;
     for (int round = 0; round < 200; ++round) {
+        uint64_t *one = &waits[1 + round % 15];
+        // With fewer than 16 threads for a moment, no more than 16 are allowed again.
+        gdblood_sys_job_cancel(*one);
+        run_frames_until(++heard);
+        while (g_threads > 15) {
+            g_after_frame();
+            sched_yield();
+        }
+        *one = start_job(JOB_WAITS, 21);
+        while (g_jobs_running < 16) {
+            sched_yield();
+        }
         start_job(JOB_DOUBLES, 5);
         g_after_frame();
-        gdblood_sys_job_cancel(waits[1 + round % 15]);
+        assert(g_threads == 16);
+        gdblood_sys_job_cancel(*one);
         nanosleep(&(struct timespec){0, round * 8000}, NULL);
         g_milliseconds += 1000;
         heard += 2;
         run_frames_until(heard);
-        waits[1 + round % 15] = start_job(JOB_WAITS, 21);
-        while (g_jobs_running < 16 || g_threads > 16) {
+        *one = start_job(JOB_WAITS, 21);
+        while (g_jobs_running < 16) {
             g_after_frame();
             sched_yield();
         }
@@ -2316,7 +2329,7 @@ static void test_jobs(void) {
         g_milliseconds += 100;
         sched_yield();
     }
-    assert(g_warnings == warnings + 1);
+    assert(g_warnings == warnings + 1 && strstr(g_last_warning, "have run for long") && strstr(g_last_warning, "`gdblood.Progress`."));
     for (int i = 0; i < 60; ++i) {
         gdblood_sys_job_cancel(endless[i]);
     }
