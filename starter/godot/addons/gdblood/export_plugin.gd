@@ -67,7 +67,9 @@ class LibraryBuilder:
 				reason += " Do not ship it."
 			_fail(reason + " Another plugin may have added it. Export again without that one.")
 		_libraries.clear()
-		_remove_folder(_folder)
+		if not _folder.is_empty():
+			_remove_folder(_folder)
+			_folder = ""
 
 	# Returns the file of this export that has something else in place of `library`: the exported library, or the zip.
 	func _find_wrong_library(library: String) -> String:
@@ -152,7 +154,11 @@ class LibraryBuilder:
 		_folder = parent.path_join(str(OS.get_process_id()))
 		DirAccess.make_dir_recursive_absolute(_folder)
 
+	# Godot takes an empty path for the project's own folder, so this only deletes what is below `.gdblood/export`.
 	func _remove_folder(folder: String) -> void:
+		if not folder.get_base_dir().ends_with("/.gdblood/export"):
+			push_error("gdblood does not delete %s" % folder)
+			return
 		if DirAccess.dir_exists_absolute(folder):
 			for file in DirAccess.get_files_at(folder):
 				DirAccess.remove_absolute(folder.path_join(file))

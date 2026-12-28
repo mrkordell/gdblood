@@ -186,6 +186,13 @@ if [[ -n "${GODOT:-}" ]]; then
       export_pack() { "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"; }
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
+      # An export that fails before it has a folder of its own deletes nothing.
+      sed -i '/^linux\.release/d' godot/space_race.gdextension
+      files="$(ls godot)"
+      if export_pack; then exit 1; fi
+      grep -q 'ERROR: gdblood: .* names no library for this platform' "$new_game/log"
+      [[ "$(ls godot)" == "$files" ]]
+      cp "$new_game/space_race.gdextension" godot/
       # The next export has to say why it has no library.
       echo '}' >>space_race/main.blood
       if export_pack; then exit 1; fi
