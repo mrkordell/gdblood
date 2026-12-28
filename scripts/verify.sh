@@ -73,12 +73,13 @@ done
 if ((has_dotnet_godot)); then ./gdblood build csharp_interop; fi
 # This path once looked like gdblood's own, whose lines no error names.
 new_game="$work/pkg/gdblood-games"
-mkdir -p "$new_game" "$work/reload" "$work/reload_debug"
+mkdir -p "$new_game" "$work/reload" "$work/reload_debug" "$work/big"
 # What a build leaves out must not change what it keeps.
 python3 scripts/check_signatures.py .gdblood/workspace/pkg/gdblood/generated
 scripts/gdblood_command_test.sh "$new_game"
 scripts/live_reload_test.sh build "$work/reload"
 scripts/live_reload_test.sh build "$work/reload_debug" --debug
+scripts/big_game_test.sh build "$work/big"
 
 mkdir "$work/stress"
 scripts/storage_stress_test.sh "$work/stress"
@@ -143,6 +144,7 @@ if [[ -n "${GODOT:-}" ]]; then
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
     scripts/live_resources_test.sh "$work/reload" "$godot"
+    scripts/big_game_test.sh run "$work/big" "$godot"
     if [[ "$("$godot" --version)" == *.mono.* ]]; then
       # A copy, because a newer Godot writes its own version into the project file.
       project="$(mktemp -d "$work/csharp.XXXXXX")/project"

@@ -40,6 +40,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.
+- `scripts/big_game_test.sh` — Builds and runs a generated game with more classes, methods and nested state than gdblood once could build, within a memory limit. Its large game is not in `verify.sh`. `make_big_game.py` makes one of any size.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/storage_stress_test.sh` — Many threads change, trap, free and reload objects under TSan and
   AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.
@@ -77,5 +78,6 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
      `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor, and
      `scripts/live_resources_test.sh`, which changes `.tres` files under a running game.
      With `GDBLOOD_INSPECTOR=1`, `examples/inspector` runs its checks in the headless editor as well.
+   - `scripts/big_game_test.sh` with its small game. Run the large one too after a change to what gdblood writes for each class or field: `scripts/big_game_test.sh build "$(mktemp -d)" large`
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.
    The original is `github.com/Den1zzDev/gdblood`; send nothing there unless this fork's maintainer asks.
