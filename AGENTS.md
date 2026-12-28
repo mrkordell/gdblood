@@ -27,8 +27,8 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `examples/callback_checks/` — Test scene for callbacks: calls that come back,
   traps, notifications, typed overrides, missing objects, and threads. An engine error it
   does not expect fails it.
-- `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
-  see `docs/CSHARP.md`).
+- `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (see `docs/CSHARP.md`).
+  `verify.sh` runs it when it is given a .NET Godot.
 - `starter/` — Template for an extension outside this repository. `gdblood new` copies it, and
   `verify.sh` builds a copy.
 - `third_party/godot/4.7-stable/` — Unmodified dumps from Godot

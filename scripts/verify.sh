@@ -63,12 +63,18 @@ python3 scripts/compare_lists_with_blood_map.py . examples/*/
 echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
+# The C# example needs a .NET build of Godot. Its library is built here, where Blood still has its cache.
+IFS=: read -ra godot_binaries <<<"${GODOT:-}"
+has_dotnet_godot=0
+for godot in "${godot_binaries[@]}"; do
+  if [[ "$("$godot" --version)" == *.mono.* ]]; then has_dotnet_godot=1; fi
+done
+if ((has_dotnet_godot)); then ./gdblood build csharp_interop; fi
 mkdir "$work/new_game" "$work/reload"
 scripts/gdblood_command_test.sh "$work/new_game"
 scripts/live_reload_test.sh build "$work/reload"
 
 if [[ -n "${GODOT:-}" ]]; then
-  IFS=: read -ra godot_binaries <<<"$GODOT"
   for godot in "${godot_binaries[@]}"; do
     echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
     # Builds with the same minor version share one editor help cache, and an import that
@@ -91,9 +97,23 @@ if [[ -n "${GODOT:-}" ]]; then
       if grep -q ERROR "$work/new_game/log"; then exit 1; fi
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
+    if [[ "$("$godot" --version)" == *.mono.* ]]; then
+      # A copy, because a newer Godot writes its own version into the project file.
+      project="$(mktemp -d "$work/csharp.XXXXXX")/project"
+      cp -r examples/csharp_interop/godot_project "$project"
+      # Without reuse, no build process stays behind.
+      dotnet build "$project/CSharpInterop.csproj" -nodeReuse:false
+      "$godot" --headless --import --path "$project"
+      # Without its C# code the scene would run and say nothing.
+      "$godot" --headless --path "$project" --quit-after 1000 2>&1 | tee "$work/csharp.log"
+      grep -q "^INTEROP_PASS" "$work/csharp.log"
+    fi
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"
 fi
 
+if ((!has_dotnet_godot)); then
+  echo "Skipped the C# example: GODOT names no .NET build of Godot"
+fi
 echo "ok: gdblood verification gate passed"
