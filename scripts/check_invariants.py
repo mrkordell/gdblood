@@ -12,7 +12,9 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
-  8. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
+  8. The generated bindings call methods by number, each number is one method,
+     and only values that need it take the longer way through the stage.
+  9. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
 """
 
 from __future__ import annotations
@@ -165,6 +167,66 @@ def check_built_for_minimum(errors: list[str], dumps: dict[str, tuple[dict, dict
             errors.append(f"{path.relative_to(ROOT)} must set compatibility_minimum to {minimum}")
 
 
+# The form, number, class, method and hash of a call in the generated bindings.
+NUMBERED_CALL = re.compile(r'GodotCalls\.(find|begin|call[0148]_\w+)\((\d+), "(\w+)\.(\w+)", (\d+)[,)]')
+SINGLETON_CALL = re.compile(r'GodotCalls\.singleton\((\d+), "(\w+)"\)')
+MATH_TYPES_IN_CELLS = {
+    "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i", "Rect2", "Rect2i", "Plane", "Quaternion", "Color",
+}
+LARGE_MATH_TYPES = {"Transform2D", "AABB", "Basis", "Transform3D", "Projection"}
+
+
+def check_numbered_calls(errors: list[str], api: dict) -> None:
+    """Checks that a number stands for one method, and that nothing went back to a slower way.
+
+    Godot is given whatever the table holds for a number, so two methods with one number would be
+    called with each other's arguments.
+    """
+    generated = "".join(path.read_text(encoding="utf-8") for path in generated_files())
+    dispatch = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.c").read_text(encoding="utf-8")
+    for slow in ("of_str(", ".get_method_bind("):
+        if slow in generated:
+            errors.append(f"the generated bindings use `{slow}`, which converts or looks up names on every call")
+
+    calls = NUMBERED_CALL.findall(generated)
+    singletons = SINGLETON_CALL.findall(generated)
+    if not calls or len(singletons) != generated.count("GodotCalls.singleton("):
+        errors.append("check_numbered_calls no longer recognizes the generated calls")
+    for what, slots, found in (
+        ("method", "GDBLOOD_METHOD_SLOTS", {(int(number), (cls, name, value)) for _, number, cls, name, value in calls}),
+        ("singleton", "GDBLOOD_SINGLETON_SLOTS", {(int(number), name) for number, name in singletons}),
+    ):
+        numbers = [number for number, _ in found]
+        if len(numbers) != len(set(numbers)):
+            errors.append(f"two generated {what}s have the same number")
+        if len(numbers) != len({of for _, of in found}):
+            errors.append(f"a generated {what} has two numbers")
+        size = re.search(rf"#define {slots} (\d+)", dispatch)
+        if not size or max(numbers, default=0) >= int(size[1]):
+            errors.append(f"{slots} is too small for the generated {what}s")
+
+    classes = {cls["name"] for cls in api["classes"]}
+
+    def is_plain(kind: str) -> bool:
+        return kind in ("int", "float", "bool", "RID") or kind in classes or kind.startswith(("enum::", "bitfield::"))
+
+    def cells(kind: str) -> int:
+        if kind in MATH_TYPES_IN_CELLS:
+            return 2 if kind not in ("Vector2", "Vector2i") else 1
+        return 1 if is_plain(kind) else 99
+
+    methods = {(cls["name"], method["name"]): method for cls in api["classes"] for method in cls.get("methods", [])}
+    for form, _, cls, name, _ in calls:
+        method = methods.get((cls, name))
+        if form != "begin" or not method or method["is_static"] or method["is_vararg"]:
+            continue
+        result = method.get("return_value", {}).get("type", "")
+        arguments = [argument["type"] for argument in method.get("arguments", [])]
+        in_cells = sum(map(cells, arguments)) <= 8 or (not result and arguments in [[large] for large in LARGE_MATH_TYPES])
+        if in_cells and (not result or is_plain(result) or result in MATH_TYPES_IN_CELLS | LARGE_MATH_TYPES):
+            errors.append(f"{cls}.{name} takes the longer way through the stage, although its values are plain")
+
+
 def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, dict]]) -> None:
     """Checks each hash, proc and layout the build relies on in every version.
 
@@ -174,29 +236,28 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     generated = "".join(path.read_text(encoding="utf-8") for path in generated_files())
     dispatch = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.c").read_text(encoding="utf-8")
 
-    bind_re = re.compile(
-        r'\.get_method_bind\(std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), '
-        r'std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)'
-    )
-    binds = {(cls, name, int(value)) for cls, name, value in bind_re.findall(generated)}
+    numbered = NUMBERED_CALL.findall(generated)
+    binds = {(cls, name, int(value)) for _, _, cls, name, value in numbered}
     virtuals = re.findall(r"const VIRTUAL_HASH_(\w+): u32 = (\d+)", generated)
     procs = set(re.findall(r'gdblood_load_symbol\(.*?, "(\w+)"\)', dispatch))
+    # The arrays' procs are in a table, and each has a second one for reading.
+    in_table = re.findall(r'"(packed_\w+_operator_index)"\}', dispatch)
+    procs.update(in_table, (f"{name}_const" for name in in_table))
+    if len(in_table) != 9:
+        errors.append("check_forward_compatibility no longer recognizes the procs for packed arrays")
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
-    utility_re = re.compile(r'\.get_utility_function\(std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)')
+    utility_re = re.compile(r'\.get_utility_function\("(\w+)", (\d+)\)')
     used_utilities = {(name, int(value)) for name, value in utility_re.findall(generated)}
     if len(utility_re.findall(generated)) != generated.count(".get_utility_function("):
         errors.append("check_forward_compatibility no longer recognizes every generated get_utility_function call")
-    if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
-        errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
-    value_type = re.compile(
-        r'\.get_value_method\((\d+), std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), '
-        r'std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)'
-    )
+    value_type = re.compile(r'\.get_value_method\((\d+), "(\w+)", "(\w+)", (\d+)\)')
     value_methods = {(int(tag), name, method, int(value)) for tag, name, method, value in value_type.findall(generated)}
     constructors = {(int(tag), int(index)) for tag, index in re.findall(r"\.get_value_constructor\((\d+), (\d+)\)", generated)}
     if len(value_type.findall(generated)) != generated.count(".get_value_method(") or not value_methods or not constructors:
         errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
-    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
+    if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
+        errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
@@ -239,6 +300,12 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         for tag, index in sorted(constructors):
             if tag not in names or types[names[tag]]["constructors"][index] != built_for[names[tag]]["constructors"][index]:
                 errors.append(f"Godot {version} changes constructor {index} of {names.get(tag, tag)}")
+        for array in api["builtin_classes"]:
+            hashes = {method["name"]: method["hash"] for method in array.get("methods", [])}
+            for name in ("size", "resize"):
+                value = int(c_hashes[f"PACKED_{name.upper()}"])
+                if array["name"].startswith("Packed") and hashes.get(name) != value:
+                    errors.append(f"Godot {version} does not accept {array['name']}.{name} with hash {value}")
 
         missing_procs = procs - {proc["name"] for proc in interface["interface"]}
         if missing_procs:
@@ -292,6 +359,7 @@ def main() -> int:
     check_built_for_minimum(errors, dumps)
     if MINIMUM_GODOT in dumps:
         check_forward_compatibility(errors, dumps)
+        check_numbered_calls(errors, dumps[MINIMUM_GODOT][0])
     check_tracked_artifacts(errors)
 
     if errors:

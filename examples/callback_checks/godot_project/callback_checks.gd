@@ -120,11 +120,21 @@ func _ready() -> void:
 	_check_new_results()
 	_check_threads()
 	_check_odd_layouts()
+	_check_repeated_calls()
 	_expect_errors([], "the whole run")
 	OS.remove_logger(_log)
 	if _failures == 0:
 		print("GDBLOOD_CALLBACKS_PASS: %d checks" % _passed)
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _check_repeated_calls() -> void:
+	var calls := RepeatedCalls.new()
+	add_child(calls)
+	calls.count_name_lookups()
+	var lookups := calls.count_name_lookups()
+	_expect(lookups == 0, "calls made again looked up %d names" % lookups)
+	calls.free()
 
 
 func _check_dial() -> void:

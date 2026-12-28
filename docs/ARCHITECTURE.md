@@ -129,11 +129,13 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
 ### One dispatch export
 
 `gdblood_sys_library_init` installs C forwarders that push a frame and call
-`gdblood_dispatch(event, class_id, member, instance)`. `gdblood.Extension` and
+`gdblood_dispatch(event, class_id, member, instance, object)`. `gdblood.Extension` and
 `gdblood.Members` list classes and methods as functions, because Blood has no
 globals to keep a table in; a class or member's number is its place in the list.
-Property accessors use the negative numbers. The checks are inlined, so both
-lists compile to a jump. Errors and traps go to Godot's log under the name of the
+Property accessors use the negative numbers. Nearly every callback is Godot calling a
+member, so the `gdblood` command writes a second function for that, `godot_call`: a
+`match` with one line of the list for each number. Its cost does not grow with the
+number of classes or members. Errors and traps go to Godot's log under the name of the
 class and member, and the failed call returns a zero of its declared type.
 
 A notification is an event of its own. C asks for it only when the class listed
@@ -225,14 +227,23 @@ class. Blood 0.0.25 does not, so this is worth trying.
 
 To avoid locking and eliminate per-call allocations on hot paths:
 
-- `gdblood_sys_get_method_bind` caches `(class_name, method_name, hash) ->
-  MethodBind*` in one hash table for all threads, which grows with the methods a
-  game uses and is read without a lock. An extension that starts again starts it anew.
-  Utility functions such as `print` and methods of value types such as `Vector2.rotated` are in the same table.
-- `gdblood_sys_string_name_equals_utf8` interns queried names in a
-  `_Thread_local` cache (64 entries) so repeated comparisons check the 8-byte
-  opaque `StringName` handle directly, falling back to a 256-byte stack buffer
-  before `malloc`.
+- The generated bindings number their methods, and C keeps what Godot found in one table by number, for all
+  threads. A call reads one slot. Only the first call of a method, and one Godot lacks, goes by name:
+  `gdblood_sys_get_method_bind` caches `(class_name, method_name, hash) -> MethodBind*` in a hash table, which is
+  read without a lock. Utility functions such as `print` and methods of value types such as `Vector2.rotated` are in
+  that one. Both start anew with the extension.
+- A call with plain values is one C function (`GodotCalls`): it finds the method, checks the object and calls.
+  The arguments are its own locals, so nothing that Godot calls back can change them. Strings, arrays and
+  Variants still go through the stage below.
+- Each call checks that its object is alive, which asks Godot under a lock. An object calling itself, as in most
+  `_process` methods, is checked without: its record holds its address, and an id that becomes 0 before Godot
+  frees it. The id is read before and after the address, because the record may be given to a new object meanwhile.
+  The mock tests run that in every order. As with Godot's own look-up, another thread can still free the object
+  between the check and the call.
+- Records of objects are used again but never freed, so a method that outlives its object reads a valid record.
+- Names of signals and StringName arguments are kept for each thread (64 names). Others are made on each use.
+- `gdblood_sys_name_lookups` counts what goes by name. `callback_checks` and the mock tests check that a repeated
+  call adds nothing to it, and `check_invariants.py` that no binding for plain values goes back to the stage.
 - A thread that ends frees the memory it kept, as long as the extension runs. After that it leaks: Godot may be
   gone, and a stopped build gives back its thread-local key, since a process has only 1,024 of them.
 

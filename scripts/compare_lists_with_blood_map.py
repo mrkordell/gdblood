@@ -166,6 +166,9 @@ def main() -> int:
 
     actual = collections.Counter()
     entered = set()
+    called = []
+    misnumbered = []
+    callable_classes = set()
     by_length = sorted(classes, key=len, reverse=True)
     for symbol in written:
         if symbol["kind"] == "const":
@@ -175,7 +178,12 @@ def main() -> int:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = path.read_text(encoding="utf-8")
             namespace = namespace_of(path)
-            entered.update(re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M))
+            in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
+            entered.update(in_library)
+            for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
+                called.append(name)
+                if in_library[int(number) - 1] != name:
+                    misnumbered.append(f"class {number} is {in_library[int(number) - 1]}, but {name} is called")
             for name, body in re.findall(r"^pub trait (.+)\.Fields \{\n((?:    .*\n)*)\}$", text, re.M):
                 for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
@@ -187,7 +195,15 @@ def main() -> int:
                     if field not in known:
                         field = field.removesuffix("_copy")
                     actual[owner, "field", field, squeeze(declared)] += 1
+            calls = dict(re.findall(r"^pub fn (.+)\.godot_call\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
             for name, body in re.findall(r"^pub fn (.+)\.godot_members\(.*\{\n((?:    .*\n)*)\}$", text, re.M):
+                # A member's number is its place in the list, and Godot calls it by that number.
+                numbered = [line.strip() for line in body.splitlines() if not re.match(r"    m\.(signals\.|property<)", line)]
+                arms = re.findall(r"^        (\d+) => (.+)$", calls.get(name, ""), re.M)
+                if arms != [(str(i), line) for i, line in enumerate(numbered, 1)]:
+                    misnumbered.append(f"{namespace}.{name}: godot_call has other numbers than godot_members")
+                if numbered:
+                    callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
                     override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
@@ -200,6 +216,8 @@ def main() -> int:
     )
     problems = [f"not written: {key}" for key in (expected - actual)]
     problems += [f"should not be written: {key}" for key in (actual - expected)]
+    problems += misnumbered
+    problems += [f"never called: {name}" for name in callable_classes - set(called)]
     problems += [f"not in the library: {name}" for name in classes.keys() - entered]
     problems += [f"in the library, but no class: {name}" for name in entered - classes.keys()]
     if problems or not classes:
