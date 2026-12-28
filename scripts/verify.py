@@ -7,6 +7,7 @@
     scripts/verify.sh mistakes=2/6               a sixth of a part that can be divided
     scripts/verify.sh --changed [COMMIT]         what the changes since COMMIT, or since the nearest main line, can affect
     scripts/verify.sh --list                     every part and check
+    scripts/verify.sh --at-once 3                three parts beside each other, where nobody else needs the machine
     scripts/verify.sh --nightly                  what takes too long or depends on luck: large games, new seeds
 
 GODOT names the Godot programs, divided by `:`. What needs Godot is skipped without it, and fails in CI. The C# example
@@ -17,6 +18,7 @@ BLOOD and GDB name those programs if they are not on the PATH. LOGS is a folder 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import dataclasses
 import fnmatch
 import functools
@@ -30,6 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -215,8 +218,10 @@ PARTS = [
         Check("examples: lint", 'cd examples && "$BLOOD" lint ./*/*.blood'),
         Check("lists of members agree with Blood", "python3 scripts/compare_lists_with_blood_map.py examples hello_gdblood hello_ui callback_checks csharp_interop inspector"),
     ]),
-    Part("command", "The command: build, watch, files of the author", [
+    Part("command", "The command: build, and files of the author", [
         Check("gdblood command, building", command_test("build"), timeout=900),
+    ]),
+    Part("libraries", "The command: libraries, and commands beside each other", [
         Check("gdblood command, libraries", command_test("libraries"), timeout=900),
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
@@ -332,25 +337,23 @@ PARTS = [
 # Jobs of CI
 # ---------------------------------------------------------------------------
 
-# One runner each. Parts that need the same build are together. `*2` runs in one job for each Godot when everything runs.
+# One runner each. `*2` makes a job for each Godot when everything runs, `/2` divides a part, and `&2` runs two parts beside
+# each other. GitHub gives us 20 runners at once, so the longest jobs come first.
 JOBS: list[tuple[str, str]] = [
     ("Repository rules and C layer", "repository c"),
-    ("Blood code: check, lint, tests", "bindings blood blood-command blood-examples"),
-    ("Command: build, libraries, watch", "command"),
+    ("gdblood check, mistakes", "mistakes /2 *2"),
     ("Command: rename and scene values", "rename"),
-    ("Command: guides, and all at once", "guide-files at-once"),
-    ("Big game", "big-game"),
-    ("Objects under stress (ThreadSanitizer)", "stress-tsan"),
-    ("Objects under stress (AddressSanitizer)", "stress-asan"),
+    ("Command: build, libraries, watch", "command libraries &2"),
+    ("Blood code: check, lint, tests", "bindings blood blood-command blood-examples"),
+    ("Live reload", "reload reload-release &2 *2"),
     ("Scenes in Godot", "scenes *2"),
     ("Debug build in Godot", "debug"),
     ("New game and exports", "game *2"),
-    ("Exported game, and C#", "exported csharp"),
-    ("Live reload", "reload reload-release *2"),
-    ("gdblood watch", "watch *2"),
-    ("gdblood play", "play *2"),
-    ("gdblood docs", "docs *2"),
-    ("gdblood check, mistakes", "mistakes /2 *2"),
+    ("gdblood watch and play", "watch play &2 *2"),
+    ("gdblood docs", "docs"),
+    ("Big game, and the guides' files", "big-game guide-files"),
+    ("Objects under stress", "stress-tsan stress-asan &2"),
+    ("Exported game, C#, and commands at once", "exported csharp at-once"),
 ]
 
 
@@ -359,8 +362,9 @@ def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
     plain = [godot for godot in godots if not godot.endswith("_mono")]
     jobs = []
     for title, words in JOBS:
-        parts = [part_named(word) for word in words.split() if word[0] not in "/*"]
+        parts = [part_named(word) for word in words.split() if word[0] not in "/*&"]
         pieces = int(next((word[1:] for word in words.split() if word[0] == "/"), "1"))
+        at_once = next((word[1:] for word in words.split() if word[0] == "&"), "1")
         chosen = [check for part in parts for check in choose(part, areas)]
         kinds = {check.godot for check in chosen}
         needed = [godot for godot in godots if godot.endswith("_mono")][-1:] if ".NET" in kinds else []
@@ -373,7 +377,7 @@ def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
             for piece in range(1, pieces + 1):
                 arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in parts if choose(part, areas)]
                 name = title + (f" {piece}/{pieces}" if pieces > 1 else "") + (f", Godot {some[0].split('-')[0]}" if len(some) == 1 and "*2" in words else "")
-                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments), "godot": " ".join(some)})
+                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments) + (f" --at-once {at_once}" if at_once != "1" else ""), "godot": " ".join(some)})
     return jobs
 
 
@@ -463,8 +467,10 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
     environment = os.environ | {"work": str(work), "slice": piece, "BASH_ENV": str(ROOT / "scripts/verify_failed_line.sh"), "GDBLOOD_FAILED_AT": str(failed_at)}
     if godot:
         environment["GODOT"] = godot
-        environment["XDG_CACHE_HOME"] = str(work / "godot_cache" / re.sub(r"\W+", "_", godot))
-        os.makedirs(environment["XDG_CACHE_HOME"], exist_ok=True)
+        # Another Godot's cache can crash an import, and parts that run beside each other have games of the same name.
+        for name in ("XDG_CACHE_HOME", "XDG_DATA_HOME"):
+            environment[name] = str(work / name.lower() / re.sub(r"\W+", "_", godot))
+            os.makedirs(environment[name], exist_ok=True)
     limit = check.timeout * float(os.environ.get("PATIENCE", "1"))
     begin = time.monotonic()
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -491,8 +497,6 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
     if not problem and skipped and IS_CI:
         result.problem = "it skipped something, which nobody would see in CI"
         result.lines = skipped
-    elif skipped:
-        print("\n".join(f"         {line}" for line in skipped))
     if result.problem:
         result.places = places_in(lines)
         if failed_at.exists():
@@ -507,6 +511,11 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
 def version_of(godot: str) -> str:
     said = subprocess.run([godot, "--version"], capture_output=True, text=True, timeout=60).stdout.split()
     return next((word for word in said if word[:1].isdigit()), "unknown")
+
+
+def short_version(godot: str) -> str:
+    found = re.match(r"\d+(\.\d+)*", version_of(godot))
+    return found[0] if found else "unknown"
 
 
 def repeat_command(result: Result, piece: str) -> str:
@@ -580,6 +589,7 @@ def main() -> int:
     parser.add_argument("--areas", help=argparse.SUPPRESS)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--nightly", action="store_true")
+    parser.add_argument("--at-once", type=int, default=1, metavar="PARTS")
     parser.add_argument("--jobs", help=argparse.SUPPRESS)
     options = parser.parse_args()
 
@@ -619,7 +629,9 @@ def main() -> int:
     begin = time.monotonic()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         logs = pathlib.Path(os.environ.get("LOGS") or tempfile.mkdtemp(prefix="gdblood-verify-"))
-        for part, piece, some in chosen:
+        lock = threading.Lock()
+
+        def run_part(part: Part, piece: str, some: list[Check]) -> None:
             work = pathlib.Path(temporary) / part.name
             work.mkdir(exist_ok=True)
             rounds = [("", [check for check in some if not check.godot])]
@@ -627,27 +639,31 @@ def main() -> int:
             if any(check.godot == ".NET" for check in some) and not any(".mono" in version_of(godot) for godot in godots):
                 print("Skipped: the C# example, because GODOT names no .NET build of Godot")
                 if IS_CI:
-                    return 1
+                    results.append(Result(part, some[0], "", 0, "it was skipped, which nobody would see in CI"))
             is_broken = False
             for godot, those in rounds:
                 for check in those:
-                    label = f"{part.name}: {check.name}" + (f" [{version_of(godot)[:5].rstrip('.')}]" if godot else "") + (f" {piece}" if piece else "")
+                    label = f"{part.name}: {check.name}" + (f" [{short_version(godot)}]" if godot else "") + (f" {piece}" if piece else "")
                     if is_broken:
                         print(f"not run  {label}")
                         continue
                     log = logs / (re.sub(r"[^\w.=-]+", "_", label.replace("/", "-")) + ".log")
                     result = run_check(part, check, godot, work, piece, log)
-                    results.append(result)
-                    if result.problem:
-                        tell(result, piece, log)
-                        # Whatever was to be built is missing for the rest of the part.
-                        is_broken = check.makes
-                    else:
-                        print(f"ok {result.seconds:6.1f} s  {label}", flush=True)
-                    if shown := [line for line in result.lines if line.startswith("measured: ")]:
-                        report_measures(shown)
+                    # Whatever was to be built is missing for the rest of the part.
+                    is_broken = bool(result.problem) and check.makes
+                    with lock:
+                        results.append(result)
+                        if result.problem:
+                            tell(result, piece, log)
+                        else:
+                            print(f"ok {result.seconds:6.1f} s  {label}", flush=True)
+                        if shown := [line for line in result.lines if line.startswith(("measured: ", "Skipped:"))]:
+                            report_measures(shown)
                 # What another Godot lacked may work in this one. A library that did not build is missing for all.
                 is_broken = is_broken and not godot
+
+        with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
+            list(pool.map(run_part, *zip(*chosen)))
     failed = [result for result in results if result.problem]
     print(f"\n{len(results) - len(failed)} checks passed and {len(failed)} failed in {time.monotonic() - begin:.0f} seconds" + (f". Logs: {logs}" if failed else ""))
     for result in failed:
