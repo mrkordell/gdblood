@@ -8,7 +8,7 @@ Godot runs the project in `godot/`. The game's classes are Blood, in `my_game/`;
 |---|---|
 | `gdblood/gdblood check` | **After every change.** Types, tests, build, scenes and a short run, and what to change. Exit code 0 is good. `--quick` stops after the tests |
 | `gdblood/gdblood docs Button.pressed std.json.decode` | Signature and example of any name of Godot, gdblood, Blood or this game, in a second. `docs Button` and `docs std.text` list all, `docs --find WORD` searches, `docs guides` lists the sections of the guides |
-| `gdblood/gdblood play start "tree" "press Start" "step 60" "get Player" "shot a.png"` | Plays the game unseen. It stands still between commands. `get` shows all fields of a Blood object. Later: `play "click 320,200"`, `play again` after a change, `play stop`. `play help` lists all |
+| `gdblood/gdblood play start "tree" "press Start" "step 60" "get Player" "shot a.png"` | Plays the game unseen. It stands still between commands. `get` shows all fields of a Blood object. `press` says what changed because of it, or why the button did not fire. Later: `play "click 320,200"`, `"drag Crate 500,300"`, `"wheel Rows down 3"`, `play again` after a change, `play stop`. `play help` lists all |
 
 With `--json`, `check` and `play` answer in JSON: state in `value`, errors in `problems`. You need no test driver of your own.
 

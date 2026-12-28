@@ -84,6 +84,13 @@ def frames_of(*words: str, frames: int = 0) -> int:
     return ask(*words, frames=frames)["frame"] - before
 
 
+def says(what: str, *words: str, text: str = "", changed: list[str] | None = None) -> None:
+    """A command that works: how its text begins, and what it says has changed."""
+    answer = ask(*words)
+    if "error" in answer or not answer.get("text", "").startswith(text) or (changed is not None and answer.get("changed") != changed):
+        failures.append(f"{what}: {answer}")
+
+
 def check_time() -> None:
     expect("frames of `status`", frames_of("status"), 0)
     expect("frames of `step`", frames_of("step"), 1)
@@ -96,6 +103,7 @@ def check_time() -> None:
     before = ask("status")["frame"]
     waited = ask("wait", f"$Stage.get_tree().get_frame() >= {value('$Stage.get_tree().get_frame()') + 5}")
     expect("frames that a `wait` counts", waited.get("frames"), waited["frame"] - before - 1)
+    refuses("takes a number of frames, and `abc` is none", "step", "abc")
     refuses("after 3 frames `$Stage.bought > 5` is still not true. Now: $Stage.bought is 0", "wait", "$Stage.bought > 5", frames=3)
 
 
@@ -116,6 +124,7 @@ def check_pictures(path: str) -> None:
         refuses("draws nothing", "shot", path)
         return
     expect("the picture", ask("shot", path).get("text"), f"{path}, 1152x648")
+    expect("a viewport's texture in the first picture", value(f"pixel('{path}', 1050, 350)"), "00ff00")
     expect("the patch at first", value(f"pixel('{path}', 20, 310)"), "ffffff")
     ask("press", "Paint")
     ask("shot", path)
@@ -129,13 +138,14 @@ def check_pictures(path: str) -> None:
 def check_buttons() -> None:
     before = value("$Stage.bought")
     expect("a button by its path", ask("press", "Left/More").get("text"), "pressed Left/More")
-    refuses('no button is called or says "Sell". Visible buttons: Buy "Buy one", ', "press", "Sell")
+    refuses('no button or menu item is called or says "Sell". Visible buttons: Buy "Buy one", ', "press", "Sell")
     refuses('2 buttons match "More". Use a path: Left/More, Right/More', "press", "More")
     refuses("the button Secret is hidden", "press", "Secret")
     refuses("the button Locked is disabled", "press", "Locked")
-    refuses("Cover (ColorRect), which takes the mouse", "press", "Under")
+    refuses("a player cannot click Under: it is covered by Cover (ColorRect)", "press", "Under")
     refuses("outside the window", "press", "Far")
-    refuses("write the place as x,y", "click", "60")
+    refuses("`60` is no place. Write it as x,y", "click", "60")
+    refuses("`abc,3` is no place. Write it as x,y", "click", "abc,3")
     expect("a button in a dialog", ask("press", "OK").get("text"), "pressed Dialog/Ok")
     expect("a button in a viewport on the screen", (ask("press", "Deep").get("text"), value("$Stage.deep")), ("pressed Shown/View/Deep", 1))
     expect("a button in a viewport for a texture", (ask("press", "Apart").get("text"), value("$Stage.deep")), ("pressed Canvas/Apart, in a viewport of its own", 11))
@@ -143,13 +153,79 @@ def check_buttons() -> None:
     expect("what the others bought", value("$Stage.bought"), before)
 
 
+def check_what_a_click_did() -> None:
+    """`pressed` is what the button says, and never what `play` tried."""
+    says("a change", "press", "Buy", text="pressed Buy", changed=[f"Total says \"{value('$Stage.bought') + 1}\", and said \"{value('$Stage.bought')}\""])
+    says("no change, beside a clock", "press", "Nothing", text="pressed Nothing", changed=[])
+    grown = ask("press", "Grow").get("changed", [])
+    expect("other changes", sorted(line for line in grown if " new" not in line), ["Locked is enabled", "Sound is hidden"])
+    grown = ask("press", "Grow").get("changed", [])
+    expect("new nodes", [line.split(" (")[-1] for line in grown], ["Label) is new, and 2 more like it"])
+    ask("set", "Sound.visible = true")
+    says("a check box", "press", "Sound", text="pressed Sound, which is on now")
+    says("a half covered button", "press", "Half", text="pressed Half")
+    says("a button for the right mouse button", "press", "Other", text="pressed Other, with the right mouse button")
+    says("the left one there", "click", "760,70", text="clicked (760.0, 70.0), on Other (Button), but it did not fire: it does not take this mouse button")
+    says("the right one there", "click", "760,70 right", text="clicked (760.0, 70.0), on Other (Button): pressed")
+    refuses("but it did not fire: it was disabled when the mouse button went down", "press", "Fading")
+    refuses("it is covered by Canvas/CanvasLid (ColorRect)", "press", "Buried")
+    ask("set", "Shown/View.gui_disable_input = true")
+    refuses("Shown (SubViewportContainer) gets the mouse, and passes nothing on to it: its viewport has gui_disable_input", "press", "Deep")
+    ask("set", "Shown/View.gui_disable_input = false")
+    expect("what fired so far", value("$Stage.done"), ["Nothing", "Grow", "Grow", "Half", "Other", "Other"])
+    ask("get", "$Stage.halt(true)")
+    refuses("it did not fire: the tree is paused", "press", "Down")
+    says("a click in a paused tree", "click", "980,70")
+    expect("it does not claim a press", "pressed" in ask("click", "980,70").get("text", "pressed"), False)
+    refuses("it did not fire: the tree is paused", "press", "Sound")
+    ask("get", "$Stage.halt(false)")
+    says("a press after the pause", "press", "Down", text="pressed Down")
+    says("a dialog that opens", "press", "Ask", text="pressed Ask", changed=["Sure is shown"])
+    refuses("a player cannot click Buy: Sure is open and takes all input", "press", "Buy")
+    says("a click behind it", "click", "60,70", text="clicked (60.0, 70.0), but Sure is open and takes all input")
+    expect("a dialog is in the window", value("$Sure.is_embedded()"), True)
+    says("its button", "press", "OK", text="pressed", changed=["Sure is hidden"])
+    expect("what it did", value("$Stage.done[-1]"), "sure")
+
+
+def check_menus_and_scrolling() -> None:
+    says("an item of a menu", "press", "Hard", text="chose Hard in Level", changed=['Level says "Hard", and said "Easy"'])
+    says("the menu itself", "press", "Level", text="pressed Level. Its menu is open")
+    says("an item by its path", "press", "Level/Normal", text="chose Normal in Level")
+    expect("what they did", value("$Stage.done.slice(-2)"), [2, 1])
+    says("a row out of sight", "press", "Row 15", text="pressed Scroll/Rows/Row 15, after scrolling Scroll")
+    expect("it fired", value("$Stage.done[-1]"), "Row 15")
+    ask("set", "Scroll.scroll_vertical = 0")
+    says("the wheel", "wheel", "Scroll down 2", text="turned the wheel at (665.0, 200.0), on Scroll")
+    expect("it scrolled", value("$Scroll.scroll_vertical > 0"), True)
+    says("the wheel at the end", "wheel", "Scroll up 50", text="turned the wheel")
+    expect("it is back", value("$Scroll.scroll_vertical"), 0)
+    expect("no further", "did not scroll" in ask("wheel", "Scroll up").get("text", ""), True)
+    refuses("write it as: wheel Rows down 3", "wheel", "Scroll sideways")
+
+
+def check_dragging() -> None:
+    says("a node to a place", "drag", "Crate 900,220", text="dragged from (820.0, 170.0), on Crate (ColorRect), to (900.0, 220.0). Crate is at (880.0, 200.0) now")
+    says("something to drop", "drag", "Token Purse", text="dragged from (920.0, 170.0), on Token (ColorRect), to (1020.0, 170.0). Purse took what was dropped")
+    expect("it was dropped", value("$Stage.done[-1]"), "coin")
+    expect("a wrong place to drop", "did not take what was dropped" in ask("drag", 'Token "Buy"').get("text", ""), True)
+    refuses("write it as: drag Crate 500,300", "drag", "Crate")
+    refuses("there is no node Nobody", "drag", "Crate Nobody")
+
+
 def check_keys() -> None:
+    ask("get", "$Stage.get_viewport().gui_release_focus()")
+    answer = ask("type", "lost")
+    expect("keys after a menu", any(part[1] == "Enter" for part in value("$Stage.presses")), False)
+    expect("typing without focus", "no focus" in answer.get("text", "") + answer.get("error", ""), True)
     expect("a click beside all Controls", "on Name (LineEdit)" in ask("click", "100,220").get("text", ""), True)
     ask("type", "Ann B. 3")
     expect("typed text", value("$Name.text"), "Ann B. 3")
+    ask("set", "Name.editable = false")
+    refuses("Name did not change: it is not editable", "type", "x")
     ask("get", "$Name.release_focus()")
     ask("key", "Ctrl+K", frames=4)
-    pressed = value("$Stage.presses")
+    pressed = value("$Stage.presses.slice(-2)")
     expect("a key", [part[1:] for part in pressed], [["Ctrl+K", True, True], ["Ctrl+K", True, False]])
     expect("how long it is held", pressed[1][0] - pressed[0][0], 4)
     refuses('Godot has no key "Hop"', "key", "Hop")
@@ -165,6 +241,10 @@ def check_looking() -> None:
     expect("a freed object", value("$Stage.gone"), {"freed": True})
     expect("a node", value("$Left/More.get_parent()"), {"node": "Left", "class": "VBoxContainer"})
     expect("a name with a dot and no $", value("Buy.text"), "Buy one")
+    expect("a list of places", value("[$Buy.position.x, $Paint.position.x]"), [10, 120])
+    expect("a sum without a $ in front", value("1 + $Buy.position.x"), 11)
+    expect("siblings after the twelfth", "All of them: `tree Scroll/Rows`" in ask("tree", "Scroll")["text"], True)
+    expect("all siblings", "Row 19" in ask("tree", "Scroll/Rows")["text"], True)
     expect("a large answer", len(value("$Stage.big_text()")), 900)
     node = value("Buy")
     expect("a whole node", (node["path"], node["class"], node["properties"]["text"]), ("Buy", "Button", "Buy one"))
@@ -229,6 +309,7 @@ def check_bad_company() -> None:
 
 
 def check_end() -> None:
+    says("a new scene", "press", "Again", text="pressed Again", changed=["the scene is Stage now, and was Stage"])
     answer = ask("press", "Leave")
     expect("a game that ends itself", (answer.get("ended"), "error" in answer), (True, False))
     for _ in range(100):
@@ -245,15 +326,20 @@ def main() -> int:
     for name in FILES:
         shutil.copy(STAGE / name, GAME / "godot" / name)
     picture = GAME / "seen.png"
+    settings = GAME / "godot/project.godot"
+    own_settings = settings.read_text()
+    # Dialogs in windows of their own would be in no picture.
+    settings.write_text(own_settings + "\n[display]\n\nwindow/subwindows/embed_subwindows=false\n")
     try:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_dragging, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
         play("stop")
+        settings.write_text(own_settings)
         picture.unlink(missing_ok=True)
         for name in FILES + ["stage.gd.uid"]:
             (GAME / "godot" / name).unlink(missing_ok=True)

@@ -1,0 +1,667 @@
+extends RefCounted
+# The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
+# answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
+# larger or smaller than that.
+
+# Signals that say nothing about what a click did.
+const QUIET := ["draw", "resized", "item_rect_changed", "minimum_size_changed", "maximum_size_changed", "theme_changed", "size_flags_changed",
+	"mouse_entered", "mouse_exited", "focus_exited", "property_list_changed", "script_changed", "renamed", "ready",
+	"tree_entered", "tree_exiting", "tree_exited", "child_entered_tree", "child_exiting_tree", "child_order_changed",
+	"replacing_by", "editor_description_changed", "editor_state_changed", "pre_sort_children", "sort_children"]
+const SMALL := ["gui_input", "button_down", "button_up", "focus_entered", "visibility_changed", "hidden"]
+
+const MOUSE_BUTTONS := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
+const WHEEL := {"up": MOUSE_BUTTON_WHEEL_UP, "down": MOUSE_BUTTON_WHEEL_DOWN, "left": MOUSE_BUTTON_WHEEL_LEFT, "right": MOUSE_BUTTON_WHEEL_RIGHT}
+const DRAG_FRAMES := 10
+# Where on a button to try, in parts of its size, when its middle is covered.
+const STEPS := [0.5, 0.3, 0.7, 0.1, 0.9]
+
+var play: SceneTree              # play_server.gd
+var changes: RefCounted
+var mouse := Vector2.ZERO
+var held := 0                    # The mask of the mouse buttons that are down.
+
+
+# Events. `outlet` is the viewport that gets them, or null for the game's window.
+
+func move(at: Vector2, outlet: Viewport = null) -> void:
+	var event := InputEventMouseMotion.new()
+	event.button_mask = held
+	event.relative = at - mouse
+	mouse = at
+	send(event, at, outlet)
+
+
+func turn(button: int, is_down: bool, at: Vector2, outlet: Viewport = null) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = is_down
+	if button <= MOUSE_BUTTON_MIDDLE:
+		held = held | (1 << (button - 1)) if is_down else held & ~(1 << (button - 1))
+	event.button_mask = held
+	send(event, at, outlet)
+
+
+func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
+	if outlet:
+		event.position = at
+		event.global_position = at
+		outlet.push_input(event, true)
+		return
+	var to_window: Transform2D = play.root.get_final_transform()
+	event.position = to_window * at
+	event.global_position = event.position
+	if event is InputEventMouseMotion:
+		event.relative = to_window.basis_xform(event.relative)
+		event.screen_relative = event.relative
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func send_key(code: int, is_down: bool, unicode := 0) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code & KEY_CODE_MASK
+	event.physical_keycode = event.keycode
+	event.ctrl_pressed = code & KEY_MASK_CTRL
+	event.shift_pressed = code & KEY_MASK_SHIFT
+	event.alt_pressed = code & KEY_MASK_ALT
+	event.unicode = unicode
+	event.pressed = is_down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+# Places
+
+# Where a player finds a place of a control: {"at", "outlet"}. A dialog or a SubViewportContainer is a part of the game's
+# window, and gets the mouse from there.
+func way_to(control: Control, inside: Vector2) -> Dictionary:
+	var at := control.get_global_transform_with_canvas() * inside
+	var viewport := control.get_viewport()
+	var outside := viewport
+	while outside != play.root:
+		var holder := outside.get_parent()
+		if outside is Window and (outside as Window).is_embedded():
+			at = outside.get_final_transform() * at + Vector2((outside as Window).position)
+		elif holder is SubViewportContainer:
+			at = holder.get_global_transform_with_canvas() * (at * (holder.stretch_shrink if holder.stretch else 1))
+		else:
+			# Perhaps on a screen in a 3D world. Nobody but the game knows where that is.
+			viewport.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+			return {"at": control.get_global_transform_with_canvas() * inside, "outlet": viewport}
+		outside = holder.get_viewport()
+	return {"at": at, "outlet": null}
+
+
+# The open window that lets no other have input.
+func taker() -> Window:
+	var windows: Array[Window] = play.root.get_embedded_subwindows()
+	windows.reverse()
+	for window in windows:
+		if window.visible and window.exclusive:
+			return window
+	return null
+
+
+# The control under the mouse, which has to be there already.
+func control_at(at: Vector2, outlet: Viewport) -> Control:
+	var viewport: Viewport = outlet if outlet else play.root
+	if not outlet:
+		var windows: Array[Window] = play.root.get_embedded_subwindows()
+		windows.reverse()
+		var exclusive := taker()
+		for window in windows:
+			if window.visible and (window == exclusive or not exclusive) and Rect2(window.position, window.size).has_point(at):
+				viewport = window
+				break
+		if exclusive and viewport == play.root:
+			return null
+	var hit := viewport.gui_get_hovered_control()
+	while hit is SubViewportContainer:
+		var deeper: Control = null
+		for child in hit.get_children():
+			if child is SubViewport and child.gui_get_hovered_control():
+				deeper = child.gui_get_hovered_control()
+		if not deeper:
+			break
+		hit = deeper
+	return hit
+
+
+# Moves the mouse to a free spot of a control, the nearest to its middle. {"at", "outlet", "spot"}, or {"why"}.
+func aim(control: Control) -> Dictionary:
+	var spots: Array[Vector2] = []
+	for y in STEPS:
+		for x in STEPS:
+			spots.append(Vector2(x, y))
+	spots.sort_custom(func(a, b): return a.distance_squared_to(Vector2(0.5, 0.5)) < b.distance_squared_to(Vector2(0.5, 0.5)))
+	var first := {}
+	for spot in spots:
+		var way := way_to(control, control.size * spot)
+		move(way.at, way.outlet)
+		var hit := control_at(way.at, way.outlet)
+		if hit == control or (hit and control.is_ancestor_of(hit)):
+			way.spot = spot
+			return way
+		if not first:
+			first = {"way": way, "hit": hit}
+	return {"why": why_out_of_reach(control, first.way, first.hit)}
+
+
+func why_out_of_reach(control: Control, way: Dictionary, hit: Control) -> String:
+	if not control.can_process():
+		return why_still(control)
+	var exclusive := taker()
+	if exclusive and not exclusive.is_ancestor_of(control):
+		return "%s is open and takes all input" % name_of(exclusive)
+	var size: Vector2 = way.outlet.get_visible_rect().size if way.outlet else play.root.get_visible_rect().size
+	if not Rect2(Vector2.ZERO, size).has_point(way.at):
+		return "it is at %s, outside the %s of %dx%d" % [way.at, "viewport" if way.outlet else "window", size.x, size.y]
+	for scroll in scrolls_around(control):
+		if not scroll.get_global_rect().intersects(control.get_global_rect()):
+			return "it is outside the visible part of %s, which does not scroll there" % name_of(scroll)
+	if control.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		return "its mouse_filter ignores the mouse"
+	if hit and hit.is_ancestor_of(control):
+		var closed := control.get_viewport().gui_disable_input
+		return "%s (%s) gets the mouse, and passes nothing on to it%s" % [name_of(hit), play.kind_of(hit), ": its viewport has gui_disable_input" if closed else ""]
+	if hit:
+		return "it is covered by %s (%s)" % [name_of(hit), play.kind_of(hit)]
+	return "nothing at %s takes the mouse, and `play` does not know why. A window may lie above it, or a parent's mouse_filter ignores the mouse" % way.at
+
+
+func why_still(node: Node) -> String:
+	return "the tree is paused, and its process_mode does not let it run then" if play.paused else "its process_mode, or that of a parent, does not let it run"
+
+
+func name_of(node: Node) -> String:
+	return play.short_path(node)
+
+
+func scrolls_around(control: Control) -> Array[ScrollContainer]:
+	var found: Array[ScrollContainer] = []
+	var above := control.get_parent()
+	while above:
+		if above is ScrollContainer:
+			found.append(above)
+		above = above.get_parent()
+	return found
+
+
+# Brings a control into the visible part of what it scrolls in. Returns what to say about it.
+func scroll_to(control: Control) -> String:
+	var moved: PackedStringArray = []
+	for scroll in scrolls_around(control):
+		var before := Vector2(scroll.scroll_horizontal, scroll.scroll_vertical)
+		if scroll.get_global_rect().encloses(control.get_global_rect()):
+			continue
+		scroll.ensure_control_visible(control)
+		await play.frames(1)
+		if before != Vector2(scroll.scroll_horizontal, scroll.scroll_vertical):
+			moved.append(name_of(scroll))
+		if not is_instance_valid(control):
+			break
+	return ", after scrolling %s" % " and ".join(moved) if moved else ""
+
+
+# A place `320,200`, or the middle of a node: {"at", "outlet", "node"}. Empty if there is an error.
+func place_of(text: String) -> Dictionary:
+	if text.contains(","):
+		var parts := text.split(",")
+		if parts.size() != 2 or not parts[0].strip_edges().is_valid_float() or not parts[1].strip_edges().is_valid_float():
+			play.reply.error = "`%s` is no place. Write it as x,y, such as 320,200" % text
+			return {}
+		var at := Vector2(float(parts[0]), float(parts[1]))
+		var size: Vector2 = play.root.get_visible_rect().size
+		if not Rect2(Vector2.ZERO, size).has_point(at):
+			play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
+			return {}
+		return {"at": at, "outlet": null, "node": null}
+	var buttons := buttons_called(text)
+	var node: Node = buttons[0] if buttons.size() == 1 else play.find(text)
+	if not node:
+		if text.is_valid_float():
+			play.reply.error = "`%s` is no place. Write it as x,y, such as 320,200" % text
+		return {}
+	if node is Control:
+		if not node.is_visible_in_tree():
+			play.reply.error = "%s is hidden" % name_of(node)
+			return {}
+		await scroll_to(node)
+		var way := aim(node)
+		if way.has("why"):
+			# Something that ignores the mouse, such as a Label, is still a place.
+			way = way_to(node, node.size / 2)
+		way.node = node
+		return way
+	if node is Node2D:
+		return {"at": node.get_global_transform_with_canvas().origin, "outlet": null, "node": node}
+	var camera: Camera3D = play.root.get_camera_3d()
+	if node is Node3D and camera and not camera.is_position_behind(node.global_position):
+		return {"at": camera.unproject_position(node.global_position), "outlet": null, "node": node}
+	play.reply.error = "%s has no place on the screen" % name_of(node)
+	return {}
+
+
+# What happened
+
+# The names of the signals that an object sends from now on. `stop_listening` ends it.
+func listen(object: Object) -> Dictionary:
+	var ear := {"object": object, "heard": [], "links": []}
+	if not object:
+		return ear
+	var heard: Array = ear.heard
+	for described in object.get_signal_list():
+		if described.name in QUIET:
+			continue
+		var signal_name: String = described.name
+		var note := func(): heard.append(signal_name)
+		if described.args.size() > 0:
+			note = note.unbind(described.args.size())
+		object.connect(signal_name, note)
+		ear.links.append([signal_name, note])
+	return ear
+
+
+func stop_listening(ear: Dictionary) -> void:
+	if is_instance_valid(ear.object):
+		for link in ear.links:
+			if ear.object.is_connected(link[0], link[1]):
+				ear.object.disconnect(link[0], link[1])
+
+
+# The signals worth telling, each once.
+func told(ear: Dictionary) -> PackedStringArray:
+	var names: PackedStringArray = []
+	for heard in ear.heard:
+		if not heard in SMALL and not names.has(heard):
+			names.append(heard)
+	return names
+
+
+# Why a button that got a click did not send `pressed`.
+func why_silent(button: Variant, name: String, ear: Dictionary, popups: Array[Window]) -> String:
+	if not is_instance_valid(button) or not button.is_inside_tree():
+		return "%s went away when the mouse button went down" % name
+	if button.disabled:
+		return "it was disabled when the mouse button went down"
+	if not button.can_process():
+		return why_still(button)
+	var exclusive := taker()
+	if exclusive and not exclusive.is_ancestor_of(button):
+		return "%s is open and takes all input" % name_of(exclusive)
+	if not (button.button_mask & MOUSE_BUTTON_MASK_LEFT) and not "button_down" in ear.heard:
+		return "its button_mask does not have this mouse button"
+	for popup in popups:
+		if is_instance_valid(popup) and not popup.visible:
+			return "the click only closed %s" % name_of(popup)
+	if not "gui_input" in ear.heard:
+		return "the click did not reach it, and `play` does not know why. An `_input` of the game may have taken it"
+	return "it got the click, and `play` does not know why it sent nothing"
+
+
+func open_popups() -> Array[Window]:
+	return play.root.get_embedded_subwindows().filter(func(window): return window.visible)
+
+
+# Does something, and answers with what changed because of it. A clock that goes on anyway is not told.
+func with_changes(act: Callable) -> void:
+	var earlier: Dictionary = changes.look()
+	await play.frames(1)
+	var before: Dictionary = changes.look()
+	await act.call()
+	# A new scene comes a frame later.
+	for _wait in 3:
+		if play.current_scene:
+			break
+		await play.frames(1)
+	play.reply.changed = changes.told(before, changes.look(), changes.between(earlier, before))
+
+
+# Buttons and menus
+
+func buttons_called(wanted: String) -> Array[Node]:
+	var found: Array[Node] = []
+	for node in play.root.find_children("*", "BaseButton", true, false):
+		var text := str(node.get("text")) if "text" in node else ""
+		if text == wanted or node.name == wanted or name_of(node) == wanted or str(node.get_path()) == wanted:
+			found.append(node)
+	var visible := found.filter(func(node): return node.is_visible_in_tree())
+	if found.size() > 1 and visible:
+		found.assign(visible)
+	return found
+
+
+# The items of menus that a player can open: [menu, index, path].
+func items_called(wanted: String) -> Array:
+	var found := []
+	for menu in play.root.find_children("*", "PopupMenu", true, false):
+		var owner: Node = menu.get_parent()
+		var opener: Node = owner if owner is OptionButton or owner is MenuButton else menu
+		if not menu.visible and not (opener is BaseButton and opener.is_visible_in_tree()):
+			continue
+		for i in menu.item_count:
+			var path := "%s/%s" % [name_of(opener), menu.get_item_text(i)]
+			if not menu.is_item_separator(i) and wanted in [menu.get_item_text(i), path]:
+				found.append([menu, i, path])
+	return found
+
+
+func press(wanted: String, frames: int) -> void:
+	var found := buttons_called(wanted)
+	if found.size() > 1:
+		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [found.size(), wanted, ", ".join(found.map(name_of))]
+		return
+	if found:
+		if can_press(found[0]):
+			await with_changes(press_button.bind(found[0], frames))
+		return
+	var items := items_called(wanted)
+	if items.size() == 1:
+		await with_changes(choose.bind(items[0][0], items[0][1]))
+	elif items:
+		play.reply.error = "%d menus have \"%s\". Use a path: %s" % [items.size(), wanted, ", ".join(items.map(func(item): return item[2]))]
+	else:
+		var others: PackedStringArray = []
+		for node in play.root.find_children("*", "BaseButton", true, false):
+			if node.is_visible_in_tree() and others.size() < 20:
+				others.append("%s \"%s\"" % [name_of(node), node.get("text") if "text" in node else ""])
+		play.reply.error = "no button or menu item is called or says \"%s\". Visible buttons: %s. `click` takes any other node" % [wanted, ", ".join(others) if others else "none"]
+
+
+func can_press(button: BaseButton) -> bool:
+	if not button.is_visible_in_tree():
+		play.reply.error = "the button %s is hidden" % name_of(button)
+	elif button.disabled:
+		play.reply.error = "the button %s is disabled" % name_of(button)
+	return not play.reply.has("error")
+
+
+func press_button(button: BaseButton, frames := 0) -> void:
+	var name := name_of(button)
+	var scrolled: String = await scroll_to(button)
+	if not is_instance_valid(button) or not button.is_inside_tree():
+		play.reply.error = "%s went away before it could be pressed" % name
+		return
+	var way := aim(button)
+	if way.has("why"):
+		play.reply.error = "a player cannot click %s: %s" % [name, way.why]
+		return
+	var index := MOUSE_BUTTON_LEFT
+	if not button.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		index = MOUSE_BUTTON_RIGHT if button.button_mask & MOUSE_BUTTON_MASK_RIGHT else MOUSE_BUTTON_MIDDLE
+	var popups := open_popups()
+	var ear := listen(button)
+	turn(index, true, way.at, way.outlet)
+	await play.frames(maxi(frames, 1))
+	if is_instance_valid(button) and button.is_inside_tree() and button.is_visible_in_tree():
+		# A player follows a button that moves.
+		var now := way_to(button, button.size * way.spot)
+		if now.at != way.at:
+			way.at = now.at
+			move(way.at, way.outlet)
+	turn(index, false, way.at, way.outlet)
+	await play.frames(1)
+	stop_listening(ear)
+	if "pressed" in ear.heard:
+		play.reply.text = "pressed %s%s%s%s%s" % [name, scrolled, ", with the right mouse button" if index == MOUSE_BUTTON_RIGHT else "",
+			", in a viewport of its own" if is_instance_valid(way.outlet) else "",
+			(", which is on now" if button.button_pressed else ", which is off now") if is_instance_valid(button) and button.toggle_mode and not button is OptionButton and not button is MenuButton else ""]
+		if is_instance_valid(button) and (button is OptionButton or button is MenuButton) and button.get_popup().visible:
+			play.reply.text += ". Its menu is open: `press` takes an item too"
+	else:
+		play.reply.error = "clicked %s at %s, but it did not fire: %s" % [name, way.at, why_silent(button, name, ear, popups)]
+
+
+# Opens the menu as a player does, and takes the item with the keyboard: Godot tells nobody where an item is drawn.
+func choose(menu: PopupMenu, index: int) -> void:
+	var text := menu.get_item_text(index)
+	if menu.is_item_disabled(index):
+		play.reply.error = "the item %s is disabled" % text
+		return
+	var opener := menu.get_parent()
+	if not menu.visible:
+		if not can_press(opener):
+			return
+		await press_button(opener)
+		if play.reply.has("error"):
+			return
+		if not menu.visible:
+			play.reply.error = "%s was pressed, and its menu did not open" % name_of(opener)
+			return
+	var name := name_of(opener) if opener is BaseButton else name_of(menu)
+	var ear := listen(menu)
+	menu.set_focused_item(index)
+	# The viewport that shows the menu gives it the key. `Input` never hears of it, nor does the game.
+	var holder := opener.get_viewport()
+	while holder is Window and holder != play.root:
+		holder = holder.get_parent().get_viewport()
+	var event := InputEventKey.new()
+	event.keycode = KEY_ENTER
+	event.pressed = true
+	holder.push_input(event)
+	await play.frames(1)
+	stop_listening(ear)
+	if "index_pressed" in ear.heard or "id_pressed" in ear.heard:
+		play.reply.text = "chose %s in %s" % [text, name]
+	elif is_instance_valid(menu) and menu.get_item_submenu_node(index) and menu.get_item_submenu_node(index).visible:
+		play.reply.text = "opened %s in %s" % [text, name]
+	else:
+		play.reply.text = ""
+		play.reply.error = "%s is open, but %s did not fire: %s" % [name, text,
+			"the tree is paused" if play.paused else "`play` does not know why"]
+
+
+# The mouse anywhere
+
+func click(what: String, frames: int) -> void:
+	var words := what.rsplit(" ", true, 1)
+	var index := MOUSE_BUTTON_LEFT
+	if words.size() == 2 and MOUSE_BUTTONS.has(words[1]):
+		index = MOUSE_BUTTONS[words[1]]
+		what = words[0]
+	var place: Dictionary = await place_of(what)
+	if place:
+		await with_changes(click_at.bind(place, index, frames))
+
+
+func click_at(place: Dictionary, index: int, frames: int) -> void:
+	move(place.at, place.outlet)
+	var hit := control_at(place.at, place.outlet)
+	var name := name_of(hit) if hit else ""
+	var kind: String = play.kind_of(hit) if hit else ""
+	var exclusive := taker()
+	var popups := open_popups()
+	var ear := listen(hit)
+	turn(index, true, place.at, place.outlet)
+	await play.frames(maxi(frames, 1))
+	turn(index, false, place.at, place.outlet)
+	await play.frames(1)
+	stop_listening(ear)
+	var text := "clicked %s" % place.at
+	if not hit:
+		play.reply.text = text + (", but %s is open and takes all input" % name_of(exclusive) if is_instance_valid(exclusive) and exclusive.visible else ", on no Control")
+		return
+	text += ", on %s (%s)" % [name, kind]
+	if hit is BaseButton and not "pressed" in ear.heard:
+		var why := why_silent(hit, name, ear, popups)
+		if is_instance_valid(hit) and not hit.button_mask & (1 << (index - 1)):
+			why = "it does not take this mouse button"
+		text += ", but it did not fire: %s" % why
+	elif told(ear):
+		text += ": %s" % ", ".join(told(ear))
+	elif not "gui_input" in ear.heard:
+		text += ", but it did not get the click: %s" % ("the tree is paused" if play.paused else "`play` does not know why")
+	play.reply.text = text
+
+
+# `drag Crate 500,300`, or with quotes: `drag "Row 3" "Row 5"`.
+func drag(what: String, frames: int) -> void:
+	var parts := RegEx.create_from_string("\"([^\"]+)\"|(\\S+)").search_all(what)
+	if parts.size() != 2:
+		play.reply.error = "write it as: drag Crate 500,300. Names with a space need quotes: drag \"Row 3\" \"Row 5\""
+		return
+	var names := parts.map(func(part): return part.get_string(1) + part.get_string(2))
+	# Both have to be there before the mouse goes down.
+	var to: Dictionary = await place_of(names[1])
+	var from: Dictionary = await place_of(names[0]) if to else {}
+	if not from:
+		return
+	if from.outlet != to.outlet:
+		play.reply.error = "%s and %s are not in the same viewport" % names
+		return
+	await with_changes(drag_between.bind(from, to, frames if frames else DRAG_FRAMES))
+
+
+func drag_between(from: Dictionary, to: Dictionary, frames: int) -> void:
+	var viewport: Viewport = from.outlet if from.outlet else play.root
+	move(from.at, from.outlet)
+	var hit := control_at(from.at, from.outlet)
+	var name := name_of(hit) if hit else ""
+	var kind: String = play.kind_of(hit) if hit else ""
+	var before := hit.global_position if hit else Vector2.ZERO
+	var ear := listen(hit)
+	turn(MOUSE_BUTTON_LEFT, true, from.at, from.outlet)
+	await play.frames(1)
+	for i in frames:
+		move(from.at.lerp(to.at, float(i + 1) / frames), from.outlet)
+		await play.frames(1)
+	var data := viewport.gui_is_dragging()
+	var below := control_at(to.at, to.outlet)
+	var below_name := name_of(below) if below else "no Control"
+	turn(MOUSE_BUTTON_LEFT, false, to.at, to.outlet)
+	var is_taken := viewport.gui_is_drag_successful()
+	await play.frames(1)
+	stop_listening(ear)
+	var text := "dragged from %s%s to %s" % [from.at, ", on %s (%s)," % [name, kind] if hit else ", on no Control,", to.at]
+	if data:
+		text += ". %s %s" % [below_name, "took what was dropped" if is_taken else "did not take what was dropped"]
+	elif is_instance_valid(hit) and hit and hit.global_position != before:
+		text += ". %s is at %s now, and was at %s" % [name, hit.global_position, before]
+	elif told(ear):
+		text += ": %s" % ", ".join(told(ear))
+	elif hit and not "gui_input" in ear.heard:
+		text += ", but %s did not get the mouse: %s" % [name, "the tree is paused" if play.paused else "`play` does not know why"]
+	elif not hit and taker():
+		text += ", but %s is open and takes all input" % name_of(taker())
+	play.reply.text = text
+
+
+# `wheel Rows down 3`
+func wheel(what: String) -> void:
+	var words := Array(what.split(" ", false))
+	var count := 1
+	if words.size() > 2 and words[-1].is_valid_int():
+		count = int(words.pop_back())
+	if words.size() < 2 or not WHEEL.has(words[-1]) or count < 1:
+		play.reply.error = "write it as: wheel Rows down 3, or wheel 320,200 up"
+		return
+	var index: int = WHEEL[words.pop_back()]
+	var place: Dictionary = await place_of(" ".join(words))
+	if place:
+		await with_changes(wheel_at.bind(place, index, count))
+
+
+func wheel_at(place: Dictionary, index: int, count: int) -> void:
+	move(place.at, place.outlet)
+	var hit := control_at(place.at, place.outlet)
+	var scrolls: Array[ScrollContainer] = []
+	if hit:
+		scrolls = scrolls_around(hit)
+		if hit is ScrollContainer:
+			scrolls.push_front(hit)
+	var before := scrolls.map(func(scroll): return Vector2(scroll.scroll_horizontal, scroll.scroll_vertical))
+	var ear := listen(hit)
+	for _turn in count:
+		for is_down in [true, false]:
+			turn(index, is_down, place.at, place.outlet)
+		await play.frames(1)
+	stop_listening(ear)
+	var text := "turned the wheel at %s, on %s" % [place.at, name_of(hit) if is_instance_valid(hit) and hit else "no Control"]
+	for i in scrolls.size():
+		var now: Vector2 = Vector2(scrolls[i].scroll_horizontal, scrolls[i].scroll_vertical) if is_instance_valid(scrolls[i]) else before[i]
+		if now != before[i]:
+			play.reply.text = "%s. %s scrolled from %s to %s" % [text, name_of(scrolls[i]), before[i], now]
+			return
+	if told(ear):
+		text += ": %s" % ", ".join(told(ear))
+	elif taker() and not hit:
+		text += ", but %s is open and takes all input" % name_of(taker())
+	elif play.paused and hit and not hit.can_process():
+		text += ", but the tree is paused"
+	elif scrolls:
+		text += ", but %s did not scroll: it is at its end, or all of it is visible" % name_of(scrolls[0])
+	play.reply.text = text
+
+
+# The keyboard
+
+func focused() -> Control:
+	for window in open_popups():
+		if window.has_focus():
+			return window.gui_get_focus_owner()
+	return play.root.gui_get_focus_owner()
+
+
+func type(text: String) -> void:
+	var control := focused()
+	var ear := listen(control)
+	for letter in text:
+		send_key(KEY_NONE, true, letter.unicode_at(0))
+		await play.frames(1)
+	await play.frames(1)
+	stop_listening(ear)
+	if "text_changed" in ear.heard and is_instance_valid(control):
+		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(control.text)]
+	elif control is LineEdit or control is TextEdit:
+		var why := "`play` does not know why"
+		if not control.editable:
+			why = "it is not editable"
+		elif not control.can_process():
+			why = "the tree is paused"
+		elif control is LineEdit and not control.is_editing():
+			why = "it has the focus and is not being edited. `click` it first"
+		elif control is LineEdit and control.max_length > 0 and control.text.length() >= control.max_length:
+			why = "it is full, with %d letters" % control.max_length
+		play.reply.error = "typed, but %s did not change: %s" % [name_of(control), why]
+	elif has_key_listener():
+		play.reply.text = "typed with %s. The game has nodes that listen to keys, and `play` cannot tell what they did" % (
+			"the focus on %s, which takes no text" % name_of(control) if control else "no focus")
+	else:
+		play.reply.error = "typed, but nothing took it: %s. `click` a LineEdit or TextEdit first" % (
+			"%s has the focus and takes no text" % name_of(control) if control else "no Control has the focus")
+
+
+func has_key_listener() -> bool:
+	for node in play.root.find_children("*", "", true, false):
+		if node.is_processing_input() or node.is_processing_unhandled_input() or node.is_processing_unhandled_key_input() or node.is_processing_shortcut_input():
+			if node.can_process():
+				return true
+	return false
+
+
+func act(action: String, frames: int) -> void:
+	if not InputMap.has_action(action):
+		var own := InputMap.get_actions().filter(func(a): return not str(a).begins_with("ui_"))
+		play.reply.error = "the project has no action \"%s\". It has %s, and Godot's ui_accept, ui_left, .." % [action, ", ".join(own) if own else "none of its own"]
+		return
+	for is_down in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = is_down
+		event.strength = 1.0 if is_down else 0.0
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await play.frames(frames if is_down else 1)
+
+
+func key(wanted: String, frames: int) -> void:
+	var code := OS.find_keycode_from_string(wanted)
+	if code == KEY_NONE:
+		play.reply.error = "Godot has no key \"%s\". Names are like Space, Left, Escape, A, Ctrl+S" % wanted
+		return
+	var letter := code & KEY_CODE_MASK
+	send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
+	await play.frames(frames)
+	send_key(code, false)
+	await play.frames(1)

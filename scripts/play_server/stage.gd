@@ -7,6 +7,8 @@ var bought := 0
 var presses: Array = []          # [frame, key, ctrl, is_down]
 var drawn := 0
 var deep := 0
+var done: Array = []             # What the nodes of `add_more` were made to do.
+var ticks := 0
 var many: Array = range(2000)
 var gone: Node = Node.new()
 var odd := {"place": Vector2(1, 2), "color": Color.RED, "none": null, "nan": NAN, "box": Rect2(1, 2, 3, 4), "bytes": PackedByteArray([1, 2])}
@@ -26,9 +28,104 @@ func _ready() -> void:
 	$Shown/View/Deep.pressed.connect(func(): deep += 1)
 	$Canvas/Apart.pressed.connect(func(): deep += 10)
 	$Far.position = FAR
+	add_more()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
+
+
+func _process(_delta: float) -> void:
+	ticks += 1
+	$Ticks.text = str(ticks)
+
+
+func button(named: String, at: Vector2, parent: Node = self) -> Button:
+	var made := Button.new()
+	made.name = named
+	made.text = named
+	made.position = at
+	made.size = Vector2(100, 40)
+	made.custom_minimum_size = made.size
+	made.pressed.connect(func(): done.append(named))
+	parent.add_child(made)
+	return made
+
+
+func cover(named: String, area: Rect2, parent: Node = self) -> ColorRect:
+	var made := ColorRect.new()
+	made.name = named
+	made.position = area.position
+	made.size = area.size
+	parent.add_child(made)
+	return made
+
+
+func add_more() -> void:
+	button("Half", Vector2(600, 50))
+	cover("HalfLid", Rect2(640, 50, 60, 40))
+	button("Other", Vector2(710, 50)).button_mask = MOUSE_BUTTON_MASK_RIGHT
+	var gone_button := button("Fading", Vector2(820, 50))
+	gone_button.button_down.connect(func(): gone_button.disabled = true)
+	button("Down", Vector2(930, 50)).action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	var sound := CheckBox.new()
+	sound.name = "Sound"
+	sound.position = Vector2(1040, 50)
+	add_child(sound)
+	var level := OptionButton.new()
+	level.name = "Level"
+	level.position = Vector2(600, 100)
+	for text in ["Easy", "Normal", "Hard"]:
+		level.add_item(text)
+	level.item_selected.connect(func(i): done.append(i))
+	add_child(level)
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.position = Vector2(600, 150)
+	scroll.size = Vector2(130, 100)
+	add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.name = "Rows"
+	scroll.add_child(rows)
+	for i in 20:
+		button("Row %d" % i, Vector2.ZERO, rows)
+	var crate := cover("Crate", Rect2(800, 150, 40, 40))
+	crate.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			crate.position += event.relative)
+	var token := cover("Token", Rect2(900, 150, 40, 40))
+	token.set_drag_forwarding(func(_at): return "coin", Callable(), Callable())
+	var purse := cover("Purse", Rect2(1000, 150, 40, 40))
+	purse.set_drag_forwarding(Callable(), func(_at, data): return data == "coin", func(_at, data): done.append(data))
+	button("Buried", Vector2(10, 55), $Canvas)
+	cover("CanvasLid", Rect2(0, 52, 200, 48), $Canvas)
+	var sure := ConfirmationDialog.new()
+	sure.name = "Sure"
+	sure.confirmed.connect(func(): done.append("sure"))
+	add_child(sure)
+	button("Ask", Vector2(10, 400)).pressed.connect(sure.popup.bind(Rect2i(700, 400, 200, 100)))
+	button("Grow", Vector2(120, 400)).pressed.connect(func():
+		for i in 3:
+			rows.add_child(Label.new())
+		$Locked.disabled = false
+		sound.hide())
+	button("Again", Vector2(230, 400)).pressed.connect(get_tree().reload_current_scene)
+	button("Nothing", Vector2(340, 400))
+	cover("Screen", Rect2(1000, 300, 100, 100))
+	var filled := SubViewport.new()
+	filled.name = "Filled"
+	filled.size = Vector2i(100, 100)
+	filled.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(filled)
+	cover("Green", Rect2(0, 0, 100, 100), filled).color = Color.GREEN
+	var shown := TextureRect.new()
+	shown.name = "ShownTexture"
+	shown.position = Vector2(1000, 300)
+	shown.texture = filled.get_texture()
+	add_child(shown)
+
+
+func halt(is_halted: bool) -> void:
+	get_tree().paused = is_halted
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

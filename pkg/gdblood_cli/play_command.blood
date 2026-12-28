@@ -17,9 +17,13 @@ priv const PLAY_USAGE: str = """
       "get NODE"                    its properties, all fields of a Blood object, and its signal connections
       "get $$Player.position.x"      one value; `$$Node.field` works in every expression, and needs its `$$` there
       "set Player.position = Vector2(10, 20)"
-      "press Start"                 click a button by its text, name or path, if a player could
+      "press Start"                 click a button or menu item by its text, name or path, if a player could. It scrolls
+                                    there, and says what changed, or why the button did not fire
       "action jump [--frames 10]"   hold an action of the project's input map
       "key Space [--frames 10]"     "type hello"      "click 320,200"
+                                    `click` also takes a node, and `right` after it for that mouse button
+      "drag Crate 500,300"          hold the mouse from one node or place to another
+      "wheel Rows down 3"           turn the wheel three times: up, down, left or right
       "step 60"                     let 60 frames pass, which are one second of the game
       "wait $$Player.score >= 3 [--frames 600]"       until it is true, or fail
       "shot name.png"               a picture of the window
@@ -29,13 +33,14 @@ priv const PLAY_USAGE: str = """
     a long stretch: `play start --max-fps 60 "step 3600"` is a minute of the game in a minute.
     `again`, `log` and `stop` stand alone, not among other commands.
     `again` builds, starts over and repeats every command of this session. Errors that happened during a command are
-    shown with it. `play` stops at the first command that fails, with exit code 1. A game that nobody asks anything
+    shown with it. `play` stops at the first command that fails, with exit code 1. `again` goes on after one, and says
+    at the end which failed. A game that nobody asks anything
     for 15 minutes ends, and so does one that computes for 10 seconds without a frame: then `play` says where it was.
     With --json each answer is a line of JSON: `value` has what `get` or `tree` found, with all fields of Blood objects,
     and `problems` the errors with `file`, `line`, `message` and `fix`.
     """
 
-priv const VERBS: Vec<str> = ["tree", "get", "set", "press", "action", "key", "type", "click", "step", "wait", "shot", "status"]
+priv const VERBS: Vec<str> = ["tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status"]
 
 priv const MILLISECOND: u64 = 1000000
 
@@ -75,6 +80,8 @@ pub struct PlayAnswer {
     @std.Json(omit_empty, raw: true) pub value: str = ""
     /// After how many frames a `wait` was over.
     @std.Json(omit_empty) pub waited: Option<u64> = .None
+    /// What a click changed: texts, what is shown, nodes, the scene.
+    @std.Json(omit_empty) pub changed: Vec<str> = []
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -114,6 +121,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let session = if was_started { std.json.decode<PlaySession>(text) catch { std.json.Bad { .. } => PlaySession {} } } else { PlaySession {} }
     let verb = left[0].clone()
     let commands: Vec<str> = []
+    let was_said: u64 = 0
     if verb == "start" {
         let options = read_start_options(left.slice(1, left.len()))?
         // The game before goes on until the new one is built.
@@ -123,6 +131,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     } else if verb == "again" {
         if !was_started { fail Stopped { reason: "there is no session to repeat" } }
         commands = session.said.clone()
+        was_said = commands.len()
         for word in left.slice(1, left.len()) { commands.push(word.clone()) }
     } else if verb != "stop" && verb != "log" {
         commands = split_commands(left)
@@ -154,14 +163,21 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     } else if player.knowledge.project_state()? != player.session.state {
         std.sys.Stdio.eprintln("gdblood: files changed after this game started. `play again` and `play start` run the new ones.")
     }
-    for command in commands {
+    let repeated: u64 = if verb == "again" { was_said } else { 0 }
+    let failed: Vec<str> = []
+    for i in 0..commands.len() {
+        let command = commands[i]
         // Before the answer: `again` repeats a command that ends the game, and a `stop` meanwhile has the last word.
         player.note(command)?
         let answer = player.ask(command)?
         player.show(answer)?
-        if answer.error != "" { return 1 }
+        if answer.error == "" { continue }
+        if i >= repeated || answer.ended == .Some(true) { return 1 }
+        failed.push(command.clone())
     }
-    0
+    if failed.is_empty() { return 0 }
+    std.sys.Stdio.eprintln("gdblood: ${failed.len()} of the $repeated repeated commands failed, and the others went on: ${std.text.join(failed, "; ")}")
+    1
 }
 
 priv fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { Stopped } {
@@ -203,7 +219,7 @@ priv fn check_command(command: str) fails { Stopped } {
         if verb == "log" || verb == "stop" || verb == "start" || verb == "again" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click" || verb == "drag" || verb == "wheel"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -366,7 +382,7 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
     if verb == "shot" {
         let name = if words.len() > 1 { words[1].clone() } else { p.file("shot.png") }
         words = [verb.clone(), if name.starts_with("/") { name } else { std.path.join(std.sys.Fs.resolve(".")?, name) }]
-    } else if verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" {
+    } else if verb != "step" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]
     }
@@ -410,6 +426,10 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         ended: if c.get_field("ended")? is .None { .None } else { .Some(true) }
     }
     if c.get_field("value")? is .Some(value) { answer.value = std.text.from_utf8_lossy(value.raw()?) }
+    if c.get_field("changed")? is .Some(changed) {
+        let list = changed
+        while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }
+    }
     if c.get_field("printed")? is .Some(printed) {
         let list = printed
         while list.next_elem()? is .Some(line) { answer.printed.push(line.as_str()?) }
@@ -434,6 +454,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     let out = "> ${answer.command}${if answer.frame is .Some(frame) { "   [frame $frame]" } else { "" }}\n"
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
+    for line in answer.changed { out.push("  changed: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
     for i in first..count { out.push("  printed: ${answer.printed[i]}\n") }

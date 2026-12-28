@@ -5,7 +5,10 @@ const IDLE_MS := 15 * 60 * 1000
 const READ_MS := 5000            # A command is sent in one piece. Whoever sends half of one must not stop the game for good.
 const MAX_ERRORS := 50
 const MAX_SIBLINGS := 12
+const MAX_CHILDREN := 200        # Of the node that `tree` was asked for.
 const MAX_ITEMS := 1000
+
+signal passed                    # At the start of each frame while a command runs.
 
 var limit: RefCounted
 var watch: RefCounted
@@ -14,9 +17,8 @@ var server := UDSServer.new()
 var peer: StreamPeerUDS          # Who waits for the running command.
 var frame := 0
 var drawn := 0                   # The frame that was drawn last.
-var left := 0                    # Frames until the running command is done.
-var timeline: Array = []         # [frames from now, InputEvent]
-var condition := ""
+var is_busy := true              # A command runs, or the game starts.
+var player: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -53,6 +55,12 @@ func _initialize() -> void:
 	OS.add_logger(catcher)
 	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
 	watch.start()
+	player = load(get_script().resource_path.get_base_dir().path_join("play_input.gd")).new()
+	player.play = self
+	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
+	player.changes.play = self
+	# A dialog in a window of its own would be in no picture, and out of reach.
+	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
 	var scene := OS.get_environment("GDBLOOD_PLAY_SCENE")
 	if not scene:
@@ -71,7 +79,15 @@ func _initialize() -> void:
 		root.content_scale_size = Vector2i(int(size[0]), int(size[1]))
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
-	left = 2                     # The scene exists after one frame, and its containers are laid out after two.
+	# The scene exists after one frame, and its containers are laid out after two.
+	await frames(2)
+	is_busy = false
+
+
+# Lets the game go on. The caller is at the start of a frame again after it.
+func frames(count: int) -> void:
+	for _i in count:
+		await passed
 
 
 func _process(_delta: float) -> bool:
@@ -79,23 +95,16 @@ func _process(_delta: float) -> bool:
 	# This comes before everything else in a frame, so what the last frame put off until its end is done by now.
 	if RenderingServer.frame_pre_draw.get_connections() or RenderingServer.frame_post_draw.get_connections():
 		draw()
-	if left > 0:
-		if condition:
-			var found: Variant = evaluate(condition)
-			if reply.has("error") or found:
-				reply.frames = reply.asked - left + 1
-				left = 0
-		left = maxi(left - 1, 0)
-	if left == 0:
-		if condition:
-			if not reply.has("error") and not reply.has("frames"):
-				reply.error = "after %d frames `%s` is still not true. Now: %s" % [reply.asked, condition, parts_of(condition)]
-			condition = ""
+	if is_busy:
+		passed.emit()
+		if is_busy and not passed.get_connections():
+			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
+			is_busy = false
+	if not is_busy:
 		answer()
 		if not serve():
 			return true
 	limit.wait()
-	send_due_input()
 	frame += 1
 	return false
 
@@ -120,7 +129,6 @@ func answer() -> void:
 	prints = []
 	lock.unlock()
 	reply.frame = frame
-	reply.erase("asked")
 	peer.put_data((JSON.stringify(reply) + "\n").to_utf8_buffer())
 	peer.disconnect_from_host()
 	peer = null
@@ -149,13 +157,13 @@ func serve() -> bool:
 		if ask is Dictionary and ask.get("words") is Array and ask.words:
 			watch.beat += 1
 			watch.is_resting = false
-			run(ask)
+			start_command(ask)
 		else:
 			reply.error = "this is no command: %s" % JSON.stringify(text.get_string_from_utf8().left(200))
 		if reply.get("stops", false):
 			answer()
 			return false
-		if left > 0:
+		if is_busy:
 			return true
 		answer()
 		watch.is_resting = true
@@ -163,202 +171,77 @@ func serve() -> bool:
 	return false
 
 
+func start_command(ask: Dictionary) -> void:
+	is_busy = true
+	await run(ask)
+	is_busy = false
+
+
 func run(ask: Dictionary) -> void:
 	var words: PackedStringArray = ask.words
 	var rest := " ".join(words.slice(1))
-	var frames := int(ask.get("frames", 0))
+	var count := int(ask.get("frames", 0))
 	match words[0]:
 		"status":
 			pass
 		"stop":
 			reply.stops = true
 		"step":
-			left = maxi(int(rest) if rest else 1, 1)
+			if rest and (not rest.is_valid_int() or int(rest) < 1):
+				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
+				return
+			await frames(int(rest) if rest else 1)
 		"wait":
-			if evaluate(rest):
-				reply.frames = 0
-			elif not reply.has("error"):
-				condition = rest
-				left = frames if frames else 600
-				reply.asked = left
+			await wait_for(rest, count if count else 600)
 		"tree":
 			var top := find(rest) if rest else root
 			if top:
 				var lines: PackedStringArray = []
-				write_tree(top, 0, frames if frames else 8, lines)
+				write_tree(top, 0, count if count else 8, lines)
 				reply.text = "\n".join(lines)
-				reply.value = tree_value(top, frames if frames else 8)
+				reply.value = tree_value(top, count if count else 8)
 		"get":
-			if rest.begins_with("$") or rest.contains("("):
-				look_at(rest)
+			if rest.contains("$") or rest.contains("(") or rest[0] in "[{":
+				await look_at(rest)
 			elif rest.trim_prefix(".").contains(".") and not rest.contains(".."):
 				# No name of a node has a dot, so this is `Player.score` without its `$`.
-				look_at("$" + rest)
+				await look_at("$" + rest)
 			else:
 				var node := find(rest)
 				if node:
 					reply.text = describe(node)
 					reply.value = node_value(node)
 		"set":
-			assign(rest)
+			await assign(rest)
 		"press":
-			press(rest)
+			await player.press(rest, count)
 		"click":
-			var at := words[1].split(",")
-			if at.size() != 2:
-				reply.error = "write the place as x,y: click 320,200"
-			else:
-				click(Vector2(float(at[0]), float(at[1])))
+			await player.click(rest, count)
+		"drag":
+			await player.drag(rest, count)
+		"wheel":
+			await player.wheel(rest)
 		"action":
-			act(words[1] if words.size() > 1 else "", frames if frames else 2)
+			await player.act(rest, count if count else 2)
 		"key":
-			key(rest, frames if frames else 2)
+			await player.key(rest, count if count else 2)
 		"type":
-			for letter in rest:
-				var event := InputEventKey.new()
-				event.unicode = letter.unicode_at(0)
-				event.pressed = true
-				timeline.append([timeline.size(), event])
-			left = timeline.size() + 1
+			await player.type(rest)
 		"shot":
 			shoot(words[1] if words.size() > 1 else "")
 		_:
 			reply.error = "there is no command `%s`" % words[0]
 
 
-# Input. It arrives as from a real device, at the start of a frame. Places are the game's own, as `tree` shows them; a
-# window may be larger or smaller than that.
-
-func send_due_input() -> void:
-	for item in timeline.duplicate():
-		if item[0] <= 0:
-			Input.parse_input_event(item[1])
-			timeline.erase(item)
-		item[0] -= 1
-	Input.flush_buffered_events()
-
-
-func mouse_button(at: Vector2, is_down: bool, is_in_root := true) -> InputEventMouseButton:
-	var event := InputEventMouseButton.new()
-	if is_in_root:
-		at = root.get_final_transform() * at
-	event.position = at
-	event.global_position = at
-	event.button_index = MOUSE_BUTTON_LEFT
-	event.button_mask = MOUSE_BUTTON_MASK_LEFT if is_down else 0
-	event.pressed = is_down
-	return event
-
-
-func point_at(at: Vector2) -> void:
-	var event := InputEventMouseMotion.new()
-	at = root.get_final_transform() * at
-	event.position = at
-	event.global_position = at
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
-
-
-func click(at: Vector2) -> void:
-	point_at(at)
-	var hit := root.gui_get_hovered_control()
-	reply.text = "clicked %s, on %s" % [at, short_path(hit) + " (%s)" % kind_of(hit) if hit else "no Control"]
-	timeline = [[0, mouse_button(at, true)], [1, mouse_button(at, false)]]
-	left = 3
-
-
-func press(wanted: String) -> void:
-	var found: Array[Node] = []
-	var others: PackedStringArray = []
-	for node in root.find_children("*", "BaseButton", true, false):
-		var text := str(node.get("text")) if "text" in node else ""
-		if text == wanted or node.name == wanted or short_path(node) == wanted or str(node.get_path()) == wanted:
-			found.append(node)
-		if node.is_visible_in_tree() and others.size() < 20:
-			others.append("%s \"%s\"" % [short_path(node), text])
-	if found.size() > 1:
-		var visible := found.filter(func(n): return n.is_visible_in_tree())
-		if visible.size() > 0:
-			found.assign(visible)
-	if found.is_empty():
-		reply.error = "no button is called or says \"%s\". Visible buttons: %s" % [wanted, ", ".join(others) if others else "none"]
-		return
-	if found.size() > 1:
-		reply.error = "%d buttons match \"%s\". Use a path: %s" % [found.size(), wanted, ", ".join(found.map(short_path))]
-		return
-	var button: BaseButton = found[0]
-	if not button.is_visible_in_tree():
-		reply.error = "the button %s is hidden" % short_path(button)
-		return
-	if button.disabled:
-		reply.error = "the button %s is disabled" % short_path(button)
-		return
-	var at := button.get_global_transform_with_canvas() * (button.size / 2)
-	var viewport := button.get_viewport()
-	# A dialog or a SubViewportContainer is a part of the game's window, and gets the mouse from there.
-	var outside := viewport
-	while outside != root:
-		var holder := outside.get_parent()
-		if outside is Window and (outside as Window).is_embedded():
-			at = outside.get_final_transform() * at + Vector2((outside as Window).position)
-		elif holder is SubViewportContainer:
-			at = holder.get_global_transform_with_canvas() * (at * (holder.stretch_shrink if holder.stretch else 1))
-		else:
-			break
-		outside = holder.get_viewport()
-	if outside != root:
-		# A button only takes a click after the mouse has come to it.
-		viewport.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
-		var motion := InputEventMouseMotion.new()
-		motion.position = at
-		motion.global_position = at
-		viewport.push_input(motion, true)
-		for down in [true, false]:
-			viewport.push_input(mouse_button(at, down, false), true)
-		reply.text = "pressed %s, in a viewport of its own" % short_path(button)
-		left = 2
-		return
-	point_at(at)
-	var hit := viewport.gui_get_hovered_control()
-	if hit != button and not (hit and button.is_ancestor_of(hit)):
-		reply.error = "a player cannot click %s: at its middle %s is %s" % [short_path(button), at,
-			"%s (%s), which takes the mouse" % [short_path(hit), kind_of(hit)] if hit else "nothing. It is outside the window, below another one, or its mouse_filter ignores the mouse"]
-		return
-	timeline = [[0, mouse_button(at, true)], [1, mouse_button(at, false)]]
-	reply.text = "pressed %s" % short_path(button)
-	left = 3
-
-
-func act(action: String, frames: int) -> void:
-	if not InputMap.has_action(action):
-		var own := InputMap.get_actions().filter(func(a): return not str(a).begins_with("ui_"))
-		reply.error = "the project has no action \"%s\". It has %s, and Godot's ui_accept, ui_left, .." % [action, ", ".join(own) if own else "none of its own"]
-		return
-	for down in [true, false]:
-		var event := InputEventAction.new()
-		event.action = action
-		event.pressed = down
-		event.strength = 1.0 if down else 0.0
-		timeline.append([0 if down else frames, event])
-	left = frames + 1
-
-
-func key(wanted: String, frames: int) -> void:
-	var code := OS.find_keycode_from_string(wanted)
-	if code == KEY_NONE:
-		reply.error = "Godot has no key \"%s\". Names are like Space, Left, Escape, A, Ctrl+S" % wanted
-		return
-	for down in [true, false]:
-		var event := InputEventKey.new()
-		event.keycode = code & KEY_CODE_MASK
-		event.physical_keycode = event.keycode
-		event.ctrl_pressed = code & KEY_MASK_CTRL
-		event.shift_pressed = code & KEY_MASK_SHIFT
-		event.alt_pressed = code & KEY_MASK_ALT
-		event.unicode = event.keycode if event.keycode >= 32 and event.keycode < 127 and down else 0
-		event.pressed = down
-		timeline.append([0 if down else frames, event])
-	left = frames + 1
+func wait_for(condition: String, most: int) -> void:
+	for passed_frames in most + 1:
+		if passed_frames > 0:
+			await frames(1)
+		if evaluate(condition):
+			reply.frames = passed_frames
+		if reply.has("frames") or reply.has("error"):
+			return
+	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
 
 
 # Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
@@ -373,6 +256,10 @@ func shoot(path: String) -> void:
 		reply.error = "a game started with --headless draws nothing. Start it without that for pictures"
 		return
 	draw()
+	# What a SubViewport shows is only drawn if the picture before had it, and there may be one inside another.
+	if root.find_children("*", "SubViewport", true, false):
+		draw()
+		draw()
 	var image := root.get_texture().get_image()
 	var failed := image.save_png(path)
 	if failed:
@@ -464,7 +351,7 @@ func look_at(expression: String) -> void:
 	if not reply.has("error"):
 		reply.value = plain(found)
 		if calls_game(expression):
-			left = 1
+			await frames(1)
 
 
 # Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
@@ -553,6 +440,11 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		line += " HIDDEN"
 	if node is BaseButton and node.disabled:
 		line += " DISABLED"
+	if node.has_method("get_item_text") and "item_count" in node and node.item_count > 0:
+		var items: PackedStringArray = []
+		for i in mini(node.item_count, MAX_SIBLINGS):
+			items.append(show(node.get_item_text(i)))
+		line += " items %s%s" % [", ".join(items), ", .. %d in all" % node.item_count if node.item_count > MAX_SIBLINGS else ""]
 	if node is Node2D or node is Node3D:
 		line += " at %s" % node.position
 	elif node is Control:
@@ -561,12 +453,14 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		line += " FREED THIS FRAME"
 	lines.append(line)
 	if depth >= deepest and node.get_child_count() > 0:
-		lines.append("  ".repeat(depth + 1) + ".. %d children" % node.get_child_count())
+		lines.append("  ".repeat(depth + 1) + ".. %d children: `tree %s`" % [node.get_child_count(), short_path(node)])
 		return
-	for i in mini(node.get_child_count(), MAX_SIBLINGS):
+	var most := MAX_CHILDREN if depth == 0 else MAX_SIBLINGS
+	for i in mini(node.get_child_count(), most):
 		write_tree(node.get_child(i), depth + 1, deepest, lines)
-	if node.get_child_count() > MAX_SIBLINGS:
-		lines.append("  ".repeat(depth + 1) + ".. %d more" % (node.get_child_count() - MAX_SIBLINGS))
+	if node.get_child_count() > most:
+		lines.append("  ".repeat(depth + 1) + ".. %d more. %s" % [node.get_child_count() - most,
+			"One of them: `get $%s.get_child(%d)`" % [short_path(node), most] if depth == 0 else "All of them: `tree %s`" % short_path(node)])
 
 
 func describe(node: Node) -> String:
@@ -615,7 +509,7 @@ func assign(rest: String) -> void:
 		return
 	node.set(name, value)
 	reply.text = "%s = %s" % [target, show(node.get(name))]
-	left = 1
+	await frames(1)
 
 
 # Expressions: GDScript's operators and functions, and `$Player.health`, which also reads fields of Blood objects.
