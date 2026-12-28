@@ -55,3 +55,11 @@ test "arguments after -- belong to Godot" {
     assert (try read_arguments(["build", "--", "x"])).is_err()
     assert (try read_arguments(["run", "--build-only"])).is_err()
 }
+
+test "a scene names the line of an object whose class is gone" {
+    let scene = "[gd_scene format=3]\n[sub_resource type=\"Item\" id=\"a\"]\ntitle = \"a type=\\\"Hero\\\" of\"\n[node name=\"H\" type=\"Hero\" parent=\".\"]\n"
+    assert first_use_of(scene, "Item") is .Some(2)
+    assert first_use_of(scene, "Hero") is .Some(4)
+    assert first_use_of(scene, "Her") is .None
+    assert class_of_fields_file("my_game.Hero_fields.blood") == "Hero"
+}

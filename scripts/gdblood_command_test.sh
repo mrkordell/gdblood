@@ -139,7 +139,7 @@ printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
 echo "Errors name the author's line, and a generated file left behind does no harm"
-printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: Vec<bool>) {}\n' >> "$source"
+printf '\n/// @method\npub fn ClickCounter.rank(me: gdblood.Instance<ClickCounter>, by: (bool, i64)) {}\n' >> "$source"
 expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`ClickCounter.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
@@ -194,6 +194,14 @@ sed -i "s|^linux.release.$cpu = .*|linux.release.$cpu = res://bin/a.so|" godot/s
 expect_refusal "space_race.gdextension:7: "
 printf '%s\n' "$extension" > godot/space_race.gdextension
 rm -r "godot/my rel" godot/bin/bsd.so
+
+echo "A class that is renamed names the scenes that still have the old one"
+printf '[gd_scene format=3]\n\n[node name="Old" type="ClickCounter"]\n' > godot/old.tscn
+sed -i 's/ClickCounter/PressCounter/g' "$source"
+gdblood/gdblood generate 2>"$work/log"
+grep -q '^godot/old.tscn:3: warning: this file has a `ClickCounter`' "$work/log" || fail "did not name the scene: $(cat "$work/log")"
+rm godot/old.tscn
+printf '%s\n' "$good" > "$source"
 
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
