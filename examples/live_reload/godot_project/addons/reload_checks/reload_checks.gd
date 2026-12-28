@@ -258,6 +258,14 @@ func _check_jobs() -> void:
 		var old := "before" if build == "after" else "after"
 		_expect_equal(_stage.call(&"take_heard"), PackedStringArray([old + " cancelled"]), "a job that a reload came into")
 		_expect_equal(_stage.call(&"job_progress"), 0.0, "the new build has no job")
+		# Steps that wait go on in the new build.
+		_stage.call(&"start_steps")
+		_reload(old)
+		await get_tree().process_frame
+		_reload(build)
+		_stage.emit_signal(&"renamed")
+		_expect_equal(_stage.call(&"take_heard"), PackedStringArray([build + " step 0", old + " step 1", build + " step 2"]),
+				"steps that two reloads came into")
 	_log.take()
 
 

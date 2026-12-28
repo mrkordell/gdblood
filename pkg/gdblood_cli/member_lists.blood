@@ -286,7 +286,7 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
     }
 }
 
-priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" || word == "background" }
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" || word == "steps" || word == "background" }
 
 priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
     for stray in source.declared.stray_markers {
@@ -323,7 +323,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         if !is_marker_word(candidate.word) {
             // Other documentation may start a line with `@`, but hardly above a class's method.
             if is_member {
-                plan.report(file, candidate.line, "gdblood has no marker `@${candidate.word}`; it knows `@handler`, `@method`, `@override`, `@property` and `@background`")
+                plan.report(file, candidate.line, "gdblood has no marker `@${candidate.word}`; it knows `@handler`, `@method`, `@override`, `@property`, `@steps` and `@background`")
             }
             continue
         }
@@ -354,6 +354,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
     match found.word {
         "override" => source.list_override(index, found, name, mut classes[c], mut plan)
         "property" => source.list_property(index, found, name, mut classes[c], mut plan)
+        "steps" => source.list_steps(index, found, name, mut classes[c], mut plan)
         "handler" => source.list_handler(index, found, name, mut classes[c], mut plan)
         _ => source.list_method(index, found, name, mut classes[c], mut plan)
     }
@@ -607,6 +608,31 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     })
 }
 
+priv fn Source.list_steps(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    if marker.rest != "" {
+        plan.report(file, marker.line, "nothing can follow `@steps`")
+        return
+    }
+    if function.parameters.len() != 2 || function.parameters[1].type_text != "i64" || function.result != "gdblood.Wait" {
+        plan.report(file, function.line, "`$name` has to be `pub fn $name(me: gdblood.Instance<${function.owner}>, step: i64) -> gdblood.Wait`")
+        return
+    }
+    let constant = "${function.owner}.${constant_name(function.name)}"
+    lines.constants.push(ListLine {
+        sort_key: constant.clone()
+        text: "pub const $constant: gdblood.Steps<${function.owner}> = gdblood.Steps { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
+        function: .Some(index)
+    })
+    lines.members.push(ListLine {
+        sort_key: function.name.clone()
+        text: "m.steps($constant, ${function.owner}.${function.name}) // ${file_name(file.path)}"
+        function: .Some(index)
+        member_name: plain_name(function.name)
+    })
+}
+
 priv fn Source.is_signal(source: Source, namespace_name: str, type_text: str) -> bool {
     let found = source.find_type(namespace_name, type_text) ?? return false
     has_derive(source.declared.types[found], "Signal")
@@ -799,7 +825,7 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
             needed.insert(full_name(class.namespace_name, name), "gdblood writes something of its own")
         }
         for constant in lines.constants {
-            needed.insert(full_name(class.namespace_name, constant.sort_key), "`@handler` makes a constant")
+            needed.insert(full_name(class.namespace_name, constant.sort_key), "the marker of a function makes a constant")
         }
     }
     let refuse = "with the name"
@@ -851,7 +877,7 @@ priv fn Source.check_constant_uses(source: Source, classes: Vec<ClassLines>, mut
     for function in source.declared.functions {
         let name = full_name(function.namespace_name, "${function.owner}.${constant_name(function.name)}")
         let is_marked = false
-        for marker in function.markers { if marker.word == "handler" { is_marked = true } }
+        for marker in function.markers { if marker.word == "handler" || marker.word == "steps" { is_marked = true } }
         if is_marked { marked.insert(name) } else { unmarked.insert(name) }
     }
     for used in source.declared.constant_uses {

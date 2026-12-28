@@ -128,6 +128,7 @@ func _ready() -> void:
 	_check_threads()
 	await _check_jobs()
 	await _check_callables()
+	await _check_waiting()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -159,6 +160,92 @@ func _keep_lambda(keeper: CallableKeeper) -> int:
 	var captured := RefCounted.new()
 	keeper.keep(func(value: int) -> int: return value if captured else -1)
 	return captured.get_instance_id()
+
+
+func _wait_until(condition: Callable) -> bool:
+	var end := Time.get_ticks_msec() + 5000
+	while not condition.call() and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	return condition.call()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _check_waiting() -> void:
+	var waiter := Waiter.new()
+	add_child(waiter)
+	waiter.close_later(0.02)
+	_expect(waiter.take_heard().is_empty(), "nothing is called at once")
+	await get_tree().create_timer(0.1).timeout
+	var heard: PackedStringArray = waiter.take_heard()
+	heard.sort()
+	_expect(heard == PackedStringArray(["closed", "closed left", "closed right"]), "all are called later: %s" % heard)
+
+	# All the kinds of wait, a loop and a jump.
+	waiter.start()
+	_expect(waiter.take_heard() == PackedStringArray(["0"]) and waiter.is_waiting(), "the first step runs at once")
+	await get_tree().create_timer(0.1).timeout
+	_expect(waiter.take_heard() == PackedStringArray(["1"]), "a step waits for a signal")
+	waiter.knock()
+	waiter.knock()
+	_expect(waiter.take_heard() == PackedStringArray(["2"]), "a signal with arguments goes on once")
+	_expect(await _wait_until(func() -> bool: return not waiter.is_waiting()), "the steps end")
+	heard = waiter.take_heard()
+	_expect(heard == PackedStringArray(["3", "3", "3", "10"]), "a loop and a jump: %s" % heard)
+
+	# Starting again ends the earlier run, whatever that waits for.
+	waiter.start_at(1)
+	waiter.start_at(1)
+	waiter.start_at(0)
+	waiter.start_at(1)
+	waiter.take_heard()
+	await get_tree().create_timer(0.05).timeout
+	_expect(waiter.take_heard().is_empty(), "the timer of an earlier run does nothing")
+	waiter.knock()
+	_expect(waiter.take_heard() == PackedStringArray(["2"]), "one run is left")
+	waiter.stop_cycle()
+	await _frames(5)
+	_expect(waiter.take_heard().is_empty() and not waiter.is_waiting(), "a stopped run is over")
+
+	# Steps that trap, stop their own run, start another one, or wait for nothing.
+	_expect_errors([], "steps")
+	waiter.start_wrong()
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["wrong 0", "wrong 1"]) and not waiter.is_waiting(), "a trap is the last step")
+	_expect(_log.take().size() == 1, "a trap in a step is reported once")
+	waiter.start_early(0)
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["early 0"]) and not waiter.is_waiting(), "a step stops its run")
+	waiter.start_early(20)
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["early 20", "early 30", "early 31"]), "a step starts another run")
+	waiter.start_early(50)
+	_expect(not waiter.is_waiting(), "nothing waits for a signal that is not there")
+	_expect_errors(["cannot wait for `no_such_signal`"], "a signal that is not there")
+
+	# Freed while it waits: by others, and by itself.
+	waiter.start_at(0)
+	waiter.close_later(0.02)
+	waiter.free()
+	var other := Waiter.new()
+	add_child(other)
+	other.start_early(39)
+	await get_tree().create_timer(0.1).timeout
+	_expect(not is_instance_valid(other), "a step can free its object")
+	_expect_errors([], "objects freed while they wait")
+
+	# The scene is paused: a timer goes on, as in GDScript.
+	waiter = Waiter.new()
+	add_child(waiter)
+	get_tree().paused = true
+	waiter.close_later(0.01)
+	await get_tree().create_timer(0.1).timeout
+	_expect(waiter.take_heard().size() == 3, "a timer goes on while the scene is paused")
+	get_tree().paused = false
+	waiter.free()
 
 
 func _check_callables() -> void:

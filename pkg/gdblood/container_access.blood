@@ -150,6 +150,12 @@ pub fn Callable.bind(callable: Callable, move values: Vec<Variant>) -> Callable 
     Callable { object: callable.object, method: callable.method.clone(), bound: move bound, keeper: callable.keeper }
 }
 
+/// The callable without the last `count` arguments it is called with, for a signal that has more than it takes.
+pub fn Callable.unbind(callable: Callable, count: i64) -> Callable needs { Godot } {
+    let answer = call_on_callable(callable, "unbind", [.Int(count)]).until_return()
+    if answer is .Callable(without) { without.clone() } else { Callable.none() }
+}
+
 priv fn call_on_callable(callable: Callable, method: str, args: Vec<Variant>) -> Held<Variant> needs { Godot } {
     push_value_callable(callable)
     let self_box = gdblood_sys.GdExtensionDispatch.value_pop_box()

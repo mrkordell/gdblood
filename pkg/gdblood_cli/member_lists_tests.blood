@@ -99,6 +99,15 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
 }
 
+test "a function that waits between its steps gets a constant" {
+    let me = "me: gdblood.Instance<Counter>"
+    let plan = plan_with("/// @steps\npub fn Counter.cycle($me, step: i64) -> gdblood.Wait needs { gdblood.Godot } { gdblood.Wait.done() }\nfn f() { me.start_steps(Counter.CYCLE) }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\npub const Counter.CYCLE: gdblood.Steps<Counter> = gdblood.Steps { name: \"cycle\" }")
+    assert plan.files[0].text.contains("\n    m.steps(Counter.CYCLE, Counter.cycle)")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me) -> gdblood.Wait {}"), "has to be `pub fn Counter.cycle(me: gdblood.Instance<Counter>, step: i64) -> gdblood.Wait`")
+}
+
 test "a background job gets a constant, and a line in the export without an engine" {
     let plan = plan_with("""
         /// @background

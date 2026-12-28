@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 BLOOD = os.environ.get("BLOOD", "blood")
-MARKERS = ("handler", "method", "override", "property", "background")
+MARKERS = ("handler", "method", "override", "property", "steps", "background")
 
 
 def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
@@ -130,6 +130,10 @@ def main() -> int:
         method = f'm.method{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, _ in arguments) + f"{path})"
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
+        elif marker == "steps":
+            constant = f"{name}.{plain(function).upper()}"
+            expected[owner, squeeze(f"pub const {constant}: gdblood.Steps<{name}>")] += 1
+            expected[owner, squeeze(f"m.steps({constant}, {path})")] += 1
         elif marker == "method":
             expected[owner, squeeze(method)] += 1
         elif marker == "property":
@@ -218,7 +222,7 @@ def main() -> int:
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|signal|property|steps)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 

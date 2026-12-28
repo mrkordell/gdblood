@@ -226,6 +226,21 @@ pub fn ReloadStage.job_done(me: gdblood.Instance<ReloadStage>, result: gdblood.J
 /// @method
 pub fn ReloadStage.job_progress(me: gdblood.Instance<ReloadStage>) -> f64 needs { gdblood.Godot } { me.run().progress() }
 
+/// Waits for a frame that comes after the reload, and then for a signal.
+///
+/// @steps
+pub fn ReloadStage.cross_reload(me: gdblood.Instance<ReloadStage>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.push_heard("$BUILD step $step")
+    match step {
+        0 => gdblood.Wait.frame()
+        1 => gdblood.Wait.signal(me.node(), "renamed")
+        _ => gdblood.Wait.done()
+    }
+}
+
+/// @method
+pub fn ReloadStage.start_steps(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } { me.start_steps(ReloadStage.CROSS_RELOAD) }
+
 /// What has called the object so far.
 ///
 /// @method
