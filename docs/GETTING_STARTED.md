@@ -201,7 +201,7 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 between commands:
 
 ```sh
-gdblood/gdblood play start "tree" "press Click me" "get Counter"
+gdblood/gdblood play start "tree" "press Click me" "get Main"
 gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
 gdblood/gdblood play again            # build, start over, and repeat all of that
 gdblood/gdblood play stop
@@ -289,7 +289,7 @@ pub fn step_to(from: gdblood.Vector2, target: gdblood.Vector2, speed: f32) -> gd
 | `Basis(Vector3.UP, 0.5)` | `gdblood.Basis.from_axis_angle(gdblood.Vector3.UP, 0.5)` |
 
 The numbers are `f32`, as in the fields, and `i32` in whole vectors. Dividing a whole vector by 0 ends the call with an
-error, as it does for a plain whole number. Godot's log then names your method and `Vector2i.div`, but not the line in your code.
+error, as it does for a plain whole number. Godot's log then names your method and `Vector2i.div`, and in a debug build the line in your code.
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
@@ -586,7 +586,7 @@ pub fn Backpack._get_property_list(me: Backpack) -> Vec<gdblood.PropertyInfo> ne
 - **In the editor they need `/// @tool`**, as all code does. Without it, saving a scene in the editor drops the values that
   only `_set` knows, as with GDScript. `notify_property_list_changed` makes the Inspector ask again.
 
-`examples/inspector/backpack.blood` has all of them.
+[`backpack.blood`](../examples/inspector/backpack.blood) has all of them.
 
 ## Building a list
 
@@ -703,7 +703,7 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
   handler only looks at it.
-- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. A cancelled job that
+- **Sixteen jobs run at once**, and the others start in their order as soon as there is room. A cancelled job that
   still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
 - **Jobs that never end do not block the others**, but a job waits about a second for each of them ahead of it, from the
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.

@@ -107,24 +107,29 @@ pub fn Inventory.trap_after_changes(me: Inventory) -> i64 needs { gdblood.Godot 
     }
 }
 
+// `gdblood` refuses these calls where it sees them in an `edit`. The running game has to refuse the others.
+fn read_count(me: Inventory) -> i64 needs { gdblood.Godot } { me.count() }
+fn write_count(me: Inventory) needs { gdblood.Godot } { me.set_count(1) }
+fn count_rows(me: Inventory) -> i64 needs { gdblood.Godot } { me.rows_copy().len().to_i64() }
+
 /// @method
 pub fn Inventory.read_in_edit(me: Inventory) -> i64 needs { gdblood.Godot } {
-    me.edit() { mut s => s.count += 100; me.count() }
+    me.edit() { mut s => s.count += 100; read_count(me) }
 }
 
 /// @method
 pub fn Inventory.set_in_edit(me: Inventory) needs { gdblood.Godot } {
-    me.edit() { mut s => s.count += 100; me.set_count(1) }
+    me.edit() { mut s => s.count += 100; write_count(me) }
 }
 
 /// @method
 pub fn Inventory.read_large_in_edit(me: Inventory) -> i64 needs { gdblood.Godot } {
-    me.edit() { mut s => s.count += 100; me.rows_copy().len().to_i64() }
+    me.edit() { mut s => s.count += 100; count_rows(me) }
 }
 
 /// @method
 pub fn Inventory.read_in_edit_in_place(me: Inventory) -> i64 needs { gdblood.Godot } {
-    me.edit_in_place() { mut s => s.count += 100; me.count() }
+    me.edit_in_place() { mut s => s.count += 100; read_count(me) }
 }
 
 /// @method

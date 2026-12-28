@@ -1,6 +1,6 @@
 # Using a Blood extension from C#
 
-A Godot .NET project can load a gdblood extension beside its C# code. `examples/csharp_interop`
+A Godot .NET project can load a gdblood extension beside its C# code. [`examples/csharp_interop`](https://github.com/mrkordell/gdblood/tree/main/examples/csharp_interop)
 runs everything on this page; it was tested on Godot 4.7.2 (.NET, Linux x86_64), in the editor build
 and in an exported release.
 
@@ -57,7 +57,7 @@ tables and simulation results in one direct call that fills an array, not in one
 
 ## Running the example
 
-Needs the .NET build of Godot and the .NET 10 SDK.
+Needs a clone of gdblood, the .NET build of Godot and the .NET 10 SDK.
 
 ```bash
 P=examples/csharp_interop/godot_project

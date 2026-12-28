@@ -2,15 +2,12 @@ namespace gdblood_cli
 
 // Mistakes that Blood accepts and that go wrong when the game runs, perhaps only when a player gets there.
 
-/// Finds calls into the engine from inside `edit`, where the object is locked and Godot could call it back.
-pub fn AuthorSource.find_calls_in_edit(source: AuthorSource) -> Vec<Problem> {
+/// Finds calls into the engine from inside `edit`, where the object is locked and Godot could call it back. Every command
+/// refuses them. So a call that only may be one, as its class is not known, is left to the running game.
+pub fn find_calls_in_edit(files: Vec<SourceFile>, all: Declarations, bindings: Bindings) -> Vec<Problem> {
     let found: Vec<Problem> = []
-    let engine_fields: Set<str> = Set.new()
-    for declared in source.declared.types {
-        if !has_derive(declared, "Class") { continue }
-        for field in declared.fields { if is_engine_object(field.type_text) { engine_fields.insert(field.name.clone()) } }
-    }
-    for file in source.files {
+    for index in 0..files.len() {
+        let file = files[index]
         if file.fault != "" { continue }
         for at in 2..file.tokens.len() {
             let is_edit = (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(")
@@ -23,7 +20,11 @@ pub fn AuthorSource.find_calls_in_edit(source: AuthorSource) -> Vec<Problem> {
             let owner = file.token_text(at - 2)
             let state = file.token_text(state_at)
             let end = after_brackets(file, opening)
-            if file.find_engine_call(state_at + 2, end, owner, state, engine_fields) is .Some(call) {
+            let class_name = all.type_of_parameter(index, file.tokens[at].line, owner)
+            // A function of the author's without `needs` calls nothing.
+            let own_rules: Set<str> = Set.new()
+            for function in all.functions { if class_name != "" && function.owner == class_name && function.needs.is_empty() { own_rules.insert(function.name.clone()) } }
+            if file.find_engine_call(state_at + 2, end, owner, state, all.engine_fields_of(class_name, bindings), own_rules) is .Some(call) {
                 found.push(Problem {
                     file: file.path.clone()
                     line: file.tokens[call].line
@@ -31,7 +32,7 @@ pub fn AuthorSource.find_calls_in_edit(source: AuthorSource) -> Vec<Problem> {
                     fix: "change only fields inside, and call after it: `let button = $owner.edit() { mut s => s.clicks += 1; s.button }`, then `button.set_text(..)`"
                     kind: "engine_call_in_edit"
                     stage: "rules"
-                    source: source.line(file.path, file.tokens[call].line).trim()
+                    source: file.text.lines()[file.tokens[call].line - 1].trim()
                 })
             }
         }
@@ -39,34 +40,58 @@ pub fn AuthorSource.find_calls_in_edit(source: AuthorSource) -> Vec<Problem> {
     found
 }
 
-/// A handle such as `gdblood.Label`, and not a value such as `gdblood.Vector2`, whose methods need no engine.
-priv fn is_engine_object(type_text: str) -> bool {
-    if !type_text.starts_with("gdblood.") || type_text.contains("<") { return false }
-    let name = without_prefix(type_text)
-    for value in ENGINE_VALUES { if name == value { return false } }
-    true
+/// The type of `name` where it is a parameter of the function around `line`, or nothing.
+priv fn Declarations.type_of_parameter(all: Declarations, file: u64, line: u64, name: str) -> str {
+    let last_line: u64 = 0
+    let found = ""
+    for function in all.functions {
+        if function.file != file || function.line > line || function.line < last_line { continue }
+        last_line = function.line
+        found = ""
+        for parameter in function.parameters { if parameter.name == name { found = parameter.type_text.clone() } }
+    }
+    found
 }
 
-priv const ENGINE_VALUES: Vec<str> = [
-    "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i", "Rect2", "Rect2i", "Color", "Transform2D",
-    "Transform3D", "Basis", "Quaternion", "Plane", "AABB", "Projection", "Rid", "RID", "Variant", "Callable", "Signal",
-]
+/// The fields of a class that hold an object of the engine. Without a class, those that do in every class that has them.
+priv fn Declarations.engine_fields_of(all: Declarations, class_name: str, bindings: Bindings) -> Set<str> {
+    let engine: Set<str> = Set.new()
+    let others: Set<str> = Set.new()
+    let is_known = class_name != "" && all.types.any({ declared => has_derive(declared, "Class") && declared.name == class_name })
+    for declared in all.types {
+        if !has_derive(declared, "Class") || (is_known && declared.name != class_name) { continue }
+        for field in declared.fields { if field.type_text.starts_with("gdblood.") && bindings.has_class(without_prefix(field.type_text)) { engine.insert(field.name.clone()) } else { others.insert(field.name.clone()) } }
+    }
+    let sure: Set<str> = Set.new()
+    for name in engine.items_view() { if !others.contains(name) { sure.insert(name.clone()) } }
+    sure
+}
 
-/// The first token of a call between `first` and `end` that the engine would refuse.
-priv fn SourceFile.find_engine_call(file: SourceFile, first: u64, end: u64, owner: str, state: str, engine_fields: Set<str>) -> Option<u64> {
+/// The first token of a call between `first` and `end` that gdblood would refuse in the running game.
+priv fn SourceFile.find_engine_call(file: SourceFile, first: u64, end: u64, owner: str, state: str, engine_fields: Set<str>, own_rules: Set<str>) -> Option<u64> {
     for at in first..end {
         if !(file.kind_at(at) is .Some(.Name)) || file.token_is(at - 1, ".") { continue }
         let name_end = call_name_end(file, at)
         if !file.token_is(name_end, "(") { continue }
         let parts = source_of(file, at, name_end).split(".")
         let last = parts[parts.len() - 1].clone()
-        if parts[0] == owner && parts.len() == 2 { return .Some(at) }
         if parts[0] == "gdblood" && (last == "singleton" || last.starts_with("print")) { return .Some(at) }
-        let is_question = last == "is_null" || last == "clone" || last.starts_with("as_")
-        if parts[0] == state && parts.len() == 3 && engine_fields.contains(parts[1]) && !is_question { return .Some(at) }
+        let is_of_object = parts[0] == owner && parts.len() == 2 && !own_rules.contains(last)
+        let is_of_field = parts[0] == state && parts.len() == 3 && engine_fields.contains(parts[1])
+        if !is_of_object && !is_of_field { continue }
+        if !is_harmless(last) { return .Some(at) }
+        // `me.node()` is only a handle, and `me.node().hide()` a call.
+        let next = after_brackets(file, name_end)
+        while file.token_is(next, ".") && file.kind_at(next + 1) is .Some(.Name) && file.token_is(next + 2, "(") {
+            if !is_harmless(file.token_text(next + 1)) { return .Some(at) }
+            next = after_brackets(file, next + 2)
+        }
     }
     .None
 }
+
+/// Whether a method of an object may run inside `edit`: it only makes another handle or asks whether there is an object.
+priv fn is_harmless(name: str) -> bool { name == "node" || name == "is_null" || name == "is_alive" || name == "clone" || name.starts_with("as_") }
 
 /// The place after `a.b.c`.
 priv fn call_name_end(file: SourceFile, first: u64) -> u64 {

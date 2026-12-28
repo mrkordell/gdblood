@@ -248,6 +248,10 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
         plan.class_docs.push(source.class_docs(classes, game))
     }
     source.check_namespaces(mut plan)
+    for problem in find_calls_in_edit(source.files, source.declared, source.bindings) {
+        for file in source.files { if file.path == problem.file { plan.packages.insert(file.path.clone(), file.package.clone()) } }
+        plan.problems.push(problem.clone())
+    }
     plan.problems.sort_by() { a, b => compare_places(a, b) }
     plan.enums = move source.bindings.enums
     plan

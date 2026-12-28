@@ -121,6 +121,18 @@ pub fn save_exported_field(mut out: Vec<DictionaryEntry>, name: str, move value:
     out.push(DictionaryEntry { key: .StringName(name.clone()), value: move value })
 }
 
+/// The next build has none of the jobs of this one. `gdblood play` shows how far this one is, and finds it by its number.
+@cold
+pub fn save_run(mut out: Vec<DictionaryEntry>, name: str, run: Run) {
+    out.push(DictionaryEntry { key: .StringName(name.clone()), value: .Dictionary([DictionaryEntry { key: .String("gdblood.Run"), value: .Int(run.number.to_i64()) }]) })
+}
+
+/// Takes what `save_run` left, about which there is nothing to say.
+@cold
+pub fn drop_saved_run(mut fields: SavedFields, name: str) {
+    let _ = take_saved(mut fields, name) catch { NotKept {} => .Nil }
+}
+
 /// Stands for a value whose type cannot be kept. It fits no type, so the next build reports it.
 @cold
 pub fn save_nothing() -> Variant { .StringName("not kept") }

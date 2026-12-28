@@ -108,6 +108,8 @@ func _initialize() -> void:
 	for kind: String in MESSAGES:
 		var place := place_of(kind)
 		var frames := ["Mishaps.make " + place, "Mishaps.begin " + place_of("caller")] if is_debug else []
+		if kind == "call in edit" and is_debug:
+			frames = ["rename " + place, "Mishaps.make " + place_of("calls rename"), frames[1]]
 		if kind == "missing node" or not is_debug and not kind in ["assert", "index"]:
 			place = ""
 		check(kind, MESSAGES[kind], place, frames, mishaps.begin.bind(kind))

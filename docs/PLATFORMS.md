@@ -122,7 +122,7 @@ Set `reloadable = true` in the `.gdextension` file, and the Godot editor takes a
 window gets the focus back. Open scenes stay open, and their objects keep their state. This works on
 Linux only. `gdblood watch --build-only` makes the builds.
 
-`examples/live_reload` runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
+[`examples/live_reload`](https://github.com/mrkordell/gdblood/tree/main/examples/live_reload) runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
 different fields, methods, signals and classes take turns, each time while four threads are in a method of an
 open object, and a timer, a tween and drawing go on calling it.
 

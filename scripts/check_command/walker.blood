@@ -7,6 +7,7 @@ pub struct Walker.State {
     @gdblood.Class(export) pub speed: f64 = 200.0
     pub label: gdblood.Label = gdblood.Label.none()
     pub steps: i64 = 0
+    pub run: gdblood.Run = gdblood.Run.none()
 }
 
 @derive(gdblood.Signal)
@@ -27,4 +28,16 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
     me.add_steps(1)
     me.emit(Walker.Moved { steps: me.steps() })
     if me.label().is_alive() { me.label().set_text("${position.x}, ${position.y}") }
+}
+
+/// @background
+pub fn count_steps(days: Vec<i64>) -> i64 needs { std.tasks.Tasks, gdblood.Progress } {
+    gdblood.Progress.total(days.len())
+    let sum: i64 = 0
+    for steps in std.tasks.par_map(days, { day => if gdblood.Progress.step() { day * 2 } else { 0 } }) { sum += steps }
+    sum
+}
+
+test "a job runs without Godot" {
+    assert provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { count_steps([1, 2]) } == 6
 }

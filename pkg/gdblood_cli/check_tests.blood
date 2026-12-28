@@ -36,7 +36,10 @@ priv const EDITS: str = """
         pub node: gdblood.Node
         pub label: gdblood.Label = gdblood.Label.none()
         pub place: gdblood.Vector2 = gdblood.Vector2.ZERO
+        pub side: gdblood.Side = .LEFT
     }
+
+    pub fn Till.double(me: Till, a: i64) -> i64 { a * 2 }
 
     pub fn Till.f(me: Till) {
         me.edit() { mut s => LINE }
@@ -44,7 +47,8 @@ priv const EDITS: str = """
     """
 
 priv fn calls_found(line: str) -> u64 {
-    AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", EDITS.replace("LINE", line))]).find_calls_in_edit().len()
+    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", EDITS.replace("LINE", line))])
+    find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n")).len()
 }
 
 test "only calls into the engine are refused inside `edit`" {
@@ -53,12 +57,18 @@ test "only calls into the engine are refused inside `edit`" {
     assert calls_found("gdblood.print_godot(\"a\")") == 1
     assert calls_found("s.place = s.place.add(gdblood.Vector2.new(1.0, 2.0))") == 0
     assert calls_found("s.label = gdblood.Label.none()") == 0
+    assert calls_found("me.node().hide()") == 1
+    assert calls_found("me.as_object().emit()") == 1
+    assert calls_found("s.label = pick(me.node(), me.as_object())") == 0
+    assert calls_found("s.is_shown = s.label.is_alive()") == 0
+    assert calls_found("s.is_shown = s.side.is_left()") == 0
+    assert calls_found("s.price = me.double(2)") == 0
 }
 
 test "a report of failed tests gives the place of each" {
     let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
-    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1
+    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1 && report.right == ["shop.a"]
     let (path, line) = report.failures[0].place()
     assert path == "shop/till.blood" && line == 14
 }
@@ -67,4 +77,18 @@ test "a hang told from the watching thread is told nowhere" {
     let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
     assert hang_is_nowhere(log)
     assert !hang_is_nowhere(log.replace("watch (/a/godot_tools/hang_watch.gd", "_ready (res://hud.gd"))
+}
+
+priv fn shown_core(file: SourceFile, name: str) -> str {
+    let found = find_core(file, name) ?? return ""
+    "${found.signature.split("\n")[0]} ${found.about}"
+}
+
+test "`docs` finds what is no type and no function" {
+    let file = SourceFile.read("a.blood", "gdblood", "namespace gdblood\n\n/// Says how far it is.\npub shareable service Progress {\n    /// One step.\n    fn step() -> bool\n}\n\n/// For a test.\npub layer Progress.Quiet: Progress {\n    fn step() -> bool { true }\n}\n\n/// A class.\n@deriver(\n    gdblood.derive_class,\n)\npub trait Class {\n    fn name() -> str\n}\n")
+    assert shown_core(file, "Progress") == "service Progress { Says how far it is."
+    assert shown_core(file, "Progress.Quiet") == "layer Progress.Quiet: Progress { For a test."
+    assert shown_core(file, "Progress.step") == "gdblood.Progress.step() -> bool One step."
+    assert shown_core(file, "Class") == "@derive(gdblood.Class) A class."
+    assert shown_core(file, "Progress.steps") == ""
 }

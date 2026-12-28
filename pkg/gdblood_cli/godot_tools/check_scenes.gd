@@ -54,9 +54,23 @@ func _process(_delta: float) -> bool:
 func _finalize() -> void:
 	# What Godot says from here on is about closing, not about the game.
 	during = "end"
-	write({"done": true, "scenes": opened_scenes, "main_scene": ProjectSettings.get_setting("application/run/main_scene", ""), "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
+	write({"done": true, "called": called(), "scenes": opened_scenes, "main_scene": ProjectSettings.get_setting("application/run/main_scene", ""), "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
 	OS.remove_logger(catcher)
 	watch.stop()
+
+
+# Every function that Godot has called, as "Boat._ready Boat.hit", or null if this library cannot tell. Any Blood object
+# answers for all of them.
+func called() -> Variant:
+	for name in blood_classes:
+		name = name.get_slice("/", 0)
+		if name and ClassDB.can_instantiate(name):
+			var asked: Object = ClassDB.instantiate(name)
+			var found: Variant = asked.get("gdblood_called")
+			if not asked is RefCounted:
+				asked.free()
+			return found
+	return null
 
 
 func write(line: Dictionary) -> void:

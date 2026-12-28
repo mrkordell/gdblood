@@ -214,6 +214,10 @@ priv fn list_for(
     std.meta.let_expr(mut b, name, list_type, empty, whole)
 }
 
+priv fn is_run(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run"
+}
+
 /// The statements that save the fields of `value` into the list `out`.
 priv fn save_fields(
     s: std.meta.Schema,
@@ -225,9 +229,12 @@ priv fn save_fields(
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
-        // The next build has none of the jobs of this one, and there is nothing to say about that.
-        if type_node(b, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run" { continue }
         let part = std.meta.field_expr(mut b, value, f.name)
+        if is_run(s, b, f.ty) {
+            let name = text(mut b, f.name)
+            steps.push(call_fn(s, mut b, "save_run", [], [std.meta.inout_arg(out), name, std.meta.read_arg(part)])?)
+            continue
+        }
         if within.depth == 1 && within.exported.contains(f.name) {
             let copy = std.meta.copy_expr(mut b, part)
             let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
@@ -385,6 +392,10 @@ priv fn load_fields(
         let from = std.meta.inout_arg(saved)
         let place = std.meta.field_expr(mut b, slot, f.name)
         let name = text(mut b, f.name)
+        if is_run(s, b, f.ty) {
+            steps.push(call_fn(s, mut b, "drop_saved_run", [], [from, name])?)
+            continue
+        }
         if !can_save(s, mut b, f.ty, within) {
             steps.push(call_fn(s, mut b, "note_cannot_keep", [], [from, name])?)
             continue

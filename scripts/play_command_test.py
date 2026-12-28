@@ -83,6 +83,7 @@ def main() -> int:
         expect(answers[3]["value"] == 1, "the button was not pressed, or its field cannot be read", answers[3])
         walker = node_in(answers[1], "Walker")
         expect(walker["fields"]["steps"] == 0 and walker["position"]["y"] >= 0, "`tree --json` lacks the state", walker)
+        expect(walker["fields"]["run"] == {"is_running": False, "progress": 0.0}, "does not show a job", walker)
         expect(answers[5]["value"] == 10, "a held action does not last its frames", answers[5])
         status, answers, _ = play("wait $Walker.steps > 10 --frames 5")
         expect(status == 1 and "$Walker.steps is 10" in answers[0]["error"], "`wait` does not fail", answers)

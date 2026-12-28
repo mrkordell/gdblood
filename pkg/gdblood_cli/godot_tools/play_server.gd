@@ -65,6 +65,10 @@ func _initialize() -> void:
 	var scene := OS.get_environment("GDBLOOD_PLAY_SCENE")
 	if not scene:
 		scene = str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	# `check` names scenes from the workspace's folder: `godot/main.tscn`.
+	var folder := ProjectSettings.globalize_path("res://").trim_suffix("/").get_file() + "/"
+	if scene.begins_with(folder) and not ResourceLoader.exists(scene):
+		scene = scene.trim_prefix(folder)
 	if not scene:
 		push_error("this project has no main scene, so name one: play start --scene res://some.tscn")
 	elif change_scene_to_file(scene) != OK:
@@ -313,7 +317,26 @@ func kind_of(node: Object) -> String:
 # Every field of a Blood object, exported or not. Null for anything else.
 func fields_of(object: Object) -> Variant:
 	var fields: Variant = object.get("gdblood_fields")
-	return fields if fields is Dictionary else null
+	return shown_fields(object, fields) if fields is Dictionary else null
+
+
+# A job is only a number in there, and what gdblood cannot save has only a mark.
+func shown_fields(object: Object, value: Variant) -> Variant:
+	if value is Dictionary:
+		if value.size() == 1 and value.has("gdblood.Run"):
+			var progress: Variant = object.get("gdblood_run_%d" % value["gdblood.Run"])
+			if value["gdblood.Run"] == 0:
+				return {"is_running": false, "progress": 0.0}
+			return {"is_running": progress != null, "progress": progress if progress != null else 1.0}
+		var fields := {}
+		for key in value:
+			fields[key] = shown_fields(object, value[key])
+		return fields
+	if value is Array and value.size() <= MAX_ITEMS:
+		return value.map(func(item): return shown_fields(object, item))
+	if value is StringName and value == &"not kept":
+		return "a value of this type cannot be shown"
+	return value
 
 
 # `is Object` says no to one that was freed, and `== null` says yes.

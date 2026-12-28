@@ -4627,7 +4627,17 @@ static void gdblood_print_with_place(
     g_printed_stack = outer;
 }
 
-// Reports `message` against "Class.member", asking Blood for the member's name.
+// What Blood calls a member, to be freed by the caller. NULL if it has no name for it.
+static char *gdblood_member_text(int64_t class_id, int64_t member) {
+    gdblood_frame_t asking = {0};
+    asking.prev = g_frame;
+    g_frame = &asking;
+    gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, class_id, member, 0, 0, 0);
+    g_frame = asking.prev;
+    return asking.text;
+}
+
+// Reports `message` against "Class.member".
 static void gdblood_print_in_frame(
     GDExtensionInterfacePrintError print, const char *message, const gdblood_frame_t *frame,
     const gdblood_stack_t *stack) {
@@ -4641,17 +4651,11 @@ static void gdblood_print_in_frame(
         gdblood_print_with_place(print, message, "gdblood extension", stack);
         return;
     }
-    gdblood_frame_t asking = {0};
-    if (frame->event == GDBLOOD_EVENT_CALL) {
-        asking.prev = g_frame;
-        g_frame = &asking;
-        gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, frame->class_id, frame->member, 0, 0, 0);
-        g_frame = asking.prev;
-    }
+    char *member = frame->event == GDBLOOD_EVENT_CALL ? gdblood_member_text(frame->class_id, frame->member) : NULL;
     char function[2 * GDBLOOD_MAX_NAME_BYTES];
-    snprintf(function, sizeof(function), asking.text ? "%s.%s" : "%s", class_name, asking.text);
+    snprintf(function, sizeof(function), member ? "%s.%s" : "%s", class_name, member);
     gdblood_print_with_place(print, message, function, stack);
-    free(asking.text);
+    free(member);
 }
 
 static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
@@ -4874,6 +4878,35 @@ static uint8_t gdblood_is_stack_full(void) {
     return (uintptr_t)__builtin_frame_address(0) < g_stack_floor;
 }
 
+#ifndef __OPTIMIZE__
+static uint8_t g_allows_inspection;
+
+// Which members Godot has called, for `gdblood check`; see "Looking at a running game". A table with open addressing,
+// for the main thread alone. Once it is full nobody can say any more what was not called.
+#define GDBLOOD_CALLED_SLOTS 4096
+static struct {
+    int64_t class_id;  // 0 in an empty slot.
+    int64_t member;
+} g_called[GDBLOOD_CALLED_SLOTS];
+static size_t g_called_count;
+
+static void gdblood_note_called(int64_t class_id, int64_t member) {
+    if (!g_allows_inspection || !g_is_main_thread || class_id <= 0 || g_called_count + 1 >= GDBLOOD_CALLED_SLOTS) {
+        return;
+    }
+    size_t slot = ((size_t)class_id * 31u + (size_t)member) % GDBLOOD_CALLED_SLOTS;
+    while (g_called[slot].class_id != 0) {
+        if (g_called[slot].class_id == class_id && g_called[slot].member == member) {
+            return;
+        }
+        slot = (slot + 1) % GDBLOOD_CALLED_SLOTS;
+    }
+    g_called[slot].class_id = class_id;
+    g_called[slot].member = member;
+    g_called_count += 1;
+}
+#endif
+
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
@@ -4890,6 +4923,11 @@ static int64_t gdblood_run_frame(
         }
         return 0;
     }
+#ifndef __OPTIMIZE__
+    if (event == GDBLOOD_EVENT_CALL) {
+        gdblood_note_called(class_id, member);
+    }
+#endif
     uint64_t handle = frame->instance ? frame->instance->handle : 0;
     uint64_t cell = frame->instance ? frame->instance->cell : 0;
     frame->object_id = frame->instance ? frame->instance->object_id : 0;
@@ -6710,18 +6748,67 @@ static void gdblood_free_unused_blocks(void) {
 // Looking at a running game
 //
 // `gdblood play` starts a game with GDBLOOD_INSPECT=1. Then `object.get("gdblood_fields")` is a dictionary
-// with every field of a Blood object, exported or not. Only a debug build, which Blood compiles without
+// with every field of a Blood object, exported or not. `gdblood_run_7` is how far the job with the number 7 is, or null once
+// it has ended. `gdblood_called` names every member that Godot has called, of any class: "Boat._ready Boat.hit". Only a debug build, which Blood compiles without
 // optimization, has any of this: what an author exports has no way to read its fields.
 // ---------------------------------------------------------------------------
 
 #ifndef __OPTIMIZE__
 
-static uint8_t g_allows_inspection;
+// Null if there were too many.
+static void gdblood_list_called(void *ret) {
+    const size_t size = g_called_count * 2 * GDBLOOD_MAX_NAME_BYTES + 1;
+    char *text = g_called_count + 1 < GDBLOOD_CALLED_SLOTS ? (char *)malloc(size) : NULL;
+    if (!text) {
+        g_rt.variant_new_nil(ret);
+        return;
+    }
+    size_t used = 0;
+    text[0] = '\0';
+    for (size_t i = 0; i < GDBLOOD_CALLED_SLOTS; ++i) {
+        const int64_t class_id = g_called[i].class_id;
+        const char *class_name = class_id > 0 && class_id < GDBLOOD_MAX_CLASSES ? g_classes[class_id].name : NULL;
+        if (!class_name) {
+            continue;
+        }
+        char *member = gdblood_member_text(class_id, g_called[i].member);
+        const int wrote = snprintf(text + used, size - used, used ? " %s.%s" : "%s.%s", class_name, member ? member : "");
+        free(member);
+        if (wrote < 0 || (size_t)wrote >= size - used) {
+            break;
+        }
+        used += (size_t)wrote;
+    }
+    gdblood_sys_string_set_variant(ret, (const uint8_t *)text, used);
+    free(text);
+}
 
 static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void *ret) {
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!g_allows_inspection || !g_is_main_thread || g_inspected || !gdblood_can_serve(instance) ||
-        !gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)"gdblood_fields", 14)) {
+    if (!g_allows_inspection || !g_is_main_thread || g_inspected || !gdblood_can_serve(instance)) {
+        return 0;
+    }
+    char asked[40];
+    const int64_t length = gdblood_sys_string_name_to_utf8_len(name);
+    if (length < 8 || length >= (int64_t)sizeof(asked)) {
+        return 0;
+    }
+    gdblood_sys_string_name_to_utf8_copy(name, (uint8_t *)asked, (size_t)length);
+    asked[length] = '\0';
+    if (strncmp(asked, "gdblood_run_", 12) == 0) {
+        const uint64_t run = strtoull(asked + 12, NULL, 10);
+        if (gdblood_sys_job_is_running(run)) {
+            gdblood_sys_variant_from_f64(ret, gdblood_sys_job_progress(run));
+        } else {
+            g_rt.variant_new_nil(ret);
+        }
+        return 1;
+    }
+    if (strcmp(asked, "gdblood_called") == 0) {
+        gdblood_list_called(ret);
+        return 1;
+    }
+    if (strcmp(asked, "gdblood_fields") != 0) {
         return 0;
     }
     gdblood_frame_t frame = {0};

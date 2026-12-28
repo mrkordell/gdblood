@@ -46,9 +46,13 @@ pub fn AuthorSource.describe(source: AuthorSource, asked: str, generated: Author
     if generated.find_generated(name) is .Some(function) {
         return .Some(DocsAnswer { name: asked.clone(), signature: "${function_name(function)}${signature_of(function, 0)}", about: function.doc.clone() })
     }
+    if source.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
+    if generated.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
     let (owner, member) = split_owner(name)
     if owner == "" { return .None }
     let declared = source.find_type(owner) ?? return .None
+    // Whoever writes `me.edit() { mut s => s.sail(step) }` thinks of it as the class's.
+    if !owner.ends_with(".State") && source.find_function("$owner.State.$member") is .Some(_) { return source.describe("$owner.State.$member", generated) }
     for field in declared.fields {
         if field.name != member { continue }
         return .Some(DocsAnswer {
@@ -57,6 +61,30 @@ pub fn AuthorSource.describe(source: AuthorSource, asked: str, generated: Author
         })
     }
     .None
+}
+
+/// A constant of the author's, or one that gdblood writes for a handler, a job or steps: `Main.CLICKED`.
+priv fn AuthorSource.describe_constant(source: AuthorSource, asked: str, name: str) -> Option<DocsAnswer> {
+    for constant in source.declared.constants {
+        if constant.name != name && "${constant.namespace_name}.${constant.name}" != name { continue }
+        let file = source.files[constant.file]
+        let answer = DocsAnswer { name: asked.clone(), signature: "${constant.name}: ${constant.type_text}" }
+        if file.text.starts_with(GENERATED_BANNER) {
+            answer.about = "gdblood writes it for the function `${function_of_constant(constant.name)}`."
+            return .Some(answer)
+        }
+        if constant.value != "" { answer.signature.push(" = ${constant.value}") }
+        answer.file = file.path.clone()
+        answer.line = .Some(constant.line)
+        return .Some(answer)
+    }
+    .None
+}
+
+/// `Main.clicked` for `Main.CLICKED`.
+priv fn function_of_constant(name: str) -> str {
+    let (owner, member) = split_owner(name)
+    if owner == "" { member.lower() } else { "$owner.${member.lower()}" }
 }
 
 priv fn function_name(function: FunctionDeclaration) -> str { if function.owner == "" { function.name.clone() } else { "${function.owner}.${function.name}" } }

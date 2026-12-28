@@ -14,7 +14,8 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   button.set_text("$clicks")
   ```
   Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
-  cannot see this, so gdblood logs an error each time. It names the class and method, but not the line. The engine
+  cannot see this. `gdblood` refuses it where it finds it in the `edit` itself. Where another function makes the call,
+  Godot's log gets an error each time, which names the class and method, and in a debug build the line. The engine
   call still runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
   values it began with.
 - **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and

@@ -259,7 +259,9 @@ test "Godot's own names of constants are reported with what Blood calls them" {
 test "a variant that is missing is explained with all there are" {
     let known = EngineEnums.parse(ENUMS)
     let line = "[check] rejected unknown_field: no variant `NAME` on gdblood.Node.Mode: it has `OFF`, `ON`, `STOPPED`, ... (4 variants) (game.f) at game/a.blood:3:5"
-    assert known.advise_line(line) == .Some("game/a.blood:3: error: `gdblood.Node.Mode` has OFF, ON, STOPPED")
+    // Blood names all three, and no reader needs them twice.
+    assert known.advise_line(line) is .None
+    assert known.advise_line(line.replace("`STOPPED`, ", "")) == .Some("game/a.blood:3: error: `gdblood.Node.Mode` has OFF, ON, STOPPED")
     assert known.advise_line(line.replace("NAME", "Stopped")) == .Some("game/a.blood:3: error: `Stopped` is `.STOPPED` here")
     assert known.advise_line(line.replace("NAME", "MODE_ON")) == .Some("game/a.blood:3: error: `MODE_ON` is `.ON` here")
 }

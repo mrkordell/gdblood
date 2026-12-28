@@ -41,8 +41,11 @@ priv struct CheckOptions {
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
-    /// Functions that only something a player does will call.
+    /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
+    /// that Godot did not call.
     player_functions: Vec<str> = []
+    /// Whether the game could tell what Godot called.
+    knows_calls: bool = false
     /// Every scene that was opened.
     scenes: Vec<str> = []
     main_scene: str = ""
@@ -188,7 +191,7 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
         left.push(if state.done.contains("build") { "running: there is no main scene, or it ran for 0 frames" } else { "building and running: --quick stops before that" })
         return left
     }
-    let functions = if state.player_functions.is_empty() { "" } else { ", so perhaps nothing called ${some_of(state.player_functions)}" }
+    let functions = if state.player_functions.is_empty() { "" } else { "${if state.knows_calls { ". Godot did not call" } else { ", so perhaps nothing called" }} ${some_of(state.player_functions)}" }
     left.push("what a player does: nobody clicked or pressed a key$functions")
     left.push("what happens after ${state.frames} frames (${(state.frames + 59) / 60} seconds of the game)")
     let others: Vec<str> = []
@@ -204,24 +207,23 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let game = workspace.choose_game(options.game, here)?
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
-    if has_error(found) { return found }
+    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return found }
     state.done.push("markers")
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
     for function in knowledge.source.declared.functions {
         let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
         if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${function.owner}.${function.name}") }
     }
-    for problem in knowledge.source.find_calls_in_edit() { found.push(problem.clone()) }
     if has_error(found) { return found }
     state.done.push("rules")
     for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
     if has_error(found) { return found }
     state.done.push("types")
-    for package in workspace.packages_of(game) { for problem in check_tests(mut knowledge, package, mut state)? { found.push(problem.clone()) } }
+    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return found }
     state.done.push("tests")
     if options.is_quick { return found }
-    let _ = build_for_tools(workspace, gdblood, game) catch {
+    let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
             found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
             return found
@@ -362,29 +364,27 @@ priv fn GameKnowledge.trace_generated(k: GameKnowledge, mut problems: Vec<Proble
     }
 }
 
-priv fn check_tests(mut k: GameKnowledge, package: str, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let written = k.source.count_tests(package)
+/// Runs the game's tests as `gdblood test` does, so that the two never differ.
+priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let packages = k.workspace.packages_of(k.game)
+    let written: u64 = 0
+    for package in packages { written += k.source.count_tests(package) }
     if written == 0 { return [] }
-    // `-k` is quicker than a path, and the VM needs no compiler. It does not say which line failed, so after a failure
-    // the tests run once more as native code.
-    let report = run_tests(k.workspace.root, package, "vm")?
-    if report.picked == 0 { fail Stopped { reason: "$package has $written tests and Blood ran none of them" } }
-    state.test_count += report.passed
+    let words: Vec<str> = ["test", "--json"]
+    for package in tested_packages(k.workspace, k.game) { words.push(package.clone()) }
+    let (text, _) = blood_answer(k.workspace.root, words)?
+    let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
+    if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
+    if report.passed < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
+    // Without names Blood also runs the few tests that gdblood itself has.
+    state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
     let found: Vec<Problem> = []
     for refusal in report.refusals { found.push(k.explain_rejection(refusal, "tests")?) }
-    if !found.is_empty() || (report.failures.is_empty() && report.gaps == 0) { return found }
-    let gaps = report.gaps
-    let is_wrong = !report.failures.is_empty()
-    report = run_tests(k.workspace.root, package, "native")?
-    if report.failures.is_empty() && !is_wrong {
-        // The VM has less room than native code, and that is all.
-        state.test_count += gaps
-        return found
-    }
+    if !found.is_empty() { return found }
     for failure in report.failures {
         let (path, line) = failure.place()
         // A crash has no line, but the test has one.
-        if path == "" && k.source.find_test(package, failure.name) is .Some(place) {
+        if path == "" && k.source.find_test(failure.name) is .Some(place) {
             path = place.0.clone()
             line = place.1
         }
@@ -397,9 +397,12 @@ priv fn check_tests(mut k: GameKnowledge, package: str, mut state: CheckState) -
             source: k.source.line(path, line).trim()
         })
     }
-    if found.is_empty() { fail Stopped { reason: "a test of $package fails in Blood's VM and passes as native code. Run `gdblood test`" } }
     found
 }
+
+/// What to name to Blood for the tests of `game`. Without names it reuses what it knows of the whole workspace, which is
+/// much faster. With several games the others' mistakes are not this one's.
+pub fn tested_packages(workspace: GameWorkspace, game: Game) -> Vec<str> { if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) } }
 
 /// How many tests a package has.
 priv fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {
@@ -414,9 +417,9 @@ priv fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {
 }
 
 /// The file and line of the test that Blood calls "game.a boat leaves".
-priv fn AuthorSource.find_test(source: AuthorSource, package: str, name: str) -> Option<(str, u64)> {
+priv fn AuthorSource.find_test(source: AuthorSource, name: str) -> Option<(str, u64)> {
     for file in source.files {
-        if file.package != package { continue }
+        if !name.starts_with("${file.package}.") { continue }
         for at in 0..file.tokens.len() {
             if !file.token_is(at, "test") || !(file.kind_at(at + 1) is .Some(.Text)) { continue }
             let title = file.token_text(at + 1).replace("\"", "")
@@ -444,47 +447,37 @@ pub struct TestReport {
     pub passed: u64
     pub refusals: Vec<str> = []
     pub failures: Vec<FailedTest> = []
-    /// Tests that the VM gave up on, such as one whose calls go too deep for it.
-    pub gaps: u64 = 0
-}
-
-priv fn run_tests(root: str, package: str, engine: str) -> TestReport needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let (text, _) = blood_answer(root, ["test", "-k", "$package.", "--engine", engine.clone(), "--json"])?
-    let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
-    if report.gaps == 0 && report.passed < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
-    report
+    /// The names of those that passed.
+    pub right: Vec<str> = []
 }
 
 pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
     let bytes = std.bytes.of_str(text)
     let root = std.json.Cursor.new(bytes.view_of())
     let report = TestReport { picked: root.field("picked")?.as_u64()?, passed: root.field("passed")?.as_u64()? }
-    let gaps: Set<str> = Set.new()
     let choices = root.field("choices")?
     while choices.next_elem()? is .Some(choice) {
         let observation = choice.opt_field("observation")? ?? continue
         let stop = observation.str_or("stop", "")?
-        if stop == "Complete" { continue }
-        if stop == "Gap" {
-            report.gaps += 1
-            gaps.insert(choice.str_or("name", "")?)
+        if stop == "Complete" {
+            report.right.push(choice.str_or("name", "")?)
             continue
         }
         report.failures.push(FailedTest { name: choice.str_or("name", "")?, detail: observation.str_or("detail", "")? })
     }
     let refusals = root.field("refusals")?
     while refusals.next_elem()? is .Some(refusal) {
-        if !gaps.contains(refusal.str_or("name", "")?) { report.refusals.push(refusal.str_or("why", "")?) }
+        report.refusals.push(refusal.str_or("why", "")?)
     }
     report
 }
 
 /// Builds what `play` and `check` run: a debug build, whose errors name lines and whose fields can be read. If
 /// exported games load the same file, it stays a release build, so that no debug build is shipped by accident.
-pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_quiet: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
-    let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug }
+    let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_quiet }
     if libraries.shared is .None { return build_game(wanted)? }
     std.sys.Stdio.eprintln("gdblood: errors will not name your lines, and fields cannot be read: $file names one library for `linux.debug` and `linux.release`. Give each its own.")
     wanted.builds = .Release
@@ -529,7 +522,7 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, mut 
     let report = std.path.join(root, ".gdblood/check_report.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
-        ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
@@ -573,6 +566,11 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, mut found: V
         state.main_scene = k.workspace_path(c.str_or("main_scene", "")?)
         let scenes = c.field("scenes")?
         while scenes.next_elem()? is .Some(scene) { state.scenes.push(k.workspace_path(scene.as_str()?)) }
+        if c.get_field("called")? is .Some(called) && (try called.as_str()) is .Ok(names) {
+            let ran = names.split(" ")
+            state.player_functions = state.player_functions.filter() { name => !ran.contains(name) }
+            state.knows_calls = true
+        }
         let left = whole(c, "frames_left")? ?? 0
         if left > 0 && state.main_scene != "" {
             found.push(Problem { file: state.main_scene.clone(), message: "the game quit by itself after ${state.frames} frames", kind: "warning", stage: "run" })

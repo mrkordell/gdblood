@@ -193,9 +193,7 @@ priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Env, st
 priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let (workspace, plan) = generate_only(arguments.gdblood, here, false, mut said)?
     let game = workspace.choose_game(arguments.name, here)?
-    // Without names Blood reuses what it knows of the whole workspace, which is much faster. With several games
-    // the others' mistakes are not this one's.
-    let packages = if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) }
+    let packages = tested_packages(workspace, game)
     // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
     // wants a quick answer.
     if arguments.passed_on.is_empty() {

@@ -1,0 +1,73 @@
+namespace gdblood_cli
+
+// `gdblood docs` about what the guides name and what is no type and no function: the services with their layers, the
+// bundles, the traits, and what stands in `@derive(..)`.
+
+priv const CORE_WORDS: Vec<str> = ["service", "layer", "bundle", "trait"]
+
+/// `gdblood.Progress`, `gdblood.Progress.Quiet`, `gdblood.Progress.step` or `gdblood.Class`, with or without `gdblood.`.
+priv fn describe_core(gdblood: str, asked: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    let name = without_prefix(asked).replace("()", "")
+    let package = std.path.join(gdblood, "pkg/gdblood")
+    let paths: Vec<str> = []
+    for entry in list_folder(package)? {
+        if entry.name.ends_with(".blood") && !entry.name.ends_with("_tests.blood") { paths.push(std.path.join(package, entry.name)) }
+    }
+    // `IsNode` stands beside its class.
+    if name.starts_with("Is") {
+        let of_class = std.path.join(package, "generated/classes/${name[2..name.len()].lower()}.blood")
+        if exists(of_class) { paths.push(of_class) }
+    }
+    for path in paths {
+        let file = SourceFile.read(path, "gdblood", read_file(path)?)
+        if find_core(file, name) is .Some(answer) { return .Some(answer) }
+    }
+    .None
+}
+
+pub fn find_core(file: SourceFile, name: str) -> Option<DocsAnswer> {
+    let lines = file.text.lines()
+    let (owner, member) = split_owner(name)
+    for at in 1..file.tokens.len() {
+        if !CORE_WORDS.contains(file.token_text(at)) || !(file.token_is(at - 1, "pub") || file.token_is(at - 1, "shareable") || file.token_is(at - 1, "extern")) { continue }
+        let (found, _) = read_path(file, at + 1)
+        if found != name && (found != owner || !file.token_is(at, "service")) { continue }
+        let first = file.tokens[at].line - 1
+        // Every declaration ends with a line of its own, or is one line.
+        let last = first
+        if !lines[first].trim_end().ends_with("}") { while last + 1 < lines.len() && !lines[last].starts_with("}") { last += 1 } }
+        if found == name {
+            let derives = false
+            let words = ""
+            let above = first
+            while above > 0 && !lines[above - 1].starts_with("///") && lines[above - 1].trim() != "" {
+                above -= 1
+                if lines[above].starts_with("@deriver") { derives = true }
+                if lines[above].trim().starts_with("attrs: gdblood.") { words = lines[above].trim().replace("attrs: gdblood.", "").replace(",", "") }
+            }
+            let code = if derives { "@derive(gdblood.$name)${if words == "" { "" } else { "\n`gdblood docs $words` has what `@gdblood.$name(..)` may say about a field" }}" } else { std.text.join(lines.slice(first, last + 1), "\n").replace("pub shareable ", "").replace("pub ", "") }
+            return .Some(answer_of("gdblood.$name", code, doc_above(lines, above)))
+        }
+        for i in first + 1..last {
+            if lines[i].trim().starts_with("fn $member(") { return .Some(answer_of("gdblood.$name", "gdblood.$owner.${lines[i].trim()[3..lines[i].trim().len()]}", doc_above(lines, i))) }
+        }
+    }
+    .None
+}
+
+priv fn answer_of(name: str, signature: str, doc: str) -> DocsAnswer {
+    let (about, example) = split_example(doc)
+    DocsAnswer { name: name.clone(), signature: signature.clone(), about, example }
+}
+
+/// The documentation that ends just above the line at `index`.
+priv fn doc_above(lines: Vec<str>, index: u64) -> str {
+    let first = index
+    while first > 0 && lines[first - 1].trim().starts_with("///") { first -= 1 }
+    let doc: Vec<str> = []
+    for i in first..index {
+        let text = lines[i].trim()
+        doc.push(if text.len() > 4 { text[4..text.len()].clone() } else { "" })
+    }
+    std.text.join(doc, "\n")
+}

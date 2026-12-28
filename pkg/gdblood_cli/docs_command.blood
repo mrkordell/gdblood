@@ -99,6 +99,7 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let found: Option<DocsAnswer> = if name.starts_with("std.") { library.describe(name) } else if is_guide_topic(name) {
             describe_topic(guides, name)
         } else { docs.look_up(name, shows_all)? }
+        if found is .None && name.starts_with("gdblood.") { found = describe_core(gdblood, name)? }
         if found is .None {
             if source is .None {
                 source = .Some(AuthorSource.read_all(workspace)?)
@@ -106,6 +107,7 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
             }
             if source is .Some(read) { found = read.describe(name, generated) }
         }
+        if found is .None { found = describe_core(gdblood, name)? }
         if found is .None { found = library.describe(name) }
         if found is .None { found = describe_topic(guides, name) }
         if found is .Some(answer) {

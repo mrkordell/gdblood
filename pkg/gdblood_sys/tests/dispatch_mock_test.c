@@ -1600,6 +1600,21 @@ static void test_inspection(void *instance) {
     assert(g_last_class_info.get_func(instance, &names[0], &fields));
     assert(gdblood_sys_variant_to_i64(&fields) == 4321 && g_free_events == freed);
     mock_variant_destroy(&fields);
+    // No job has this number.
+    gdblood_string_name_t asked = {0};
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_run_999", 15);
+    assert(g_last_class_info.get_func(instance, &asked, &fields));
+    mock_variant_destroy(&fields);
+    gdblood_sys_string_name_destroy(&asked);
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_called", 14);
+    assert(g_last_class_info.get_func(instance, &asked, &fields));
+    char called[256] = {0};
+    const int64_t length = gdblood_sys_variant_to_utf8_len(&fields);
+    assert(length > 0 && length < (int64_t)sizeof(called));
+    gdblood_sys_variant_to_utf8_copy(&fields, (uint8_t *)called, (size_t)length);
+    assert(strstr(called, "Adder.add"));
+    mock_variant_destroy(&fields);
+    gdblood_sys_string_name_destroy(&asked);
 #endif
     gdblood_sys_string_name_destroy(&names[1]);
     gdblood_sys_string_name_destroy(&names[0]);

@@ -2,6 +2,8 @@
 """Asks `gdblood docs` for every name in Godot's description, and compiles the examples it shows, with those for every
 habit from another language.
 
+Then does what the guides tell a reader to do: their names, links, tests, and how to play.
+
 Usage: check_docs_test.py GAME_FOLDER [all]
 
 GAME_FOLDER is a game that `gdblood new` made and that has one package. Without `all`, only the examples about some
@@ -11,6 +13,7 @@ classes are compiled, picked so that each kind of example is among them. All of 
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +33,34 @@ MOST_CLASSES = 200
 NAMES_AT_ONCE = 1500
 
 
+# What the guides' code about a season and about a barrel takes for granted.
+SEASON = """
+pub struct Season { pub games: Vec<i64> = [3, 5] }
+pub struct Score { pub points: i64 }
+pub struct Table { pub scores: Vec<Score> = [] }
+pub fn Score.none() -> Score { Score { points: 0 } }
+fn play(game: i64) -> Score { Score { points: game } }
+fn make_table(move results: Vec<Score>) -> Table { Table { scores: move results } }
+
+@derive(gdblood.Class)
+pub struct League.State {
+    pub node: gdblood.Control
+    pub season: Season = Season {}
+    pub table: Table = Table {}
+    pub run: gdblood.Run = gdblood.Run.none()
+    @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
+}
+"""
+BARREL = """
+@derive(gdblood.Class)
+pub struct Barrel.State {
+    pub node: gdblood.Node2D
+    pub strength: i64 = 2
+}
+fn flash(node: gdblood.Node2D) needs { gdblood.Godot } { node.hide() }
+"""
+
+
 def names_of(api: dict) -> list[str]:
     """Every name in what `godot --dump-extension-api` writes."""
     names = [found["name"] for kind in ("global_enums", "utility_functions", "singletons") for found in api[kind]]
@@ -40,6 +71,53 @@ def names_of(api: dict) -> list[str]:
             names += [f"{owner['name']}.{found['name']}" for found in owner.get(kind, [])]
         names += [f"{owner['name']}.{value['name']}" for found in owner.get("enums", []) for value in found["values"]]
     return names
+
+
+def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) -> str:
+    """Returns what a reader would stumble over, or nothing."""
+    start = guides["GETTING_STARTED.md"]
+    page = (game / "AGENTS.md").read_text()
+    # Not `gdblood.Tree.on_*`, which is for `blood map`.
+    names = {name for text in [page, *guides.values()] for name in re.findall(r"\bgdblood\.(?:[A-Z]\w*(?:\.\w+)*\b(?!\*)|[a-z]\w*(?=\())", text)}
+    denied = [answer["name"] for answer in map(json.loads, run("docs", "--json", *sorted(names)).stdout.splitlines()) if "error" in answer]
+    if len(names) < 50 or denied:
+        return f"`gdblood docs` denies names from the guides: {denied}, of {len(names)}"
+    for name, text in guides.items():
+        for link in re.findall(r"\]\((\.\./[^)#]+)", text):
+            if not (game / "gdblood/docs" / link).exists():
+                return f"{name} links to {link}, which a game does not have"
+
+    def block(part: str) -> str:
+        return next(found for found in re.findall(r"```blood\n(.*?)```", start, re.S) if part in found)
+
+    call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
+    if not call:
+        return "the guide does not say how to test a job"
+    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
+    pages = re.findall(r"```blood\n(.*?)```", page, re.S)
+    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.hit(')}"}
+    examples |= {f"page{index}": text for index, text in enumerate(pages)}
+    before = json.loads(run("check", "--json", "--quick").stdout)
+    try:
+        for name, text in examples.items():
+            (package / f"guide_{name}.blood").write_text(text)
+        said = run("check", "--json", "--quick")
+    finally:
+        for name in examples:
+            (package / f"guide_{name}.blood").unlink(missing_ok=True)
+    answer = json.loads(said.stdout)
+    wanted = before["tests_passed"] + sum(len(re.findall(r'^test "', text, re.M)) for text in examples.values())
+    if not answer["ok"] or answer["tests_passed"] != wanted:
+        return f"`gdblood check` refuses the guides' own code, or runs other tests than their {wanted}:\n{said.stdout[-4000:]}"
+    # The first line of the section about playing is for the starter.
+    line = re.search(r"^gdblood/gdblood (play start .*)$", start, re.M)[1]
+    try:
+        played = run(*shlex.split(line))
+    finally:
+        run("play", "stop")
+    if played.returncode != 0:
+        return f"`{line}` fails in a new game:\n{played.stdout}\n{played.stderr}"
+    return ""
 
 
 def main() -> int:
@@ -98,6 +176,10 @@ def main() -> int:
         sys.exit(f"`gdblood docs Main` does not describe the game's class:\n{own}")
     if "from gdblood: " not in own or "body: |mut Main.State| -> R" not in run("docs", "Main.edit_in_place").stdout or run("docs", "Main.set_clicks", "start_job").returncode != 0:
         sys.exit(f"`gdblood docs` does not know what gdblood adds to a class:\n{own}")
+    if "me.after(" not in run("docs", "await").stdout or "gdblood.Handler<Main" not in run("docs", "Main.CLICKED").stdout:
+        sys.exit("`gdblood docs` does not know `me.after`, or the constant of a handler")
+    if failure := follow_the_guides(game, package, guides, run):
+        sys.exit(failure)
     classes = CLASSES
     if sys.argv[2:] == ["all"]:
         overrides = (game / "gdblood/pkg/gdblood/generated/overrides.tsv").read_text()

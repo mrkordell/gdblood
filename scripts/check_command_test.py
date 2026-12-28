@@ -32,6 +32,8 @@ MISTAKES = {
         "markers", WALKER, "Walker._raedy", "`_ready`"),
     "override with other arguments": ([(WALKER, "delta: f64", "delta: f32")],
         "markers", WALKER, "delta: f32", "pub fn Walker._process(me: Walker, delta: f64)"),
+    "value of a short enum": ([(COUNTER, COUNT, COUNT + "    let place: gdblood.BoxContainer.AlignmentMode = .MIDDLE\n")],
+        "types", COUNTER, ".MIDDLE", "CENTER"),
     "engine call inside edit": ([(COUNTER, COUNT, '    me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }\n')],
         "rules", COUNTER, "me.edit()", "`s.button.set_text(..)` runs inside `edit`"),
     "misspelled method": ([(WALKER, MOVE, "me.node().set_pos(position)")], "types", WALKER, "set_pos(", "`set_position`"),
@@ -141,6 +143,16 @@ def check(game: Path, *arguments: str) -> tuple[int, dict]:
         sys.exit(f"`gdblood check --json` answered with {run.returncode}:\n{run.stdout}\n{run.stderr}")
 
 
+def repeated(game: Path) -> str:
+    """A problem that is told twice to somebody who reads the text."""
+    run = subprocess.run([game / "gdblood/gdblood", "check"], cwd=game, capture_output=True, text=True, timeout=1800)
+    said = run.stdout + run.stderr
+    for found in check(game)[1]["warnings"]:
+        if said.count(found["message"]) != 1:
+            return said
+    return ""
+
+
 def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     """Returns what is wrong with the answer, or nothing."""
     _, stage, file, part, contains = mistake
@@ -195,10 +207,10 @@ def main() -> int:
     for path, name in good.items():
         shutil.copy(source / name, game / path)
     status, answer = check(game)
-    if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120:
+    if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
         print(f"the game without a mistake is not good: {answer}")
         return 1
-    if not any("ClickCounter.clicked" in line for line in answer["not_checked"]):
+    if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
         print(f"does not say that nobody pressed the button: {answer['not_checked']}")
         return 1
     failures = 0
@@ -212,6 +224,13 @@ def main() -> int:
             (game / path).write_text(text.replace(old, new, 1))
         status, answer = check(game)
         wrong = judge(game, mistake, status, answer)
+        if name == "engine call inside edit" and not wrong:
+            # Every command refuses what `check` refuses.
+            built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
+            if built.returncode == 0 or mistake[4] not in built.stdout + built.stderr:
+                wrong = f"`gdblood build` says something else:\n{built.stdout}\n{built.stderr}"
+        if name == "value of a short enum" and answer["problems"][0]["fix"]:
+            wrong = "Blood names every value, and gdblood repeats them"
         if wrong:
             failures += 1
             print(f"FAILED {name}: {wrong}\n{json.dumps(answer, indent=2)}")
@@ -241,6 +260,9 @@ def main() -> int:
         if status != 0 or len(said) != 1 or said[0]["file"] != SCENE or reason not in said[0]["message"]:
             failures += 1
             print(f"FAILED {name}: not a warning with its reason\n{json.dumps(answer, indent=2)}")
+        if told := repeated(game):
+            failures += 1
+            print(f"FAILED {name}: not told once\n{told}")
         for changed, original in good.items():
             shutil.copy(source / original, game / changed)
     if leaves_godot(game):
