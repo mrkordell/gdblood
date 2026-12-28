@@ -8,7 +8,6 @@ namespace gdblood_cli
 pub enum BuildKind { Debug, Release }
 
 /// Which libraries a command writes.
-@derive(Copy)
 pub enum WantedBuilds {
     /// The editor's as a debug build, and nothing for exports.
     Debug
@@ -17,8 +16,8 @@ pub enum WantedBuilds {
     /// Each as it is needed: the editor's as a debug build, and those of exported games as release builds. One
     /// library for both is a release build.
     Every
-    /// Only those of exported games, as release builds.
-    Exports
+    /// One at `path`, for an export. Nothing in the project changes, and no other command writes there.
+    Place { kind: BuildKind, path: str }
 }
 
 /// Libraries to write from one build.
@@ -36,10 +35,7 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
             PlannedBuild { kind: .Debug, paths: editor }
             PlannedBuild { kind: .Release, paths: exports }
         ]
-        .Exports => {
-            if libraries.shared is .Some(path) { exports.push(path.clone()) }
-            if exports.is_empty() { [] } else { [PlannedBuild { kind: .Release, paths: exports }] }
-        }
+        .Place { kind, path } => [PlannedBuild { kind, paths: [path.clone()] }]
         _ => {
             for path in exports { editor.push(path.clone()) }
             [PlannedBuild { kind: .Release, paths: editor }]
@@ -95,7 +91,7 @@ pub fn build_game(start: str, name: str, wanted: WantedBuilds) -> BuiltGame need
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
         }
-        return install_library(root, tried?, source)?
+        return install_library(root, tried?, source, wanted is .Place { .. })?
     }
     fail Stopped { reason: "the source keeps changing" }
 }
@@ -123,10 +119,12 @@ priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds, sou
     refuse_foreign_store(copy, [])?
 
     let builds = libraries.plan(wanted)
-    if builds.is_empty() { fail Stopped { reason: "$file names no library for exported games on this system. Add a line for `linux.release`" } }
     let compiled: Vec<Option<str>> = []
     for build in builds {
-        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, copy, plan, game, blood, build)?) })
+        // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
+        let kept = std.path.join(root, ".gdblood/${build.kind_name()}/${file_name(build.paths[0])}")
+        let output = if wanted is .Place { path, .. } { path.clone() } else { kept }
+        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, copy, plan, game, blood, build.kind, output)?) })
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -141,15 +139,12 @@ priv fn compile_library(
     plan: GeneratedPlan,
     game: Game,
     blood: str,
-    build: PlannedBuild,
+    build_kind: BuildKind,
+    library: str,
 ) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let root = workspace.root
-    let is_debug = build.kind is .Debug
-    // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-    let folder = std.path.join(root, if is_debug { ".gdblood/debug" } else { ".gdblood/release" })
-    let library = std.path.join(folder, file_name(build.paths[0]))
+    let is_debug = build_kind is .Debug
     try {
-        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
         let arguments: Vec<str> = ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
         if is_debug { for flag in ["--dev", "--symbols"] { arguments.push(flag.clone()) } }
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
@@ -166,15 +161,15 @@ priv fn compile_library(
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    library
+    library.clone()
 }
 
-priv fn install_library(root: str, compiled: CompiledGame, source: str) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_export: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let game = compiled.game.clone()
     try {
-        list_extension(std.path.join(root, game.project_folder), game.extension)?
+        if !is_for_export { list_extension(std.path.join(root, game.project_folder), game.extension)? }
         // First, because a new library is what makes an open editor read them.
-        for named in compiled.libraries.for_editor {
+        for named in if is_for_export { [] } else { compiled.libraries.for_editor.clone() } {
             let docs = std.path.join(root, "$named.xml")
             if exists(docs) && read_file(docs)? == compiled.class_docs { continue }
             std.sys.Fs.make_dir_all(std.path.parent(docs) catch { NotFound { .. } => "/" })?
@@ -248,9 +243,6 @@ pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame n
     for build in built.builds { if build.kind is .Debug { has_debug = true } }
     if has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
         std.sys.Stdio.eprintln("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
-    }
-    if wanted is .Debug && built.libraries.shared is .Some(path) {
-        std.sys.Stdio.eprintln("gdblood: exported games load $path too, and an export makes it a release build. Name another file after `linux.debug`.")
     }
     for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
     built

@@ -230,7 +230,9 @@ gdblood/gdblood build
 
 echo "An export gets a library made from the present source, and keeps one that is"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "\`new\` did not copy the plugin that builds in an export"
-export_build() { "$game/gdblood/gdblood" build --exports --in "$game/godot" >"$work/log" 2>&1; }
+for_export="$game/.gdblood/export/1/libspace_race.so"
+export_build() { "$game/gdblood/gdblood" build --to "$for_export" --in "$game/godot" "$@" >"$work/log" 2>&1; }
+in_project() { stat -c '%n %i %Y' godot/bin/* godot/.godot/*; }
 # expect_answer CODE WORDS: what an export hears about the library.
 expect_answer() {
   local code=0
@@ -243,6 +245,8 @@ expect_answer 0 ""
 built="$(stat -c '%i' "$library")"
 before_change="$(cat "$rules")"
 (cd / && export_build) || fail "an export cannot build"
+cmp "$for_export" "$library" || fail "an export gets another library than a build makes"
+gdblood/gdblood build
 [[ "$(stat -c '%i' "$library")" == "$built" ]] || fail "built a library again that was not outdated"
 for changed in "$rules" gdblood/pkg/gdblood_sys/gdextension_dispatch.c gdblood/pkg/gdblood/class_derive.blood gdblood/pkg/gdblood_cli/class_docs.blood; do
   cp -p "$changed" "$work/unchanged"
@@ -292,11 +296,16 @@ rm "$library.made-from"
 expect_answer 4 "libspace_race.so.made-from"
 rm "$library"
 export_build || fail "an export cannot build a library that is missing"
+[[ ! -e "$library" ]] || fail "an export wrote into the project"
+gdblood/gdblood build
+before_export="$(in_project)"
 sed -i 's/Clicked one time/Clicked for an export/' "$rules"
-debug_built="$(stat -c '%i' "$debug_library")"
 export_build || fail "an export cannot build after a change"
-grep -q "Clicked for an export" "$library" || fail "an export would get an outdated library"
-[[ "$(stat -c '%i' "$debug_library")" == "$debug_built" ]] || fail "an export replaced the editor's library"
+grep -q "Clicked for an export" "$for_export" || fail "an export would get an outdated library"
+if is_debug "$for_export"; then fail "an export gets a debug build"; fi
+gdblood/scripts/library_source.sh check . "$for_export" release || fail "nothing says what the library of an export was made from"
+export_build --debug && is_debug "$for_export" || fail "a debug export gets no debug build"
+[[ "$(in_project)" == "$before_export" ]] || fail "an export changed the project"
 BLOOD_CC="$(command -v clang)" gdblood/gdblood build
 expect_answer 0 ""
 printf '\n// A change.\n' >> "$rules"
@@ -306,7 +315,7 @@ gdblood/gdblood build
 expect_answer 0 ""
 
 echo "Blood is found again without the PATH and the variable that named it"
-env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --exports || fail "forgot where Blood is"
+env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail "forgot where Blood is"
 
 touch godot/export_presets.cfg
 sed -i.on '/^enabled=/d' godot/project.godot

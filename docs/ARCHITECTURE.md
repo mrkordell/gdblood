@@ -277,9 +277,14 @@ one trait.
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
-- **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --exports` in
+- **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
+- **An export uses a library of its own**, in `.gdblood/export`, because any other command may replace the one in the
+  project between the check and Godot's copy, even with a debug build. Godot's plugin for extensions always names the one in
+  the project, and nothing can take that back. But Godot copies in the order in which files are named, and asks its own
+  plugins first. So ours names its file for the same `.gdextension` file and overwrites the other. It compares
+  the result afterwards, in case another Godot has another order.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
   disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to

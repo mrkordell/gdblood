@@ -128,12 +128,29 @@ if [[ -n "${GODOT:-}" ]]; then
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
       grep -qF "(space_race/click_counter.blood:$line)" "$new_game/log"
-      printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\n' \
-        "$(uname -m | sed s/aarch64/arm64/)" >godot/export_presets.cfg
+      mkdir -p "$new_game/exported" godot/addons/other_build
+      # Any program can stand in for Godot's template, which copying does not run.
+      printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\ncustom_template/release="%s"\n' \
+        "$(uname -m | sed s/aarch64/arm64/)" "$(realpath "$(type -P true)")" >godot/export_presets.cfg
+      # One library for everything, which another command replaces with a debug build in the middle of the export.
+      cp godot/space_race.gdextension godot/project.godot "$new_game/"
+      sed -i -e '/^linux\.release/d' -e 's/^linux\.debug\./linux./' godot/space_race.gdextension
+      sed -i 's|^enabled=.*|enabled=PackedStringArray("res://addons/gdblood/plugin.cfg", "res://addons/other_build/plugin.cfg")|' godot/project.godot
+      cp "$ROOT/scripts/other_build_test_plugin.gd" godot/addons/other_build/plugin.gd
+      printf '[plugin]\nname="other_build"\ndescription=""\nauthor=""\nversion="1"\nscript="plugin.gd"\n' >godot/addons/other_build/plugin.cfg
+      gdblood/gdblood build --debug
+      exported="$new_game/exported/libspace_race.debug.so"
+      "$godot" --headless --path godot --export-release Linux "$new_game/exported/game" 2>&1 | tee "$new_game/log"
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      grep -q OTHER_BUILD "$new_game/log" && grep -q nobody "$exported"
+      if readelf -S --wide "$exported" | grep -q '\.debug_line'; then exit 1; fi
+      readelf -S --wide godot/bin/libspace_race.debug.so | grep -q '\.debug_line'
+      [[ -z "$(ls .gdblood/export)" ]]
+      cp "$new_game/space_race.gdextension" "$new_game/project.godot" godot/
+      rm -r godot/addons/other_build "$new_game/exported"
       export_pack() { "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"; }
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
-      grep -q nobody godot/bin/libspace_race.so
       # The next export has to say why it has no library.
       echo '}' >>space_race/click_counter.blood
       export_pack
