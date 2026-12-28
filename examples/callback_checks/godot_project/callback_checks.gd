@@ -420,7 +420,7 @@ func _check_containers() -> void:
 	_expect(node.same_key_twice() == "no map", "the same key twice gave " + node.same_key_twice())
 	_expect_errors([], "dictionaries as maps")
 	node.print_inside_edit()
-	_expect_errors(["engine call inside `edit`", "engine call inside `edit`"], "printing inside edit")
+	_expect_errors(["engine call inside `edit`", "engine call inside `edit`", "engine call inside `edit`"], "printing inside edit")
 	holder.free()
 	node.free()
 

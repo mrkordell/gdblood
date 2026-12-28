@@ -1036,6 +1036,8 @@ void gdblood_sys_print(const uint8_t *utf8, size_t len) {
         !g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING]) {
         return;
     }
+    // A script's `Logger` gets what is printed.
+    gdblood_check_state_released();
     gdblood_string_t msg = {{0}};
     gdblood_variant_t arg = {{0}};
     g_rt.string_new_utf8(&msg, (const char *)(utf8 ? utf8 : (const uint8_t *)""), (GDExtensionInt)len);

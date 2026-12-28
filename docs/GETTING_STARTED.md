@@ -265,7 +265,7 @@ pub fn TeamScreen.player_picked(me: gdblood.Instance<TeamScreen>, picked: Rating
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
   [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
-  `gdblood.print` and `gdblood.str_to_var` count too, since both can run a script; `gdblood.lerp` and its like do not.
+  `print`, `print_godot` and `str_to_var` of gdblood count too, since they can run a script; `gdblood.lerp` and its like do not.
   The other rules are in [Rules and limits](RULES.md).
 
 ## Reading and changing fields
