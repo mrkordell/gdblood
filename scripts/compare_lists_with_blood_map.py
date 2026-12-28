@@ -47,10 +47,10 @@ def split_top_level(text: str) -> list[str]:
 
 def join_parts(text: str, problems: list[str]) -> str:
     """Puts the parts of a long list back where they are called, where they count on from each other."""
-    functions = dict(re.findall(r"^priv fn (.+\.godot_(?:members|call)\d+)\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
+    functions = dict(re.findall(r"^priv fn (.+\.godot_(?:members|call)\d+|classes\d+)\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
     used = set()
 
-    def members(match: re.Match) -> str:
+    def listed(match: re.Match) -> str:
         used.add(match[1])
         return functions[match[1]]
 
@@ -62,7 +62,10 @@ def join_parts(text: str, problems: list[str]) -> str:
             problems.append(f"{match[2]} is called up to {match[1]}, but goes to {numbers[-1]}")
         return body
 
-    text = re.sub(r"^    (.+\.godot_members\d+)\(mut m\)\n", members, text, flags=re.M)
+    # A part with classes goes away where it stood, or each of its classes would be found twice.
+    text = re.sub(r"^    (.+\.godot_members\d+)\(mut m\)\n", listed, text, flags=re.M)
+    text = re.sub(r"^priv fn classes\d+\(.*\{\n(?:    .*\n)*\}$", "", text, flags=re.M)
+    text = re.sub(r"^    (classes\d+)\(mut ext\)\n", listed, text, flags=re.M)
     text = re.sub(r"^    if member <= (\d+) \{ return (.+\.godot_call\d+)\(.*\n", calls, text, flags=re.M)
     problems.extend(f"never called: {name}" for name in functions.keys() - used)
     return text
@@ -203,11 +206,12 @@ def main() -> int:
             namespace = namespace_of(path)
             in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
-            misnumbered += [f"never called: {name}" for name in re.findall(r"^priv fn (classes\d+)\(", text, re.M) if f"\n    {name}(mut ext)\n" not in text]
+            misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
                 called.append(name)
-                if in_library[int(number) - 1] != name:
-                    misnumbered.append(f"class {number} is {in_library[int(number) - 1]}, but {name} is called")
+                place = in_library[int(number) - 1] if int(number) <= len(in_library) else "missing"
+                if place != name:
+                    misnumbered.append(f"class {number} is {place}, but {name} is called")
             for name, body in re.findall(r"^pub trait (.+)\.Fields \{\n((?:    .*\n)*)\}$", text, re.M):
                 for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
