@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await process_frame
 	await _check_shops()
 	await _check_teams()
+	await _check_tweens()
 	OS.remove_logger(errors)
 	if failures == 0:
 		print("GDBLOOD_ROWS_PASS")
@@ -111,6 +112,45 @@ func _check_teams() -> void:
 	_expect(_teams(list) == [["Gus"]], "without one row it showed %s" % [_teams(list)])
 	scroll.free()
 	_expect_no_error("the end")
+
+
+# A tween stops while its node is out of the tree, and ends with it.
+func _check_tweens() -> void:
+	var list := TeamList.new()
+	list.add_child(Label.new())
+	root.add_child(list)
+	list.set_all("red:Ann blue:Cy green:Di,Ed")
+	var green := list.get_child(3)
+	var ed := green.get_child(1)
+	var red := list.get_child(1)
+	var left := []
+	for row: Node in [green, ed, red]:
+		row.tree_exiting.connect(func() -> void: left.append(row.get_index()))
+	var tweens: Array[Tween] = []
+	for row: Node in [green, ed, red]:
+		var tween := row.create_tween()
+		tween.tween_property(row, "modulate:a", 0.0, 1.0)
+		tweens.append(tween)
+	while tweens[0].get_total_elapsed_time() < 0.3:
+		await process_frame
+	var elapsed := tweens[0].get_total_elapsed_time()
+	var alpha: float = green.modulate.a
+	_expect(elapsed < 1.0 and alpha > 0.0 and alpha < 1.0, "the tween is not half done: %s after %s s" % [alpha, elapsed])
+
+	# Both rows move, and the red one goes.
+	list.set_all("green:Ed,Di blue:Cy")
+	_expect(list.get_child(1) == green and green.get_child(0) == ed and left.size() == 1, "a moved row left the tree")
+	_expect(tweens[0].is_running() and tweens[1].is_running(), "a moved row lost its tween")
+	_expect(tweens[0].get_total_elapsed_time() == elapsed and green.modulate.a == alpha, "a tween started again")
+	var deadline := Time.get_ticks_msec() + 30000
+	while (tweens[0].is_valid() or tweens[1].is_valid()) and Time.get_ticks_msec() < deadline:
+		_expect(green.modulate.a <= alpha, "the colour went back")
+		alpha = green.modulate.a
+		await process_frame
+	_expect(green.modulate.a == 0.0 and ed.modulate.a == 0.0, "the tweens ended at %s and %s" % [green.modulate.a, ed.modulate.a])
+	_expect(not is_instance_valid(red) and not tweens[2].is_valid(), "the tween of a row that is gone went on")
+	list.free()
+	_expect_no_error("the tweens")
 
 
 func _texts(shop: Node) -> Array:
