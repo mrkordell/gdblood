@@ -601,7 +601,7 @@ gdblood/scripts/library_source.sh note "$library" release "$(source_hash)" "$(sh
 expect_answer 4 "may be old"
 cp "$work/$(basename "$library").made-from" "$library.made-from"
 expect_answer 0 ""
-(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
+(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.27\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
 (unset BLOOD; expect_answer 0 "")
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 gdblood/gdblood build --exports

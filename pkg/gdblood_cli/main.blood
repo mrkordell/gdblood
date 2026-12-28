@@ -106,10 +106,6 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
-    // In another folder's store Blood 0.0.25 checks that folder's code, says so in a warning, and ends well.
-    if read.command == "test" && read.passed_on.any({ word => word == "--db" || word.starts_with("--db=") }) {
-        fail Stopped { reason: "`test` takes no --db: every folder has a store of its own" }
-    }
     if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read

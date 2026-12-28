@@ -4,7 +4,7 @@
 fields. Without it, gdb has no name for the parts of a `str`, and `me` is two numbers.
 
 It only reads the memory of the stopped game and never runs any of its code. Where Blood keeps values another way than
-0.0.25, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
+0.0.26, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
 """
 
 import re
@@ -106,16 +106,14 @@ class RunningObject:
 
 
 def type_of_state(class_name):
-    """The struct `ClickCounter.State`. Blood calls it `State` for every class, so it is taken from the methods
-    for the fields of this one. Any other function may have the states of other classes in it too."""
+    """The struct `ClickCounter.State`. Blood calls it `State` for every class, so it is taken from the function that
+    saves the state of this one."""
     if class_name not in STATE_TYPES:
-        listed = gdb.execute(rf"info functions -q -n \.{class_name}\.", to_string=True)
+        listed = gdb.execute(rf"info functions -q -n _{class_name}_State\.save$", to_string=True)
         found = {}
         for name in set(re.findall(r"(\S+)\(", listed)):
-            if not re.search(rf"\.{class_name}\.(?!State\b|(?:read|edit|edit_in_place)$)", name):
-                continue
             for function in gdb.lookup_static_symbols(name) + [gdb.lookup_global_symbol(name)]:
-                if not function or not function.symtab.filename.endswith("_fields.blood"):
+                if not function:
                     continue
                 for variable in gdb.block_for_pc(int(function.value().address)):
                     kind = variable.type.strip_typedefs()
@@ -146,8 +144,9 @@ def state_of(place, state_type):
     if index >= int(cells["len"]):
         return None
     cell = (cells["ptr"] + index).dereference()
-    is_there, shared = words(int(cell["state"].address), 2)
-    if is_there != 1 or int(cell["owner"]) != int(place["object"]["id"]):
+    # An `Option` of a pointer is only that, and null for `.None`.
+    (shared,) = words(int(cell["state"].address), 1)
+    if shared == 0 or int(cell["owner"]) != int(place["object"]["id"]):
         return None
     return gdb.Value(shared + max(8, state_type.alignof)).cast(state_type.pointer()).dereference()
 

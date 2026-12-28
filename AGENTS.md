@@ -1,7 +1,7 @@
 # Agent and Contributor Guide
 
 `gdblood` is a highly experimental proof-of-concept binding connecting the Blood
-language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
+language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 
 ## Repository map
 

@@ -1,6 +1,6 @@
 # Getting started
 
-You need Linux, Blood 0.0.25, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
+You need Linux, Blood 0.0.26, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
 besides Blood.
 
 ```sh
