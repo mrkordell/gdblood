@@ -29,6 +29,7 @@ func _ready() -> void:
 	$Canvas/Apart.pressed.connect(func(): deep += 10)
 	$Far.position = FAR
 	add_more()
+	add_choices()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -37,6 +38,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	ticks += 1
 	$Ticks.text = str(ticks)
+	# Not a multiple of the frames that a press takes, or it could tick only between two of them.
+	$Slow.text = str(ticks / 7)
 
 
 func button(named: String, at: Vector2, parent: Node = self) -> Button:
@@ -124,11 +127,44 @@ func add_more() -> void:
 	add_child(shown)
 
 
+func add_choices() -> void:
+	var tabs := TabContainer.new()
+	tabs.name = "Tabs"
+	tabs.position = Vector2(300, 480)
+	tabs.size = Vector2(200, 100)
+	add_child(tabs)
+	for text in ["Weapons", "Armour"]:
+		var page := Control.new()
+		page.name = text
+		tabs.add_child(page)
+	var list := ItemList.new()
+	list.name = "Items"
+	list.position = Vector2(550, 480)
+	list.size = Vector2(150, 90)
+	for i in 30:
+		list.add_item("Item %d" % i)
+	list.item_selected.connect(func(i): done.append(i))
+	add_child(list)
+	var group := ButtonGroup.new()
+	for i in 2:
+		var choice := button(["Left hand", "Right hand"][i], Vector2(720 + 110 * i, 520))
+		choice.toggle_mode = true
+		choice.button_group = group
+		choice.button_pressed = i == 0
+	button("Pause", Vector2(960, 520)).pressed.connect(func(): halt(not get_tree().paused))
+	$Pause.process_mode = Node.PROCESS_MODE_ALWAYS
+	var slot := cover("Slot", Rect2(1080, 520, 40, 40))
+	slot.gui_input.connect(func(event):
+		if event is InputEventMouseButton:
+			slot.queue_free())
+
+
 func halt(is_halted: bool) -> void:
 	get_tree().paused = is_halted
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	$Key.text = event.as_text_keycode()
 	presses.append([Engine.get_process_frames(), event.as_text_keycode(), event.ctrl_pressed, event.pressed])
 
 

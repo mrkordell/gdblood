@@ -113,7 +113,7 @@ def check_shows_what_changed() -> None:
     expect("the label after `set`", value("$Total.text"), "5")
     expect("what a method returns", value("$Stage.buy(3)"), 3)
     expect("the label after a method", value("$Total.text"), "3")
-    ask("press", "Buy one")
+    expect("a hint after the first press", "step 30" in ask("press", "Buy one").get("hint", ""), True)
     expect("the label after `press`", value("$Total.text"), "4")
     ask("click", "60,70")
     expect("the label after `click`", value("$Total.text"), "5")
@@ -138,7 +138,7 @@ def check_pictures(path: str) -> None:
 def check_buttons() -> None:
     before = value("$Stage.bought")
     expect("a button by its path", ask("press", "Left/More").get("text"), "pressed Left/More")
-    refuses('no button or menu item is called or says "Sell". Visible buttons: Buy "Buy one", ', "press", "Sell")
+    refuses('no button, menu item, tab or row is called or says "Sell". Visible buttons: Buy "Buy one", ', "press", "Sell")
     refuses('2 buttons match "More". Use a path: Left/More, Right/More', "press", "More")
     refuses("the button Secret is hidden", "press", "Secret")
     refuses("the button Locked is disabled", "press", "Locked")
@@ -162,7 +162,7 @@ def check_what_a_click_did() -> None:
     grown = ask("press", "Grow").get("changed", [])
     expect("new nodes", [line.split(" (")[-1] for line in grown], ["Label) is new, and 2 more like it"])
     ask("set", "Sound.visible = true")
-    says("a check box", "press", "Sound", text="pressed Sound, which is on now")
+    says("a check box", "press", "Sound", text="pressed Sound", changed=["Sound is on"])
     says("a half covered button", "press", "Half", text="pressed Half")
     says("a button for the right mouse button", "press", "Other", text="pressed Other, with the right mouse button")
     says("the left one there", "click", "760,70", text="clicked (760.0, 70.0), on Other (Button), but it did not fire: it does not take this mouse button")
@@ -204,11 +204,37 @@ def check_menus_and_scrolling() -> None:
     refuses("write it as: wheel Rows down 3", "wheel", "Scroll sideways")
 
 
+def check_choices() -> None:
+    says("a tab", "press", "Armour", text="pressed Armour in Tabs: ", changed=["Tabs/Weapons is hidden", "Tabs/Armour is shown"])
+    says("a row in sight", "press", "Item 1", text="pressed Item 1 in Items: ")
+    says("a row out of sight", "press", "Items/Item 25", text="pressed Item 25 in Items: ")
+    expect("what they did", value("$Stage.done.slice(-2)"), [1, 25])
+    says("a radio button", "press", "Right hand", text="pressed Right hand", changed=["Left hand is off", "Right hand is on"])
+    says("pausing", "press", "Pause", text="pressed Pause", changed=["the game is paused"])
+    refuses("it did not fire: the tree is paused", "press", "Weapons")
+    says("going on", "press", "Pause", text="pressed Pause", changed=["the game is not paused any more"])
+    says("a control that frees itself", "click", "Slot", text="clicked (1100.0, 540.0), on Slot (ColorRect)", changed=["Slot (ColorRect) is gone"])
+
+
+def check_meanwhile() -> None:
+    """What ticks on its own is never laid to a press, however slowly it ticks."""
+    ask("step", "14")
+    seen = [ask("press", "Nothing") for _ in range(8)]
+    expect("no change is laid to the presses", [answer["changed"] for answer in seen], [[]] * 8)
+    expect("every press has the fast clock", all(any(line.startswith("Ticks says") for line in answer["meanwhile"]) for answer in seen), True)
+    slow = [line for answer in seen for line in answer["meanwhile"] if line.startswith("Slow says")]
+    expect("the slow clock is told apart", (len(slow) >= 2, all("without input before)" in line for line in slow)), (True, True))
+    expect("the hint is told once", [answer.get("hint") for answer in seen], [None] * 8)
+
+
 def check_dragging() -> None:
     says("a node to a place", "drag", "Crate 900,220", text="dragged from (820.0, 170.0), on Crate (ColorRect), to (900.0, 220.0). Crate is at (880.0, 200.0) now")
     says("something to drop", "drag", "Token Purse", text="dragged from (920.0, 170.0), on Token (ColorRect), to (1020.0, 170.0). Purse took what was dropped")
     expect("it was dropped", value("$Stage.done[-1]"), "coin")
-    expect("a wrong place to drop", "did not take what was dropped" in ask("drag", 'Token "Buy"').get("text", ""), True)
+    expect("a wrong place to drop", ask("drag", 'Token "Buy"').get("text", "").endswith("Buy did not take what was dropped"), True)
+    ask("set", "Stage.mouse_filter = 2")
+    expect("no place to drop", ask("drag", "Token 1100,600").get("text", "").endswith("There is no Control to drop it on"), True)
+    ask("set", "Stage.mouse_filter = 0")
     refuses("write it as: drag Crate 500,300", "drag", "Crate")
     refuses("there is no node Nobody", "drag", "Crate Nobody")
 
@@ -226,6 +252,7 @@ def check_keys() -> None:
     ask("get", "$Name.release_focus()")
     ask("key", "Ctrl+K", frames=4)
     pressed = value("$Stage.presses.slice(-2)")
+    expect("what a key changed", ask("key", "K").get("changed"), ['Key says "K", and said "Ctrl+K"'])
     expect("a key", [part[1:] for part in pressed], [["Ctrl+K", True, True], ["Ctrl+K", True, False]])
     expect("how long it is held", pressed[1][0] - pressed[0][0], 4)
     refuses('Godot has no key "Hop"', "key", "Hop")
@@ -310,6 +337,7 @@ def check_bad_company() -> None:
 
 def check_end() -> None:
     says("a new scene", "press", "Again", text="pressed Again", changed=["the scene is Stage now, and was Stage"])
+    expect("a clock is known after that too", ask("press", "Nothing").get("changed"), [])
     answer = ask("press", "Leave")
     expect("a game that ends itself", (answer.get("ended"), "error" in answer), (True, False))
     for _ in range(100):
@@ -334,7 +362,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_dragging, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:

@@ -19,6 +19,7 @@ const STEPS := [0.5, 0.3, 0.7, 0.1, 0.9]
 var play: SceneTree              # play_server.gd
 var changes: RefCounted
 var mouse := Vector2.ZERO
+var has_hinted := false          # Once in a session is enough.
 var held := 0                    # The mask of the mouse buttons that are down.
 
 
@@ -128,8 +129,11 @@ func control_at(at: Vector2, outlet: Viewport) -> Control:
 	return hit
 
 
-# Moves the mouse to a free spot of a control, the nearest to its middle. {"at", "outlet", "spot"}, or {"why"}.
-func aim(control: Control) -> Dictionary:
+# Moves the mouse to a free spot of a control, or of an area in it, the nearest to its middle. {"at", "outlet", "spot"},
+# or {"why"}.
+func aim(control: Control, area := Rect2()) -> Dictionary:
+	if not area.has_area():
+		area = Rect2(Vector2.ZERO, control.size)
 	var spots: Array[Vector2] = []
 	for y in STEPS:
 		for x in STEPS:
@@ -137,7 +141,7 @@ func aim(control: Control) -> Dictionary:
 	spots.sort_custom(func(a, b): return a.distance_squared_to(Vector2(0.5, 0.5)) < b.distance_squared_to(Vector2(0.5, 0.5)))
 	var first := {}
 	for spot in spots:
-		var way := way_to(control, control.size * spot)
+		var way := way_to(control, area.position + area.size * spot)
 		move(way.at, way.outlet)
 		var hit := control_at(way.at, way.outlet)
 		if hit == control or (hit and control.is_ancestor_of(hit)):
@@ -283,14 +287,14 @@ func told(ear: Dictionary) -> PackedStringArray:
 func why_silent(button: Variant, name: String, ear: Dictionary, popups: Array[Window]) -> String:
 	if not is_instance_valid(button) or not button.is_inside_tree():
 		return "%s went away when the mouse button went down" % name
-	if button.disabled:
+	if button is BaseButton and button.disabled:
 		return "it was disabled when the mouse button went down"
 	if not button.can_process():
 		return why_still(button)
 	var exclusive := taker()
 	if exclusive and not exclusive.is_ancestor_of(button):
 		return "%s is open and takes all input" % name_of(exclusive)
-	if not (button.button_mask & MOUSE_BUTTON_MASK_LEFT) and not "button_down" in ear.heard:
+	if button is BaseButton and not (button.button_mask & MOUSE_BUTTON_MASK_LEFT) and not "button_down" in ear.heard:
 		return "its button_mask does not have this mouse button"
 	for popup in popups:
 		if is_instance_valid(popup) and not popup.visible:
@@ -304,18 +308,22 @@ func open_popups() -> Array[Window]:
 	return play.root.get_embedded_subwindows().filter(func(window): return window.visible)
 
 
-# Does something, and answers with what changed because of it. A clock that goes on anyway is not told.
+# Does something, and answers with what changed meanwhile.
 func with_changes(act: Callable) -> void:
 	var earlier: Dictionary = changes.look()
 	await play.frames(1)
 	var before: Dictionary = changes.look()
+	changes.count(earlier, before)
 	await act.call()
 	# A new scene comes a frame later.
 	for _wait in 3:
 		if play.current_scene:
 			break
 		await play.frames(1)
-	play.reply.changed = changes.told(before, changes.look(), changes.between(earlier, before))
+	changes.tell(before, changes.look())
+	if not has_hinted and not play.reply.has("error"):
+		has_hinted = true
+		play.reply.hint = "later effects: `step 30`, then look"
 
 
 # Buttons and menus
@@ -356,17 +364,18 @@ func press(wanted: String, frames: int) -> void:
 		if can_press(found[0]):
 			await with_changes(press_button.bind(found[0], frames))
 		return
-	var items := items_called(wanted)
+	var items := items_called(wanted) + parts_called(wanted)
 	if items.size() == 1:
-		await with_changes(choose.bind(items[0][0], items[0][1]))
+		var act: Callable = choose if items[0][0] is PopupMenu else press_part
+		await with_changes(act.bind(items[0][0], items[0][1]))
 	elif items:
-		play.reply.error = "%d menus have \"%s\". Use a path: %s" % [items.size(), wanted, ", ".join(items.map(func(item): return item[2]))]
+		play.reply.error = "%d menus, tabs or lists have \"%s\". Use a path: %s" % [items.size(), wanted, ", ".join(items.map(func(item): return item[2]))]
 	else:
 		var others: PackedStringArray = []
 		for node in play.root.find_children("*", "BaseButton", true, false):
 			if node.is_visible_in_tree() and others.size() < 20:
 				others.append("%s \"%s\"" % [name_of(node), node.get("text") if "text" in node else ""])
-		play.reply.error = "no button or menu item is called or says \"%s\". Visible buttons: %s. `click` takes any other node" % [wanted, ", ".join(others) if others else "none"]
+		play.reply.error = "no button, menu item, tab or row is called or says \"%s\". Visible buttons: %s. `click` takes any other node" % [wanted, ", ".join(others) if others else "none"]
 
 
 func can_press(button: BaseButton) -> bool:
@@ -404,9 +413,8 @@ func press_button(button: BaseButton, frames := 0) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "pressed" in ear.heard:
-		play.reply.text = "pressed %s%s%s%s%s" % [name, scrolled, ", with the right mouse button" if index == MOUSE_BUTTON_RIGHT else "",
-			", in a viewport of its own" if is_instance_valid(way.outlet) else "",
-			(", which is on now" if button.button_pressed else ", which is off now") if is_instance_valid(button) and button.toggle_mode and not button is OptionButton and not button is MenuButton else ""]
+		play.reply.text = "pressed %s%s%s%s" % [name, scrolled, ", with the right mouse button" if index == MOUSE_BUTTON_RIGHT else "",
+			", in a viewport of its own" if is_instance_valid(way.outlet) else ""]
 		if is_instance_valid(button) and (button is OptionButton or button is MenuButton) and button.get_popup().visible:
 			play.reply.text += ". Its menu is open: `press` takes an item too"
 	else:
@@ -452,6 +460,82 @@ func choose(menu: PopupMenu, index: int) -> void:
 			"the tree is paused" if play.paused else "`play` does not know why"]
 
 
+# Tabs, and the rows of an ItemList: [control, index, path].
+func parts_called(wanted: String) -> Array:
+	var found := []
+	for kind in ["TabBar", "ItemList"]:
+		for control in play.root.find_children("*", kind, true, false):
+			if not control.is_visible_in_tree():
+				continue
+			for i in control.tab_count if control is TabBar else control.item_count:
+				if control is TabBar and control.is_tab_hidden(i):
+					continue
+				var path := "%s/%s" % [name_of(holder_of(control)), text_of(control, i)]
+				if wanted in [text_of(control, i), path]:
+					found.append([control, i, path])
+	return found
+
+
+# The bar of a TabContainer has no name that a game knows.
+func holder_of(control: Control) -> Node:
+	var above := control.get_parent()
+	while above and not above is TabContainer:
+		above = above.get_parent()
+	return above if above and above.get_tab_bar() == control else control
+
+
+func text_of(control: Control, index: int) -> String:
+	return control.get_tab_title(index) if control is TabBar else control.get_item_text(index)
+
+
+func press_part(control: Control, index: int) -> void:
+	var text := text_of(control, index)
+	var name := name_of(holder_of(control))
+	if control.is_tab_disabled(index) if control is TabBar else control.is_item_disabled(index):
+		play.reply.error = "%s in %s is disabled" % [text, name]
+		return
+	var scrolled: String = await scroll_to(control)
+	var area: Rect2 = await area_of(control, index)
+	if not area.has_area():
+		play.reply.error = "%s in %s cannot be brought into sight" % [text, name]
+		return
+	var way := aim(control, area)
+	if way.has("why"):
+		play.reply.error = "a player cannot click %s in %s: %s" % [text, name, way.why]
+		return
+	var popups := open_popups()
+	var ear := listen(control)
+	turn(MOUSE_BUTTON_LEFT, true, way.at, way.outlet)
+	await play.frames(1)
+	turn(MOUSE_BUTTON_LEFT, false, way.at, way.outlet)
+	await play.frames(1)
+	stop_listening(ear)
+	if told(ear):
+		play.reply.text = "pressed %s in %s%s: %s" % [text, name, scrolled, ", ".join(told(ear))]
+	else:
+		play.reply.error = "clicked %s in %s at %s, but it did not fire: %s" % [text, name, way.at, why_silent(control, name, ear, popups)]
+
+
+# Where a tab or row is in its control, after bringing it into sight. Empty if that does not work.
+func area_of(control: Control, index: int) -> Rect2:
+	var whole := Rect2(Vector2.ZERO, control.size)
+	if control is TabBar:
+		control.ensure_tab_visible(index)
+		await play.frames(1)
+		return control.get_tab_rect(index).intersection(whole)
+	var bar: VScrollBar = control.get_v_scroll_bar()
+	var row: Rect2 = control.get_item_rect(index)
+	if bar.visible:
+		bar.value = row.get_center().y - control.size.y / 2
+		await play.frames(1)
+	# Whether the place counts what is scrolled away depends on the version of Godot, so the list itself is asked.
+	for scrolled in [bar.value if bar.visible else 0.0, 0.0]:
+		var area := Rect2(row.position - Vector2(0, scrolled), row.size).intersection(whole)
+		if area.has_area() and control.get_item_at_position(area.get_center(), true) == index:
+			return area
+	return Rect2()
+
+
 # The mouse anywhere
 
 func click(what: String, frames: int) -> void:
@@ -470,6 +554,9 @@ func click_at(place: Dictionary, index: int, frames: int) -> void:
 	var hit := control_at(place.at, place.outlet)
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
+	# It may free itself when it is clicked, and then only this is left of it.
+	var is_hit := hit != null
+	var is_button := hit is BaseButton
 	var exclusive := taker()
 	var popups := open_popups()
 	var ear := listen(hit)
@@ -479,11 +566,11 @@ func click_at(place: Dictionary, index: int, frames: int) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	var text := "clicked %s" % place.at
-	if not hit:
+	if not is_hit:
 		play.reply.text = text + (", but %s is open and takes all input" % name_of(exclusive) if is_instance_valid(exclusive) and exclusive.visible else ", on no Control")
 		return
 	text += ", on %s (%s)" % [name, kind]
-	if hit is BaseButton and not "pressed" in ear.heard:
+	if is_button and not "pressed" in ear.heard:
 		var why := why_silent(hit, name, ear, popups)
 		if is_instance_valid(hit) and not hit.button_mask & (1 << (index - 1)):
 			why = "it does not take this mouse button"
@@ -520,6 +607,7 @@ func drag_between(from: Dictionary, to: Dictionary, frames: int) -> void:
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
 	var before := hit.global_position if hit else Vector2.ZERO
+	var is_hit := hit != null
 	var ear := listen(hit)
 	turn(MOUSE_BUTTON_LEFT, true, from.at, from.outlet)
 	await play.frames(1)
@@ -528,21 +616,21 @@ func drag_between(from: Dictionary, to: Dictionary, frames: int) -> void:
 		await play.frames(1)
 	var data := viewport.gui_is_dragging()
 	var below := control_at(to.at, to.outlet)
-	var below_name := name_of(below) if below else "no Control"
+	var below_name := name_of(below) if below else ""
 	turn(MOUSE_BUTTON_LEFT, false, to.at, to.outlet)
 	var is_taken := viewport.gui_is_drag_successful()
 	await play.frames(1)
 	stop_listening(ear)
-	var text := "dragged from %s%s to %s" % [from.at, ", on %s (%s)," % [name, kind] if hit else ", on no Control,", to.at]
+	var text := "dragged from %s%s to %s" % [from.at, ", on %s (%s)," % [name, kind] if is_hit else ", on no Control,", to.at]
 	if data:
-		text += ". %s %s" % [below_name, "took what was dropped" if is_taken else "did not take what was dropped"]
-	elif is_instance_valid(hit) and hit and hit.global_position != before:
+		text += ". " + ("%s took what was dropped" % below_name if is_taken else "%s did not take what was dropped" % below_name if below_name else "There is no Control to drop it on")
+	elif is_instance_valid(hit) and hit.global_position != before:
 		text += ". %s is at %s now, and was at %s" % [name, hit.global_position, before]
 	elif told(ear):
 		text += ": %s" % ", ".join(told(ear))
-	elif hit and not "gui_input" in ear.heard:
+	elif is_hit and not "gui_input" in ear.heard:
 		text += ", but %s did not get the mouse: %s" % [name, "the tree is paused" if play.paused else "`play` does not know why"]
-	elif not hit and taker():
+	elif not is_hit and taker():
 		text += ", but %s is open and takes all input" % name_of(taker())
 	play.reply.text = text
 
@@ -570,6 +658,7 @@ func wheel_at(place: Dictionary, index: int, count: int) -> void:
 		scrolls = scrolls_around(hit)
 		if hit is ScrollContainer:
 			scrolls.push_front(hit)
+	var is_hit := hit != null
 	var before := scrolls.map(func(scroll): return Vector2(scroll.scroll_horizontal, scroll.scroll_vertical))
 	var ear := listen(hit)
 	for _turn in count:
@@ -577,7 +666,7 @@ func wheel_at(place: Dictionary, index: int, count: int) -> void:
 			turn(index, is_down, place.at, place.outlet)
 		await play.frames(1)
 	stop_listening(ear)
-	var text := "turned the wheel at %s, on %s" % [place.at, name_of(hit) if is_instance_valid(hit) and hit else "no Control"]
+	var text := "turned the wheel at %s, on %s" % [place.at, name_of(hit) if is_instance_valid(hit) else "no Control"]
 	for i in scrolls.size():
 		var now: Vector2 = Vector2(scrolls[i].scroll_horizontal, scrolls[i].scroll_vertical) if is_instance_valid(scrolls[i]) else before[i]
 		if now != before[i]:
@@ -585,9 +674,9 @@ func wheel_at(place: Dictionary, index: int, count: int) -> void:
 			return
 	if told(ear):
 		text += ": %s" % ", ".join(told(ear))
-	elif taker() and not hit:
+	elif taker() and not is_hit:
 		text += ", but %s is open and takes all input" % name_of(taker())
-	elif play.paused and hit and not hit.can_process():
+	elif play.paused and is_instance_valid(hit) and not hit.can_process():
 		text += ", but the tree is paused"
 	elif scrolls:
 		text += ", but %s did not scroll: it is at its end, or all of it is visible" % name_of(scrolls[0])
@@ -645,6 +734,10 @@ func act(action: String, frames: int) -> void:
 		var own := InputMap.get_actions().filter(func(a): return not str(a).begins_with("ui_"))
 		play.reply.error = "the project has no action \"%s\". It has %s, and Godot's ui_accept, ui_left, .." % [action, ", ".join(own) if own else "none of its own"]
 		return
+	await with_changes(hold_action.bind(action, frames))
+
+
+func hold_action(action: String, frames: int) -> void:
 	for is_down in [true, false]:
 		var event := InputEventAction.new()
 		event.action = action
@@ -660,6 +753,10 @@ func key(wanted: String, frames: int) -> void:
 	if code == KEY_NONE:
 		play.reply.error = "Godot has no key \"%s\". Names are like Space, Left, Escape, A, Ctrl+S" % wanted
 		return
+	await with_changes(hold_key.bind(code, frames))
+
+
+func hold_key(code: int, frames: int) -> void:
 	var letter := code & KEY_CODE_MASK
 	send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
 	await play.frames(frames)

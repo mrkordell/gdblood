@@ -17,8 +17,8 @@ priv const PLAY_USAGE: str = """
       "get NODE"                    its properties, all fields of a Blood object, and its signal connections
       "get $$Player.position.x"      one value; `$$Node.field` works in every expression, and needs its `$$` there
       "set Player.position = Vector2(10, 20)"
-      "press Start"                 click a button or menu item by its text, name or path, if a player could. It scrolls
-                                    there, and says what changed, or why the button did not fire
+      "press Start"                 click a button, menu item, tab or row of an ItemList by its text, name or path, if a
+                                    player could. It scrolls there, or says why the button did not fire
       "action jump [--frames 10]"   hold an action of the project's input map
       "key Space [--frames 10]"     "type hello"      "click 320,200"
                                     `click` also takes a node, and `right` after it for that mouse button
@@ -28,6 +28,8 @@ priv const PLAY_USAGE: str = """
       "wait $$Player.score >= 3 [--frames 600]"       until it is true, or fail
       "shot name.png"               a picture of the window
 
+    Input is answered with what `changed` during it: texts, values of bars, on and off, shown, enabled, pause, nodes, the
+    scene. What also changes without input comes under `meanwhile`. Colours, places and fields are for `shot` and `get`.
     After `set`, and after a `get` that calls a method, one frame passes, so the next command sees what came of it.
     The game has low priority and 10 frames in a second, so 60 frames take 6 seconds. Raise that with --max-fps only for
     a long stretch: `play start --max-fps 60 "step 3600"` is a minute of the game in a minute.
@@ -80,8 +82,11 @@ pub struct PlayAnswer {
     @std.Json(omit_empty, raw: true) pub value: str = ""
     /// After how many frames a `wait` was over.
     @std.Json(omit_empty) pub waited: Option<u64> = .None
-    /// What a click changed: texts, what is shown, nodes, the scene.
+    /// What changed during input: texts, what is shown, nodes, the scene.
     @std.Json(omit_empty) pub changed: Vec<str> = []
+    /// The same for what has changed without input before.
+    @std.Json(omit_empty) pub meanwhile: Vec<str> = []
+    @std.Json(omit_empty) pub hint: str = ""
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -423,6 +428,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         command: command.clone()
         frame: whole(c, "frame")?
         text: c.str_or("text", "")?
+        hint: c.str_or("hint", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         ended: if c.get_field("ended")? is .None { .None } else { .Some(true) }
@@ -431,6 +437,10 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }
+    }
+    if c.get_field("meanwhile")? is .Some(meanwhile) {
+        let list = meanwhile
+        while list.next_elem()? is .Some(line) { answer.meanwhile.push(line.as_str()?) }
     }
     if c.get_field("printed")? is .Some(printed) {
         let list = printed
@@ -457,10 +467,12 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
+    for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
     for i in first..count { out.push("  printed: ${answer.printed[i]}\n") }
     for problem in answer.problems { out.push("  ${problem.show().replace("\n", "\n  ")}\n") }
+    if answer.hint != "" { out.push("  ${answer.hint}\n") }
     if answer.ended is .Some(_) { out.push("the game ended\n") }
     if answer.error != "" { out.push("FAILED: ${answer.error}\n") }
     std.sys.Stdio.write_out(out)?

@@ -190,7 +190,7 @@ func run(ask: Dictionary) -> void:
 			if rest and (not rest.is_valid_int() or int(rest) < 1):
 				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
 				return
-			await frames(int(rest) if rest else 1)
+			await player.changes.pass_time(int(rest) if rest else 1)
 		"wait":
 			await wait_for(rest, count if count else 600)
 		"tree":
@@ -236,7 +236,7 @@ func run(ask: Dictionary) -> void:
 func wait_for(condition: String, most: int) -> void:
 	for passed_frames in most + 1:
 		if passed_frames > 0:
-			await frames(1)
+			await player.changes.pass_time(1)
 		if evaluate(condition):
 			reply.frames = passed_frames
 		if reply.has("frames") or reply.has("error"):

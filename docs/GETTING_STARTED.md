@@ -207,9 +207,10 @@ gdblood/gdblood play again            # build, start over, and repeat all of tha
 gdblood/gdblood play stop
 ```
 
-`press` finds a button or a menu item by its text, scrolls to it, and clicks it as a player would. It says what changed on
-the screen because of that, or why the button did not fire: something covers it, the tree is paused, or a dialog takes
-all input. `click`, `drag` and `wheel` take a node or a place, and `again` goes on after a command that failed.
+`press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
+would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
+input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
+clock, is listed apart, under `meanwhile`. `click`, `drag` and `wheel` take a node or a place, and `again` goes on after a command that failed.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
