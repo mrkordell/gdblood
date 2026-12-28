@@ -456,7 +456,8 @@ cannot start a script around it.
 
 Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
 missing, because Blood does not describe it to debuggers. For gdb on its own, start with
-`source gdblood/scripts/gdb_blood_values.py`.
+`source gdblood/scripts/gdb_blood_values.py`, and `set substitute-path` from the full path of `.gdblood/workspace` to that
+of your workspace: Blood compiles a copy of your files there.
 
 ## Several games in one workspace
 
