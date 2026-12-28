@@ -98,7 +98,8 @@ void gdblood_tape_note(const uint8_t *utf8, size_t len);
 // is as in the recording if it used every record of each kind (`use` in call_tape_player.c). What it did with each value
 // is said here, as a mark:
 //   =  compared, or refused if it is not what it has to be: a change of it never goes unnoticed
-//   <  given to Blood, which may do something else with another one, or used to put the events in order
+//   <  given to Blood, or used to put the events in order. With another value Blood may do the same: another function can make
+//      the same calls
 //   ?  only told to the author
 // scripts/tape_records_test.py reads these lists, changes each value on real tapes, and fails if the replay does not
 // do what the mark says. It also fails if no tape has a record. So a new one cannot be forgotten.
@@ -119,7 +120,7 @@ void gdblood_tape_note(const uint8_t *utf8, size_t len);
 // An object goes by the number that Godot gave it, which no other object ever gets. How gdblood keeps its state is
 // not on the tape, so that this can change.
 #define GDBLOOD_TAPE_RECORDS(RECORD) \
-    RECORD('E', EVENT, "events", "what b =; class h =; member i =; object q =; begin q = if outer") \
+    RECORD('E', EVENT, "events", "what b <; class h <; member i <; object q <; begin q = if outer") \
     RECORD('C', CALL, "calls", "call h =; takes * =") \
     RECORD('A', ANSWER, "answers", "answers * <") \
     RECORD('J', JOB, "ends of jobs", \
