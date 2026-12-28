@@ -42,6 +42,15 @@ def folder(game: Path = GAME) -> Path:
     return Path(json.loads((game / ".gdblood/play/session.json").read_text())["folder"])
 
 
+def is_gone(session: Path) -> bool:
+    """`play` waits for the list in a session's folder, which goes just before the folder."""
+    for _ in range(50):
+        if not session.exists():
+            return True
+        time.sleep(0.1)
+    return False
+
+
 def games() -> list[str]:
     """The games that `play` runs here."""
     found = []
@@ -123,13 +132,13 @@ def main() -> int:
         WALKER.write_text(good.replace(STEP, STEP + "    while me.steps() > 0 { me.set_steps(1) }\n"))
         before = folder()
         status, answers, said = play(*start)
-        expect(status == 0 and not before.exists(), "leaves the game before running", said)
+        expect(status == 0 and is_gone(before), "leaves the game before running", said)
         # Nobody waits for an answer that never comes.
         with subprocess.Popen([GAME / "gdblood/gdblood", "play", "action ui_right"], cwd=GAME, stdout=subprocess.DEVNULL) as asking:
             time.sleep(1.5)
             hung = folder()
-            play("stop")
-            expect(not hung.exists(), "`stop` does not end a game that hangs", os.listdir(hung.parent))
+            status, _, said = play("stop")
+            expect(status == 0 and is_gone(hung), "`stop` does not end a game that hangs", (said, os.listdir(hung.parent)))
             asking.wait(timeout=60)
 
         expect(json.loads((GAME / ".gdblood/play/session.json").read_text())["is_stopped"], "forgets that `stop` ended the game", "")
