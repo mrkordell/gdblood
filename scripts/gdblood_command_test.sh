@@ -82,6 +82,7 @@ expect_hint() {
 expect_hint 'button.set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
 expect_hint 'button.set_h_size_flags(button.get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
 expect_hint 'button.set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
+expect_hint 'button.set_focus_mode(gdblood.Control.FocusModes.ALL)' '`gdblood.Control` has no enum `FocusModes`. Did you mean `gdblood.Control.FocusMode`?'
 expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
 
 echo "A build has the engine classes the source names, and takes up another by itself"

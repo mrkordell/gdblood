@@ -277,6 +277,17 @@ test "a constant without its class is reported with the classes that have it" {
     assert !shown.contains("a.blood:5")
 }
 
+test "an enum that a class does not have is reported with those it has" {
+    let shown = problems_in(plan_source("namespace game\nfn f(m: gdblood.Node.Modes) {\n    a(gdblood.Button.Mode.ON)\n    b(gdblood.Node.Place.LEFT)\n    c(gdblood.StyleBox.Kind.ON)\n    d(gdblood.Node.Mode.ON, gdblood.Button.Part.MAX, gdblood.Node.NOTIFICATION_READY)\n    e(gdblood.Node.ModeEnum.ON)\n}"))
+    for part in ["a.blood:2: error: `gdblood.Node` has no enum `Modes`. Did you mean `gdblood.Node.Mode`? It has Mode",
+        "a.blood:3: error: `gdblood.Button` has no enum `Mode`. Did you mean `gdblood.Node.Mode`? It has Part",
+        "a.blood:4: error: `gdblood.Node` has no enum `Place`. It has Mode", "a.blood:5: error: `gdblood.StyleBox` has no enum `Kind`. It has none",
+        "a.blood:7: error: `gdblood.Node` has no enum `ModeEnum`. Did you mean `gdblood.Node.Mode`?"] {
+        assert shown.contains(part)
+    }
+    assert !shown.contains("a.blood:6")
+}
+
 test "a flag and a set of flags are explained where the other is needed" {
     let known = EngineEnums.parse(ENUMS)
     assert known.advise("type_mismatch: .TEXT cannot be a slice: give it an enum's expected type (game.f)") == .Some("a method takes a list of flags. Write `[.TEXT]`")

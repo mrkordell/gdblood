@@ -158,7 +158,8 @@ errors when it is missing:
 |---|---|
 | `.gdblood/engine/gdblood_sys: is not a directory inside the checkout` | Nothing has been generated yet |
 | `gdblood.Timer is not bound; did you mean gdblood.run_gdblood_generate.Timer` | Your code did not name `Timer` before. Generate, and leave the code as it is |
-| `gdblood.AudioServer.SpeakerMode.STEREO is not bound` | The same for an enum of a class |
+| `rejected unbound_name: gdblood.AudioServer.SpeakerMode.STEREO` | The same for an enum of a class |
+| ``struct `gdblood.Control` needs `{ ... }` `` for `gdblood.Control.Anchor.BEGIN` | The same for an enum of a class that your code did name. If the enum does not exist, `generate` says so, with those the class has |
 
 A method that Blood does not find is always a mistake in your code: a class comes with all its methods, and with every
 class they name.

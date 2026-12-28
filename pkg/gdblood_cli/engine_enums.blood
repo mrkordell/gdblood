@@ -119,16 +119,50 @@ pub fn Bindings.correct_constant(list: Bindings, owner: str, name: str) -> Optio
     if owner == "" { list.enums.explain_unowned(name, "gdblood.$name") } else { .None }
 }
 
-/// Reports Godot's constants where they are written as in GDScript, all at once. Blood would only say that the first
-/// is not known.
+/// Why `gdblood.<class>.<name>` is no enum, or `.None` if it is one or the class is not Godot's. Blood would only say that
+/// the class is a struct. A class has the enums of those it extends, except in Blood.
+pub fn Bindings.explain_missing_enum(list: Bindings, class: str, name: str) -> Option<str> {
+    if !list.has_class(class) || list.enums.has("$class.$name") || list.has_type("gdblood.$class.$name") { return .None }
+    let own = list.enums.names_in(class)
+    let above = class.clone()
+    let near = ""
+    // C# writes `FocusModeEnum`.
+    let meant = if name.ends_with("Enum") { name[0..name.len() - "Enum".len()].clone() } else { name.clone() }
+    for _step in 0..64 {
+        if nearest_of(list.enums.names_in(above), meant) is .Some(found) {
+            near = ". Did you mean `gdblood.$above.$found`?"
+            break
+        }
+        above = list.parent_of(above) ?? break
+    }
+    let all = if !own.is_empty() { " It has ${std.text.join(own, ", ")}" } else if near == "" { " It has none" } else { "" }
+    .Some("`gdblood.$class` has no enum `$name`${if near == "" { "." } else { near }}$all")
+}
+
+/// The enums of one class, sorted: `FocusMode` of `Control`.
+priv fn EngineEnums.names_in(known: EngineEnums, class: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for name in known.enums.keys_view() {
+        if name.starts_with("$class.") { names.push(name[class.len() + 1..name.len()].clone()) }
+    }
+    names.sort()
+    names
+}
+
+/// Reports Godot's constants where they are written as in GDScript, and enums that a class does not have, all at once.
+/// Blood would only say that the first is not known.
 pub fn Source.check_engine_constants(source: Source, mut plan: GeneratedPlan) {
     for file in source.files {
         for i in 0..file.tokens.len() {
             if !file.token_is(i, "gdblood") || !file.token_is(i + 1, ".") || (i > 0 && file.token_is(i - 1, ".")) { continue }
             let first = file.token_text(i + 2)
             let has_owner = file.token_is(i + 3, ".") && !is_constant_name(first)
-            let known = if has_owner {
-                source.bindings.correct_constant(first, file.token_text(i + 4))
+            let known: Option<str> = if has_owner {
+                let name = file.token_text(i + 4)
+                // `Viewport.MSAA` is an enum too, with a value after it.
+                let is_enum = is_capital(name) && (!is_constant_name(name) || (file.token_is(i + 5, ".") && is_capital(file.token_text(i + 6))))
+                let missing: Option<str> = if is_enum { source.bindings.explain_missing_enum(first, name) } else { .None }
+                if source.bindings.correct_constant(first, name) is .Some(right) { .Some(right) } else { missing }
             } else {
                 source.bindings.correct_constant("", first)
             }
@@ -137,6 +171,8 @@ pub fn Source.check_engine_constants(source: Source, mut plan: GeneratedPlan) {
         }
     }
 }
+
+priv fn is_capital(name: str) -> bool { name != "" && name.byte(0) >= 'A' && name.byte(0) <= 'Z' }
 
 /// What to write in place of a constant that Blood refused, or `.None` if the error is about something else. `message` is
 /// what follows `rejected` in Blood's error, with or without the code in front, and `code` the line it is about.
