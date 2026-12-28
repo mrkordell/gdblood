@@ -24,6 +24,8 @@ COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
 FIND_LABEL = '    if me.node().get_node("Label")'
 
+RULE = "pub fn ClickCounter.State.count(mut s: ClickCounter.State) {{ {} }}\n\n/// @handler\n"
+
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
 # contain. An empty part means that no line is known.
 MISTAKES = {
@@ -50,6 +52,9 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
+    "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
+    "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
     "let mut": ([(WALKER, "let step", "let mut step")], "types", WALKER, "let mut", "`let`"),
     "assigned field": ([(COUNTER, COUNT, "    me.clicks += 1\n")], "types", COUNTER, "me.clicks +=", "`me.add_clicks(1)`"),
     "misspelled field": ([(COUNTER, COUNT, "    me.set_click(1)\n")], "types", COUNTER, "me.set_click(", "`set_clicks`"),
@@ -242,6 +247,16 @@ def main() -> int:
     if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
         print(f"does not say that nobody pressed the button: {answer['not_checked']}")
         return 1
+    # A rule is called by the name that the object has for it.
+    counter = (game / COUNTER).read_text()
+    rules = "".join(f"/// @handler\npub fn ClickCounter.State.{name}(mut s: ClickCounter.State) {{ s.clicks += 1 }}\n" for name in ("entered", "left_out"))
+    (game / COUNTER).write_text(counter.replace("    me.set_button(button)\n", "    me.set_button(button)\n    me.node().on_ready(me, ClickCounter.ENTERED)\n") + rules)
+    _, answer = check(game)
+    left = " ".join(answer.get("not_checked", []))
+    if "ClickCounter.left_out" not in left or "ClickCounter.entered" in left:
+        print(f"does not know which rules ran: {answer}")
+        return 1
+    (game / COUNTER).write_text(counter)
     failures = 0
     wanted = sys.argv[2] if len(sys.argv) > 2 else ""
     for name, mistake in MISTAKES.items():
