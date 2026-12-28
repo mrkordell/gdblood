@@ -273,6 +273,15 @@ gdblood/gdblood build
 [[ "$(cat space_race/gdblood_generated/*)" == "$list" ]] || fail "CRLF changed the generated files"
 printf '%s\n' "$good" > "$source"
 
+echo "Godot knows every extension before it can meet one in an import"
+mkdir -p godot/addons/other godot/drafts godot/inner
+touch godot/addons/other/other.gdextension godot/drafts/{.gdignore,draft.gdextension} godot/inner/{project.godot,inner.gdextension}
+gdblood/gdblood build
+[[ "$(sort godot/.godot/extension_list.cfg)" == $'res://addons/other/other.gdextension\nres://space_race.gdextension' ]] ||
+  fail "Godot's list has $(cat godot/.godot/extension_list.cfg)"
+rm -r godot/addons/other godot/drafts godot/inner godot/.godot
+gdblood/gdblood build
+
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
 cp -r space_race_rules tank_race_rules

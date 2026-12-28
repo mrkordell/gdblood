@@ -270,7 +270,7 @@ pub fn build_name(source: str) -> str { source[0..std.num.min(16, source.len())]
 priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_export: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let game = compiled.game.clone()
     try {
-        if !is_for_export { list_extension(std.path.join(root, game.project_folder), game.extension)? }
+        if !is_for_export { list_extensions(root, game.project_folder)? }
         // First, because a new library is what makes an open editor read them.
         for named in if is_for_export { [] } else { compiled.libraries.for_editor.clone() } {
             let docs = std.path.join(root, "$named.xml")
@@ -373,12 +373,19 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     built
 }
 
-/// Adds the extension to those Godot knows. Godot can crash the first time it imports a project with an
-/// extension it has not listed yet (godotengine/godot#111645).
-priv fn list_extension(project: str, extension: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
-    let path = std.path.join(project, ".godot/extension_list.cfg")
+/// Adds every extension of the project to those Godot knows, as Godot's own scan would. Up to 4.8 Godot crashes after
+/// a headless import that finds an extension it has not listed yet, whoever made it (godotengine/godot#111645).
+priv fn list_extensions(root: str, project: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
+    let folder = std.path.join(root, std.path.join(project, ".godot"))
+    let path = std.path.join(folder, "extension_list.cfg")
     let listed = if exists(path) { read_file(path)? } else { "" }
-    if listed.lines().contains(extension) { return }
-    std.sys.Fs.make_dir_all(std.path.join(project, ".godot"))?
-    std.sys.Fs.write_atomic(path, std.bytes.of_str("$listed$extension\n").view_of())?
+    let known = listed.lines()
+    let list = listed.clone()
+    for file in project_files(root, project, [".gdextension"])? {
+        let extension = "res://${if project == "" { file.clone() } else { file[project.len() + 1..file.len()].clone() }}"
+        if !known.contains(extension) { list.push("$extension\n") }
+    }
+    if list == listed { return }
+    std.sys.Fs.make_dir_all(folder)?
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
 }

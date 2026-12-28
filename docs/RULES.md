@@ -152,16 +152,16 @@ type. It calls this a trap.
 
 ## When Godot's import crashes
 
-`godot --headless --import` can crash as it exits, on Godot 4.7 and 4.8. The cause is one of two bugs in Godot.
-Playing the game is not affected.
+`godot --headless --import` can crash as it exits, on Godot 4.7 and 4.8. The cause is one of two bugs in Godot, both
+[fixed for 4.9](https://github.com/godotengine/godot/pull/126531). The import itself is complete by then, and playing the
+game is not affected.
 
 - **The first import of a project with a new extension**
-  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). `gdblood build` avoids it: it adds the
-  extension to `.godot/extension_list.cfg`. So build before you import, also in a fresh clone and after you delete
-  `.godot`. If it has crashed already, import again.
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)), whoever made the extension.
+  `gdblood build` avoids it: it adds every extension in the project to `.godot/extension_list.cfg`. So build before you
+  import, also in a fresh clone, after you delete `.godot`, and after you add someone else's extension. If it has crashed
+  already, import again.
 - **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
-  happens without any extension too
-  ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). The commands of
-  `gdblood` avoid it: they give each Godot build a cache folder of its own. If you start Godot yourself, run the import
-  again, or set `XDG_CACHE_HOME` for that one command. Never set it for the whole shell: Blood keeps its packages there
-  too, and a build would stop with `is not cached`.
+  happens without any extension too. The commands of `gdblood` avoid it: they give each Godot build a cache folder of its
+  own. If you start Godot yourself, run the import again, or set `XDG_CACHE_HOME` for that one command. Never set it for
+  the whole shell: Blood keeps its packages there too, and a build would stop with `is not cached`.
