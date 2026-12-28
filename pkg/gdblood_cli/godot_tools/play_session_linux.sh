@@ -6,6 +6,11 @@
 #   play_session_linux.sh stop FOLDER                              ends a game that no longer answers
 set -euo pipefail
 
+# The path may come from a file, so this only deletes what `start` has made: a folder of this user with such a name.
+remove_session() {
+  if [[ "$1" == /*/gdblood-?????? && ! -L "$1" && -O "$1" ]]; then rm -rf "$1"; fi
+}
+
 case "$1" in
   start)
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
@@ -24,7 +29,7 @@ case "$1" in
       [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
       [[ -z "$screen" ]] || kill "$screen" 2>/dev/null || true
       # `play` takes a folder that is gone for a game that has ended.
-      rm -rf "$folder"
+      remove_session "$folder"
     }
     trap end EXIT
     trap 'exit 1' TERM INT HUP
@@ -71,6 +76,6 @@ case "$1" in
   stop)
     pid="$(cat "$2/pid" 2>/dev/null || true)"
     # Another program may have the number by now.
-    if [[ -n "$pid" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF "run $2 "; then kill "$pid"; else rm -rf "$2"; fi
+    if [[ -n "$pid" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF "run $2 "; then kill "$pid"; else remove_session "$2"; fi
     ;;
 esac

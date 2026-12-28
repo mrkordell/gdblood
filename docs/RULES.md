@@ -161,6 +161,8 @@ game is not affected.
   `gdblood build` avoids it: it adds every extension in the project to `.godot/extension_list.cfg`. So build before you
   import, also in a fresh clone, after you delete `.godot`, and after you add someone else's extension. If it has crashed
   already, import again.
+- **On 4.7, every import of a project with an extension that cannot load here**, such as one for Windows only or one whose
+  library is missing. Nothing in `gdblood` prevents that, but `gdblood build` names the extension. It is the same bug.
 - **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
   happens without any extension too. The commands of `gdblood` avoid it: they give each Godot build a cache folder of its
   own. If you start Godot yourself, run the import again, or set `XDG_CACHE_HOME` for that one command. Never set it for

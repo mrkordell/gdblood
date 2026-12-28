@@ -258,6 +258,7 @@ expect_refusal '".gdblood/engine/gdblood_sys"'
 printf '%s\n' "$members" > workspace.blood
 
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
+gdblood/gdblood build --exports
 before="$(sha256sum "$library")"
 manifest="$(cat space_race/package.blood)"
 sed -i '/ffi: Ffi {/,/^    }/d' space_race/package.blood
@@ -277,11 +278,66 @@ printf '%s\n' "$good" > "$source"
 
 echo "Godot knows every extension before it can meet one in an import"
 mkdir -p godot/addons/other godot/drafts godot/inner
-touch godot/addons/other/other.gdextension godot/drafts/{.gdignore,draft.gdextension} godot/inner/{project.godot,inner.gdextension}
-gdblood/gdblood build
-[[ "$(sort godot/.godot/extension_list.cfg)" == $'res://addons/other/other.gdextension\nres://space_race.gdextension' ]] ||
+touch godot/drafts/{.gdignore,draft.gdextension} godot/inner/{project.godot,inner.gdextension}
+printf '[libraries]\nwindows.x86_64 = "res://other.dll"\n' >godot/addons/other/other.gdextension
+printf '[libraries]\nlinux = "libfar.so"\n' >"$work/far.gdextension"
+mkdir "$work/shared" godot/shut
+printf '[libraries]\nlinux = "here.so"\n' >"$work/shared/UPPER.GDEXTENSION"
+touch "$work/shared/here.so"
+ln -s "$work/shared" godot/linked
+ln -s "$work/far.gdextension" godot/far.gdextension
+ln -s .. godot/addons/up
+chmod 000 godot/shut
+# The last line has no end, and its extension is gone.
+printf 'res://space_race.gdextension\nres://gone.gdextension' >godot/.godot/extension_list.cfg
+gdblood/gdblood build 2>"$work/log" || fail "a folder that cannot be read stopped the build"
+[[ "$(sort godot/.godot/extension_list.cfg)" == "$(printf 'res://%s\n' addons/other/other.gdextension far.gdextension linked/UPPER.GDEXTENSION space_race.gdextension)" ]] ||
   fail "Godot's list has $(cat godot/.godot/extension_list.cfg)"
-rm -r godot/addons/other godot/drafts godot/inner godot/.godot
+[[ "$(grep -c 'has no library here' "$work/log")" == 2 ]] && grep -q 'warning: res://addons/other/other.gdextension has' "$work/log" &&
+  grep -q 'warning: res://far.gdextension has' "$work/log" || fail "did not name the two extensions that cannot load"
+chmod 700 godot/shut
+rm -r godot/addons/{other,up} godot/{drafts,inner,shut,linked,far.gdextension}
+chmod 500 godot/.godot
+gdblood/gdblood build 2>"$work/log" || fail "a .godot that is read-only stopped the build"
+[[ "$(id -u)" == 0 ]] || grep -q 'warning: Godot may crash' "$work/log" || fail "did not say that the list was not written"
+chmod 700 godot/.godot
+rm -r godot/.godot
+gdblood/gdblood build
+
+echo "gdblood does not write over or delete what is not its own"
+mine="$work/mine"
+mkdir "$mine"
+echo mine >"$mine/mine.blood"
+is_untouched() { [[ "$(ls -A "$mine")" == mine.blood && "$(<"$mine/mine.blood")" == mine ]] || fail "$1"; }
+mv .gdblood/engine "$work/engine"
+ln -s "$mine" .gdblood/engine
+expect_refusal ".gdblood/engine is a link"
+rm .gdblood/engine
+mv "$work/engine" .gdblood/engine
+is_untouched "wrote through a link in place of the engine's packages"
+mv space_race/gdblood_generated "$work/lists"
+ln -s "$mine" space_race/gdblood_generated
+expect_refusal "gdblood_generated is a link"
+rm space_race/gdblood_generated
+is_untouched "wrote through a link in place of the generated files"
+mv "$work/lists" space_race/gdblood_generated
+list="$(ls space_race/gdblood_generated/*.blood | head -n 1)"
+cp "$mine/mine.blood" "$list"
+expect_refusal "gdblood did not write"
+[[ "$(<"$list")" == mine ]] || fail "wrote over the author's file $list"
+rm "$list"
+before="$(sha256sum "$source")"
+if gdblood/gdblood build --to space_race/main.blood 2>"$work/log"; then fail "\`--to\` took a source file"; fi
+grep -q "is no library" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
+gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$mine"
+is_untouched "\`play\` deleted a folder that is not of a session"
+mkdir -p godot/addons
+[[ ! -e godot/addons/gdblood ]] || mv godot/addons/gdblood "$work/plugin"
+ln -s "$mine" godot/addons/gdblood
+expect_refusal "gdblood keeps its own plugin in"
+rm godot/addons/gdblood
+[[ ! -e "$work/plugin" ]] || mv "$work/plugin" godot/addons/gdblood
+is_untouched "wrote the plugin through a link"
 gdblood/gdblood build
 
 echo "Two games in one workspace leave each other alone"
@@ -317,7 +373,7 @@ expect_refusal "both have a library called libspace_race.debug.so, and an export
 mv "$work/tank_race.gdextension" tank_project/
 rm -r godot/tank
 printf '\n/// @method\npriv fn Main.hidden(me: Main) {}\n' >> tank_race/main.blood
-gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
+gdblood/gdblood build --exports space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
 grep -qxF "gdblood: tank_race has errors too. \`gdblood build tank_race\` shows them" "$work/log" || fail "the mistake was not reported"
 if grep -q "tank_race/main.blood" "$work/log"; then fail "a build of one game shows the errors of the other"; fi
 if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
@@ -496,9 +552,18 @@ BLOOD_CC="$(command -v clang)" gdblood/gdblood build --exports
 expect_answer 0 ""
 printf '\n// A change.\n' >> "$rules"
 expect_answer 5 "built with BLOOD_CC=clang"
+# A build leaves no outdated library that an export could ship, and an export does not make a plain one of it.
+gdblood/gdblood build
+[[ ! -e "$library" ]] || fail "an outdated library for exports is still there"
+expect_answer 5 "built with BLOOD_CC=clang"
 printf '%s\n' "$before_change" > "$rules"
 gdblood/gdblood build --exports
 expect_answer 0 ""
+printf '\n// A change.\n' >> "$rules"
+gdblood/gdblood build
+[[ ! -e "$library" && ! -e "$library.made-from" ]] || fail "an outdated library for exports is still there"
+printf '%s\n' "$before_change" > "$rules"
+gdblood/gdblood build --exports
 
 echo "Blood is found again without the PATH and the variable that named it"
 env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail "forgot where Blood is"

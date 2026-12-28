@@ -12,6 +12,12 @@ pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs {
     let project = std.path.join(root, game.project_folder)
     let folder = std.path.join(project, PLUGIN_FOLDER)
     if !exists(folder) && !exists(std.path.join(project, "export_presets.cfg")) { return false }
+    let found: Option<std.sys.Stat> = (try std.sys.Fs.stat(folder)).ok()
+    let is_link = if found is .Some(stat) { stat.kind is .Symlink } else { false }
+    let config = std.path.join(folder, "plugin.cfg")
+    if is_link || (exists(config) && !read_file(config)?.contains("script=\"export_plugin.gd\"")) {
+        fail Stopped { reason: "gdblood keeps its own plugin in $folder, and what is there now is ${if is_link { "a link" } else { "another plugin" }}. Move it" }
+    }
     let source = std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER")
     try {
         std.sys.Fs.make_dir_all(folder)?

@@ -187,10 +187,18 @@ if [[ -n "${GODOT:-}" ]]; then
       gdblood/gdblood build --debug
       "$godot" --headless --path godot --export-release Linux "$new_game/exported/game.zip"
       cp "$new_game/space_race.gdextension" "$new_game/project.godot" godot/
-      rm -r godot/addons/other_build "$new_game/exported"
+      rm -r godot/addons/other_build "$new_game/exported" godot/bin/libspace_race.debug.so*
+      gdblood/gdblood build
       export_pack() { "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"; }
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
+      # An export deletes what one that crashed has left, and nothing else.
+      mkdir -p "$new_game/mine" .gdblood/export/{notes,999999999}
+      touch "$new_game/mine/file" .gdblood/export/{notes,999999999}/file
+      ln -s "$new_game/mine" .gdblood/export/999999998
+      export_pack
+      [[ -e "$new_game/mine/file" && -e .gdblood/export/notes/file && ! -e .gdblood/export/999999999 ]]
+      rm -r .gdblood/export/{notes,999999998}
       # An export that fails before it has a folder of its own deletes nothing.
       sed -i '/^linux\.release/d' godot/space_race.gdextension
       files="$(ls godot)"
@@ -198,12 +206,33 @@ if [[ -n "${GODOT:-}" ]]; then
       grep -q 'ERROR: gdblood: .* names no library for this platform' "$new_game/log"
       [[ "$(ls godot)" == "$files" ]]
       cp "$new_game/space_race.gdextension" godot/
-      # The next export has to say why it has no library.
-      echo '}' >>space_race/main.blood
-      if export_pack; then exit 1; fi
-      grep -q 'ERROR: gdblood: ' "$new_game/log" && grep -q 'space_race cannot be built' "$new_game/log"
-      sed -i '$d' space_race/main.blood
       sed -i '/\/\/ mistake$/d' space_race/main.blood
+      # Godot drops the value of a field that the editor's library lacks, and keeps the scene it converted that way.
+      cp godot/main.tscn space_race/main.blood "$new_game/"
+      sed -i '0,/type="Main"/{/type="Main"/a test_speed = 55
+      }' godot/main.tscn
+      gdblood/gdblood build
+      export_pack
+      if grep -q test_speed "$new_game/game.pck"; then exit 1; fi
+      sed -i 's/^    pub clicks: i64 = 0$/&\n    @gdblood.Class(export) pub test_speed: i64 = 1/' space_race/main.blood
+      if export_pack; then exit 1; fi
+      grep -q 'ERROR: gdblood: .*Run `gdblood build`, then export again' "$new_game/log"
+      gdblood/gdblood build
+      export_pack
+      grep -q test_speed "$new_game/game.pck"
+      # Without the plugin an export would ship the library of the last one, if the build had left it there.
+      mkdir "$new_game/exported"
+      "$godot" --headless --path godot --export-release Linux "$new_game/exported/game"
+      [[ -e godot/bin/libspace_race.so ]]
+      cp "$new_game/main.blood" space_race/
+      cp "$new_game/main.tscn" godot/
+      gdblood/gdblood build
+      [[ ! -e godot/bin/libspace_race.so && ! -e godot/bin/libspace_race.so.made-from ]]
+      cp godot/project.godot "$new_game/"
+      sed -i '/^enabled=/d' godot/project.godot
+      if "$godot" --headless --path godot --export-release Linux "$new_game/exported/game"; then exit 1; fi
+      cp "$new_game/project.godot" godot/
+      rm -r "$new_game/exported"
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
     scripts/live_resources_test.sh "$work/reload" "$godot"

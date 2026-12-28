@@ -8,8 +8,10 @@
 #   library_source.sh check WORKSPACE LIBRARY KIND [HASH] 0 if it is up to date, else the reason and one of the codes below
 #   library_source.sh find WORKSPACE BUILD                say where the source of a build is, by the start of its hash or by
 #                                                         a log that names it. 1 if it is nowhere
+#   library_source.sh loaded LIBRARY PROCESS              0 if the process runs the library that is there now
+#   library_source.sh forget WORKSPACE LIBRARY HASH       delete a release library that is outdated
 #
-# KIND is `debug` or `release`. BLOOD and BLOOD_CC mean what they mean to a build.
+# KIND is `debug` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 OUTDATED=3
@@ -49,6 +51,11 @@ field() { sed -n "s/^$2 //p" "$1" | head -n 1; }
 check() {
   local root="$1" library="$2" kind="$3" source="${4:-}" notes="$2.made-from" blood
   if [[ ! -e "$library" ]]; then
+    # `forget` leaves the notes of such a library, or an export would build a plain one in its place.
+    if [[ "$kind" == release && -z "${BLOOD_CC:-}" && -n "$(field "$notes" compiler 2>/dev/null)" ]]; then
+      echo "$library was built with BLOOD_CC=$(field "$notes" compiler), which is not set now. Run \`gdblood build --exports\` as you did then, and export again. Or delete $(basename "$notes") for a plain one."
+      return "$OTHER_COMPILER"
+    fi
     echo "There is no $library."
     return "$OUTDATED"
   fi
@@ -64,6 +71,9 @@ check() {
   fi
   local compiler wanted_compiler="${BLOOD_CC:-}"
   compiler="$(field "$notes" compiler)"
+  if [[ "$kind" == any ]]; then
+    kind="$(field "$notes" kind)" wanted_compiler="" compiler=""
+  fi
   if [[ -z "$blood" && "$(field "$notes" kind)" == "$kind" && "$(field "$notes" source)" == "${source:-$(hash_source "$root")}" ]] &&
     [[ -z "$wanted_compiler" || "${wanted_compiler##*/}" == "$compiler" ]]; then
     return 0
@@ -164,5 +174,21 @@ case "${1:-}" in
     ;;
   check) check "${@:2}" ;;
   find) find_build "${@:2}" ;;
+  loaded)
+    [[ -r "/proc/$3/maps" ]] || exit 0
+    # What Linux names there is the file itself, with " (deleted)" once another has taken its place.
+    if sed -E 's/^([^ ]+ +){5}//' "/proc/$3/maps" | grep -xF -- "$(readlink -f "$2")" >/dev/null; then exit 0; fi
+    echo "Godot runs an older build of $2."
+    exit "$OUTDATED"
+    ;;
+  forget)
+    # It only deletes a library whose notes have its hash, or the notes of one that is gone.
+    if [[ "$3" != /* ]]; then echo "$3 is no path of a library" >&2; exit 2; fi
+    code=0
+    check "$2" "$3" release "$4" >/dev/null || code=$?
+    if [[ "$code" != "$OUTDATED" && "$code" != "$OTHER_COMPILER" ]]; then exit 0; fi
+    rm -f "$3"
+    if [[ -z "$(field "$3.made-from" compiler)" ]]; then rm -f "$3.made-from"; fi
+    ;;
   *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

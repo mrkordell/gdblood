@@ -15,27 +15,41 @@ pub fn GameWorkspace.warn_about_scenes(workspace: GameWorkspace, class_name: str
     }
 }
 
-/// The files of a Godot project with one of these endings, from the workspace's folder `root`.
+/// The files of a Godot project with one of these endings, from the workspace's folder `root`. As Godot does, this goes
+/// through links and takes endings in capitals. A folder that cannot be read is left out, as Godot leaves it out.
 pub fn project_files(root: str, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let files: Vec<str> = []
+    let _ = list_folder(std.path.join(root, project))?
     let folders: Vec<str> = [project.clone()]
     let at: u64 = 0
     while at < folders.len() {
         let folder = folders[at].clone()
         at += 1
-        let entries = list_folder(std.path.join(root, folder))?
+        let entries = list_folder(std.path.join(root, folder)) catch { Stopped { .. } => continue }
         // Godot leaves such a folder out of the project, and also another project inside this one.
         if exists(std.path.join(root, std.path.join(folder, ".gdignore"))) { continue }
         if folder != project && exists(std.path.join(root, std.path.join(folder, "project.godot"))) { continue }
         for entry in entries {
             let path = std.path.join(folder, entry.name)
-            if entry.kind is .Dir && !entry.name.starts_with(".") { folders.push(path.clone()) }
-            if !(entry.kind is .File) { continue }
-            for ending in endings { if entry.name.ends_with(ending) { files.push(path.clone()) } }
+            let kind = entry.kind
+            if kind is .Symlink {
+                let target = (try std.sys.Fs.resolve(std.path.join(root, path))).ok() ?? continue
+                kind = ((try std.sys.Fs.stat(target)).ok() ?? continue).kind
+                if kind is .Dir && is_around(root, folder, target) { continue }
+            }
+            if kind is .Dir && !entry.name.starts_with(".") { folders.push(path.clone()) }
+            if !(kind is .File) { continue }
+            for ending in endings { if entry.name.lower().ends_with(ending) { files.push(path.clone()) } }
         }
     }
     files.sort()
     files
+}
+
+/// Whether `folder` is in `target`, so that following a link from the one to the other would never end.
+priv fn is_around(root: str, folder: str, target: str) -> bool needs { std.sys.Fs } {
+    let here = (try std.sys.Fs.resolve(std.path.join(root, folder))).ok() ?? return true
+    here == target || here.starts_with("$target/")
 }
 
 /// Compares the fields that hold a node of the scene with the scenes of every game in `needed` that uses their class.

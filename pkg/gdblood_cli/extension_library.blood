@@ -169,6 +169,8 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
     let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
 
     let builds = libraries.plan(wanted.builds)
+    // Blood itself writes the one of `--to`.
+    if wanted.builds is .Place { path, .. } { stop_if_not_a_library(path)? }
     let compiled: Vec<Option<str>> = []
     for build in builds {
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
@@ -271,10 +273,11 @@ priv fn can_read_lines() -> bool needs { std.sys.Env, std.sys.Process } fails { 
 /// What a game calls its build in the log: the start of the hash of its source.
 pub fn build_name(source: str) -> str { source[0..std.num.min(16, source.len())].clone() }
 
-priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_export: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_export: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let game = compiled.game.clone()
+    for build in compiled.builds { for path in build.paths { stop_if_not_a_library(std.path.join(root, path))? } }
     try {
-        if !is_for_export { list_extensions(root, game.project_folder)? }
+        if !is_for_export { list_extensions(root, game.project_folder, game.extension)? }
         // First, because a new library is what makes an open editor read them.
         for named in if is_for_export { [] } else { compiled.libraries.for_editor.clone() } {
             let docs = std.path.join(root, "$named.xml")
@@ -299,11 +302,31 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
                 if !(noted.status is .Code { code: 0 }) { fail Stopped { reason: noted.stderr.trim().clone() } }
             }
         }
+        if !is_for_export { compiled.forget_outdated(root, source)? }
         // The number first: if the file is replaced after that, the number is none that anybody can run.
         let file = file_number(std.path.join(root, compiled.builds[0].paths[0]))
         if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
         BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// A slip in `--to` or in the `.gdextension` file must not cost the author a file.
+priv fn stop_if_not_a_library(path: str) needs { std.sys.Fs } fails { Stopped } {
+    let name = file_name(path)
+    if !exists(path) || name.ends_with(".so") || name.contains(".so.") || exists("$path.made-from") { return }
+    fail Stopped { reason: "$path is there already and is no library, so gdblood does not replace it" }
+}
+
+/// Deletes the libraries of exported games that this build leaves outdated. Without the plugin Godot would ship one and say
+/// nothing. An export without a library fails.
+priv fn CompiledGame.forget_outdated(compiled: CompiledGame, root: str, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    for path in compiled.libraries.for_exports {
+        let library = std.path.join(root, path)
+        if compiled.builds.any({ build => build.paths.contains(path) }) || !exists(library) { continue }
+        let output = ask_library_source(["forget", root.clone(), library.clone(), source.clone()])?
+        if !(output.status is .Code { code: 0 }) { fail Stopped { reason: output.stderr.trim().clone() } }
+        if !exists(library) { std.sys.Stdio.eprintln("gdblood: deleted $path, which was made from older source. An export makes a new one") }
+    }
 }
 
 /// A file that replaces another has another number, and the number of one that a game has open is not given again.
@@ -377,19 +400,48 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     built
 }
 
-/// Adds every extension of the project to those Godot knows, as Godot's own scan would. Up to 4.8 Godot crashes after
-/// a headless import that finds an extension it has not listed yet, whoever made it (godotengine/godot#111645).
-priv fn list_extensions(root: str, project: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
-    let folder = std.path.join(root, std.path.join(project, ".godot"))
-    let path = std.path.join(folder, "extension_list.cfg")
-    let listed = if exists(path) { read_file(path)? } else { "" }
-    let known = listed.lines()
-    let list = listed.clone()
+/// Makes Godot's list of extensions what its own scan would make it. Up to 4.8 Godot crashes after a headless import that
+/// finds an extension it has not listed yet, whoever made it (godotengine/godot#111645). One that is gone gives errors at
+/// each start until it is off the list.
+///
+/// Nothing here is worth failing a build for. `built` is the extension whose library is about to be written.
+priv fn list_extensions(root: str, project: str, built: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let at = std.path.join(root, project)
+    let path = std.path.join(at, ".godot/extension_list.cfg")
+    let listed = ""
+    if exists(path) {
+        listed = read_file(path) catch { Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: warning: Godot's list of extensions stays as it is: $reason")
+            return
+        } }
+    }
+    let extensions: Vec<str> = []
+    for line in listed.lines() {
+        let extension = line.trim()
+        if extension == "" || extensions.contains(extension) { continue }
+        if extension.starts_with("res://") && !exists(std.path.join(at, extension["res://".len()..extension.len()].clone())) { continue }
+        extensions.push(extension.clone())
+    }
     for file in project_files(root, project, [".gdextension"])? {
         let extension = "res://${if project == "" { file.clone() } else { file[project.len() + 1..file.len()].clone() }}"
-        if !known.contains(extension) { list.push("$extension\n") }
+        if extension != built { warn_if_unloadable(at, std.path.join(root, file), extension)? }
+        if !extensions.contains(extension) { extensions.push(extension) }
     }
+    let list = ""
+    for extension in extensions { list.push("$extension\n") }
     if list == listed { return }
-    std.sys.Fs.make_dir_all(folder)?
-    std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(at, ".godot"))?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
+    } catch { std.sys.IoError { kind, path: named } => {
+        std.sys.Stdio.eprintln("gdblood: warning: Godot may crash at the end of its next import, because its list of extensions could not be written: ${stop_on_io(std.sys.IoError { kind, path: named }).reason}")
+    } }
+}
+
+/// Godot 4.7 tries such an extension again in each scan, so being listed does not help.
+priv fn warn_if_unloadable(project: str, file: str, extension: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let text = read_file(file) catch { Stopped { .. } => return }
+    let libraries = read_libraries(text) catch { Stopped { .. } => return }
+    if !no_library_loads(libraries, this_processor()?, project, file) { return }
+    std.sys.Stdio.eprintln("gdblood: warning: $extension has no library here that the editor can load. Godot 4.7 crashes at the end of every `--import` because of that, after it has imported everything")
 }

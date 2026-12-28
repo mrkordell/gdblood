@@ -165,6 +165,27 @@ priv fn why_left_alone(library: NamedLibrary, processor: str) -> str {
     ""
 }
 
+/// Whether the editor finds none of the libraries on this machine. `file` and `project` are as for `choose_libraries`, but
+/// from anywhere. A tag that gdblood does not know may fit.
+pub fn no_library_loads(libraries: Vec<NamedLibrary>, processor: str, project: str, file: str) -> bool needs { std.sys.Fs } {
+    for library in libraries {
+        let tags = library.key.split(".")
+        let family = if processor == "x86_64" { "x86" } else { "arm" }
+        let is_for_another = tags.any({ tag =>
+            (PROCESSOR_TAGS.contains(tag) && tag != processor && tag != family && tag != "64") || tag.starts_with("template") || tag == "release"
+        })
+        if is_for_another { continue }
+        if exists(library.path) || exists(path_of(library, project, file)) { return false }
+    }
+    true
+}
+
+/// Godot takes a path without `res://` from the folder of the `.gdextension` file.
+priv fn path_of(library: NamedLibrary, project: str, file: str) -> str {
+    if library.path.starts_with("res://") { return std.path.join(project, library.path["res://".len()..library.path.len()].clone()) }
+    std.path.normalize(std.path.join(file, "../${library.path}"))
+}
+
 /// `file` is the `.gdextension` file that names them and `project` the folder of `project.godot`, both from
 /// the workspace's folder.
 pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
@@ -176,12 +197,7 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: s
             chosen.left_alone.push("$file:${library.line}: the library of `${library.key}` was not written: $why")
             continue
         }
-        // Godot takes a path without `res://` from the folder of the `.gdextension` file.
-        let path = if library.path.starts_with("res://") {
-            std.path.join(project, library.path["res://".len()..library.path.len()].clone())
-        } else {
-            std.path.normalize(std.path.join(file, "../${library.path}"))
-        }
+        let path = path_of(library, project, file)
         let is_exported = library.key.contains("release") || library.key.contains("template")
         if is_exported { add_new(mut exported, path) } else { add_new(mut chosen.for_editor, path) }
     }

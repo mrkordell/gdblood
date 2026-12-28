@@ -118,7 +118,9 @@ func _finalize() -> void:
 		reply.ended = true
 		answer()
 	server.stop()
-	DirAccess.remove_absolute(OS.get_environment("GDBLOOD_PLAY_SOCKET"))
+	var socket := OS.get_environment("GDBLOOD_PLAY_SOCKET")
+	if socket.is_absolute_path() and socket.get_file() == "play":
+		DirAccess.remove_absolute(socket)
 	OS.remove_logger(catcher)
 	watch.stop()
 

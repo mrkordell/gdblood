@@ -22,12 +22,16 @@ class LibraryBuilder:
 	const MISSING := "res://bin/no-library-of-the-present-source"
 	# What `library_source.sh check` answers for a library that a build may replace.
 	const OUTDATED := 3
+	# Where Godot keeps the scenes and resources it converted for exports, and what we note there.
+	const CONVERTED := "res://.godot/exported"
+	const CONVERTED_BY := CONVERTED + "/gdblood_library"
 
 	var _began := 0
 	var _export_path := ""
 	# The library of this export for each `.gdextension` file, in a folder that nothing else writes to.
 	var _libraries := {}
 	var _folder := ""
+	var _has_old_editor := false
 
 	func _get_name() -> String:
 		return "gdblood"
@@ -36,11 +40,36 @@ class LibraryBuilder:
 		_export_path = path
 		_libraries.clear()
 		_began = int(Time.get_unix_time_from_system())
+		_has_old_editor = false
+		var configs := {}
 		for extension in FileAccess.get_file_as_string("res://.godot/extension_list.cfg").split("\n", false):
 			var config := ConfigFile.new()
-			if config.load(extension) != OK or config.get_value("configuration", "entry_symbol", "") != "gdblood_library_init":
-				continue
-			var reason := _prepare(extension, config, features, "debug" if is_debug else "release")
+			if config.load(extension) == OK and config.get_value("configuration", "entry_symbol", "") == "gdblood_library_init":
+				configs[extension] = config
+		var editor_libraries := ""
+		for extension: String in configs:
+			var library := _find_library(extension, configs[extension], OS.has_feature)
+			var reason := "%s names no library for the editor." % extension
+			if not library.is_empty():
+				library = ProjectSettings.globalize_path(library)
+				reason = _check_editor(library)
+			if not reason.is_empty():
+				_has_old_editor = true
+				add_shared_object(MISSING, [], "")
+				_fail(reason)
+				return
+			editor_libraries += FileAccess.get_sha256(library) + "\n"
+		# Godot only converts a scene again when its file changes, not when the classes in it do.
+		var converted_by := FileAccess.get_file_as_string(CONVERTED_BY) if FileAccess.file_exists(CONVERTED_BY) else ""
+		if converted_by != editor_libraries:
+			_forget_converted()
+			DirAccess.make_dir_recursive_absolute(CONVERTED)
+			var note := FileAccess.open(CONVERTED_BY, FileAccess.WRITE)
+			if note:
+				note.store_string(editor_libraries)
+				note.close()
+		for extension: String in configs:
+			var reason := _prepare(extension, configs[extension], features, "debug" if is_debug else "release")
 			if not reason.is_empty():
 				add_shared_object(MISSING, [], "")
 				_fail(reason)
@@ -70,6 +99,8 @@ class LibraryBuilder:
 		if not _folder.is_empty():
 			_remove_folder(_folder)
 			_folder = ""
+		if _has_old_editor:
+			_forget_converted()  # Godot has gone on and converted scenes all the same.
 
 	# Returns the file of this export that has something else in place of `library`: the exported library, or the zip.
 	func _find_wrong_library(library: String) -> String:
@@ -95,16 +126,42 @@ class LibraryBuilder:
 		if Array(OS.get_cmdline_args()).any(func(argument: String) -> bool: return argument.begins_with("--export-")):
 			(Engine.get_main_loop() as SceneTree).quit.call_deferred(1)
 
+	# The editor converts the scenes, with the classes of the library it runs. It drops a value whose field that one does not
+	# have, and says nothing. Returns why this export would be wrong, or nothing.
+	func _check_editor(library: String) -> String:
+		var project := ProjectSettings.globalize_path("res://")
+		var workspace := _folder_above(project, "workspace.blood")
+		var script := _find_gdblood(project).path_join("scripts/library_source.sh")
+		if workspace.is_empty() or not FileAccess.file_exists(script):
+			return "There is no gdblood in a folder above %s to check the library with." % project
+		var output := []
+		if OS.execute(script, ["check", workspace, library, "any"], output, true) != 0:
+			return "The editor's library does not match the source, so values in scenes could get lost. Run `gdblood build`, then export again. " \
+					+ "".join(output).strip_edges()
+		if OS.execute(script, ["loaded", library, str(OS.get_process_id())], output, true) != 0:
+			return "".join(output).strip_edges() + " Values in scenes could get lost. Restart Godot, then export again."
+		return ""
+
+	func _forget_converted() -> void:
+		for folder in DirAccess.get_directories_at(CONVERTED) if DirAccess.dir_exists_absolute(CONVERTED) else PackedStringArray():
+			_remove_folder(CONVERTED.path_join(folder))
+		if FileAccess.file_exists(CONVERTED_BY):
+			DirAccess.remove_absolute(CONVERTED_BY)
+
+	func _find_gdblood(project: String) -> String:
+		var gdblood := _folder_above(project, "gdblood/gdblood").path_join("gdblood")
+		if FileAccess.file_exists(gdblood.path_join("gdblood")):
+			return gdblood
+		return _folder_above(project, "gdblood")  # In gdblood's own folder.
+
 	# Returns why the export cannot have the library, or nothing.
 	func _prepare(extension: String, config: ConfigFile, features: PackedStringArray, kind: String) -> String:
-		var library := _find_library(extension, config, features)
+		var library := _find_library(extension, config, func(tag: String) -> bool: return tag in features)
 		if library.is_empty():
 			return "%s names no library for this platform." % extension
 		var project := ProjectSettings.globalize_path("res://")
 		var workspace := _folder_above(project, "workspace.blood")
-		var gdblood := _folder_above(project, "gdblood/gdblood").path_join("gdblood")
-		if not FileAccess.file_exists(gdblood.path_join("gdblood")):
-			gdblood = _folder_above(project, "gdblood")  # In gdblood's own folder.
+		var gdblood := _find_gdblood(project)
 		if workspace.is_empty() or gdblood.is_empty():
 			return "There is no gdblood in a folder above %s to check the library with." % project
 		_make_folder(workspace.path_join(".gdblood/export"))
@@ -146,17 +203,21 @@ class LibraryBuilder:
 		for ending: String in [".made-from", ""]:
 			DirAccess.copy_absolute(from + ending, to + ending)
 
-	# Several Godots may export at once. One that crashed has left its folder.
+	# Several Godots may export at once. One that crashed has left its folder. Without /proc nobody knows who still runs.
 	func _make_folder(parent: String) -> void:
 		for process in DirAccess.get_directories_at(parent) if DirAccess.dir_exists_absolute(parent) else PackedStringArray():
-			if not DirAccess.dir_exists_absolute("/proc/" + process):
+			if DirAccess.dir_exists_absolute("/proc/self") and not DirAccess.dir_exists_absolute("/proc/" + process):
 				_remove_folder(parent.path_join(process))
 		_folder = parent.path_join(str(OS.get_process_id()))
 		DirAccess.make_dir_recursive_absolute(_folder)
 
-	# Godot takes an empty path for the project's own folder, so this only deletes what is below `.gdblood/export`.
+	# Godot takes an empty path for the project's own folder, so this only deletes what is below these two. In both the
+	# folders have numbers for names. It does not follow a link, which may lead to the author's files.
 	func _remove_folder(folder: String) -> void:
-		if not folder.get_base_dir().ends_with("/.gdblood/export"):
+		var parent := folder.get_base_dir()
+		var is_ours := (parent.ends_with("/.gdblood/export") or parent == CONVERTED) and folder.get_file().is_valid_int()
+		var around := DirAccess.open(parent) if is_ours else null
+		if around == null or around.is_link(folder.get_file()):
 			push_error("gdblood does not delete %s" % folder)
 			return
 		if DirAccess.dir_exists_absolute(folder):
@@ -165,13 +226,13 @@ class LibraryBuilder:
 			DirAccess.remove_absolute(folder)
 
 	# As Godot does: of the lines whose tags all fit, the one with most.
-	func _find_library(extension: String, config: ConfigFile, features: PackedStringArray) -> String:
+	func _find_library(extension: String, config: ConfigFile, has_tag: Callable) -> String:
 		var best := ""
 		var best_count := 0
 		if config.has_section("libraries"):
 			for key in config.get_section_keys("libraries"):
 				var tags := key.split(".")
-				if tags.size() > best_count and Array(tags).all(func(tag: String) -> bool: return tag in features):
+				if tags.size() > best_count and Array(tags).all(has_tag):
 					best = config.get_value("libraries", key)
 					best_count = tags.size()
 		return best if best.is_empty() or not best.is_relative_path() else extension.get_base_dir().path_join(best)

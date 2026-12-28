@@ -272,11 +272,19 @@ one trait.
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
+- **Whatever deletes or replaces files checks the path itself**, in the function that does it: that it is in a folder of
+  gdblood's, that no link leads out of there, and that the file has our mark where the author may have one of that name.
+  An export once deleted the author's project, because Godot takes an empty path for `res://`.
 - **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
   So a plain `gdblood build` makes the editor's library only, not both. A project where the plugin is off
   still gets both, or it would ship an old library without a word.
+- **An export needs the editor's library to be up to date and loaded.** Godot loads each scene, packs it again and keeps the
+  result in `.godot/exported` until the scene's file changes. A value whose field the library lacks is lost there for
+  good. Godot does not ask whether a class has changed, so the plugin notes beside those files which library converted
+  them, and deletes them when it is another. It asks for the whole library to be the same, since nothing tells whether an
+  edit changed a field.
 - **An export uses a library of its own**, in `.gdblood/export`, because any other command may replace the one in the
   project between the check and Godot's copy, even with a debug build. Godot's plugin for extensions always names the one in
   the project, and nothing can take that back. But Godot copies in the order in which files are named, and asks its own

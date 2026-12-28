@@ -168,7 +168,8 @@ priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.F
         let below: Vec<str> = []
         for folder in folders {
             let path = std.path.join(workspace.root, folder)
-            for entry in list_folder(path)? {
+            let entries = list_folder(path) catch { Stopped { reason } => if folder == "" { fail Stopped { reason } } else { continue } }
+            for entry in entries {
                 let child = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
                 if entry.kind is .Dir {
                     // A copy of gdblood has Godot projects of its own.

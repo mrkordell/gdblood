@@ -39,6 +39,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let current: Set<str> = Set.new()
     let words: Set<str> = Set.new()
     let own: Vec<(str, str)> = []
+    stop_at_links(to)?
     for name in ENGINE_PACKAGES {
         for path in engine_files(from, name)? {
             let text = read_file(std.path.join(from, path))?
@@ -105,6 +106,16 @@ priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fail
         }
     }
     paths
+}
+
+/// Everything in the folder is gdblood's to replace and delete. Through a link that would be somebody else's files, such as
+/// those of the gdblood that the author works on.
+priv fn stop_at_links(to: str) needs { std.sys.Fs } fails { Stopped } {
+    for folder in [".", "gdblood", "gdblood_sys", "gdblood/generated", CLASSES] {
+        let path = std.path.normalize(std.path.join(to, folder))
+        let found = (try std.sys.Fs.stat(path)).ok() ?? continue
+        if found.kind is .Symlink { fail Stopped { reason: "$path is a link, and gdblood replaces what is in that folder. Remove the link" } }
+    }
 }
 
 priv fn write_changed(to: str, path: str, text: str, mut current: Set<str>) needs { std.sys.Fs } fails { Stopped } {
