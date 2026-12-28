@@ -112,6 +112,7 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script changed_test.gd
+    "$godot" --headless --path examples/callback_checks/godot_project --script shop_rows_test.gd
     # Quits while a background job runs. `timeout` turns a wait without end into a failure.
     timeout 60 "$godot" --headless --path examples/callback_checks/godot_project --script job_quit_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script many_objects_test.gd
