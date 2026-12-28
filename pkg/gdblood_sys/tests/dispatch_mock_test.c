@@ -463,6 +463,9 @@ static void mock_variant_call(
         g_has_engine_meta = 1;
         mock_variant_new_copy(&g_engine_meta, args[1]);
         mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "is_editor_hint") == 0) {
+        const GDExtensionBool is_editor = 1;
+        mock_from_bool(r_return, (void *)(uintptr_t)&is_editor);
     } else if (strcmp(method, "has_meta") == 0) {
         mock_from_bool(r_return, &g_has_engine_meta);
     } else if (strcmp(method, "get_meta") == 0) {

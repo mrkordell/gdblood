@@ -14,6 +14,23 @@ or macOS.
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
 
+## Debug and release builds
+
+`gdblood run` and `gdblood watch` make a debug build, which is also what the editor loads. In it every error names your
+line, and a debugger can stop at one. `gdblood build` makes that and the release build for exported games. The starter
+names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`. If both name one file, `run`
+leaves a debug build in it, so run `gdblood build` before an export.
+
+A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
+fast the game is. After a change both take the same work to build.
+
+A release build knows the line only of a trap in your own code, such as a failed `assert`. Other errors name the class and
+method. Lines need Linux with glibc, and `addr2line` (binutils) or `llvm-symbolizer` on the machine where the game runs.
+The first error at each place starts that program, which stops the game for a moment.
+
+A script can read all this from a [`Logger`](https://docs.godotengine.org/en/stable/classes/class_logger.html):
+`_log_error` gets the file and line, and among its `script_backtraces` one whose `get_language_name()` is `Blood`.
+
 ## Linux
 
 ### glibc

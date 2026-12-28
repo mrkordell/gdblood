@@ -13,7 +13,7 @@ python3 scripts/check_signatures.py
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  for source in gdextension_dispatch library_builds; do
+  for source in gdextension_dispatch library_builds author_lines_linux; do
     clang -std=c11 -Wall -Wextra -Werror -fPIC \
       -Ipkg/gdblood_sys \
       -I"$godot_dump" \
@@ -28,8 +28,9 @@ for godot_dump in third_party/godot/*/; do
     -Ipkg/gdblood_sys \
     -I"$godot_dump" \
     pkg/gdblood_sys/gdextension_dispatch.c \
+    pkg/gdblood_sys/author_lines_linux.c \
     pkg/gdblood_sys/tests/dispatch_mock_test.c \
-    -lm -pthread \
+    -lm -pthread -ldl \
     -o "$work/dispatch_mock_test"
   "$work/dispatch_mock_test"
 done
@@ -105,6 +106,7 @@ if [[ -n "${GODOT:-}" ]]; then
       )
       grep -q GDBLOOD_TRAP_PASS "$work/storage_trap.log"
     done
+    "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- release
     (
       cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
@@ -123,6 +125,15 @@ if [[ -n "${GODOT:-}" ]]; then
       "$godot" --headless --path "$project" --quit-after 1000 2>&1 | tee "$work/csharp.log"
       grep -q "^INTEROP_PASS" "$work/csharp.log"
     fi
+  done
+  # Everything above ran release builds. Errors name the author's lines only in a debug build, by means that a new
+  # Blood can break.
+  ./gdblood build callback_checks --debug
+  for godot in "${godot_binaries[@]}"; do
+    XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
+    export XDG_CACHE_HOME
+    "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
+    "$godot" --headless --path examples/callback_checks/godot_project --quit-after 100000
   done
 else
   echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"

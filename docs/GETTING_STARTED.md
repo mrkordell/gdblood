@@ -24,7 +24,7 @@ default, because it can crash the editor when scripts call scene objects from th
 |---|---|
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
-| `gdblood/gdblood build` | Build only |
+| `gdblood/gdblood build` | Build only, for the editor and for exported games. Do this before an export |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood warm ../my-game` | In a new git worktree: take over what Blood knows from another one, or the first check starts from nothing. It is tried out first, and dropped if anything is wrong |
 | `... run -- --headless` | What follows `--` goes to Godot |
@@ -426,9 +426,20 @@ pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEnt
 
 ## When something goes wrong
 
-Errors go to Godot's log under the class and method that was running. A failed `assert` names the Blood
-file and line. A call on a null or freed object names both methods, but not the line: Blood has no way to ask
-for the line of a caller. [Rules and limits](RULES.md#when-something-goes-wrong) says what happens to the object.
+Errors go to Godot's log under the class and method that was running, with your file and line. An error of Godot's
+own, such as a node that is not there, shows the Blood code that led to it below:
+
+```text
+ERROR: Node not found: "Nope" (relative to "/root/Shop").
+   at: get_node (scene/main/node.cpp:1975)
+   Blood backtrace (most recent call first):
+       [0] Shop.find_till (shop/shop.blood:32)
+       [1] Shop._ready (shop/shop.blood:12)
+```
+
+An error without a Blood backtrace happened before or after your code ran, such as a wrong argument from a script.
+Then the line is where the method or the class starts. [Rules and limits](RULES.md#when-something-goes-wrong)
+says what happens to the object, and [Debug and release builds](PLATFORMS.md#debug-and-release-builds) when lines are missing.
 
 An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A
 second line also follows "no method `.rows`": it says which methods the field has.

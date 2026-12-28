@@ -8,10 +8,14 @@ pub struct NamedLibrary {
     pub line: u64
 }
 
-/// Which of the libraries a file names a build writes.
+/// Which of the libraries a file names can be built here. The paths start at the workspace's folder.
 pub struct ChosenLibraries {
-    /// From the workspace's folder. The first is the one the editor loads.
-    pub paths: Vec<str> = []
+    /// What the editor loads, and a game that runs from its project.
+    pub for_editor: Vec<str> = []
+    /// What only an exported game loads.
+    pub for_exports: Vec<str> = []
+    /// A library of the editor's that exported games load too, because the file names no other.
+    pub shared: Option<str> = .None
     /// The lines for Linux whose library this build is not, with the reason.
     pub left_alone: Vec<str> = []
 }
@@ -164,13 +168,12 @@ priv fn why_left_alone(library: NamedLibrary, processor: str) -> str {
 /// `file` is the `.gdextension` file that names them and `project` the folder of `project.godot`, both from
 /// the workspace's folder.
 pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
-    let for_editor: Vec<str> = []
-    let others: Vec<str> = []
-    let left_alone: Vec<str> = []
+    let chosen = ChosenLibraries {}
+    let exported: Vec<str> = []
     for library in libraries {
         let why = why_left_alone(library, processor)
         if why != "" {
-            left_alone.push("$file:${library.line}: the library of `${library.key}` was not written: $why")
+            chosen.left_alone.push("$file:${library.line}: the library of `${library.key}` was not written: $why")
             continue
         }
         // Godot takes a path without `res://` from the folder of the `.gdextension` file.
@@ -180,17 +183,19 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: s
             std.path.normalize(std.path.join(file, "../${library.path}"))
         }
         let is_exported = library.key.contains("release") || library.key.contains("template")
-        if is_exported { others.push(path) } else { for_editor.push(path) }
+        if is_exported { add_new(mut exported, path) } else { add_new(mut chosen.for_editor, path) }
     }
-    if for_editor.is_empty() {
-        let found = if left_alone.is_empty() { "" } else { " (${std.text.join(left_alone, "; ")})" }
+    if chosen.for_editor.is_empty() {
+        let found = if chosen.left_alone.is_empty() { "" } else { " (${std.text.join(chosen.left_alone, "; ")})" }
         fail Stopped { reason: "$file names no library for the editor$found. It needs a line such as `linux.debug.$processor = \"res://bin/libmy_game.so\"`" }
     }
-    let paths: Vec<str> = []
-    for path in for_editor { if !paths.contains(path) { paths.push(path.clone()) } }
-    for path in others { if !paths.contains(path) { paths.push(path.clone()) } }
-    ChosenLibraries { paths, left_alone }
+    for path in exported {
+        if chosen.for_editor.contains(path) { chosen.shared = .Some(path.clone()) } else { chosen.for_exports.push(path.clone()) }
+    }
+    chosen
 }
+
+priv fn add_new(mut list: Vec<str>, path: str) { if !list.contains(path) { list.push(path.clone()) } }
 
 /// What Godot calls the processor `blood build` builds for.
 pub fn this_processor() -> str needs { std.sys.Env } fails { Stopped } {

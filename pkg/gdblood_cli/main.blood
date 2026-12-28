@@ -4,8 +4,8 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
-      build [GAME]                    build the extension
-      run   [GAME] [-- GODOT ARGS]    build, then start the game
+      build [GAME]                    build the extension, for the editor and for exported games
+      run   [GAME] [-- GODOT ARGS]    build for the editor, then start the game
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code and run its tests
@@ -13,6 +13,8 @@ priv const USAGE: str = """
                                       the git worktree you came from
       generate                        only write `gdblood_generated/`, for `blood check` or an editor
 
+    `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
+    stop at it. `--release` makes it as fast as in an exported game. `build --debug` builds nothing for exports.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     """
 
@@ -37,6 +39,8 @@ priv struct Arguments {
     name: str = ""
     gdblood: str = ""
     is_build_only: bool = false
+    /// Unless the author said otherwise, each command decides.
+    wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
     passed_on: Vec<str> = []
 }
@@ -55,6 +59,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
+        } else if word == "--debug" || word == "--release" {
+            read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word.starts_with("-") && word != "--help" && word != "-h" {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
@@ -67,6 +73,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     }
     let takes_more = read.command == "run" || read.command == "watch" || read.command == "test"
     if !read.passed_on.is_empty() && !takes_more { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
+    let builds = read.command == "build" || read.command == "run" || read.command == "watch"
+    if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
 }
@@ -88,12 +96,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             0
         }
         "build" => {
-            let _ = build_and_say(here, arguments.name)?
+            let _ = build_and_say(here, arguments.name, arguments.wanted ?? .Every)?
             0
         }
-        "run" => run_game(build_and_say(here, arguments.name)?, arguments.passed_on)?
+        "run" => run_game(build_and_say(here, arguments.name, arguments.wanted ?? .Debug)?, arguments.passed_on)?
         "watch" => {
-            watch_game(here, arguments.name, !arguments.is_build_only, arguments.passed_on)?
+            watch_game(here, arguments.name, arguments.wanted ?? .Debug, !arguments.is_build_only, arguments.passed_on)?
             0
         }
         "generate" => {

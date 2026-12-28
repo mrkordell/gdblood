@@ -31,7 +31,7 @@ pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.s
 ///
 /// Without it, the library in the project is only replaced. An editor that reloads extensions while
 /// it runs needs nothing more from this command.
-pub fn watch_game(start: str, name: str, runs_game: bool, godot_arguments: Vec<str>) needs {
+pub fn watch_game(start: str, name: str, wanted: WantedBuilds, runs_game: bool, godot_arguments: Vec<str>) needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
@@ -56,7 +56,7 @@ pub fn watch_game(start: str, name: str, runs_game: bool, godot_arguments: Vec<s
                 std.time.sleep(std.time.Duration { ns: SETTLE_MS * 1000000 })
                 found = source_state(root)
             }
-            running = rebuild(start, name, runs_game, godot_arguments, move running)?
+            running = rebuild(start, name, wanted, runs_game, godot_arguments, move running)?
         }
         let interrupted = try {
             std.sys.Signals.wait(interrupts, .Some(WATCH_INTERVAL_MS * NANOSECONDS_PER_MILLISECOND))? is .Some(_)
@@ -71,6 +71,7 @@ pub fn watch_game(start: str, name: str, runs_game: bool, godot_arguments: Vec<s
 priv fn rebuild(
     start: str,
     name: str,
+    wanted: WantedBuilds,
     runs_game: bool,
     godot_arguments: Vec<str>,
     move running: Option<std.sys.IoChild>,
@@ -83,7 +84,7 @@ priv fn rebuild(
 } fails { std.sys.IoError } {
     let is_running = running is .Some(_)
     let next: Option<std.sys.Command> = try {
-        let built = build_and_say(start, name)?
+        let built = build_and_say(start, name, wanted)?
         if runs_game && (built.is_new || !is_running) { .Some(godot_command(built, godot_arguments)?) } else { .None }
     } catch {
         Stopped { reason } => {

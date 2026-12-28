@@ -1,0 +1,42 @@
+namespace callback_checks
+
+/// Makes mistakes on purpose, for `author_lines_test.gd`. A class starts at its first comment: // declared: class
+@derive(gdblood.Class)
+pub struct Mishaps {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub picture: gdblood.Sprite2D = gdblood.Sprite2D.none()
+    pub names: Vec<str> = ["Ada", "Bo"]
+    pub small: i32 = 2147483647
+    pub label: gdblood.Label = gdblood.Label.none()
+}
+
+/// @method
+pub fn Mishaps.begin(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Godot } {
+    Mishaps.make(me, kind) // caller
+}
+
+pub fn Mishaps.make(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Godot } {
+    let nobody: gdblood.Instance<Mishaps> = gdblood.Instance.none()
+    match kind {
+        "assert" => {
+            assert kind == "" // assert
+        }
+        "index" => {
+            let none: Vec<str> = []
+            gdblood.print_godot(none[kind.len()]) // index
+        }
+        "field index" => gdblood.print_godot(me.names_at(9)) // field index
+        "overflow" => me.add_small(1) // overflow
+        "no object" => gdblood.print_godot("${nobody.small()}") // no object
+        "call in edit" => me.edit() { mut s => s.node.set_name("x") } // call in edit
+        "null" => me.label().set_text("x") // null
+        "missing node" => {
+            let found = me.node().get_node("Nope") // missing node
+            assert found is .None
+        }
+        _ => {}
+    }
+}
+
+/// @method
+pub fn Mishaps.take(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take

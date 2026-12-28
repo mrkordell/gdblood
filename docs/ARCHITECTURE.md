@@ -201,6 +201,21 @@ A notification is an event of its own. C asks for it only when the class listed
 - **The library is replaced in one step**, after a good build, and only if it differs. A running game or
   editor keeps the one it has loaded.
 
+### The author's lines in errors
+
+Blood names the line of a trap, and cannot ask for the line of a caller, so an error found in gdblood or in Godot
+would name no line of the author's. The stack has it. All of this is in debug builds only; C sees one by
+`__OPTIMIZE__`, since Blood passes on no other sign of it.
+
+- `author_lines_linux.c` takes stacks and turns them into lines with `addr2line`, once for each address. It is the one
+  place for that, whoever has a stack to explain.
+- **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
+  file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way.
+- **Godot prints and hands out** a backtrace for each script language, so a running game gets one named Blood that
+  answers where Blood code is and does nothing else.
+- The library is held open from the start. After a rebuild, another file with other lines is at its path.
+- Another Blood may unwind in another way. Then errors are as in a release build, and `author_lines_test.gd` fails.
+
 ### Reloading in the editor
 
 Godot reloads an extension by closing the library and opening the same path again. Each open object keeps

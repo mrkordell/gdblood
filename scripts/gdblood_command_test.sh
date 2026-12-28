@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(cd "$1" && pwd)"
 game="$work/space-race"
 library="$game/godot/bin/libspace_race.so"
+debug_library="$game/godot/bin/libspace_race.debug.so"
 source="$game/space_race/click_counter.blood"
 rules="$game/space_race_rules/clicks.blood"
 watcher=""
@@ -39,6 +40,9 @@ cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 gdblood/gdblood test
+is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
+is_debug "$debug_library" || fail "the editor's library is not a debug build"
+if is_debug "$library"; then fail "the library of exported games is a debug build"; fi
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
@@ -165,6 +169,7 @@ gdblood/gdblood build
 
 echo "A build writes each library it can make where Godot looks for it, and names the lines it left alone"
 extension="$(cat godot/space_race.gdextension)"
+rm "$debug_library"
 case "$(uname -m)" in x86_64) cpu=x86_64 other=arm64 ;; *) cpu=arm64 other=x86_64 ;; esac
 cat > godot/space_race.gdextension <<EOF
 [configuration]
@@ -180,9 +185,9 @@ windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
 gdblood/gdblood build 2>&1 | tee "$work/log"
-for release in "my rel/a=b;c.so" bin/bsd.so; do
-  cmp "$library" "godot/$release" || fail "the library at $release is not the new one"
-done
+cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
+grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
+if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi
 for left in other double; do
   [[ ! -e "godot/bin/$left.so" ]] || fail "wrote a library this build cannot make: $left.so"
 done
@@ -194,6 +199,8 @@ sed -i "s|^linux.release.$cpu = .*|linux.release.$cpu = res://bin/a.so|" godot/s
 expect_refusal "space_race.gdextension:7: "
 printf '%s\n' "$extension" > godot/space_race.gdextension
 rm -r "godot/my rel" godot/bin/bsd.so
+gdblood/gdblood build --release
+if is_debug "$debug_library"; then fail "\`--release\` made a debug build"; fi
 
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
@@ -220,13 +227,14 @@ if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running
 { printf '%s\n' "$good"; printf '\n/// @method\npub fn ClickCounter.first(me: gdblood.Instance<ClickCounter>) {}\n'; } > "$source"
 sleep 0.4
 printf '\n/// @method\npub fn ClickCounter.written_later(me: gdblood.Instance<ClickCounter>) {}\n' >> "$source"
-in_library() { grep -q "$1" "$library"; }
+in_library() { grep -q "$1" "$debug_library"; }
 wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race_members.blood
 wait_until "the library lacks the second half of a file" in_library written_later
 printf '%s\n' "$good" > "$source"
 kill -INT "$watcher"
 wait "$watcher" || fail "watch did not end well"
 watcher=""
+is_debug "$debug_library" || fail "watch did not make a debug build"
 while read -r pid; do
   if kill -0 "$pid" 2>/dev/null; then fail "watch left its game running"; fi
 done < "$work/started"

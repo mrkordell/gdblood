@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include "author_lines.h"
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -388,6 +389,8 @@ static void gdblood_count_name_lookup(void) {
 }
 
 static void gdblood_report_in_caller(const char *message);
+static void gdblood_print_with_place(
+    GDExtensionInterfacePrintError print, const char *message, const char *function, const gdblood_stack_t *stack);
 static gdblood_variant_t gdblood_value_pop(void);
 static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *utf8, size_t len);
 
@@ -1229,7 +1232,11 @@ void gdblood_sys_print_warning(
     char *c_func = gdblood_dup_cstr(func, func_len);
     char *c_file = gdblood_dup_cstr(file, file_len);
     if (c_desc && c_func && c_file) {
-        g_rt.print_warning(c_desc, c_func, c_file, line, 0);
+        if (line == 0 && strcmp(c_file, "gdblood") == 0) {
+            gdblood_print_with_place(g_rt.print_warning, c_desc, c_func, NULL);
+        } else {
+            g_rt.print_warning(c_desc, c_func, c_file, line, 0);
+        }
     }
     free(c_desc);
     free(c_func);
@@ -1248,7 +1255,11 @@ void gdblood_sys_print_error(
     char *c_func = gdblood_dup_cstr(func, func_len);
     char *c_file = gdblood_dup_cstr(file, file_len);
     if (c_desc && c_func && c_file) {
-        g_rt.print_error(c_desc, c_func, c_file, line, 0);
+        if (line == 0 && strcmp(c_file, "gdblood") == 0) {
+            gdblood_print_with_place(g_rt.print_error, c_desc, c_func, NULL);
+        } else {
+            g_rt.print_error(c_desc, c_func, c_file, line, 0);
+        }
     }
     free(c_desc);
     free(c_func);
@@ -4175,9 +4186,56 @@ void gdblood_sys_state_release_dropped(void) {
     gdblood_references_release(&g_exchanged);
 }
 
+// The stack that belongs to the error being printed, if it is not the one of the caller.
+static _Thread_local const gdblood_stack_t *g_printed_stack;
+
+// Reads `shop/till.blood:14` in "trap: assertion_failed in f at shop/till.blood:14: ..", as Blood writes it.
+// A place in gdblood itself tells the author nothing.
+static int gdblood_place_in(const char *message, char *file, size_t size) {
+    const char *start = strstr(message, " at ");
+    const char *end = start ? strstr(start, ".blood:") : NULL;
+    if (!end || strncmp(message, "trap: ", 6) != 0) {
+        return 0;
+    }
+    snprintf(file, size, "%.*s", (int)(end + 6 - (start + 4)), start + 4);
+    return strchr(file, ' ') || strstr(file, "pkg/gdblood") || strstr(file, "gdblood_generated/") ? 0 : atoi(end + 7);
+}
+
+// Prints `message` against "Class.member" and the author's line: from the message, from `stack`, or
+// where the member is declared. Only a debug build has the last two. Without a stack it takes the caller's.
+static void gdblood_print_with_place(
+    GDExtensionInterfacePrintError print, const char *message, const char *function, const gdblood_stack_t *stack) {
+    gdblood_stack_t taken = {.count = 0};
+    if (!stack) {
+        gdblood_stack_take(&taken);
+        stack = &taken;
+    }
+    char file[1024] = "gdblood";
+    int line = gdblood_place_in(message, file, sizeof(file));
+    gdblood_author_line_t first;
+    if (gdblood_author_lines(stack, &first, 1) > 0) {
+        if (line > 0 && (line != first.line || strcmp(file, first.file) != 0)) {
+            // The stack is not the one of this trap, so it is worse than none.
+            taken.count = 0;
+            stack = &taken;
+        } else {
+            line = first.line;
+            snprintf(file, sizeof(file), "%s", first.file);
+        }
+    } else if (line == 0 && gdblood_author_declaration(function, &first)) {
+        line = first.line;
+        snprintf(file, sizeof(file), "%s", first.file);
+    }
+    const gdblood_stack_t *outer = g_printed_stack;
+    g_printed_stack = stack;
+    print(message, function, line > 0 ? file : "gdblood", line, 0);
+    g_printed_stack = outer;
+}
+
 // Reports `message` against "Class.member", asking Blood for the member's name.
 static void gdblood_print_in_frame(
-    GDExtensionInterfacePrintError print, const char *message, const gdblood_frame_t *frame) {
+    GDExtensionInterfacePrintError print, const char *message, const gdblood_frame_t *frame,
+    const gdblood_stack_t *stack) {
     if (!print) {
         return;
     }
@@ -4185,7 +4243,7 @@ static void gdblood_print_in_frame(
         frame && frame->class_id > 0 && frame->class_id < GDBLOOD_MAX_CLASSES
         ? g_classes[frame->class_id].name : NULL;
     if (!class_name) {
-        print(message, "gdblood extension", "gdblood", 0, 0);
+        gdblood_print_with_place(print, message, "gdblood extension", stack);
         return;
     }
     gdblood_frame_t asking = {0};
@@ -4197,12 +4255,12 @@ static void gdblood_print_in_frame(
     }
     char function[2 * GDBLOOD_MAX_NAME_BYTES];
     snprintf(function, sizeof(function), asking.text ? "%s.%s" : "%s", class_name, asking.text);
-    print(message, function, "gdblood", 0, 0);
+    gdblood_print_with_place(print, message, function, stack);
     free(asking.text);
 }
 
 static void gdblood_report_in_frame(const char *message, const gdblood_frame_t *frame) {
-    gdblood_print_in_frame(g_rt.print_error, message, frame);
+    gdblood_print_in_frame(g_rt.print_error, message, frame, NULL);
 }
 
 // The same, against the Blood method that is running.
@@ -4356,6 +4414,8 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     g_bad_value = NULL;
     // Before Blood runs again, which replaces the message.
     const uint8_t had_no_memory = strstr(blood_last_trap_msg(), "out_of_memory") != NULL;
+    gdblood_stack_t stack;
+    gdblood_stack_take_trap(&stack);
     char *message = gdblood_trap_message(frame);
     if (had_no_memory) {
         message = gdblood_name_lost_object(message);
@@ -4375,7 +4435,7 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
         gdblood_clear_emit_stage();
     }
     g_held_base = outer_base;
-    gdblood_report_in_frame(message ? message : "trap", frame);
+    gdblood_print_in_frame(g_rt.print_error, message ? message : "trap", frame, &stack);
     free(message);
 }
 
@@ -4393,6 +4453,7 @@ static int64_t gdblood_run_frame(
     frame->prev = g_frame;
     g_frame = frame;
     g_held_base = g_held_count;
+    gdblood_stack_forget_trap();
     int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id, cell);
     g_frame = frame->prev;
 
@@ -4740,6 +4801,213 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
         gdblood_can_serve_slow(instance));
 }
 
+// ---------------------------------------------------------------------------
+// The author's lines in every error of Godot's
+//
+// Godot prints a backtrace of each script language below an error, and hands it to loggers. So a debug
+// build adds a language named Blood to a running game. It can do nothing but answer where Blood code is.
+// The editor would offer such a language for new scripts, and does not get it.
+// ---------------------------------------------------------------------------
+
+#ifdef GDBLOOD_HAS_AUTHOR_LINES
+
+static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len);
+
+#define GDBLOOD_MAX_BACKTRACE 32
+static void *g_language;
+// Each game's extension in a project needs a class, a name and an extension of its own.
+static char g_language_class[32];
+static char g_language_name[16] = "Blood";
+static char g_language_extension[16];
+
+static void gdblood_set_entry(gdblood_variant_t *dictionary, const char *name, const gdblood_variant_t *value) {
+    gdblood_variant_t key = {{0}};
+    GDExtensionBool valid = 0;
+    gdblood_sys_string_set_variant(&key, (const uint8_t *)name, strlen(name));
+    g_rt.variant_set(dictionary, &key, value, &valid);
+    gdblood_destroy_variant_safe(&key);
+}
+
+static void gdblood_language_stack(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    gdblood_stack_t here;
+    if (!g_printed_stack) {
+        gdblood_stack_take(&here);
+    }
+    gdblood_author_line_t lines[GDBLOOD_MAX_BACKTRACE];
+    const int count = gdblood_author_lines(g_printed_stack ? g_printed_stack : &here, lines, GDBLOOD_MAX_BACKTRACE);
+    if (count == 0) {
+        return;
+    }
+    gdblood_variant_t array = {{0}};
+    gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_ARRAY, &array, NULL, 0);
+    for (int i = 0; i < count; ++i) {
+        gdblood_variant_t entry = {{0}};
+        gdblood_variant_t value = {{0}};
+        gdblood_variant_t ignored = {{0}};
+        gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_DICTIONARY, &entry, NULL, 0);
+        gdblood_sys_string_set_variant(&value, (const uint8_t *)lines[i].file, strlen(lines[i].file));
+        gdblood_set_entry(&entry, "file", &value);
+        gdblood_destroy_variant_safe(&value);
+        gdblood_sys_string_set_variant(&value, (const uint8_t *)lines[i].function, strlen(lines[i].function));
+        gdblood_set_entry(&entry, "func", &value);
+        gdblood_destroy_variant_safe(&value);
+        gdblood_sys_variant_from_i64(&value, lines[i].line);
+        gdblood_set_entry(&entry, "line", &value);
+        gdblood_destroy_variant_safe(&value);
+        gdblood_variant_call(&array, "push_back", &entry, &ignored);
+        gdblood_destroy_variant_safe(&ignored);
+        gdblood_destroy_variant_safe(&entry);
+    }
+    g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret);
+    g_rt.to_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &array);
+    gdblood_destroy_variant_safe(&array);
+}
+
+static void gdblood_language_name(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    g_rt.destroy_string(ret);
+    gdblood_sys_string_new_utf8(ret, (const uint8_t *)g_language_name, strlen(g_language_name));
+}
+
+static void gdblood_language_extension(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    g_rt.destroy_string(ret);
+    gdblood_sys_string_new_utf8(ret, (const uint8_t *)g_language_extension, strlen(g_language_extension));
+}
+
+// Godot's slots for these results hold whatever was on the stack before.
+static void gdblood_language_number(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    memset(ret, 0, sizeof(int64_t));
+}
+
+static void gdblood_language_no(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    memset(ret, 0, sizeof(GDExtensionBool));
+}
+
+// Everything else keeps the empty text or list that Godot made for the result.
+static void gdblood_language_nothing(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args, (void)ret;
+}
+
+static void gdblood_free_language(void *class_userdata, GDExtensionClassInstancePtr instance) {
+    (void)class_userdata, (void)instance;
+}
+
+static GDExtensionObjectPtr gdblood_create_language(void *class_userdata, GDExtensionBool notify) {
+    (void)class_userdata, (void)notify;
+    void *object = gdblood_construct_object((const uint8_t *)"ScriptLanguageExtension", 23);
+    if (object) {
+        // Godot only asks an object for its virtuals once it has an instance, of which this one needs nothing.
+        gdblood_sys_object_set_instance(object, (const uint8_t *)g_language_class, strlen(g_language_class), &g_language);
+    }
+    return object;
+}
+
+static GDExtensionClassCallVirtual gdblood_language_virtual(
+    void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
+    (void)class_userdata, (void)hash;
+    static const struct {
+        const char *name;
+        GDExtensionClassCallVirtual answer;
+    } answers[] = {
+        {"_debug_get_current_stack_info", gdblood_language_stack},
+        {"_get_name", gdblood_language_name},
+        {"_get_type", gdblood_language_name},
+        {"_get_extension", gdblood_language_extension},
+        {"_create_script", gdblood_language_number},
+        {"_debug_get_stack_level_count", gdblood_language_number},
+        {"_debug_get_stack_level_instance", gdblood_language_number},
+        {"_debug_get_stack_level_line", gdblood_language_number},
+        {"_find_function", gdblood_language_number},
+        {"_open_in_external_editor", gdblood_language_number},
+        {"_preferred_file_name_casing", gdblood_language_number},
+        {"_profiling_get_accumulated_data", gdblood_language_number},
+        {"_profiling_get_frame_data", gdblood_language_number},
+        {"_can_inherit_from_file", gdblood_language_no},
+        {"_can_make_function", gdblood_language_no},
+        {"_handles_global_class_type", gdblood_language_no},
+        {"_has_named_classes", gdblood_language_no},
+        {"_is_control_flow_keyword", gdblood_language_no},
+        {"_is_using_templates", gdblood_language_no},
+        {"_overrides_external_editor", gdblood_language_no},
+        {"_supports_builtin_mode", gdblood_language_no},
+        {"_supports_documentation", gdblood_language_no},
+    };
+    for (size_t i = 0; i < sizeof(answers) / sizeof(answers[0]); ++i) {
+        if (gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)answers[i].name, strlen(answers[i].name))) {
+            return answers[i].answer;
+        }
+    }
+    return gdblood_language_nothing;
+}
+
+// Calls a method of the `Engine` singleton that takes `argument`, or nothing. Returns whether it answered true.
+static uint8_t gdblood_ask_engine(const char *method, void *argument) {
+    gdblood_variant_t engine;
+    gdblood_variant_t value;
+    gdblood_variant_t result = {{0}};
+    gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
+    gdblood_variant_from_object(&value, argument);
+    gdblood_variant_call(&engine, method, argument ? &value : NULL, &result);
+    const uint8_t answer = gdblood_sys_variant_get_type(&result) == GDEXTENSION_VARIANT_TYPE_BOOL &&
+        gdblood_sys_variant_to_bool(&result);
+    gdblood_destroy_variant_safe(&result);
+    gdblood_destroy_variant_safe(&value);
+    gdblood_destroy_variant_safe(&engine);
+    return answer;
+}
+
+static void gdblood_add_language(void) {
+    // Another game's extension in the same project may have added it.
+    if (g_language || gdblood_ask_engine("is_editor_hint", NULL)) {
+        return;
+    }
+    int number = 0;
+    do {
+        ++number;
+        snprintf(g_language_class, sizeof(g_language_class), "GdbloodBacktraces%d", number);
+    } while (gdblood_class_exists((const uint8_t *)g_language_class, strlen(g_language_class)));
+    if (number > 1) {
+        snprintf(g_language_name, sizeof(g_language_name), "Blood %d", number);
+    }
+    snprintf(g_language_extension, sizeof(g_language_extension), "blood%d", number);
+    gdblood_string_name_t name = {{0}};
+    gdblood_string_name_t parent = {{0}};
+    g_rt.string_name_new_utf8(&name, g_language_class, (GDExtensionInt)strlen(g_language_class));
+    g_rt.string_name_new_utf8(&parent, "ScriptLanguageExtension", 23);
+    GDExtensionClassCreationInfo6 info;
+    memset(&info, 0, sizeof(info));
+    info.get_virtual_func = gdblood_language_virtual;
+    info.create_instance_func = gdblood_create_language;
+    info.free_instance_func = gdblood_free_language;
+    g_rt.classdb_register_class6(g_rt.library, &name, &parent, &info);
+    g_language = gdblood_create_language(NULL, 1);
+    gdblood_destroy_string_name_safe(&parent);
+    gdblood_destroy_string_name_safe(&name);
+    if (g_language) {
+        gdblood_ask_engine("register_script_language", g_language);
+    }
+}
+
+static void gdblood_remove_language(void) {
+    if (g_language) {
+        gdblood_ask_engine("unregister_script_language", g_language);
+        g_rt.object_destroy(g_language);
+        g_language = NULL;
+        gdblood_sys_unregister_class((const uint8_t *)g_language_class, strlen(g_language_class));
+    }
+}
+
+#else
+
+static void gdblood_add_language(void) {}
+static void gdblood_remove_language(void) {}
+
+#endif
+
 // Records of instances. Their memory is used again but never given back, so that a thread still running a method of
 // an object that another thread freed reads a record that names no object, or another one, and not something else.
 typedef union gdblood_record_block {
@@ -4978,6 +5246,7 @@ static void gdblood_free_unused_blocks(void) {
 static void gdblood_blood_init_level(int32_t level) {
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
+        gdblood_add_language();
         gdblood_frame_t frame = {0};
         gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
         gdblood_take_saved_from_engine();
@@ -5006,6 +5275,7 @@ static void gdblood_blood_deinit_level(int32_t level) {
         snprintf(text, sizeof(text), "%lld Blood object(s) were never freed", (long long)live);
         g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
     }
+    gdblood_remove_language();
     // The names stay: another thread may still be in a method that reports an error with them.
 }
 
@@ -5246,6 +5516,7 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
     if (!gdblood_dispatch) {
         return 0;
     }
+    gdblood_author_lines_open();
     const int32_t opened = gdblood_open_build(get_proc_address, library, r_initialization, gdblood_report_build);
     if (opened != GDBLOOD_BUILD_IS_THIS) {
         return opened == GDBLOOD_BUILD_IS_OPEN;
@@ -5504,7 +5775,7 @@ void gdblood_sys_state_copied(
             "one `edit`, or use `edit_in_place`. This is said once for each class.",
             (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES),
             (const char *)class_name, copies, (unsigned long long)(total_ns / 1000000u));
-        gdblood_print_in_frame(g_rt.print_warning, text, g_frame);
+        gdblood_print_in_frame(g_rt.print_warning, text, g_frame, NULL);
     }
 }
 

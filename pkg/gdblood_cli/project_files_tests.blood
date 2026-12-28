@@ -7,9 +7,22 @@ test "a folder's name becomes a package's" {
     assert title_of("space_race_2") == "Space Race 2"
 }
 
-/// The paths a build for x86_64 writes, of an extension in `addons/x`.
-priv fn written(libraries: str) -> Vec<str> fails { Stopped } {
-    choose_libraries(read_libraries("[libraries]\n$libraries")?, "x86_64", "", "addons/x/a.gdextension")?.paths
+/// The paths a release build for x86_64 writes, of an extension in `addons/x`.
+priv fn written(libraries: str) -> Vec<str> fails { Stopped } { planned(libraries, .Release)?[0].paths.clone() }
+
+priv fn planned(libraries: str, wanted: WantedBuilds) -> Vec<PlannedBuild> fails { Stopped } {
+    choose_libraries(read_libraries("[libraries]\n$libraries")?, "x86_64", "", "addons/x/a.gdextension")?.plan(wanted)
+}
+
+test "the editor gets a debug build, and an exported game a release build" {
+    let two = "linux.debug = \"res://a.so\"\nlinux.release = \"res://b.so\""
+    let every = planned(two, .Every)?
+    assert every.len() == 2 && every[0].kind is .Debug && every[0].paths == ["a.so"]
+    assert every[1].kind is .Release && every[1].paths == ["b.so"]
+    let debug = planned(two, .Debug)?
+    assert debug.len() == 1 && debug[0].kind is .Debug && debug[0].paths == ["a.so"]
+    let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", .Every)?
+    assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
 }
 
 test "a build writes the editor's library, then those of exported games for the same machine" {
@@ -26,7 +39,7 @@ test "a build names the lines for Linux whose library it is not" {
     for key in ["linux.release.arm64", "linux.release.x86_64.double", "linux.release.demo", "release.x86_64", "Linux.release"] {
         let file = "[libraries]\nlinux.debug = \"res://b.so\"\n$key = \"res://a.so\"\nwindows.release = \"res://a.dll\"\n"
         let chosen = choose_libraries(read_libraries(file)?, "x86_64", "game", "game/a.gdextension")?
-        assert chosen.paths == ["game/b.so"]
+        assert chosen.for_editor == ["game/b.so"] && chosen.for_exports.is_empty()
         assert chosen.left_alone.len() == 1 && chosen.left_alone[0].starts_with("game/a.gdextension:3: ") && chosen.left_alone[0].contains("`$key`")
     }
 }
