@@ -98,6 +98,7 @@ if [[ -n "${GODOT:-}" ]]; then
     # (godotengine/godot#126531). So each binary starts with an empty cache of its own.
     XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
+    scripts/made_up_properties.sh --check "$godot"
     for example in "${examples[@]}"; do
       "$godot" --headless --import --path "examples/$example/godot_project"
       # The limit only matters when a scene fails to quit by itself.

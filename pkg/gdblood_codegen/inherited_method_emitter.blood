@@ -41,3 +41,16 @@ priv fn emit_inherited_members(mut out: std.bytes.Bytes, api: ExtensionApi, allo
         }
     }
 }
+
+/// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
+/// `get_node(..) as Label`, Blood does with a type argument.
+priv fn emit_get_node_as(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
+    if spec.name == "Node" {
+        out.push_str("\n/// The node at `path` as a `T`: an engine class, or `Hero` for a class of yours. If it is missing or of\n")
+        out.push_str("/// another class, the callback ends with an error that says what is there. For a node that may be missing, use\n")
+        out.push_str("/// `get_node_or_null`.\n")
+    } else if !inherited_classes(api, allowlist, spec).contains("Node") {
+        return
+    }
+    out.push_str("pub fn ${spec.name}.get_node_as<T: GodotType>(obj: ${spec.name}, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }\n")
+}

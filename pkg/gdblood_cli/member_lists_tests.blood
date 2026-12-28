@@ -1,6 +1,6 @@
 namespace gdblood_cli
 
-priv const OVERRIDES: str = "class\tObject\t\nclass\tNode\tObject\nvirtual\t_ready\tready\t\t()\nclass\tButton\tNode\nvirtual\t_toggled\tbase_button_toggled\ttoggled_on: bool\t()\nunbound\t_mix\tuses a raw C pointer\n"
+priv const OVERRIDES: str = "type\tColor\nclass\tObject\t\nnames\tscript\nclass\tNode\tObject\nvirtual\t_ready\tready\t\t()\nclass\tButton\tNode\nnames\ttheme pressed show set_flat\nvirtual\t_toggled\tbase_button_toggled\ttoggled_on: bool\t()\nunbound\t_mix\tuses a raw C pointer\n"
 
 priv const COUNTER: str = """
     namespace shop
@@ -61,7 +61,8 @@ test "each marker becomes a line of the list" {
         "    m.method3(\"moved\", [\"text\", \"row\", \"side\"], Counter.moved)"
         "    m.signal_handler(Counter.OTHER_COUNTED, Counter.other_counted)"
         "    m.method1(\"total\", [\"scale\"], Counter.total)"
-        "    m.method1(\"set_count\", [\"count\"], Counter.set_count)"
+        "    m.method0(\"_gdblood_get_count\", Counter.get_count)"
+        "    m.method1(\"_gdblood_set_count\", [\"count\"], Counter.set_count)"
         "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
         "    m.signals.add<Counter.Counted>()"
     ]
@@ -559,6 +560,7 @@ test "a field for a node of the scene is listed with its line" {
     assert list_named(plan, "shop.Dial_members.blood").contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
     assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].wanted == "Button" && plan.scene_classes.fields[1].wanted == "Counter"
     assert plan.scene_classes.fields[1].is_optional && plan.scene_classes.fields[1].node_path == "%Next"
+    for raw in ["r\"Box/On\"", "r#\"Box/On\"#"] { assert plan_with(class.replace("\"Box/On\"", raw)).scene_classes.fields[0].node_path == "Box/On" }
     assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")
     assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
 }
@@ -618,6 +620,8 @@ test "a class whose name Godot has, or another class of the same game, is an err
 
     let button = plan_files([("shop/button.blood", "shop", "namespace shop\n@derive(gdblood.Class)\npub struct Button.State { pub node: gdblood.Node }")])
     assert only_says(button, "shop/button.blood:3: error: Godot has a class `Button` of its own")
+    let color = plan_files([("shop/color.blood", "shop", "namespace shop\n@derive(gdblood.Class)\npub struct Color.State { pub node: gdblood.Node }")])
+    assert only_says(color, "shop/color.blood:3: error: Godot has a type `Color` of its own")
 
     // Godot leaves out what is in front of the name.
     let row = "@derive(gdblood.Class)\npub struct Door.Box.State { pub node: gdblood.Node }"
@@ -672,4 +676,15 @@ test "only a class with a function that needs the rest of the system has it" {
     // Godot does not call these two.
     assert needs_of("pub fn Counter.save(me: Counter) needs { std.sys.Fs } {}\n/// @background\npub fn work(n: i64) -> i64 needs { std.sys.Fs } { n }") == "engine"
     assert needs_of("pub fn Counter._ready(me: Counter) needs { gdblood.Godot, std.sys.Fs } {}") == "system"
+}
+
+test "an exported field cannot hide a name of the engine class" {
+    for name in ["theme", "pressed", "show", "script"] {
+        let source = COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub $name: i64 = 0")
+        assert only_says(plan_files([("shop/counter.blood", "shop", source)]), "already, so `Counter` cannot have a property of that name")
+    }
+    // A `set_flat` of Godot's is another name, as in GDScript.
+    assert plan_files([("shop/counter.blood", "shop", COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub flat: i64 = 0"))]).problems.is_empty()
+    // Godot never sees this one.
+    assert plan_files([("shop/counter.blood", "shop", COUNTER.replace("pub count: i64", "pub theme: i64"))]).problems.is_empty()
 }

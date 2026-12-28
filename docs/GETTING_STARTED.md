@@ -31,6 +31,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
+| `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
@@ -94,7 +95,7 @@ For any other function, a line above it says what Godot does with it:
 | `/// @static` | The same for a function without `me`: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
-| `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
+| `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
 
 `/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
 with GDScript's `@tool`. Without it the editor only shows and saves the exported fields.
@@ -354,8 +355,9 @@ After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label
 - **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
   so a node that code adds or renames can be there all the same. The running game is what counts, and its log names the
   line.
-- **For a node that you don't keep,** `get_node_or_null` gives an `Option<gdblood.Node>`, and `gdblood.Label.downcast(found.as_object())`
-  turns it into a `Label`.
+- **For a node that you don't keep,** write `me.node().get_node_as<gdblood.Label>("Panel/Name")`. If there is no such `Label`,
+  the callback ends there, and the error says what is there instead. The build compares such a path with your scenes too.
+  For a node that may be missing, `get_node_or_null` gives an `Option`.
 
 ## Building a screen
 
@@ -455,7 +457,8 @@ Every field of a class has methods:
 - **A sum that does not fit its type** changes nothing and ends the call with an error.
 - **Names.** `gdblood` refuses a field whose methods cannot exist, and names its line: `rows` beside
   `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`. A field and a
-  function cannot share a name either, since both would be `me.level(..)`: call the function `get_level`.
+  function cannot share a name either, since both would be `me.level(..)`: call the function `get_level`. An exported
+  field or a property cannot have the name of a property, method or signal of the engine class, such as `theme`.
 - **A function that only works on the fields** can take the state: `pub fn Roster.State.cut(mut s: Roster.State, number: i64)`
   is `s.cut(number)` inside an `edit`. It needs no Godot, so a test can call it: `let s = Roster.State.blank()` has every
   field as in a new object, and `node` is `none()`. Write a `blank` of your own to begin with something else.

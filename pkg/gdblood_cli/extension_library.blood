@@ -54,6 +54,8 @@ pub struct WantedGame {
     pub builds: WantedBuilds
     /// Whether the caller looks for changes itself. Then a build that a change has overtaken ends with `OVERTAKEN`.
     pub is_watched: bool = false
+    /// Whether somebody else says what a build that works warns of.
+    pub is_reported: bool = false
 }
 
 /// The reason why a build ended because the source changed meanwhile.
@@ -126,7 +128,7 @@ pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
         }
-        for text in said { std.sys.Stdio.eprintln(text) }
+        if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
         if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
         return install_library(root, tried?, source, wanted.builds is .Place { .. })?
     }

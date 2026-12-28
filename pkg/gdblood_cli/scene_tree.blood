@@ -11,6 +11,10 @@ pub struct SceneNode {
     pub type_name: str = ""
     /// The scene it is an instance of: `res://bar.tscn`.
     pub instance: str = ""
+    /// That scene's own mark, `uid://b1`, which leads to it after it has moved.
+    pub instance_uid: str = ""
+    /// The scene that takes the node's place once code asks for it, and then gets these values.
+    pub placeholder: str = ""
     pub script: str = ""
     /// Whether `%Name` finds it.
     pub is_unique: bool = false
@@ -20,6 +24,7 @@ pub struct SceneFile {
     /// From the workspace's folder.
     pub path: str = ""
     pub resource: str = ""
+    pub uid: str = ""
     pub nodes: Vec<SceneNode> = []
 }
 
@@ -40,7 +45,7 @@ pub struct SceneProject {
     pub scripts: Map<str, NodeMaking> = Map.new()
 }
 
-/// A field of a class with `@gdblood.Class(node: "Panel/Bar")`.
+/// A field of a class with `@gdblood.Class(node: "Panel/Bar")`, or a call `me.node().get_node_as<Bar>("Panel/Bar")`.
 pub struct SceneFieldUse {
     pub package: str
     /// The author's file and the line of the field.
@@ -52,6 +57,8 @@ pub struct SceneFieldUse {
     /// `ProgressBar`, or the author's class, such as `Hero`.
     pub wanted: str
     pub is_optional: bool = false
+    /// A call may run at any time, also after code has added the node.
+    pub is_call: bool = false
 }
 
 /// A class of the author's.
@@ -112,6 +119,7 @@ priv const DEEPEST_SCENE: u64 = 16
 pub fn read_scene(text: str) -> SceneFile {
     let file = SceneFile {}
     let resources: Map<str, str> = Map.new()
+    let uids: Map<str, str> = Map.new()
     let number: u64 = 0
     let in_text = false
     let in_node = false
@@ -120,8 +128,16 @@ pub fn read_scene(text: str) -> SceneFile {
         if !in_text && line.starts_with("[") {
             let words = header_words(line)
             in_node = line.starts_with("[node ")
-            if line.starts_with("[ext_resource ") { resources.insert(words.lookup("id") ?? "", words.lookup("path") ?? "") }
-            if in_node { file.nodes.push(read_node(words, resources, number)) }
+            if line.starts_with("[gd_scene ") { file.uid = words.lookup("uid") ?? "" }
+            if line.starts_with("[ext_resource ") {
+                resources.insert(words.lookup("id") ?? "", words.lookup("path") ?? "")
+                uids.insert(words.lookup("id") ?? "", words.lookup("uid") ?? "")
+            }
+            if in_node {
+                let node = read_node(words, resources, number)
+                node.instance_uid = resource_named(words.lookup("instance") ?? "", uids) ?? ""
+                file.nodes.push(node)
+            }
         } else if !in_text && in_node && !file.nodes.is_empty() {
             let last = file.nodes.len() - 1
             if line == "unique_name_in_owner = true" { file.nodes[last].is_unique = true }
@@ -144,8 +160,9 @@ priv fn read_node(words: Map<str, str>, resources: Map<str, str>, line: u64) -> 
         .Some(value) => resource_named(value, resources) ?? "unknown"
     }
     // Such a node only appears once code asks for it.
-    if words.contains("instance_placeholder") { instance = "unknown" }
-    SceneNode { path, line, type_name: words.lookup("type") ?? "", instance }
+    let placeholder = words.lookup("instance_placeholder") ?? ""
+    if placeholder != "" { instance = "unknown" }
+    SceneNode { path, line, type_name: words.lookup("type") ?? "", instance, placeholder }
 }
 
 /// The path of `ExtResource("1_abc")` in `text`.
@@ -229,6 +246,19 @@ priv fn SceneProject.scene_named(project: SceneProject, resource: str) -> Option
     .None
 }
 
+/// Godot goes by the uid of an instanced scene if a file has it, and by its path only if not.
+pub fn SceneProject.follow_uids(mut project: SceneProject) {
+    let resources: Map<str, str> = Map.new()
+    for file in project.files {
+        if file.uid == "" { continue }
+        // A copied file may still have the uid of the first one. Then only the editor knows which is meant.
+        resources.insert(file.uid.clone(), if resources.contains(file.uid) { "unknown" } else { file.resource.clone() })
+    }
+    for file in mut project.files {
+        for node in mut file.nodes { if resources.get_cloned(node.instance_uid) is .Some(resource) { node.instance = resource } }
+    }
+}
+
 /// The type of the node at `path` in scene `scene`.
 priv fn SceneProject.look_up(project: SceneProject, scene: u64, path: str, depth: u64) -> Lookup {
     if depth > DEEPEST_SCENE { return .Unknown }
@@ -254,6 +284,90 @@ priv fn SceneProject.look_up(project: SceneProject, scene: u64, path: str, depth
     if here is .Some(_) || file.nodes.is_empty() { .Unknown } else { .Missing }
 }
 
+/// The type of a scene's root.
+priv fn SceneProject.look_up_scene(project: SceneProject, resource: str) -> Lookup {
+    project.look_up(project.scene_named(resource) ?? return .Unknown, "", 1)
+}
+
+/// The lines of the headers of objects in a scene or resource file.
+pub struct ObjectLines {
+    pub sure: Set<u64> = Set.new()
+    /// Those of nodes whose class the files do not tell.
+    pub unsure: Set<u64> = Set.new()
+}
+
+/// All objects of the class in this file.
+pub fn SceneProject.objects_of(project: SceneProject, path: str, text: str, class_name: str) -> ObjectLines {
+    let lines = ObjectLines {}
+    for object in project.objects_in(path, text) {
+        if object.class_name == class_name { lines.sure.insert(object.line) }
+        if object.class_name == "" { lines.unsure.insert(object.line) }
+    }
+    lines
+}
+
+/// A node or resource in a file.
+pub struct SavedObject {
+    /// Of its header.
+    pub line: u64
+    /// Empty if the files do not tell.
+    pub class_name: str
+    /// Whether another scene may give it a script, whose variables are saved like the class's own fields.
+    pub may_have_script: bool = false
+}
+
+/// The objects in this file. In a scene, a node may get its class from a scene that this one instances.
+pub fn SceneProject.objects_in(project: SceneProject, path: str, text: str) -> Vec<SavedObject> {
+    let objects: Vec<SavedObject> = []
+    let number: u64 = 0
+    let whole_file = ""
+    let in_text = false
+    for line in text.lines() {
+        number += 1
+        if !in_text && line.starts_with("[") {
+            if line.starts_with("[gd_resource ") { whole_file = header_words(line).lookup("type") ?? "" }
+            if line.starts_with("[sub_resource ") { objects.push(SavedObject { line: number, class_name: header_words(line).lookup("type") ?? "" }) }
+            if line.starts_with("[resource]") { objects.push(SavedObject { line: number, class_name: whole_file.clone() }) }
+        }
+        in_text = ends_in_text(line, in_text)
+    }
+    if !project.files.any({ file => file.path == path }) {
+        // A scene with an ending that Godot does not open as one. Its own headers are all there is.
+        for node in read_scene(text).nodes { objects.push(SavedObject { line: node.line, class_name: node.type_name.clone() }) }
+    }
+    for i in 0..project.files.len() {
+        if project.files[i].path != path { continue }
+        for node in project.files[i].nodes {
+            let found = if node.placeholder == "" { project.look_up(i, node.path, 0) } else { project.look_up_scene(node.placeholder) }
+            objects.push(SavedObject {
+                line: node.line
+                class_name: if found is .Found(name) { name } else { "" }
+                may_have_script: node.placeholder != "" || project.may_have_script(i, node.path, 0)
+            })
+        }
+    }
+    objects
+}
+
+priv fn SceneProject.may_have_script(project: SceneProject, scene: u64, path: str, depth: u64) -> bool {
+    if depth > DEEPEST_SCENE { return true }
+    let file = project.files[scene]
+    if file.node_at(path) is .Some(node) {
+        if node.script != "" { return true }
+        if node.type_name != "" { return false }
+        if node.instance != "" { return project.may_have_script(project.scene_named(node.instance) ?? return true, "", depth + 1) }
+    }
+    let above = path.clone()
+    while above != "" {
+        above = parent_path(above)
+        let .Some(holder) = file.node_at(above) else { continue }
+        if holder.instance == "" { continue }
+        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..path.len()].clone() }
+        return project.may_have_script(project.scene_named(holder.instance) ?? return true, below, depth + 1)
+    }
+    true
+}
+
 /// The path of the node that `%Name` finds among those the scene's root owns.
 priv fn SceneProject.find_unique(project: SceneProject, scene: u64, name: str, depth: u64) -> Lookup {
     if depth > DEEPEST_SCENE { return .Unknown }
@@ -267,6 +381,8 @@ priv fn SceneProject.find_unique(project: SceneProject, scene: u64, name: str, d
 /// Follows a node path from the node at `start`, as `Node.get_node` does.
 priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_path: str) -> Walk {
     // The engine makes nodes such as `_v_scroll` itself.
+    // An escape in the source, which nothing here reads.
+    if node_path.contains("\\") || node_path.contains("\n") { return .Unknown }
     if node_path.starts_with("/") || node_path.starts_with("_") || node_path.contains("/_") { return .Unknown }
     let current = start.clone()
     for name in node_path.split("/") {
@@ -305,19 +421,19 @@ priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_
     .Found(current)
 }
 
-/// Whether some code in the scene may add nodes before the one at `path` is ready.
-priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str, classes: GameClasses, depth: u64) -> bool {
+/// Whether some code in the scene may add nodes before the one at `path` is ready, or at any time if it `is_ready`.
+priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str, classes: GameClasses, is_ready: bool, depth: u64) -> bool {
     if depth > DEEPEST_SCENE { return true }
     for node in project.files[scene].nodes {
         let made = std.num.max(project.making_of_script(node.script), making_rank(classes.making.lookup(node.type_name) ?? .Never))
         // What is above is ready later, and so is the node itself.
         let is_above = depth == 0 && (node.path == "" || node.path == path || path.starts_with("${node.path}/"))
-        if made > if is_above { 1 } else { 0 } { return true }
+        if made > if is_above && !is_ready { 1 } else { 0 } { return true }
         // The class of another extension.
         if node.type_name != "" && !classes.parents.contains(node.type_name) { return true }
         if node.instance == "" { continue }
         if project.scene_named(node.instance) is .Some(inner) {
-            if project.may_add_nodes(inner, "", classes, depth + 1) { return true }
+            if project.may_add_nodes(inner, "", classes, is_ready, depth + 1) { return true }
         } else if node.instance.ends_with(".tscn") || node.instance.ends_with(".scn") || node.instance == "unknown" {
             return true
         }
@@ -407,11 +523,11 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
             .None
         }
         .Missing(reached, name) => {
-            if field.is_optional || project.may_add_nodes(scene, start, classes, 0) { return .None }
+            if field.is_optional || project.may_add_nodes(scene, start, classes, field.is_call, 0) { return .None }
             // A scene that has an instance of this one may add to it.
             for (outer, place) in project.instances_of(scene) {
                 let from = join_path(place, start)
-                if !(project.follow(outer, from, field.node_path) is .Missing(_, _)) || project.may_add_nodes(outer, from, classes, 0) { return .None }
+                if !(project.follow(outer, from, field.node_path) is .Missing(_, _)) || project.may_add_nodes(outer, from, classes, field.is_call, 0) { return .None }
             }
             let place = if reached == start { "the node" } else { "`${if reached == "" { "the root" } else { last_name(reached) }}`" }
             let gap = if name.starts_with("%") {
@@ -420,7 +536,7 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
                 let names = project.children_of(scene, reached, 0)
                 if names.is_empty() { "$place has no children" } else { "$place has no `$name`, only ${std.text.join(names, ", ")}" }
             }
-            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but at build time, in ${file.path}:$line, $gap. If code adds the node, that has to be before `_ready` of the `${field.class_name}`; for one that comes later, make the field an `Option`")
+            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but at build time, in ${file.path}:$line, $gap${if field.is_call { "" } else { ". If code adds the node, that has to be before `_ready` of the `${field.class_name}`; for one that comes later, make the field an `Option`" }}")
         }
     }
 }

@@ -196,9 +196,11 @@ test "a map whose keys run the author's code is only changed in an edit" {
     assert text.contains("fn Panel.seats_lookup(") && !text.contains("fn Panel.insert_seats(") && text.contains("fn Panel.insert_names(")
 }
 
-test "an exported field takes the names of its accessors" {
+test "an exported field leaves other names to the author" {
     let plan = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.get_level(me: Panel) -> i64 { 0 }")
-    assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:5: error: `Panel` has two members that Godot would call `get_level`")
+    assert plan.problems.is_empty()
+    let same = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.level(me: Panel) -> i64 { 0 }")
+    assert problems_in(same).contains("game/a.blood:5: error: `Panel` has two members that Godot would call `level`")
 }
 
 test "a longer body leaves the methods alone" {

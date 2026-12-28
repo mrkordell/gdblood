@@ -276,6 +276,12 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
+        .Try => {
+            try_state<T>()
+            // The end was reached, and no error ended it.
+            ext.answer = 1
+            .None
+        }
         .Fill => {
             fill_before_ready<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
@@ -326,6 +332,10 @@ priv fn explain(text: str) needs { Godot } {
 priv fn setter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 1) }
 priv fn getter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 2) }
 
+/// Godot wants two methods for each property. An own name keeps them from hiding the engine's: with a property `index`,
+/// a `get_index` would hide the one of `Node`.
+priv const ACCESSOR_START: str = "_gdblood_"
+
 priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     let properties: Vec<Property> = []
     Class.properties<T>(mut properties)
@@ -333,10 +343,10 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     for p in properties {
         if p.group != "" { register_property_group(class_name, p.group, false) }
         if p.subgroup != "" { register_property_group(class_name, p.subgroup, true) }
-        begin_method(class_name, "set_${p.name}", setter_member(index), .None)
+        begin_method(class_name, "${ACCESSOR_START}set_${p.name}", setter_member(index), .None)
         add_shaped_arg("value", p.shape)
         let _ = finish_method()
-        begin_method(class_name, "get_${p.name}", getter_member(index), .Some(p.shape.variant_type ?? .Nil))
+        begin_method(class_name, "${ACCESSOR_START}get_${p.name}", getter_member(index), .Some(p.shape.variant_type ?? .Nil))
         set_shaped_return(p.shape)
         let _ = finish_method()
         register_shaped_property(class_name, p.name, p.shape, p.hint)
@@ -344,12 +354,12 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     }
 }
 
-/// Registers a property with `set_<name>` and `get_<name>`.
+/// Registers a property with the two methods that it has by then.
 priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: InspectorHint) needs { Godot } {
     let hint = choose_hint(shape, asked)
     register_property_with_usage(
         class_name, name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text,
-        argument_usage(shape), "set_$name", "get_$name",
+        argument_usage(shape), "${ACCESSOR_START}set_$name", "${ACCESSOR_START}get_$name",
     )
 }
 
@@ -558,7 +568,11 @@ priv fn listen_hook<T>(m: Members<T>, name: str, hook: i32) needs { Godot } {
 
 /// Gives the error report the name of the member it asked for.
 priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
-    if m.pass is .Describe && m.turn == m.member { explain(name) }
+    // The author knows an accessor as `Meter.set_fill`.
+    if m.pass is .Describe && m.turn == m.member {
+        let start: u64 = if name.starts_with(ACCESSOR_START) { ACCESSOR_START.len() } else { 0 }
+        explain(name[start..name.len()].clone())
+    }
 }
 
 /// Starts registering a method returning `R`; false on every later pass.

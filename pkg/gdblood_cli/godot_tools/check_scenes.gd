@@ -129,7 +129,7 @@ func check_connections(path: String, state: SceneState, made: Node) -> void:
 
 
 # Nor about a value for a property that the node does not have, or that cannot hold it. The next save drops the value.
-# Where code may take the value all the same, that is a warning, which says why it is not certain.
+# Where code may take the value all the same, that is a note, which says why it is not certain.
 func check_properties(path: String, state: SceneState, made: Node) -> void:
 	for i in state.get_node_count():
 		var node := made.get_node_or_null(state.get_node_path(i))
@@ -154,7 +154,7 @@ func check_properties(path: String, state: SceneState, made: Node) -> void:
 				var reason := why_unsure(node)
 				if reason:
 					message += "%s This is not certain, because %s" % ["" if message.ends_with("?") else ".", reason]
-				tell_property(path, state, i, property, "warning" if reason else "property", message)
+				tell_property(path, state, i, property, "note" if reason else "property", message)
 
 
 # Why the node may take values that it does not show, or nothing if it cannot.

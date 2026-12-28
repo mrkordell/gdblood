@@ -1,0 +1,236 @@
+namespace gdblood_cli
+
+// `gdblood rename Shop.bag Shop.items`. Blood cannot rename a field itself. It does name every use of a field that is not
+// there: so the copy that it builds from gets the new declaration, each use that Blood then refuses gets the new name,
+// and this goes on until Blood accepts everything.
+
+/// A place that Blood refused.
+pub struct RefusedPlace {
+    pub path: str
+    pub line: u64
+    /// Counted in characters.
+    pub column: u64
+    pub message: str
+}
+
+/// What `blood check` printed about each mistake.
+pub fn read_refusals(output: str) -> Vec<RefusedPlace> {
+    let places: Vec<RefusedPlace> = []
+    let message = ""
+    for line in output.lines() {
+        if line.starts_with("[") && line.contains("] rejected ") { message = line.clone() }
+        if message == "" || !line.trim_start().starts_with("--> ") { continue }
+        let place = line.replace("--> ", "").trim()
+        let parts = place.split(":")
+        if parts.len() >= 3 {
+            let line_number = (try std.num.parse_u64(parts[parts.len() - 2])).ok() ?? 0
+            let column = (try std.num.parse_u64(parts[parts.len() - 1])).ok() ?? 0
+            places.push(RefusedPlace { path: std.text.join(parts.slice(0, parts.len() - 2), ":"), line: line_number, column, message })
+        }
+        message = ""
+    }
+    places
+}
+
+/// Where in the text a place is.
+pub fn offset_of(text: str, line: u64, column: u64) -> u64 {
+    let start: u64 = 0
+    let number: u64 = 1
+    while number < line && start < text.len() {
+        if text.byte(start) == '\n' { number += 1 }
+        start += 1
+    }
+    let left = column
+    while left > 1 && start < text.len() {
+        start += 1
+        // The later bytes of a character.
+        while start < text.len() && text.byte(start) >= 128 && text.byte(start) < 192 { start += 1 }
+        left -= 1
+    }
+    start
+}
+
+/// A name to change in a file.
+@derive(Eq)
+pub struct NameChange {
+    pub at: u64
+    pub old: str
+    pub new: str
+    /// `Shop { bag }` becomes `Shop { items: bag }`.
+    pub is_shorthand: bool = false
+}
+
+/// Finds the name that Blood means by a refused place: the place itself, or a name in the expression that begins there.
+/// `names` has the old name of each method and field with its new one, and `class` is the path of the class. None if it
+/// could be more than one.
+pub fn find_refused_name(text: str, place: RefusedPlace, class: str, names: Vec<(str, str)>) -> Option<NameChange> {
+    let from = offset_of(text, place.line, place.column)
+    // Read from there, it is code even inside a text: `"${me.bag()}"`.
+    let rest = SourceFile.read("", "", text[from..text.len()].clone())
+    // If another class has a method of that name, Blood only says that this class lacks the other one's methods.
+    let is_unnamed = place.message.contains("no impl of ") && place.message.contains("for `$class`")
+    let found: Vec<NameChange> = []
+    for entry in names {
+        let (old, new) = entry
+        let is_named = place.message.contains("`$old`") || place.message.contains("`.$old`") || place.message.contains("extra_struct_field: $old ")
+        if !is_named && !is_unnamed { continue }
+        if place.message.contains("extra_struct_field: ") {
+            // For `Shop { bag: 3 }` Blood means the value, and for `Shop { bag }` the name.
+            let before = text[0..from].trim_end()
+            if before.ends_with(":") {
+                let key: str = before[0..before.len() - 1].trim_end().clone()
+                if key.len() < old.len() || !is_word_at(key, old, key.len() - old.len()) { return .None }
+                return .Some(NameChange { at: key.len() - old.len(), old: old.clone(), new: new.clone() })
+            }
+        }
+        let places: Vec<u64> = if rest.token_is(0, old) {
+            [0]
+        } else if place.message.contains("field on this type") {
+            names_in_pattern(rest, old)
+        } else {
+            names_in_chain(rest, old)
+        }
+        for i in places {
+            let is_part = i > 0 && rest.token_is(i - 1, ".")
+            found.push(NameChange { at: from + rest.tokens[i].start, old: old.clone(), new: new.clone(), is_shorthand: !is_part && !rest.token_is(i + 1, ":") })
+        }
+    }
+    if found.len() == 1 { .Some(found[0].clone()) } else { .None }
+}
+
+/// The places of `.name` in `a.b(..).name[..]`, which begins with the first token.
+priv fn names_in_chain(rest: SourceFile, name: str) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let at: u64 = 1
+    if rest.token_is(0, "(") || rest.token_is(0, "[") { at = after_brackets(rest, 0) }
+    while at < rest.tokens.len() {
+        if rest.token_is(at, ".") {
+            if rest.token_is(at + 1, name) { found.push(at + 1) }
+            at += 2
+        } else if rest.token_is(at, "(") || rest.token_is(at, "[") || rest.token_is(at, "{") {
+            at = after_brackets(rest, at)
+        } else if rest.token_is(at, "?") {
+            at += 1
+        } else {
+            return found
+        }
+    }
+    found
+}
+
+/// The places of the field `name` in `Shop { name, .. }`, which begins with the first token.
+priv fn names_in_pattern(rest: SourceFile, name: str) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let opening: u64 = 0
+    while opening < rest.tokens.len() && !rest.token_is(opening, "{") { opening += 1 }
+    let depth: i64 = 0
+    for at in opening..rest.tokens.len() {
+        if depth == 1 && rest.token_is(at, name) && (rest.token_is(at - 1, "{") || rest.token_is(at - 1, ",")) { found.push(at) }
+        if rest.token_is(at, "{") || rest.token_is(at, "(") || rest.token_is(at, "[") { depth += 1 }
+        if rest.token_is(at, "}") || rest.token_is(at, ")") || rest.token_is(at, "]") { depth -= 1 }
+        if depth == 0 { return found }
+    }
+    found
+}
+
+pub fn change_names(text: str, move changes: Vec<NameChange>) -> str {
+    changes.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let from: u64 = 0
+    for change in changes {
+        // Two mistakes may be about one name.
+        if change.at < from { continue }
+        out.push(text[from..change.at])
+        out.push(if change.is_shorthand { "${change.new}: ${change.old}" } else { change.new.clone() })
+        from = change.at + change.old.len()
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// Changes the field's name where the class declares it.
+pub fn rename_declared_field(file: SourceFile, line: u64, old: str, new: str) -> Option<str> {
+    for i in 0..file.tokens.len() {
+        if file.tokens[i].line == line && file.token_is(i, old) && file.token_is(i + 1, ":") {
+            return .Some(change_names(file.text, [NameChange { at: file.tokens[i].start, old: old.clone(), new: new.clone() }]))
+        }
+    }
+    .None
+}
+
+/// Renames an exported field in a scene or resource, on the objects whose headers are in `headers`.
+pub fn rename_property(text: str, objects: ObjectLines, old: str, new: str) -> RenamedText {
+    let renamed = RenamedText { text: "" }
+    let number: u64 = 0
+    let is_ours = false
+    let may_be_ours = false
+    let in_text = false
+    for line in text.split("\n") {
+        number += 1
+        let changed = line.clone()
+        let is_header = !in_text && line.starts_with("[")
+        if is_header {
+            is_ours = objects.sure.contains(number)
+            may_be_ours = objects.unsure.contains(number)
+        }
+        let is_property = !in_text && !is_header && line.starts_with("$old = ")
+        if is_property && is_ours { changed = "$new${line[old.len()..line.len()]}" }
+        // The fields that hold a node are listed in its header too.
+        let node_paths = text_between(line, "node_paths=PackedStringArray(", ")") ?? ""
+        if is_header && is_ours && node_paths.contains("\"$old\"") {
+            changed = line.replace("node_paths=PackedStringArray($node_paths)", "node_paths=PackedStringArray(${node_paths.replace("\"$old\"", "\"$new\"")})")
+        }
+        in_text = ends_in_text(line, in_text)
+        if number > 1 { renamed.text.push("\n") }
+        renamed.text.push(changed)
+        if changed != line {
+            renamed.changes += 1
+        } else if is_property && may_be_ours {
+            renamed.left.push(LeftWord { line: number, text: line.trim() })
+        } else if !is_property && !words_between(line, old, 0, line.len()).is_empty() && (line.contains(":$old") || line.contains("\"$old\"")) {
+            // An animation names it as `NodePath("Shop:bag")`.
+            renamed.left.push(LeftWord { line: number, text: line.trim() })
+        }
+    }
+    renamed
+}
+
+/// The lines with a value for the property on one of these objects.
+pub fn property_lines(text: str, headers: Set<u64>, name: str) -> Vec<u64> {
+    let lines: Vec<u64> = []
+    let number: u64 = 0
+    let is_ours = false
+    let in_text = false
+    for line in text.lines() {
+        number += 1
+        if !in_text && line.starts_with("[") {
+            is_ours = headers.contains(number)
+        } else if !in_text && is_ours && line.starts_with("$name = ") {
+            lines.push(number)
+        }
+        in_text = ends_in_text(line, in_text)
+    }
+    lines
+}
+
+/// The first object with a value for both names, by the line of the second value.
+pub fn line_with_both(text: str, headers: Set<u64>, old: str, new: str) -> Option<u64> {
+    for header in headers.items_view() {
+        let one: Set<u64> = Set.new()
+        one.insert(header)
+        if property_lines(text, one, old).is_empty() { continue }
+        let news = property_lines(text, one, new)
+        if !news.is_empty() { return .Some(news[0]) }
+    }
+    .None
+}
+
+/// The lines of a script that may mean the field: scripts do not say what a value is.
+pub fn script_lines_with_field(text: str, is_of_class: bool, field: str) -> Vec<LeftWord> {
+    let places: Vec<u64> = []
+    for at in words_between(text, field, 0, text.len()) {
+        let before = if at == 0 { ' ' } else { text.byte(at - 1) }
+        if is_of_class || before == '.' || before == '"' || before == '\'' { places.push(at) }
+    }
+    lines_at(text, places)
+}

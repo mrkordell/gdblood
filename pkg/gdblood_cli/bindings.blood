@@ -25,6 +25,12 @@ pub struct Bindings {
     priv types: Map<str, TypeDeclaration> = Map.new()
     /// Godot's enums, such as `gdblood.MouseButton`, and its constants.
     priv enums: EngineEnums = EngineEnums {}
+    /// The properties, signals and methods of each engine class, without those it inherits.
+    priv member_names: Map<str, Set<str>> = Map.new()
+    /// The classes whose objects also have properties that Godot lists nowhere, without a slash in the name. Only some of those are in `member_names`.
+    priv making_up: Set<str> = Set.new()
+    /// Godot's other names for types, such as `Color` and `Key`.
+    priv other_types: Set<str> = Set.new()
 }
 
 /// Reads `overrides.tsv` and `enums.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
@@ -50,6 +56,14 @@ pub fn Bindings.parse(text: str) -> Bindings {
             list.parents.insert(class_name.clone(), columns[2].clone())
         } else if columns[0] == "parameter" {
             list.parameters.insert(class_name.clone())
+        } else if columns[0] == "names" && columns.len() == 2 {
+            let names: Set<str> = Set.new()
+            for name in columns[1].split(" ") { names.insert(name.clone()) }
+            list.member_names.insert(class_name.clone(), names)
+        } else if columns[0] == "makes_up" {
+            list.making_up.insert(class_name.clone())
+        } else if columns[0] == "type" && columns.len() == 2 {
+            list.other_types.insert(columns[1].clone())
         } else if columns[0] == "virtual" && columns.len() == 5 {
             list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
                 class_name: class_name.clone()
@@ -73,6 +87,46 @@ pub fn Bindings.parse(text: str) -> Bindings {
 }
 
 pub fn Bindings.has_class(list: Bindings, class_name: str) -> bool { list.parents.contains(class_name) }
+
+/// Whether Godot has a class or another type of this name.
+pub fn Bindings.has_type_name(list: Bindings, name: str) -> bool { list.has_class(name) || list.other_types.contains(name) }
+
+/// Why no class of an author can have this name, if Godot has it already.
+pub fn Bindings.refuse_class_name(list: Bindings, name: str) -> Option<str> {
+    if !list.has_type_name(name) { return .None }
+    .Some("Godot has a ${if list.has_class(name) { "class" } else { "type" }} `$name` of its own, and only takes one with that name")
+}
+
+/// The class at or above `class_name` that has a property, signal or method of this name.
+pub fn Bindings.owner_of(list: Bindings, class_name: str, name: str) -> Option<str> {
+    let current = class_name.clone()
+    while current != "" {
+        if list.member_names.lookup(current) is .Some(names) && names.contains(name) { return .Some(current) }
+        current = list.parents.lookup(current) ?? ""
+    }
+    .None
+}
+
+/// The class at or above `class_name` that makes up properties, so that nobody can say which names it does not take.
+pub fn Bindings.maker_of_properties(list: Bindings, class_name: str) -> Option<str> {
+    let current = class_name.clone()
+    while current != "" {
+        if list.making_up.contains(current) { return .Some(current) }
+        current = list.parents.lookup(current) ?? ""
+    }
+    .None
+}
+
+/// The names of all properties, signals and methods of the class, as far as they are known.
+pub fn Bindings.names_of(list: Bindings, class_name: str) -> Set<str> {
+    let all: Set<str> = Set.new()
+    let current = class_name.clone()
+    while current != "" {
+        if list.member_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
+        current = list.parents.lookup(current) ?? ""
+    }
+    all
+}
 
 /// The methods that are not virtual to Godot, but that an author overrides like one: the name, the function
 /// on `gdblood.Members`, the parameters and the result.

@@ -14,7 +14,7 @@ pub struct Problem {
     pub message: str
     /// What to change, or empty. To an error of Blood's this adds only what is about gdblood.
     pub fix: str = ""
-    /// `warning`, `crash`, Blood's own code such as `type_mismatch`, or another short name.
+    /// `warning`, `note` for what may be right as it is, `crash`, Blood's own code such as `type_mismatch`, or another short name.
     pub kind: str = "error"
     /// The step that found it: `types`, `run`, `play`.
     pub stage: str
@@ -36,6 +36,9 @@ pub struct Caller {
     pub function: str
 }
 
+/// Whether the game is not good because of it.
+pub fn Problem.is_error(p: Problem) -> bool { p.kind != "warning" && p.kind != "note" }
+
 /// As a person reads it, without a line break at the end:
 ///
 ///     ball/walker.blood:12: error: `set_txt` is not a method of `Label`
@@ -43,7 +46,7 @@ pub struct Caller {
 ///       fix: did you mean `set_text`?
 pub fn Problem.show(p: Problem) -> str {
     let place = if p.file == "" { "" } else if p.line == 0 { "${p.file}: " } else { "${p.file}:${p.line}: " }
-    let severity = if p.kind == "warning" { "warning" } else { "error" }
+    let severity = if p.is_error() { "error" } else { p.kind.clone() }
     let times = if p.count is .Some(count) { " ($count times)" } else { "" }
     // Blood's text has the place in it.
     let is_from_blood = p.message.starts_with("[") && p.message.contains("] rejected ")

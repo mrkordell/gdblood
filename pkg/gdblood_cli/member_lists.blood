@@ -201,19 +201,27 @@ priv struct JobLine {
 /// A game's own package, and then every package it uses.
 pub struct GamePackages { pub packages: Vec<str> }
 
-/// Plans the generated files of every package in `files`, and the entry file of each game.
-pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>) -> GeneratedPlan {
+/// What the files declare. A class goes by its own name from here on, which is also the type of its objects.
+pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
     let declared = Declarations {}
     for i in 0..files.len() { declared.add_file(files[i], i) }
-    let types: Map<str, u64> = Map.new()
     for i in 0..declared.types.len() {
-        // From here on a class goes by its own name, which is also the type of its objects.
         if has_derive(declared.types[i], "Class") && class_of_state(declared.types[i].name) is .Some(name) {
-            types.insert(full_name(declared.types[i].namespace_name, declared.types[i].name), i)
             declared.types[i].name = name
             declared.types[i].is_state = true
         }
-        types.insert(full_name(declared.types[i].namespace_name, declared.types[i].name), i)
+    }
+    declared
+}
+
+/// Plans the generated files of every package in `files`, and the entry file of each game.
+pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>) -> GeneratedPlan {
+    let declared = read_declarations(files)
+    let types: Map<str, u64> = Map.new()
+    for i in 0..declared.types.len() {
+        let found = declared.types[i]
+        if found.is_state { types.insert(full_name(found.namespace_name, state_type(found.name)), i) }
+        types.insert(full_name(found.namespace_name, found.name), i)
     }
     let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings }
 
@@ -341,8 +349,8 @@ priv fn Source.check_class_names(source: Source, classes: Vec<ClassLines>, games
     for lines in classes {
         let class = source.declared.types[lines.class]
         let (_, name) = split_owner(class.name)
-        if !source.bindings.has_class(name) { continue }
-        plan.report(source.files[class.file], class.line, "Godot has a class `$name` of its own, and only takes one with that name. Rename yours, such as `Game$name`.")
+        let why = source.bindings.refuse_class_name(name) ?? continue
+        plan.report(source.files[class.file], class.line, "$why. Rename yours, such as `Game$name`.")
     }
     for game in games {
         let first: Map<str, u64> = Map.new()
@@ -507,6 +515,13 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
                 name: field.name.clone(), node_path: field.node_path.clone(), wanted, is_optional: optional is .Some(_)
             })
         }
+        for call in find_node_calls(file, class.name) {
+            let wanted = source.node_class(class.namespace_name, call.type_text) ?? continue
+            found.fields.push(SceneFieldUse {
+                package: file.package.clone(), path: file.path.clone(), line: call.line, class_name: class.name.clone()
+                name: "get_node_as", node_path: call.path.clone(), wanted, is_call: true
+            })
+        }
         if places.is_empty() { continue }
         if !source.is_node(class.namespace_name, class.name) {
             plan.report(file, class.line, "`${class.name}` has a field for a node of the scene, but it is no node itself")
@@ -533,7 +548,7 @@ priv fn Source.node_class(source: Source, namespace_name: str, type_text: str) -
 }
 
 /// The engine class that a class of the author extends.
-priv fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
+pub fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
     if class.fields.is_empty() { return "" }
     source.engine_class(class.fields[0].type_text) ?? ""
 }
@@ -951,7 +966,7 @@ pub fn names_in_type(type_text: str) -> Vec<str> {
 priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mut plan: GeneratedPlan) {
     let function = source.declared.functions[index]
     let file = source.files[function.file]
-    let line = method_line(function, file, index)
+    let line = method_line(function, file, index, "")
     let defaults: Vec<str> = []
     for parameter in function.parameters {
         if parameter.default_text != "" {
@@ -973,15 +988,19 @@ priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mu
     lines.members.push(line)
 }
 
-priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64) -> ListLine {
+/// What the names of a property's two methods begin with, as `gdblood.Members.property` expects.
+priv const ACCESSOR_START: str = "_gdblood_"
+
+/// `start` comes before the name that Godot gets.
+priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64, start: str) -> ListLine {
     let is_static = false
     for marker in function.markers { if marker.word == "static" { is_static = true } }
     let first: u64 = if is_static { 0 } else { 1 }
     let names: Vec<str> = []
     for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\"") }
     let listed = if names.is_empty() { "" } else { "[${std.text.join(names, ", ")}], " }
-    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"${plain_name(function.name)}\", $listed${function.owner}.${function.name})"
-    ListLine { sort_key: function.name.clone(), text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: plain_name(function.name) }
+    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"$start${plain_name(function.name)}\", $listed${function.owner}.${function.name})"
+    ListLine { sort_key: "$start${function.name}", text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: "$start${plain_name(function.name)}" }
 }
 
 priv fn file_name(path: str) -> str {
@@ -1242,10 +1261,10 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
     if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
     if source.refuses_types(getter, name, 1, 1, mut plan) { return }
     source.check_tool_property(source.declared.types[lines.class], property, getter.result, file, getter.line, mut plan)
-    source.push_method(index, mut lines, mut plan)
-    let has_own_marker = false
-    for other in setter.markers { if is_marker_word(other.word) { has_own_marker = true } }
-    if !has_own_marker { source.push_method(at, mut lines, mut plan) }
+    source.refuse_name_of_base(source.declared.types[lines.class], property, file, getter.line, mut plan)
+    // Under names that hide nothing of the engine's. Scripts use the property.
+    lines.members.push(method_line(getter, file, index, ACCESSOR_START))
+    lines.members.push(method_line(setter, setter_file, at, ACCESSOR_START))
     lines.members.push(ListLine {
         // After every method, since Godot looks for both when it learns of the property.
         sort_key: "~$property"
@@ -1279,11 +1298,17 @@ priv fn Source.check_shared_names(source: Source, classes: Vec<ClassLines>, mut 
             if !field.is_exported { continue }
             source.check_tool_property(class, field.name, field.type_text, source.files[class.file], field.line, mut plan)
             let name = plain_name(field.name)
-            for member in [name.clone(), "get_$name", "set_$name"] {
-                if !taken.insert(member.clone()) { plan.report(source.files[class.file], field.line, shared_name_text(class.name, member)) }
-            }
+            if !taken.insert(name.clone()) { plan.report(source.files[class.file], field.line, shared_name_text(class.name, name)) }
+            source.refuse_name_of_base(class, name, source.files[class.file], field.line, mut plan)
         }
     }
+}
+
+/// Reports a property with the name of a member of the engine class. Godot 4.8 does not take it, nor does GDScript in a
+/// class of its own.
+priv fn Source.refuse_name_of_base(source: Source, class: TypeDeclaration, property: str, file: SourceFile, line: u64, mut plan: GeneratedPlan) {
+    let owner = source.bindings.owner_of(source.base_of(class), property) ?? return
+    plan.report(file, line, "Godot's `$owner` has a `$property` already, so `${class.name}` cannot have a property of that name. Rename yours")
 }
 
 /// Reports a name of the author's that a generated file needs, which Blood would report in both places.

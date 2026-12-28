@@ -76,7 +76,7 @@ aborts if any mismatch is found.
 | `pkg/gdblood/generated/godot_value_methods.blood` | The methods of `Vector2` and the other value types that call Godot |
 | `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method16`, and `static0` to `static16` |
-| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to find and check those that an author wrote |
+| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. Also the names that an author cannot use: each class's properties, signals and methods, in this Godot and in those whose dumps lie beside its own, and Godot's types. `makes_up` marks a class with properties that Godot lists nowhere and whose names have no slash, so that no unknown value in a scene is surely lost. Those come from `pkg/gdblood_codegen/made_up_properties.tsv`, for which `scripts/made_up_properties.sh` asks an object of every node and resource. The `gdblood` command reads it to check what an author wrote |
 | `pkg/gdblood/generated/enums.tsv` | Every enum with Godot's and Blood's name for each value, and the other constants of classes. The `gdblood` command explains a wrong name with it |
 | `pkg/gdblood/generated/class_names.tsv` | Every class with its file and that file's constants and traits, and every enum of a class with its file. The `gdblood` command finds what a game uses with it |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
@@ -262,7 +262,9 @@ blood run gdblood_codegen.main -- \
 2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py` and to the
    two matrices in `.github/workflows/ci.yml`. The second one runs Godot, and wants the newest patch release
    with its sum from the release's `SHA512-SUMS.txt`.
-3. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
+3. Run `scripts/made_up_properties.sh /path/to/godot`, which adds the version to
+   `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
+4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 

@@ -35,7 +35,7 @@ priv const GAUGE: str = """
     """
 
 /// What the scenes say of a field of `class_name` that wants a `wanted` at `node_path`.
-priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false) -> str {
+priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false, is_call: bool = false) -> str {
     let scenes = SceneProject { files: [read_scene(main), read_scene(GAUGE)] }
     scenes.files[0].path = "main.tscn"
     scenes.files[0].resource = "res://main.tscn"
@@ -49,7 +49,7 @@ priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, s
     ] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
     classes.fields.push(SceneFieldUse {
         package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: "it", node_path: node_path.clone()
-        wanted: wanted.clone(), is_optional
+        wanted: wanted.clone(), is_optional, is_call
     })
     let shown: Vec<str> = []
     for problem in scenes.check(classes) { shown.push(problem.show()) }
@@ -111,4 +111,42 @@ test "two games may each have a class of the same name" {
     let race = classes.of_packages(["race"])
     assert shop.parents.lookup("Player") == .Some("Panel") && shop.making.lookup("Player") == .Some(.Never)
     assert race.parents.lookup("Player") == .Some("Node2D") && race.making.lookup("Player") == .Some(.Early)
+}
+
+test "a call for a node is compared with the scenes, unless code may add nodes at any time" {
+    let missing = faults("Screen", "Panel/Baar", "ProgressBar", MAIN, .Never, false, true)
+    assert missing.contains("`Panel` has no `Baar`, only `Bar`") && !missing.contains("_ready")
+    assert faults("Screen", "Panel/Baar", "ProgressBar", MAIN, .WhenReady, false, true) == ""
+    assert faults("Screen", "Panel/Baar", "ProgressBar", MAIN, .WhenReady) != ""
+}
+
+test "the calls for nodes are read from the class's own functions" {
+    let file = SourceFile.read("a.blood", "a", """
+        namespace a
+        pub fn Hero.go(me: Hero, name: str) needs { gdblood.Godot } {
+            me.node().get_node_as<Bar>("Panel/Bar").fill()
+            me.node().get_node_as<gdblood.Label>(name)
+            me.node().get_node_as<gdblood.Label>("Row$$name")
+            other.me.node().get_node_as<gdblood.Label>("A")
+            let label: gdblood.Label = me.node().get_node_as("B")
+        }
+        pub fn Other.go(me: Other) { me.node().get_node_as<gdblood.Label>("C") }
+        """)
+    let calls = find_node_calls(file, "Hero")
+    assert calls.len() == 1 && calls[0].line == 3 && calls[0].type_text == "Bar" && calls[0].path == "Panel/Bar"
+}
+
+test "a path may be a raw string" {
+    let file = SourceFile.read("a.blood", "a", """
+        namespace a
+        pub fn Hero.go(me: Hero) needs { gdblood.Godot } {
+            me.node().get_node_as<Bar>(r"Panel/Bar")
+            me.node().get_node_as<Bar>(r#"Cost$$name"#)
+            me.node().get_node_as<Bar>("Cost$$$$")
+        }
+        """)
+    let paths: Vec<str> = []
+    for call in find_node_calls(file, "Hero") { paths.push(call.path.clone()) }
+    assert paths == ["Panel/Bar", "Cost$$name", "Cost$$"]
+    assert faults("Screen", "Panel/B\\u{61}r", "ProgressBar") == ""
 }
