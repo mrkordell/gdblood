@@ -12,14 +12,23 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
     let parts: Vec<u64> = []
     for i in source.order_classes(classes) { source.find_parts(source.declared.types[classes[i].class], mut parts) }
     let next: u64 = 0
+    // Only `changed` needs to know whether a state is another one.
+    let compared: Vec<u64> = []
+    for lines in classes { if lines.changed is .Some(_) { source.find_parts(source.declared.types[lines.class], mut compared) } }
+    let next_compared: u64 = 0
+    while next_compared < compared.len() {
+        source.find_parts(source.declared.types[compared[next_compared]], mut compared)
+        next_compared += 1
+    }
     while next < parts.len() {
         let part = source.declared.types[parts[next]]
+        let is_compared = compared.contains(parts[next])
         next += 1
         let file = begin_file(source.files[part.file].package, "${full_name(part.namespace_name, part.name)}_state.blood", part.namespace_name)
         let own: Vec<u64> = []
         source.find_parts(part, mut own)
         for found in own { if !parts.contains(found) { parts.push(found) } }
-        source.write_state_type(part, "", own, mut file)
+        source.write_state_type(part, "", is_compared, own, mut file)
         let name = part.name.clone()
         let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
         // Blood takes the whole name of a `priv` type only in the file that declares it.
@@ -31,28 +40,35 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         file.push_line("    fn load(value: gdblood.Variant, $saved) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut objects) }")
         file.push_line("    fn resources(part: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(part, mut out) }")
         file.push_line("}")
+        if is_compared { file.push_line("impl gdblood.ComparedPart for $whole { fn same(a: $name, b: $name) -> bool { $name.$STATE_CODE.same(a, b, gdblood.ALL_FIELDS) } }") }
         plan.files.push(file)
     }
 }
 
-pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file: GeneratedFile) {
+pub fn Source.write_class_state(source: Source, class: TypeDeclaration, is_compared: bool, mut file: GeneratedFile) {
     let exported: Vec<str> = []
     for field in class.fields { if field.is_exported { exported.push(plain_name(field.name)) } }
     let parts: Vec<u64> = []
     source.find_parts(class, mut parts)
-    source.write_state_type(class, "@gdblood.StateCode(class: true, exported: \"${std.text.join(exported, ",")}\") ", parts, mut file)
+    source.write_state_type(class, "@gdblood.StateCode(class: true, exported: \"${std.text.join(exported, ",")}\") ", is_compared, parts, mut file)
     let name = class.name.clone()
     let state = state_type(name)
     file.push_line("impl gdblood.ClassState for ${full_name(class.namespace_name, state)} {")
     file.push_line("    fn save(state: $state, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out, 1) }")
     file.push_line("    fn load(mut state: $state, mut saved: gdblood.SavedFields, mut objects: gdblood.SavedObjects) { $name.$STATE_CODE.load(mut state, mut saved, mut objects) }")
     file.push_line("    fn resources(state: $state, mut out: Vec<u64>) { $name.$STATE_CODE.resources(state, mut out) }")
+    file.push_line(if is_compared {
+        "    fn same(a: $state, b: $state, field: u64) -> bool { $name.$STATE_CODE.same(a, b, field) }"
+    } else {
+        "    fn same(_a: $state, _b: $state, _field: u64) -> bool { false }"
+    })
     file.push_line("}")
 }
 
-priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, parts: Vec<u64>, mut file: GeneratedFile) {
+priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, is_compared: bool, parts: Vec<u64>, mut file: GeneratedFile) {
     let name = if declared.is_state { state_type(declared.name) } else { declared.name.clone() }
-    for line in ["", "@derive(gdblood.StateCode)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
+    let derives = if is_compared { "gdblood.StateCode, gdblood.StateComparison" } else { "gdblood.StateCode" }
+    for line in ["", "@derive($derives)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
     file.sources.push(GeneratedLine {
         number: file.line_count
         path: source.files[declared.file].path.clone()

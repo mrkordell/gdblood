@@ -778,19 +778,25 @@ int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
     size_t scope = 0;
     const size_t class_length = member ? (size_t)(member - name) : strlen(name);
     const ElfW(Sym) *of_class = gdblood_find_class(&table, name, class_length, &scope);
-    uintptr_t offsets[1 + GDBLOOD_DERIVED_ASKED];
+    uintptr_t offsets[2 + GDBLOOD_DERIVED_ASKED];
     int count = 0;
     if (of_class) {
         const char *const class_symbol = table.names + of_class->st_name;
         const size_t length = strlen(name);
-        for (size_t i = 0; member && i < table.count && count == 0; ++i) {
+        // A rule is `Class.State.member`, and gdblood has written `Class.member` around it, which is no line of the author's.
+        for (size_t i = 0; member && i < table.count && count < 2; ++i) {
             const char *symbol = table.names + table.symbols[i].st_name;
-            if (table.symbols[i].st_value != 0 && strncmp(symbol, class_symbol, scope + 1) == 0 &&
-                strncmp(symbol + scope + 1, name, length) == 0 && symbol[scope + 1 + length] == '$') {
+            if (table.symbols[i].st_value == 0 || strncmp(symbol, class_symbol, scope + 1 + class_length + 1) != 0) {
+                continue;
+            }
+            const char *function = symbol + scope + 1 + class_length + 1;
+            function += strncmp(function, "State.", 6) == 0 ? 6 : 0;
+            const size_t member_length = length - class_length - 1;
+            if (strncmp(function, member + 1, member_length) == 0 && function[member_length] == '$') {
                 offsets[count++] = (uintptr_t)table.symbols[i].st_value;
             }
         }
-        for (size_t i = 0; i < table.count && count <= GDBLOOD_DERIVED_ASKED; ++i) {
+        for (size_t i = 0; i < table.count && count <= GDBLOOD_DERIVED_ASKED + 1; ++i) {
             const char *symbol = table.names + table.symbols[i].st_name;
             if (table.symbols[i].st_value != 0 && strncmp(symbol, class_symbol, scope + 1 + class_length + 1) == 0 &&
                 gdblood_is_derived(symbol, symbol + scope + 1 + class_length + 1)) {

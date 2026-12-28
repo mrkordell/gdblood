@@ -1,0 +1,76 @@
+/// The function `changed` of a class, which shows its state after something changed it.
+///
+/// The C layer runs it, as "Showing what changed" there says: at the end of a call from Godot that changed the object, or
+/// after the frame. It learns of each change from `OpenedCell.note_change`.
+namespace gdblood
+
+/// Lists `changed(me, s)` of a class.
+@inline(always)
+pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<H>,
+    body: |H, T| -> (),
+) needs { Godot } {
+    if take_turn(mut m) {
+        let me: H = running_object(m)
+        let state = share_shown<T>(ClassHandle.place_of<H>(me))
+        Shared.with(state) { s => body(me, s) }
+        Shared.release(move state)
+    }
+    if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+/// Lists `changed(me, s, was)`, which also gets the state it showed last. To keep that costs no copy after an
+/// `edit`, which makes one anyway. A call that only uses `me.set_rows(..)` or `edit_in_place` copies the state once.
+@inline(always)
+pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<H>,
+    body: |H, T, Option<view T>| -> (),
+) needs { Godot } {
+    if take_turn(mut m) {
+        let me: H = running_object(m)
+        let place = ClassHandle.place_of<H>(me)
+        let state = share_shown<T>(place)
+        let last = share_last<T>(place)
+        let is_first = last is .None
+        // One call of `body`, since Blood puts it in here only where there is one.
+        let shown = move last ?? Shared.share(state)
+        Shared.with(state) { s => Shared.with(shown) { was => body(me, s, if is_first { .None } else { .Some(was) }) } }
+        Shared.release(move shown)
+        keep_shown<T>(place, move state)
+    }
+    if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+/// Godot does not know of `changed`, so it is no method.
+priv fn listen_changes<H: ClassHandle>(m: Members<H>) needs { Godot } {
+    if m.pass is .Describe && m.turn == m.member { explain("changed") }
+    if m.pass is .Register {
+        let is_node = class_inherits(ClassHandle.base_name<H>(), "Node")
+        gdblood_sys.GdExtensionDispatch.listen_changes(m.class_id, m.turn, if is_node { 1 } else { 0 })
+    }
+}
+
+priv fn share_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Shared<T> needs { Godot } {
+    share_to_read<T>(me, Class.box_key<T>(), Class.class_name<T>())
+}
+
+/// The state that `changed` showed last.
+priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Option<Shared<T>> {
+    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return .None }
+    let last: Option<Shared<T>> = if opened.block.cells[opened.index].last is .Some(shown) { .Some(Shared.share(shown)) } else { .None }
+    opened.close()
+    last
+}
+
+/// Remembers what `changed` has shown, for its next `was`.
+priv fn keep_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: Shared<T>) {
+    let last: Option<Shared<T>> = .Some(move state)
+    match open_cell<T>(me, Class.box_key<T>()) {
+        .Some(opened) => {
+            last = std.mem.replace(mut opened.block.cells[opened.index].last, move last)
+            opened.close()
+        }
+        .None => {}
+    }
+    release_state<T>(move last)
+}

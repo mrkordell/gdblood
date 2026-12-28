@@ -222,6 +222,9 @@ func _run_rounds(rounds: int) -> void:
 		thread.start(_call_from_thread.bind(i))
 		_threads.append(thread)
 	_make_recipes()
+	# Its `changed` runs again by itself after a reload, with nothing that it showed before.
+	var board: Node = ClassDB.instantiate(&"ReloadBoard")
+	add_child(board)
 	for i in rounds:
 		var before: PackedInt64Array = _stage.call(&"counts")
 		_reload_under_threads("after" if _build == "before" else "before")
@@ -237,6 +240,10 @@ func _run_rounds(rounds: int) -> void:
 		for frame in 8:
 			await get_tree().process_frame
 		_check_recipes()
+		_expect_equal(board.get_meta(&"shown"), "%s nothing to %d" % [_build, i], "what `changed` shows after a reload")
+		board.call(&"add", 1)
+		_expect_equal(board.get_meta(&"shown"), "%s %d to %d" % [_build, i, i + 1], "what `changed` shows after a rule")
+	board.free()
 	_recipes.clear()
 	_stop_all_threads()
 	var counts: PackedInt64Array = _stage.call(&"counts")

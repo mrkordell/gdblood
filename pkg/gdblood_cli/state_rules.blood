@@ -1,0 +1,158 @@
+/// The two halves of a class that keeps its rules apart from Godot.
+///
+/// A rule is a function of the state that Godot calls: `Counter.State.clicked(mut s: Counter.State)`. It has no `needs`, so the
+/// compiler keeps Godot out of it, and a test can call it. gdblood writes `Counter.clicked(me)` around it.
+/// `Counter.changed(me, s)` has Godot, and runs after whatever changed the object.
+namespace gdblood_cli
+
+/// The function that shows the state after a change.
+pub const SHOWING_FUNCTION: str = "changed"
+
+priv fn changed_signature(class_name: str) -> str { "pub fn $class_name.$SHOWING_FUNCTION(me: ${object_type(class_name)}, s: ${state_type(class_name)}) needs { gdblood.Godot }" }
+
+/// Reports what a function of the state with the marker `word` cannot have.
+pub fn Source.refuses_rule(source: Source, function: FunctionDeclaration, word: str, mut plan: GeneratedPlan) -> bool {
+    let class_name = owner_class(function)
+    let name = "${function.owner}.${function.name}"
+    let is_state_first = !function.parameters.is_empty() && function.parameters[0].convention != "move" && source.is_state(function.namespace_name, function.parameters[0].type_text)
+    let state = if is_state_first { function.parameters[0].name.clone() } else { "s" }
+    let problem = if word == "static" || word == "steps" {
+        "Godot cannot call `$name`, a function of the state, as `@$word`. Name it `$class_name.${function.name}`${if word == "steps" { ", with `me: ${object_type(class_name)}`" } else { "" }}."
+    } else if !is_state_first {
+        "`$name` is a rule, and changes the state: its first parameter has to be `mut s: ${state_type(class_name)}`. To receive the object, name it `$class_name.${function.name}`, with `me: ${object_type(class_name)}`."
+    } else if !function.needs.is_empty() {
+        "`$name` is a rule, and a rule has no Godot: it cannot have `needs`. Only change `$state` here. Do the rest in `${changed_signature(class_name)}`, which runs after every rule."
+    } else if function.parameters[0].convention == "" && function.result == "()" {
+        "`$name` can neither change `$state` nor return anything. Write `mut $state: ${state_type(class_name)}` to change the state."
+    } else {
+        ""
+    }
+    if problem != "" { plan.report(source.files[function.file], function.line, problem) }
+    problem != ""
+}
+
+/// Writes the function that runs a rule on an object. An author can call it too: `me.clicked()`.
+pub fn Source.write_rule(source: Source, index: u64, mut list: GeneratedFile) {
+    let function = source.declared.functions[index]
+    let class_name = owner_class(function)
+    let parameters = "godot_me: ${object_type(class_name)}"
+    let is_change = function.parameters[0].convention == "mut"
+    let state = if is_change { "mut godot_state" } else { "godot_state" }
+    let arguments = state.clone()
+    for parameter in function.parameters.slice(1, function.parameters.len()) {
+        let default = if parameter.default_text == "" { "" } else { " = ${parameter.default_text}" }
+        // Only the result of a job has a convention: `move`.
+        let convention = if parameter.convention == "" { "" } else { "${parameter.convention} " }
+        parameters.push(", $convention${parameter.name}: ${parameter.type_text}$default")
+        arguments.push(", $convention${parameter.name}")
+    }
+    let result = if function.result == "()" { "" } else { " -> ${function.result}" }
+    let method = if is_change { "edit" } else { "read" }
+    let line = list.line_count
+    list.push_line("pub fn $class_name.${function.name}($parameters)$result needs { gdblood.Godot } {")
+    list.push_line("    godot_me.$method() { $state => ${function.owner}.${function.name}($arguments) }")
+    list.push_line("}")
+    list.push_line("")
+    for number in line + 1..line + 4 {
+        list.sources.push(GeneratedLine {
+            number
+            path: source.files[function.file].path.clone()
+            line: function.line
+            meaning: "the rule `${function.owner}.${function.name}`: Godot cannot call it as it is written"
+        })
+    }
+}
+
+/// Whether the function is meant as the `changed` that gdblood runs, and not as the handler of a signal of that name.
+pub fn Source.shows_state(source: Source, function: FunctionDeclaration) -> bool {
+    let is_named_so = function.name == SHOWING_FUNCTION && class_of_state(function.owner) is .None
+    is_named_so && function.parameters.len() > 1 && source.is_state(function.namespace_name, function.parameters[1].type_text)
+}
+
+/// Lists the function `changed(me, s)` of each class that has one.
+pub fn Source.list_changed(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for index in 0..source.declared.functions.len() {
+        let function = source.declared.functions[index]
+        if function.name != SHOWING_FUNCTION || class_of_state(function.owner) is .Some(_) { continue }
+        let c = source.class_of(function, classes) ?? continue
+        let file = source.files[function.file]
+        let class_name = function.owner.clone()
+        let name = "$class_name.$SHOWING_FUNCTION"
+        let count = function.parameters.len()
+        let has_state = source.shows_state(function)
+        let is_marked = false
+        for marker in function.markers { if is_marker_word(marker.word) { is_marked = true } }
+        if is_marked && !has_state { continue }
+        let problem = if is_marked {
+            "gdblood itself runs `$name`, after every change. Remove its marker."
+        } else if file.is_test() {
+            "Blood leaves test files out of a build, so gdblood could not run `$name`. Move it to another file."
+        } else {
+            let state = state_type(class_name)
+            let has_last = count == 3 && function.parameters[2].convention == "" && function.parameters[2].type_text == "Option<view ${function.parameters[1].type_text}>"
+            let is_plain = !function.is_private && !function.is_generic && !function.can_fail && function.result == "()"
+            let is_right = is_plain && has_state && source.receives_object(function, classes[c].class) && function.parameters[0].convention == "" && function.parameters[1].convention == "" && (count == 2 || has_last)
+            if is_right { "" } else { "gdblood runs `$name` after every change, and it has to be `${changed_signature(class_name)}`. `was: Option<view $state>` as a third parameter gets the state it showed last." }
+        }
+        if problem != "" {
+            plan.report(file, function.line, problem)
+            continue
+        }
+        classes[c].changed = .Some(index)
+        classes[c].members.push(ListLine {
+            sort_key: SHOWING_FUNCTION
+            text: "m.${if count == 3 { "changed_from" } else { "changed" }}($name) // ${file_name(file.path)}"
+            function: .Some(index)
+        })
+    }
+}
+
+/// Warns about a class whose rules answer signals, while nothing shows what they do.
+pub fn Source.warn_unshown(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for lines in classes {
+        if lines.changed is .Some(_) { continue }
+        for index in lines.rules {
+            let function = source.declared.functions[index]
+            let is_handler = false
+            for marker in function.markers { if marker.word == "handler" { is_handler = true } }
+            if !is_handler { continue }
+            plan.report(source.files[function.file], function.line, "nothing shows what the rule `${function.owner}.${function.name}` changes. Write `${changed_signature(owner_class(function))}`, which runs after every change.", true)
+            break
+        }
+    }
+}
+
+/// What to say before Blood does about Godot in a function that only has the state. Blood's advice, to add `needs`,
+/// is wrong there.
+pub fn GeneratedPlan.explain_engine_in_rule(plan: GeneratedPlan, line: str) -> Option<str> {
+    if !line.contains("service_wiring") { return .None }
+    for rule in plan.state_functions {
+        if !line.contains("(${rule.path})") { continue }
+        let place = line.split(" at ")
+        let column = place[place.len() - 1].split(":")
+        let at = if place.len() < 2 || column.len() < 2 { "" } else { "${column[0]}:${column[1]}: " }
+        return .Some("${at}error: `${rule.name}` only has the state `${rule.state}`, and so neither Godot nor other objects, whose methods need it. Do not add `needs`, as Blood says below. Change `${rule.state}` here, and do the rest in `${changed_signature(rule.class_name)}`, which runs after every change.")
+    }
+    .None
+}
+
+/// A function that receives a class's state and not the object.
+pub struct StateFunction {
+    /// With its namespace: `shop.Counter.State.clicked`.
+    pub path: str
+    pub name: str
+    pub class_name: str
+    pub state: str
+}
+
+pub fn Source.state_functions(source: Source, classes: Vec<ClassLines>) -> Vec<StateFunction> {
+    let found: Vec<StateFunction> = []
+    for function in source.declared.functions {
+        let class_name = class_of_state(function.owner) ?? continue
+        // One with `needs` may well call Godot.
+        if source.class_of(function, classes) is .None || !function.needs.is_empty() || function.parameters.is_empty() { continue }
+        let name = "${function.owner}.${function.name}"
+        found.push(StateFunction { path: full_name(function.namespace_name, name), name, class_name, state: function.parameters[0].name.clone() })
+    }
+    found
+}

@@ -1,0 +1,255 @@
+/// What `changed` does: when it runs, how often, and what stops it. changed_test.gd plays with it.
+namespace callback_checks
+
+/// Says when it was changed, for `changed` of the board to answer.
+@derive(gdblood.Signal)
+pub struct ScoreBoard.Shown { pub score: i64 }
+
+/// A board with rules, and with a `changed` that writes down each time it runs.
+@derive(gdblood.Class)
+pub struct ScoreBoard.State {
+    pub node: gdblood.Node
+    pub score: i64 = 0
+    pub names: Vec<str> = []
+    @gdblood.Class(export) pub bonus: i64 = 0
+    /// What `changed` does besides: "trap", "free", "circle", "property", "note", "itself", "settle", "emit",
+    /// "mutual" or "pass on".
+    pub trouble: str = ""
+    pub frames: i64 = 0
+    pub other: ScoreBoard = ScoreBoard.none()
+    /// Outside the state, since `changed` only shows it.
+    pub log: gdblood.Label = gdblood.Label.none()
+}
+
+pub fn ScoreBoard._ready(me: ScoreBoard) needs { gdblood.Godot } {
+    let log = gdblood.Label.new()
+    me.set_log(log)
+    me.node().add_child(log)
+}
+
+/// @method
+pub fn ScoreBoard.State.add(mut s: ScoreBoard.State, points: i64) { s.score += points }
+
+/// @method
+pub fn ScoreBoard.State.add_name(mut s: ScoreBoard.State, name: str) -> i64 {
+    s.names.push(name.clone())
+    s.names.len().to_i64()
+}
+
+/// @method
+pub fn ScoreBoard.State.add_and_trap(mut s: ScoreBoard.State, points: i64) {
+    s.score += points
+    assert points < 0
+}
+
+/// @method
+pub fn ScoreBoard.State.total(s: ScoreBoard.State, times: i64 = 1) -> i64 { s.score * times }
+
+/// @property
+pub fn ScoreBoard.State.get_half(s: ScoreBoard.State) -> i64 { s.score / 2 }
+pub fn ScoreBoard.State.set_half(mut s: ScoreBoard.State, half: i64) { s.score = half * 2 }
+
+/// @method
+pub fn ScoreBoard.State.begin_trouble(mut s: ScoreBoard.State, trouble: str) { s.trouble = trouble.clone() }
+
+/// @method
+pub fn ScoreBoard.end_trouble(me: ScoreBoard) needs { gdblood.Godot } { me.set_trouble("") }
+
+pub fn ScoreBoard._process(me: ScoreBoard, _delta: f64) needs { gdblood.Godot } {
+    if me.trouble() == "count frames" { me.set_frames(me.frames() + 1); me.set_score(me.frames()) }
+}
+
+/// Changes the state in every way there is, and is shown once.
+///
+/// @method
+pub fn ScoreBoard.change_often(me: ScoreBoard) needs { gdblood.Godot } {
+    me.set_score(1)
+    me.edit() { mut s => s.score += 1 }
+    me.edit_in_place() { mut s => s.score += 1 }
+    me.push_names("Ada")
+    // Through Godot, which calls this object again.
+    let object = me.node().as_object()
+    object.call("add", [.Int(1)]).release()
+    object.set("half", .Int(50))
+}
+
+/// @method
+pub fn ScoreBoard.change_and_trap(me: ScoreBoard, way: str) needs { gdblood.Godot } {
+    match way {
+        "setter" => me.set_score(7)
+        "edit" => me.edit() { mut s => s.score = 8 }
+        "edit in place" => me.edit_in_place() { mut s => s.score = 9; assert s.score != 9 }
+        _ => {}
+    }
+    assert way == ""
+}
+
+/// @method
+pub fn ScoreBoard.look(me: ScoreBoard) -> i64 needs { gdblood.Godot } { me.read() { s => s.score } + me.score() }
+
+/// @method
+pub fn ScoreBoard.join(me: ScoreBoard, other: ScoreBoard) needs { gdblood.Godot } { me.set_other(other) }
+
+/// Changes another object, which Godot does not hear of.
+///
+/// @method
+pub fn ScoreBoard.change_other(me: ScoreBoard, score: i64) needs { gdblood.Godot } { me.other().set_score(score) }
+
+/// @background
+pub fn count_points(games: i64) -> i64 { games * 3 }
+
+/// @method
+pub fn ScoreBoard.count_later(me: ScoreBoard, games: i64) needs { gdblood.Godot } { let _ = me.start_job(COUNT_POINTS, games, ScoreBoard.COUNTED) }
+
+/// The result of a job goes to a rule.
+///
+/// @handler
+pub fn ScoreBoard.State.counted(mut s: ScoreBoard.State, move result: gdblood.JobResult<i64>) {
+    if result is .Done(points) {
+        s.score = points
+        s.names = ["counted"]
+    }
+}
+
+/// Changes the state twice in each step.
+///
+/// @steps
+pub fn ScoreBoard.climb(me: ScoreBoard, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.add_score(1)
+    me.add_score(1)
+    if step < 2 { gdblood.Wait.frame() } else { gdblood.Wait.done() }
+}
+
+/// @method
+pub fn ScoreBoard.start_climb(me: ScoreBoard) needs { gdblood.Godot } { me.start_steps(ScoreBoard.CLIMB) }
+
+/// Writes to the state what it has already.
+///
+/// @method
+pub fn ScoreBoard.write_again(me: ScoreBoard, way: str) needs { gdblood.Godot } {
+    match way {
+        "setter" => me.set_score(me.score())
+        "sum" => me.add_score(0)
+        "list" => me.set_names(me.names_copy())
+        "text" => me.set_trouble(me.trouble())
+        "object" => me.set_other(me.other())
+        "edit" => me.edit() { mut s => s.score += 1; s.score -= 1; s.names = s.names.clone() }
+        "there and back" => { me.add_score(1); me.add_score(-1) }
+        _ => me.edit_in_place() { mut s => s.score += 0 }
+    }
+}
+
+/// @method
+pub fn ScoreBoard.rename_first(me: ScoreBoard, name: str) needs { gdblood.Godot } { let names = me.names_copy(); names[0] = name.clone(); me.set_names(move names) }
+
+/// Something that a slider would do when `changed` sets its value.
+///
+/// @handler
+pub fn ScoreBoard.State.slider_moved(mut s: ScoreBoard.State) { s.score += 1 }
+
+pub fn ScoreBoard.changed(me: ScoreBoard, s: ScoreBoard.State) needs { gdblood.Godot } {
+    let node = me.node()
+    s.log.set_text("${s.log.get_text()}${s.score};")
+    match s.trouble {
+        "trap" => assert s.score < 0
+        "free" => node.as_object().call("free", []).release()
+        "circle" => node.as_object().call("slider_moved", []).release()
+        // A real one says nothing when it already has the value.
+        "settle" => if s.score < 10 { node.as_object().call("slider_moved", []).release() }
+        "property" => node.as_object().set("bonus", .Int(s.bonus + 1))
+        "note" => {
+            let note = ScoreNote.new()
+            note.object.node().as_object().call("raise", [.Object(node.as_object())]).release()
+            note.release()
+        }
+        "itself" => me.set_score(s.score + 1)
+        "mutual" => s.other.set_score(s.score + 1)
+        "pass on" => if !s.other.is_null() { s.other.set_score(s.score) }
+        "emit" => me.emit(ScoreBoard.Shown { score: s.score })
+        _ => {}
+    }
+}
+
+/// Has thousands of rows, of which `changed` shows those that differ from the last time.
+@derive(gdblood.Class)
+pub struct LongTable.State {
+    pub node: gdblood.Node
+    pub rows: Vec<str> = []
+    pub trouble: str = ""
+}
+
+/// @method
+pub fn LongTable.State.fill(mut s: LongTable.State, count: i64) { for i in 0..count { s.rows.push("row $i") } }
+
+/// @method
+pub fn LongTable.State.rename(mut s: LongTable.State, at: i64, name: str) { s.rows[at.to_u64()] = name.clone() }
+
+/// @method
+pub fn LongTable.rename_in_place(me: LongTable, at: i64, name: str) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s => s.rows[at.to_u64()] = name.clone() }
+}
+
+/// What `changed` does besides: "trap" or "endless".
+///
+/// @method
+pub fn LongTable.State.begin_trouble(mut s: LongTable.State, trouble: str) { s.trouble = trouble.clone() }
+
+pub fn LongTable.changed(me: LongTable, s: LongTable.State, was: Option<view LongTable.State>) needs { gdblood.Godot } {
+    if s.trouble == "endless" { me.push_rows("more") }
+    assert s.trouble != "trap"
+    let text = if was is .Some(old) {
+        let differ: Vec<str> = []
+        for i in 0..s.rows.len() { if i >= old.rows.len() || old.rows[i] != s.rows[i] { differ.push("$i ${s.rows[i]}") } }
+        if differ.len() > 3 { "${differ.len()} rows" } else { std.text.join(differ, ", ") }
+    } else {
+        "first"
+    }
+    let object = me.node().as_object()
+    let before = object.get_meta("shown", .String(""))
+    object.set_meta("shown", .String("${before.value.to<str>() ?? ""}$text;"))
+    before.release()
+}
+
+/// Not a node, so it is ready at once.
+@derive(gdblood.Class)
+pub struct ScoreNote.State {
+    pub node: gdblood.RefCounted
+    pub score: i64 = 0
+}
+
+/// @method
+pub fn ScoreNote.raise(_me: ScoreNote, board: ScoreBoard) needs { gdblood.Godot } {
+    board.set_score(board.score() + 1)
+}
+
+/// @method
+pub fn ScoreNote.State.add(mut s: ScoreNote.State, points: i64) { s.score += points }
+
+pub fn ScoreNote.changed(me: ScoreNote, s: ScoreNote.State) needs { gdblood.Godot } {
+    me.node().as_object().set_meta("shown", .Int(s.score))
+}
+
+/// A list whose new line gets the keyboard. The line only exists after `changed`, so the rule says who gets it.
+@derive(gdblood.Class)
+pub struct NameList.State {
+    pub node: gdblood.VBoxContainer
+    pub names: Vec<str> = []
+    pub focused: Option<u64> = .None
+}
+
+/// @method
+pub fn NameList.State.add_line(mut s: NameList.State) {
+    s.focused = .Some(s.names.len())
+    s.names.push("")
+}
+
+pub fn NameList.changed(me: NameList, s: NameList.State) needs { gdblood.Godot } {
+    for old in s.node.get_children() { old.queue_free() }
+    for i in 0..s.names.len() {
+        let line = gdblood.LineEdit.new()
+        line.set_text(s.names[i])
+        s.node.add_child(line)
+        if s.focused == .Some(i) { line.grab_focus() }
+    }
+    let _ = me
+}

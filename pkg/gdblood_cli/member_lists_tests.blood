@@ -112,7 +112,8 @@ test "a marked function that Godot cannot call is an error at its line" {
     let me = "me: Counter"
     assert only_says(plan_with("/// @handler\npub fn clicked($me) {}"), "shop/counter.blood:12: error: `clicked` is marked `@handler` but belongs to no class")
     assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter.State) {}"), "its first parameter has to be `me: Counter`")
-    assert only_says(plan_with("/// @method\npub fn Counter.State.clicked(mut s: Counter.State) {}"), "name it `Counter.clicked`, with `me: Counter`")
+    assert only_says(plan_with("/// @method\npub fn Counter.State.clicked($me) {}"), "To receive the object, name it `Counter.clicked`, with `me: Counter`")
+    assert only_says(plan_with("/// @static\npub fn Counter.State.of() -> i64 { 0 }"), "a function of the state, as `@static`. Name it `Counter.of`.")
     assert only_says(plan_with("/// @method\npriv fn Counter.clicked($me) {}"), "cannot be `priv`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")

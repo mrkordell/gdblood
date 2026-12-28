@@ -222,10 +222,10 @@ cp -r godot space_race space_race_rules workspace.blood "$work/other/"
   cd "$work/other"
   store="$work/store"
   (cd "$game" && "${BLOOD:-blood}" --db "$store" check space_race_rules)
-  sed -i 's/{ "Clicked once" }/{ false }/' space_race_rules/clicks.blood
+  sed -i 's/=> "Clicked once"/=> false/' space_race_rules/clicks.blood
   # It needs no copy of gdblood: any will do.
   if BLOOD_DB="$store" "$ROOT/gdblood" test >"$work/log" 2>&1; then fail "\`test\` answered for the code of another copy"; fi
-  grep -q "space_race_rules/clicks.blood:5" "$work/log" || fail "\`test\` did not name the line"
+  grep -q "space_race_rules/clicks.blood:$(grep -n false space_race_rules/clicks.blood | cut -d: -f1)" "$work/log" || fail "\`test\` did not name the line"
 )
 rm -r "$work/other"
 
@@ -330,16 +330,17 @@ printf '\n/// @method\npub fn Main.rank(me: Main, by: (bool, i64)) {}\n' >> "$so
 expect_refusal "space_race/main.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`Main.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
-expect_refusal "space_race/main.blood:8: error: every object of the class has a \`me.on\` already"
+expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f1): error: every object of the class has a \`me.on\` already"
 # An object may be freed at any moment, so no job can get at one, however deep it is hidden.
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
 printf '%s\n' "$good" > "$source"
-sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
-expect_refusal "no method \`.set_click\`"
-printf '%s\n\npub fn Main.set_button(me: Main) {}\n' "$good" > "$source"
-expect_refusal "expected 1 argument, got 2"  # The author's own `set_button` is the only one.
+sed -i 's/me\.button()/me.buton()/' "$source"
+expect_refusal "no method \`.buton\`"
+printf '%s\n' "$good" 'pub fn Main.set_clicks(me: Main) {}' \
+  '/// @method' 'pub fn Main.start_again(me: Main) needs { gdblood.Godot } { me.set_clicks(0) }' > "$source"
+expect_refusal "expected 1 argument, got 2"  # The author's own `set_clicks` is the only one.
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
@@ -367,6 +368,27 @@ printf '%s\n' "$good" > "$source"
 sed -i 's/pub button: /priv button: /' "$source"
 expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. Use it in \`read\` and \`edit\`."
 printf '%s\n' "$good" > "$source"
+
+echo "A rule that calls Godot is told where that belongs, before Blood advises \`needs\`"
+refuse_in_rule() {
+  sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"
+  local advice
+  advice="space_race/main.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: \`Main.State.clicked\` only has the state \`s\`, and so neither Godot nor other objects"
+  expect_refusal "$advice"
+  [[ "$(grep -nF -m1 "$advice" "$work/log" | cut -d: -f1)" -lt "$(grep -n -m1 service_wiring "$work/log" | cut -d: -f1)" ]] ||
+    fail "Blood's advice came first"
+  if gdblood/gdblood test >"$work/log" 2>&1; then fail "tested in spite of a mistake in a rule"; fi
+  grep -qF -- "$advice" "$work/log" || fail "\`test\` did not explain the error"
+  printf '%s\n' "$good" > "$source"
+}
+refuse_in_rule "s.button.grab_focus()"
+good_state="$good"
+good="$(sed 's/pub clicks: i64 = 0/&\n    pub other: Main = Main.none()/' <<<"$good")"
+printf '%s\n' "$good" > "$source"
+refuse_in_rule "s.other.set_clicks(9)"
+good="$good_state"
+printf '%s\n' "$good" > "$source"
+
 printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_generated/gone_members.blood
 gdblood/gdblood build
 [[ ! -e space_race/gdblood_generated/gone_members.blood ]] || fail "an old file is still there"
