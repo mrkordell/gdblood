@@ -649,6 +649,36 @@ typedef void (*gdblood_report_fn)(const char *message);
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report);
 uint8_t gdblood_can_reload(void);
+// Where the library lies that Godot has loaded; empty where that is not known.
+const char *gdblood_first_build_path(void);
+
+// The last value that was pushed, in a box, and the other way round.
+void *gdblood_value_take_box(void);
+void gdblood_value_push_copy(const void *var_ptr);
+// Calls a method of any value or object with the last values that were pushed. Nil if that fails.
+void *gdblood_call_box(void *box, const char *method, int64_t arg_count);
+// By value, also in lists and dictionaries. Objects are equal if they are the same one.
+uint8_t gdblood_boxes_equal(const void *a, const void *b);
+// Whether this thread is in Blood code, which can run frames of its own.
+uint8_t gdblood_is_in_callback(void);
+
+// live_answers.c. The first returns whether `gdblood watch` listens to this library, and the second has every frame
+// look for changed resources.
+uint8_t gdblood_answers_begin(void);
+void gdblood_answers_started(void *get_proc_address, void *library);
+#ifdef __linux__
+#include <sys/stat.h>
+// A file beside the answers. Returns whether it is there.
+uint8_t gdblood_live_file(const char *suffix, char *path, size_t capacity, struct stat *out);
+uint8_t gdblood_is_same_state(const struct stat *a, const struct stat *b);
+// One line for `watch`: the file this is about, by its number, and what became of it.
+void gdblood_answer(const struct stat *file, const char *verdict, const char *detail);
+#endif
+
+// live_resources.c.
+void gdblood_resources_begin(void);
+void gdblood_look_at_resources(void);
+
 
 #ifdef GDBLOOD_MOCK_TEST
 // What a thread is about to do when it calls `g_test_race`.

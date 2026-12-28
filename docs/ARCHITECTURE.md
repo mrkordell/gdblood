@@ -310,6 +310,20 @@ its engine half and gets a new struct through `recreate_instance_func`.
 - The replaced build refuses every call from then on. Its boxes are freed, but its records of objects are kept,
   since another thread may still be reading one.
 
+### A running game takes resource files
+
+In a game that `gdblood watch` started, the library looks for changed `.tres` files between two frames.
+`GDBLOOD_LIVE` in the environment turns that on, for the library that `GDBLOOD_LIVE_LIBRARY` names. The library removes
+both, so that a game started by the game does not answer too.
+
+- The command and the game talk through files in `.gdblood`: `live` with the answer, which names the file it is about
+  by its inode, and `live-files` and `live-resources` with all `.tres` files and those that changed (`live_answers.c`).
+- Godot can load a file into the resource it has, but leaves what the file does not mention, though a default is never
+  written, and undoes what the game has set. `live_resources.c` loads the old and the new file apart and gives the
+  game's resource only the differences. The old one is the file as it was when Godot loaded it, which can be half of
+  one: Godot takes `25` cut after the 2 for a 2. So the game looks ten times a second for new resources and keeps their
+  text.
+
 ### Why it works this way
 
 **Methods get a handle, not the state.** Godot often calls an object back while that object is calling Godot.

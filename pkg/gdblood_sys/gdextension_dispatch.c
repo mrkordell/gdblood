@@ -118,6 +118,7 @@ typedef struct {
     GDExtensionInterfaceVariantCall variant_call;
     GDExtensionInterfaceVariantEvaluate variant_evaluate;
     GDExtensionInterfaceVariantGet variant_get;
+    GDExtensionInterfaceVariantHashCompare variant_hash_compare;
     GDExtensionInterfaceVariantSet variant_set;
     GDExtensionInterfaceVariantGetIndexed variant_get_indexed;
     GDExtensionInterfaceGetVariantGetInternalPtrFunc variant_get_ptr_internal_getter;
@@ -1104,6 +1105,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.variant_construct, "variant_construct");
     gdblood_load_symbol((void **)&g_rt.variant_call, "variant_call");
     gdblood_load_symbol((void **)&g_rt.variant_evaluate, "variant_evaluate");
+    gdblood_load_symbol((void **)&g_rt.variant_hash_compare, "variant_hash_compare");
     gdblood_load_symbol((void **)&g_rt.variant_get, "variant_get");
     gdblood_load_symbol((void **)&g_rt.variant_set, "variant_set");
     gdblood_load_symbol((void **)&g_rt.variant_get_indexed, "variant_get_indexed");
@@ -4203,6 +4205,41 @@ void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t meth
     gdblood_values_free(args, arg_count);
     return result;
 }
+
+void *gdblood_call_box(void *box, const char *method, int64_t arg_count) {
+    gdblood_variant_t *args = gdblood_values_detach(arg_count);
+    gdblood_variant_t *result = gdblood_box_new_nil();
+    if (!args) {
+        return result;
+    }
+    const void **arg_ptrs = gdblood_values_pointers(args, arg_count);
+    gdblood_string_name_t method_sn = {{0}};
+    g_rt.string_name_new_utf8(&method_sn, method, (GDExtensionInt)strlen(method));
+    gdblood_variant_t answer = {{0}};
+    GDExtensionCallError err;
+    memset(&err, 0, sizeof(err));
+    g_rt.variant_call(box, &method_sn, arg_ptrs, arg_count, &answer, &err);
+    gdblood_destroy_variant_safe(result);
+    *result = answer;
+    gdblood_destroy_string_name_safe(&method_sn);
+    free(arg_ptrs);
+    gdblood_values_free(args, arg_count);
+    return result;
+}
+
+void *gdblood_value_take_box(void) {
+    gdblood_variant_t *box = gdblood_box_new();
+    *box = gdblood_value_pop();
+    return box;
+}
+
+uint8_t gdblood_is_in_callback(void) { return g_frame != NULL; }
+
+uint8_t gdblood_boxes_equal(const void *a, const void *b) {
+    return gdblood_sys_variant_get_type(a) == gdblood_sys_variant_get_type(b) && g_rt.variant_hash_compare(a, b);
+}
+
+void gdblood_value_push_copy(const void *var_ptr) { g_rt.variant_new_copy(gdblood_value_slot(), var_ptr); }
 
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type) {
     memset(&g_last_pod, 0, sizeof(g_last_pod));
@@ -7386,6 +7423,9 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
             get_proc_address, library, r_initialization, GDEXTENSION_INITIALIZATION_SCENE,
             gdblood_blood_init_level, gdblood_blood_deinit_level)) {
         return 0;
+    }
+    if (gdblood_answers_begin()) {
+        gdblood_answers_started(get_proc_address, library);
     }
     gdblood_sys_set_dispatch_callbacks(
         gdblood_blood_create, gdblood_blood_free, gdblood_blood_set, gdblood_blood_get, NULL, gdblood_blood_notification,

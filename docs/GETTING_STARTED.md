@@ -10,8 +10,9 @@ cd my-game
 gdblood/gdblood watch       # a button that counts its clicks
 ```
 
-`watch` builds the game and starts it. When you save a file it builds again and restarts the game. If the
-build fails, you see the error and the running game stays. Ctrl-C ends both.
+`watch` builds the game and starts it. When you save a file it builds again and restarts the game. A changed `.tres`
+file does not need that: [the running game takes its values](PLATFORMS.md#a-running-game). If the build fails, you see
+the error and the running game stays. Ctrl-C ends both.
 
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder in your game, so
 you can delete the first one.

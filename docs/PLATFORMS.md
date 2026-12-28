@@ -146,5 +146,22 @@ What to know before turning it on:
 - Replace the library by renaming a file over it, as `gdblood build` and `mv` do. Copying onto the file
   changes code that is running and can crash the editor, whether or not it reloads.
 
-A running game never reloads: Godot turns it off outside the editor. On Windows and macOS `gdblood` leaves
-it off too, because nobody has tried it there.
+On Windows and macOS `gdblood` leaves this off, because nobody has tried it there.
+
+## A running game
+
+Godot never reloads an extension in a running game, so `gdblood watch` starts the game again after each build. On Linux
+the game takes changed `.tres` files while it runs, if `gdblood watch` started it. Other games, such as the ones you
+ship, contain the code for it but never use it.
+
+When a `.tres` file changes, a resource that the game has loaded from it gets the values that differ from what the file
+said before, in place, and sends `changed`. So do the resources written inside the file. Whatever holds them sees the
+change, and values that the game has set itself stay unless the file has a new one. A value that your code has copied
+out of a resource stays as it was, so listen to `changed` or read the resource when you need it. The game starts again
+if the file, or a resource inside it, has another class or script now, or if a resource inside it is gone or new in a
+list. The same goes for one that is local to its scene, because each scene has a copy.
+
+A file has to stay the same for a moment and end with a line break, as Godot writes it. Until then, and while Godot
+cannot read it, `watch` says that the game does not take it. If the game loads a file while it is half written, it
+gets the rest once the file is whole, or starts again if the file changed within the tenth of a second in which the game
+loaded it. Scenes and scripts are not read again.

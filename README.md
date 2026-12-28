@@ -129,7 +129,7 @@ replace it. Keep the Blood version that goes with it. We would not build a relea
 
 **Only Linux is tested.** We run it on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8. We have not run it on Windows or
 macOS; [Platforms](docs/PLATFORMS.md) says how far each one gets. Our automatic checks on GitHub run the
-example scenes, the check for memory leaks, a new game and the live reload test on Godot 4.7.2 and 4.8, without a
+example scenes, the check for memory leaks, a new game and the live reload tests on Godot 4.7.2 and 4.8, without a
 window. The C# example is not among them: we run it on our own PC.
 
 **A normal build is for your own PC.** It does not run in Steam's Linux runtime, nor on CPUs without AVX2, which

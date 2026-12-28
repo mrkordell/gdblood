@@ -157,6 +157,8 @@ static uint8_t gdblood_pass_on(gdblood_entry_fn entry, void *get_proc_address, v
     return entry(get_proc_address, library, r_initialization);
 }
 
+const char *gdblood_first_build_path(void) { return g_builds.path; }
+
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {
     const GDExtensionInitialization *init = (const GDExtensionInitialization *)r_initialization;

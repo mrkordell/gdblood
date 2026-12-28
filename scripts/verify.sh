@@ -13,7 +13,7 @@ python3 scripts/check_signatures.py
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  for source in gdextension_dispatch library_builds author_lines_linux; do
+  for source in gdextension_dispatch library_builds author_lines_linux live_answers live_resources; do
     clang -std=c11 -Wall -Wextra -Werror -fPIC \
       -Ipkg/gdblood_sys \
       -I"$godot_dump" \
@@ -74,6 +74,8 @@ if ((has_dotnet_godot)); then ./gdblood build csharp_interop; fi
 # This path once looked like gdblood's own, whose lines no error names.
 new_game="$work/pkg/gdblood-games"
 mkdir -p "$new_game" "$work/reload" "$work/reload_debug"
+# What a build leaves out must not change what it keeps.
+python3 scripts/check_signatures.py .gdblood/workspace/pkg/gdblood/generated
 scripts/gdblood_command_test.sh "$new_game"
 scripts/live_reload_test.sh build "$work/reload"
 scripts/live_reload_test.sh build "$work/reload_debug" --debug
@@ -138,6 +140,7 @@ if [[ -n "${GODOT:-}" ]]; then
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
+    scripts/live_resources_test.sh "$work/reload" "$godot"
     if [[ "$("$godot" --version)" == *.mono.* ]]; then
       # A copy, because a newer Godot writes its own version into the project file.
       project="$(mktemp -d "$work/csharp.XXXXXX")/project"

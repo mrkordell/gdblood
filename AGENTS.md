@@ -61,7 +61,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/check_invariants.py`
    - `python3 scripts/check_signatures.py`
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`,
-     and the same for `library_builds.c` and `author_lines_linux.c`
+     and the same for `library_builds.c`, `author_lines_linux.c`, `live_answers.c` and `live_resources.c`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
    - `./gdblood generate`, without which Blood cannot load this workspace
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
@@ -74,7 +74,8 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `python3 scripts/compare_lists_with_blood_map.py . examples/*/`
    - `./gdblood build hello_gdblood`, and the same for `hello_ui`, `callback_checks` and `inspector`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed), and
-     `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor.
+     `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor, and
+     `scripts/live_resources_test.sh`, which changes `.tres` files under a running game.
      With `GDBLOOD_INSPECTOR=1`, `examples/inspector` runs its checks in the headless editor as well.
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.
    The original is `github.com/Den1zzDev/gdblood`; send nothing there unless this fork's maintainer asks.

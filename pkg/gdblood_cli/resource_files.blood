@@ -1,0 +1,74 @@
+namespace gdblood_cli
+
+/// The `.tres` files below a Godot project, by the name Godot has for them, with what tells one state of a file
+/// from another. A folder that disappears while it is read is found settled the next time.
+pub fn resource_states(project: str) -> Map<str, str> needs { std.sys.Fs } {
+    let states: Map<str, str> = Map.new()
+    let folders: Vec<str> = [""]
+    while !folders.is_empty() {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        let entries = list_folder(std.path.join(project, folder)) catch { Stopped { .. } => continue }
+        // Godot does not look into such a folder either.
+        let is_hidden = false
+        for entry in entries { if entry.name == ".gdignore" { is_hidden = true } }
+        if is_hidden { continue }
+        for entry in entries {
+            let path = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
+            if entry.kind is .Dir {
+                if !entry.name.starts_with(".") { folders.push(path) }
+            } else if path.ends_with(".tres") {
+                let found = (try std.sys.Fs.stat(std.path.join(project, path))).ok() ?? continue
+                states.insert("res://$path", "${found.inode} ${found.len} ${found.modified.ns}")
+            }
+        }
+    }
+    states
+}
+
+/// The files that are new or different in `next`, in order. The game keeps what it loaded from a deleted one.
+pub fn changed_resources(seen: Map<str, str>, next: Map<str, str>) -> Vec<str> {
+    let changed: Vec<str> = []
+    for (path, state) in next.entries() {
+        let is_same = if seen.get_view(path) is .Some(old) { old == state } else { false }
+        if !is_same { changed.push(path.clone()) }
+    }
+    changed.sort()
+    changed
+}
+
+/// The resource files of a project while its game runs.
+pub struct WatchedResources {
+    project: str = ""
+    /// What the last look found, and what has been dealt with.
+    seen: Map<str, str> = Map.new()
+    done: Map<str, str> = Map.new()
+}
+
+/// Has to come before the game starts, so that no change after that is missed.
+pub fn WatchedResources.read(project: str) -> WatchedResources needs { std.sys.Fs } {
+    let states = resource_states(project)
+    WatchedResources { project: project.clone(), seen: states.clone(), done: move states }
+}
+
+/// The files that the game may not have as they are, and that nobody has written to since the last look.
+pub fn WatchedResources.take_changed(mut w: WatchedResources) -> Vec<str> needs { std.sys.Fs } {
+    let next = resource_states(w.project)
+    let ready: Vec<str> = []
+    let still_changing = changed_resources(w.seen, next)
+    for path in changed_resources(w.done, next) {
+        if still_changing.contains(path) { continue }
+        if next.get_view(path) is .Some(state) { w.done.insert(path.clone(), state.to_owned()) }
+        ready.push(path.clone())
+    }
+    w.seen = move next
+    ready
+}
+
+/// Every file, one on a line.
+pub fn WatchedResources.list(w: WatchedResources) -> str { "${std.text.join(w.seen.keys(), "\n")}\n" }
+
+/// Godot ends every file with a line break. Without one, somebody may have stopped in the middle of a number.
+pub fn WatchedResources.is_whole(w: WatchedResources, path: str) -> bool needs { std.sys.Fs } {
+    let text = (try read_file(std.path.join(w.project, path["res://".len()..path.len()].clone()))).ok()
+    if text is .Some(found) { found.ends_with("\n") } else { false }
+}
