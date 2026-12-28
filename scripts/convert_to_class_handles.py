@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Rewrites an author's code from `gdblood.Instance<Counter>` to a type for each class.
+
+    convert_to_class_handles.py FOLDER_OR_FILE...
+
+    before                                          after
+    @derive(gdblood.Class) pub struct Counter       pub struct Counter.State
+    me: gdblood.Instance<Counter>                   me: Counter
+    fn Counter.add(mut s: Counter, n: i64)          fn Counter.State.add(mut s: Counter.State, n: i64)
+    gdblood.Instance.new<Counter>()                 Counter.new()
+    Counter.keep_style(me, style)                   me.set_style(style)
+    Counter.show(me, 1)                             me.show(1)
+    me.object                                       me.as_object()
+
+Give it all of a game at once: it has to see each class to know its name. It prints the lines that it leaves to
+you, and what it cannot see the build reports. Run it once; a second time it changes nothing. In a `.md` file it
+changes the examples between ```blood and ```.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+NAME = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+CLASS = re.compile(
+    r"@derive\([^)]*\b(?:gdblood\.)?Class\b[^)]*\)\s*(?:(?:///?[^\n]*|@[^\n]*)\n\s*)*(?:pub\s+|priv\s+)?struct\s+(" + NAME + r")\b"
+)
+# A comment, a raw string, a text block, a string, or a character.
+OPAQUE = re.compile(r'//[^\n]*|r#".*?"#|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'', re.S)
+
+
+def closing(text: str, start: int) -> int:
+    """The place of the bracket that closes the one at `start`, or -1."""
+    depth = 0
+    for at in range(start, len(text)):
+        if text[at] in "([{":
+            depth += 1
+        elif text[at] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return at
+    return -1
+
+
+def first_argument(text: str, start: int) -> tuple[str, int]:
+    """The first argument after the bracket at `start`, and where the next one begins."""
+    end = closing(text, start)
+    depth = 0
+    for at in range(start + 1, end):
+        if text[at] in "([{":
+            depth += 1
+        elif text[at] in ")]}":
+            depth -= 1
+        elif text[at] == "," and depth == 0:
+            rest = at + 1
+            while text[rest].isspace():
+                rest += 1
+            return text[start + 1 : at].strip(), rest
+    return text[start + 1 : end].strip(), end
+
+
+class Game:
+    def __init__(self, texts: list[str]):
+        self.classes: set[str] = set()
+        # Functions whose first parameter is the state, and those whose first is the object.
+        self.of_state: set[tuple[str, str]] = set()
+        self.of_object: set[tuple[str, str]] = set()
+        for text in texts:
+            self.classes |= {name for name in CLASS.findall(text) if not name.endswith(".State")}
+        for text in texts:
+            for owner, name, first in re.findall(rf"\bfn\s+({NAME})\.((?:r#)?\w+)(?:<[^(]*>)?\(\s*(?:(?:mut|move)\s+)?\w+:\s*([\w.<>]+)", text):
+                owner = self.short(owner)
+                if owner not in self.classes:
+                    continue
+                if self.short(first) == owner:
+                    self.of_state.add((owner, name))
+                elif self.short(first.removeprefix("gdblood.Instance<").removesuffix(">")) == owner:
+                    self.of_object.add((owner, name))
+
+    def short(self, name: str) -> str:
+        """The class as its file declares it: `Counter` for `shop.Counter`."""
+        parts = name.split(".")
+        for i in range(len(parts)):
+            if ".".join(parts[i:]) in self.classes:
+                return ".".join(parts[i:])
+        return name
+
+    def convert(self, text: str) -> str:
+        if not self.classes:
+            return text
+        any_class = r"(?:[a-z_]\w*\.)*(?:" + "|".join(sorted(map(re.escape, self.classes), key=len, reverse=True)) + r")\b"
+        held = set(re.findall(r"\b(\w+):\s*gdblood\.Instance<", text)) | set(re.findall(r"\blet\s+(\w+)\s*=\s*gdblood\.Instance\.new<", text))
+        # A counted object comes in a `Ref`, whose `object` stays.
+        held -= set(re.findall(r"\blet\s+(\w+)\s*=\s*gdblood\.Instance\.new_counted<[^>]*>\(\)\s*\n", text))
+
+        # The state, where the class is named as a type, a value, or the owner of a function of the state.
+        def name_state(code: str) -> str:
+            code = re.sub(rf"(?<![\w.<])({any_class})(?!\s*\.|\w)", r"\1.State", code)
+            code = re.sub(rf"(?<!Instance)(?<!new)(?<!new_counted)(?<!downcast)(?<!none)(?<!Handler)<({any_class})(?=[>,])", r"<\1.State", code)
+
+            def owner(match: re.Match) -> str:
+                return f"{match[1]}.State.{match[2]}" if (self.short(match[1]), match[2]) in self.of_state else match[0]
+
+            return re.sub(rf"(?<![\w.])({any_class})\.((?:r#)?\w+)\b", owner, code)
+
+        out, last = "", 0
+        for match in OPAQUE.finditer(text):
+            out += name_state(text[last : match.start()]) + match[0]
+            last = match.end()
+        text = out + name_state(text[last:])
+
+        text = re.sub(rf"gdblood\.Instance<({NAME})>", r"\1", text)
+        text = re.sub(rf"gdblood\.Instance\.(?:new|new_counted)<({NAME})>\(", r"\1.new(", text)
+        text = re.sub(rf"gdblood\.Instance\.(downcast|none)<({NAME})>\(", r"\2.\1(", text)
+        text = re.sub(rf"(:\s*({any_class})\s*=\s*)gdblood\.Instance\.none\(\)", r"\1\2.none()", text)
+        text = re.sub(rf"(({any_class})\.downcast\([^\n]*\?\? )gdblood\.Instance\.none\(\)", r"\1\2.none()", text)
+        for name in held | {"me"}:
+            text = re.sub(rf"(?<![\w.]){name}\.object\b(?!\()", f"{name}.as_object()", text)
+        text = re.sub(r"\.read\(\) \{ (\w+) => \1\.node \}", ".node()", text)
+        return self.call_on_object(text, any_class)
+
+    def call_on_object(self, text: str, any_class: str) -> str:
+        """`Counter.show(me, 1)` is `me.show(1)`."""
+        at = 0
+        call = re.compile(rf"(?<!fn )(?<![\w.])({any_class})\.((?:r#)?\w+)\(")
+        while match := call.search(text, at):
+            at = match.end()
+            name = match[2]
+            is_keep = name.startswith("keep_") and (self.short(match[1]), name) not in self.of_object
+            if not is_keep and (self.short(match[1]), name) not in self.of_object:
+                continue
+            if closing(text, match.end() - 1) < 0:
+                continue
+            receiver, rest = first_argument(text, match.end() - 1)
+            if not re.fullmatch(r"\w+(?:\.\w+(?:\(\w*\))?)*", receiver):
+                continue
+            method = "set_" + name[len("keep_") :] if is_keep else name
+            text = f"{text[: match.start()]}{receiver}.{method}({text[rest:]}"
+            at = match.start() + len(receiver) + len(method) + 2
+        return text
+
+
+def main() -> None:
+    files: list[pathlib.Path] = []
+    for argument in map(pathlib.Path, sys.argv[1:]):
+        files += [argument] if argument.is_file() else sorted([*argument.rglob("*.blood"), *argument.rglob("*.md")])
+    files = [file for file in files if not {"gdblood_generated", "generated", ".blood"} & set(file.parts)]
+    if not files:
+        sys.exit(__doc__)
+    texts = {file: file.read_text() for file in files}
+    game = Game(list(texts.values()))
+    for file, before in texts.items():
+        if file.suffix == ".md":
+            after = re.sub(r"(?<=```blood\n).*?(?=```)", lambda match: game.convert(match[0]), before, flags=re.S)
+        else:
+            after = game.convert(before)
+        if after != before:
+            file.write_text(after)
+        for number, line in enumerate(after.splitlines(), 1):
+            if "gdblood.Instance" in line:
+                print(f"{file}:{number}: by hand: {line.strip()}")
+
+
+main()
