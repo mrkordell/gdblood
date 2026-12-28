@@ -51,6 +51,8 @@ that looks finished.
   library, and drops the value of a field that one does not have, without a word.
 - **Every build deletes a library for exports that its source has outrun**, so that no old one is shipped. The next export
   makes a new one.
+- **If `.godot` is a link**, gdblood deletes nothing behind it. After a change to your code the export then asks you to
+  delete `.godot/exported` yourself.
 - **Two exports at once** need two target folders.
 - **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
   in Project Settings > Plugins; every build reminds you until you do, and makes the library for exports too.

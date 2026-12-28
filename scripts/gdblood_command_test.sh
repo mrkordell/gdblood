@@ -88,11 +88,11 @@ mkdir "$work/bin"
 ln -s /usr/bin/* "$work/bin/"
 rm "$work/bin/objdump"
 rm "$library"
-PATH="$work/bin" BLOOD="$(command -v "${BLOOD:-blood}")" gdblood/gdblood build 2>&1 | tee "$work/log"
+PATH="$work/bin" BLOOD="$(command -v "${BLOOD:-blood}")" gdblood/gdblood build --exports 2>&1 | tee "$work/log"
 grep -q "will not name your lines" "$work/log" || fail "did not say that lines will be missing"
 table "$library" | grep -qx "build $build space_race" || fail "a library without lines does not know its source"
 rm -r "$work/bin" "$library"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 
 echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
 printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
@@ -184,7 +184,8 @@ mkdir -p .gdblood/workspace/space_race
 launch="$(cat .vscode/launch.json)"
 sed -i 's|"text": "set breakpoint pending on"|"text": "set substitute-path ${workspaceFolder}/.gdblood/workspace ${workspaceFolder}"|' .vscode/launch.json
 gdblood/gdblood generate 2>"$work/log"
-[[ ! -e .gdblood/workspace ]] || fail "the old copy of the source is still there"
+[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. Delete it" "$work/log" || fail "the old copy was not left to the author"
+rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
 
@@ -313,8 +314,23 @@ mv .gdblood/engine "$work/engine"
 ln -s "$mine" .gdblood/engine
 expect_refusal ".gdblood/engine is a link"
 rm .gdblood/engine
-mv "$work/engine" .gdblood/engine
 is_untouched "wrote through a link in place of the engine's packages"
+mkdir .gdblood/engine
+cp "$mine/mine.blood" .gdblood/engine/
+expect_refusal "nothing shows that gdblood made"
+[[ -e .gdblood/engine/mine.blood ]] || fail "deleted a folder that has no list"
+rm -r .gdblood/engine
+mv "$work/engine" .gdblood/engine
+cp "$mine/mine.blood" .gdblood/engine/gdblood/
+gdblood/gdblood generate --clean
+[[ -e .gdblood/engine/gdblood/mine.blood ]] || fail "deleted the author's file among the engine's"
+rm .gdblood/engine/gdblood/mine.blood
+mv .gdblood "$work/hidden"
+ln -s "$mine" .gdblood
+expect_refusal ".gdblood is a link"
+rm .gdblood
+mv "$work/hidden" .gdblood
+is_untouched "wrote through a link in place of .gdblood"
 mv space_race/gdblood_generated "$work/lists"
 ln -s "$mine" space_race/gdblood_generated
 expect_refusal "gdblood_generated is a link"
@@ -323,19 +339,51 @@ is_untouched "wrote through a link in place of the generated files"
 mv "$work/lists" space_race/gdblood_generated
 list="$(ls space_race/gdblood_generated/*.blood | head -n 1)"
 cp "$mine/mine.blood" "$list"
-expect_refusal "gdblood did not write"
+expect_refusal "nothing shows that gdblood wrote"
 [[ "$(<"$list")" == mine ]] || fail "wrote over the author's file $list"
 rm "$list"
 before="$(sha256sum "$source")"
 if gdblood/gdblood build --to space_race/main.blood 2>"$work/log"; then fail "\`--to\` took a source file"; fi
-grep -q "is no library" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
-gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$mine"
-is_untouched "\`play\` deleted a folder that is not of a session"
+grep -q "Nothing shows that gdblood made" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
+mv "$debug_library" "$work/ours.so"
+mv "$debug_library.made-from" "$work/ours.made-from"
+mv "$debug_library.xml" "$work/ours.xml"
+for ending in "" .made-from .xml; do
+  cp "$mine/mine.blood" "$debug_library$ending"
+  expect_refusal "othing shows that gdblood"
+  [[ "$(<"$debug_library$ending")" == mine ]] || fail "wrote over the author's $debug_library$ending"
+  rm -f "$debug_library"{,.made-from,.xml}
+done
+mv "$work/ours.so" "$debug_library"
+mv "$work/ours.made-from" "$debug_library.made-from"
+mv "$work/ours.xml" "$debug_library.xml"
+# Stopped between the notes and the library, and right after the library.
+hash="$(sha256sum <"$debug_library" | cut -d ' ' -f 1)"
+echo 'printf "" # another' >"$work/next.so"
+gdblood/scripts/library_source.sh claim "$debug_library" "$(sha256sum <"$work/next.so" | cut -d ' ' -f 1)"
+gdblood/scripts/library_source.sh own "$debug_library" || fail "does not know its library after a stop before the new one"
+cp "$work/next.so" "$debug_library"
+gdblood/gdblood build || fail "does not know its library after a stop before the notes"
+[[ "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)" == "$hash" ]] || fail "did not build the library again"
+session="$work/gdblood-engine"
+cp -r "$mine" "$session"
+if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
+[[ -e "$session/mine.blood" ]] || fail "\`play\` deleted a folder that is not of a session"
+(source gdblood/scripts/own_files.sh && list_own_files "$session" pid play && touch "$session/pid")
+cp -r "$session" "$work/gdblood-copied"
+if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$work/gdblood-copied" 2>"$work/log"; then fail "\`play\` believed a copied list"; fi
+gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"
+[[ "$(ls -A "$session")" == mine.blood ]] || fail "\`play\` deleted more or less than its files: $(ls -A "$session")"
 mkdir -p godot/addons
 [[ ! -e godot/addons/gdblood ]] || mv godot/addons/gdblood "$work/plugin"
 ln -s "$mine" godot/addons/gdblood
-expect_refusal "gdblood keeps its own plugin in"
+expect_refusal "godot/addons/gdblood is a link"
 rm godot/addons/gdblood
+mkdir godot/addons/gdblood
+cp "$mine/mine.blood" godot/addons/gdblood/export_plugin.gd
+expect_refusal "nothing shows that gdblood wrote"
+[[ "$(<godot/addons/gdblood/export_plugin.gd)" == mine ]] || fail "wrote over the author's plugin"
+rm -r godot/addons/gdblood
 [[ ! -e "$work/plugin" ]] || mv "$work/plugin" godot/addons/gdblood
 is_untouched "wrote the plugin through a link"
 gdblood/gdblood build

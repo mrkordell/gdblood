@@ -3,6 +3,8 @@
 # this, so that they never disagree. It needs no Blood: a teammate or a build server may only have the library.
 #
 #   library_source.sh hash WORKSPACE                      print the hash of everything the libraries are made from
+#   library_source.sh own LIBRARY                         0 if gdblood made the library that is there, or there is none
+#   library_source.sh claim LIBRARY LIBRARY_HASH          note what is about to be written, if gdblood may
 #   library_source.sh note LIBRARY KIND HASH LIBRARY_HASH write beside the library what it was made from. The last is
 #                                                         of what was written, since another build may have replaced it
 #   library_source.sh check WORKSPACE LIBRARY KIND [HASH] 0 if it is up to date, else the reason and one of the codes below
@@ -14,6 +16,7 @@
 # KIND is `debug` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$here/scripts/own_files.sh"
 OUTDATED=3
 NOT_OURS=4
 OTHER_COMPILER=5
@@ -43,8 +46,6 @@ hash_files() {
   find -H "$@" \( -name '.?*' -o -name gdblood_generated -o -type d -exec test -e '{}/project.godot' \; \) -prune \
     -o \( -type f -o -type l \) -print0 | sort -zu | xargs -0r sha256sum
 }
-
-hash_of_file() { sha256sum <"$1" | cut -d ' ' -f 1; }
 
 field() { sed -n "s/^$2 //p" "$1" | head -n 1; }
 
@@ -166,24 +167,36 @@ find_build() {
 
 case "${1:-}" in
   hash) hash_source "$2" ;;
+  own) is_own_library "$2" ;;
+  claim)
+    is_own_library "$2" || exit 1
+    {
+      echo "$OWN_MARK"
+      if [[ -f "$2.made-from" ]]; then grep -vF -e "$OWN_MARK" "$2.made-from" | grep -v '^next ' || true; fi
+      echo "next $3"
+    } >"$2.made-from.$$"
+    mv "$2.made-from.$$" "$2.made-from"
+    ;;
   note)
+    is_own_library "$2" || exit 1
     compiler="${BLOOD_CC:-}"
-    printf 'library %s\nsource %s\nkind %s\nblood %s\ncompiler %s\n' \
-      "$5" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.$$"
+    printf '%s\nlibrary %s\nsource %s\nkind %s\nblood %s\ncompiler %s\n' \
+      "$OWN_MARK" "$5" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.$$"
     mv "$2.made-from.$$" "$2.made-from"
     ;;
   check) check "${@:2}" ;;
   find) find_build "${@:2}" ;;
   loaded)
     [[ -r "/proc/$3/maps" ]] || exit 0
-    # What Linux names there is the file itself, with " (deleted)" once another has taken its place.
-    if sed -E 's/^([^ ]+ +){5}//' "/proc/$3/maps" | grep -xF -- "$(readlink -f "$2")" >/dev/null; then exit 0; fi
+    # What Linux names there is the file itself, with " (deleted)" once another has taken its place, and \012 for a line break.
+    running="$(readlink -f "$2")"
+    running="${running//$'\n'/\\012}"
+    if sed -E 's/^([^ ]+ +){5}//' "/proc/$3/maps" | grep -xF -- "$running" >/dev/null; then exit 0; fi
     echo "Godot runs an older build of $2."
     exit "$OUTDATED"
     ;;
   forget)
-    # It only deletes a library whose notes have its hash, or the notes of one that is gone.
-    if [[ "$3" != /* ]]; then echo "$3 is no path of a library" >&2; exit 2; fi
+    is_own_library "$3" >/dev/null || exit 0
     code=0
     check "$2" "$3" release "$4" >/dev/null || code=$?
     if [[ "$code" != "$OUTDATED" && "$code" != "$OTHER_COMPILER" ]]; then exit 0; fi

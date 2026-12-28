@@ -193,12 +193,41 @@ if [[ -n "${GODOT:-}" ]]; then
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
       # An export deletes what one that crashed has left, and nothing else.
-      mkdir -p "$new_game/mine" .gdblood/export/{notes,999999999}
-      touch "$new_game/mine/file" .gdblood/export/{notes,999999999}/file
-      ln -s "$new_game/mine" .gdblood/export/999999998
+      mkdir -p "$new_game/mine/2024" .gdblood/export/{notes,2024,999999999}
+      touch "$new_game/mine/2024/file" .gdblood/export/{notes,2024,999999999}/file
+      printf 'Written by gdblood.\nfile file\n' | tee "$new_game/mine/2024/.made-by-gdblood" >.gdblood/export/999999999/.made-by-gdblood
+      ln -s "$new_game/mine/2024" .gdblood/export/999999998
       export_pack
-      [[ -e "$new_game/mine/file" && -e .gdblood/export/notes/file && ! -e .gdblood/export/999999999 ]]
-      rm -r .gdblood/export/{notes,999999998}
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      [[ -e .gdblood/export/notes/file && -e .gdblood/export/2024/file && ! -e .gdblood/export/999999999 ]]
+      rm -r .gdblood/export
+      ln -s "$new_game/mine" .gdblood/export
+      if export_pack; then exit 1; fi
+      grep -q 'ERROR: gdblood: There is a link in the path' "$new_game/log"
+      rm .gdblood/export
+      # Of what Godot converted only its own files go, and nothing behind a link.
+      mkdir godot/.godot/exported/77
+      touch godot/.godot/exported/77/file
+      rm .gdblood/converted-*
+      export_pack
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      [[ -e godot/.godot/exported/77/file ]]
+      rm -r godot/.godot/exported/77 .gdblood/converted-*
+      mv godot/.godot "$new_game/linked"
+      ln -s "$new_game/linked" godot/.godot
+      find -L godot/.godot/exported -type f | sort >"$new_game/before"
+      if export_pack; then exit 1; fi
+      grep -q 'ERROR: gdblood: Godot has scenes in .* link' "$new_game/log"
+      find -L godot/.godot/exported -type f | sort | comm -23 "$new_game/before" - >"$new_game/gone"
+      [[ -s "$new_game/before" && ! -s "$new_game/gone" && -e "$new_game/mine/2024/file" ]]
+      rm godot/.godot
+      mv "$new_game/linked" godot/.godot
+      # Godot passes what the plugin runs through a shell.
+      odd="$new_game/a\$HOME \"b\" \`c\`"$'\n'd
+      cp -r . "$odd"
+      (cd "$odd" && export_pack)
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      rm -r "$odd"
       # An export that fails before it has a folder of its own deletes nothing.
       sed -i '/^linux\.release/d' godot/space_race.gdextension
       files="$(ls godot)"

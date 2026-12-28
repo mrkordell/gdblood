@@ -35,11 +35,10 @@ pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
 /// game does not use, so it costs only the time to check it, once.
 pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) needs { std.sys.Fs } fails { Stopped } {
     let from = std.path.join(gdblood, "pkg")
-    let to = std.path.join(workspace.root, ENGINE_FOLDER)
-    let current: Set<str> = Set.new()
+    let to = own_folder(workspace.root, ENGINE_FOLDER)?
+    let files: Vec<(str, str)> = []
     let words: Set<str> = Set.new()
     let own: Vec<(str, str)> = []
-    stop_at_links(to)?
     for name in ENGINE_PACKAGES {
         for path in engine_files(from, name)? {
             let text = read_file(std.path.join(from, path))?
@@ -65,14 +64,14 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let listed: Vec<str> = []
     for name in inherited.items_view() { listed.push(name.clone()) }
     listed.sort()
-    write_changed(to, INHERITED_NAMES, "${std.text.join(listed, "\n")}\n", mut current)?
+    files.push((INHERITED_NAMES.clone(), "${std.text.join(listed, "\n")}\n"))
     // The classes first and the names of the others last, so that Blood finds each class in one of the two at any moment.
     for class in needed.keys_view() {
-        write_changed(to, "$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? "", mut current)?
+        files.push(("$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? ""))
     }
-    for file in own { write_changed(to, file.0, file.1, mut current)? }
-    write_changed(to, "gdblood/generated/left_out.blood", names_left_out(classes.others(needed)), mut current)?
-    remove_others(to, "", current)?
+    for file in own { files.push((file.0.clone(), file.1.clone())) }
+    files.push(("gdblood/generated/left_out.blood", names_left_out(classes.others(needed))))
+    write_engine(workspace.root, files)?
 }
 
 /// Declares what is left out, in a namespace whose name says what to do.
@@ -108,34 +107,33 @@ priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fail
     paths
 }
 
-/// Everything in the folder is gdblood's to replace and delete. Through a link that would be somebody else's files, such as
-/// those of the gdblood that the author works on.
-priv fn stop_at_links(to: str) needs { std.sys.Fs } fails { Stopped } {
-    for folder in [".", "gdblood", "gdblood_sys", "gdblood/generated", CLASSES] {
-        let path = std.path.normalize(std.path.join(to, folder))
-        let found = (try std.sys.Fs.stat(path)).ok() ?? continue
-        if found.kind is .Symlink { fail Stopped { reason: "$path is a link, and gdblood replaces what is in that folder. Remove the link" } }
+/// Makes the folder have these files and no others that gdblood wrote. The list of what it wrote is ahead of the files, so
+/// that a command that is stopped leaves none that is not in it. A file that is not in it is the author's.
+priv fn write_engine(root: str, files: Vec<(str, str)>) needs { std.sys.Fs } fails { Stopped } {
+    let to = std.path.join(root, ENGINE_FOLDER)
+    let written = read_own_list(to)?
+    let current: Set<str> = Set.new()
+    let all = written.clone()
+    for file in files {
+        let path = std.path.join(to, file.0)
+        if !written.contains(file.0) && exists(path) { fail Stopped { reason: "gdblood did not write $path, and has to write a file of that name. Move yours away" } }
+        current.insert(file.0.clone())
+        all.insert(file.0.clone())
     }
+    write_own_list(to, all)?
+    for file in files {
+        let path = std.path.join(to, file.0)
+        if exists(path) && read_file(path)? == file.1 { continue }
+        let _ = own_folder(root, folder_in_engine(file.0))?
+        write_file(path, file.1)?
+    }
+    for file in written.items_view() {
+        let path = std.path.join(to, file)
+        if current.contains(file) || !exists(path) { continue }
+        let _ = own_folder(root, folder_in_engine(file))?
+        std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    }
+    write_own_list(to, current)?
 }
 
-priv fn write_changed(to: str, path: str, text: str, mut current: Set<str>) needs { std.sys.Fs } fails { Stopped } {
-    let file = std.path.join(to, path)
-    current.insert(path.clone())
-    if exists(file) && read_file(file)? == text { return }
-    try {
-        std.sys.Fs.make_dir_all(std.path.parent(file) catch { NotFound { .. } => to.clone() })?
-        std.sys.Fs.write_atomic(file, std.bytes.of_str(text).view_of())?
-    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
-}
-
-/// Removes the files in `to` that are not in `current`.
-priv fn remove_others(to: str, folder: str, current: Set<str>) needs { std.sys.Fs } fails { Stopped } {
-    for entry in list_folder(std.path.join(to, folder))? {
-        let path = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
-        if entry.kind is .Dir {
-            remove_others(to, path, current)?
-        } else if !current.contains(path) {
-            std.sys.Fs.remove(std.path.join(to, path)) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
-        }
-    }
-}
+priv fn folder_in_engine(file: str) -> str { std.path.join(ENGINE_FOLDER, std.path.parent(file) catch { NotFound { .. } => "." }) }

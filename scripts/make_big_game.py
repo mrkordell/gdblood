@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import pathlib
-import shutil
 import sys
 
 ROWS = 8  # in each screen
@@ -369,17 +368,15 @@ def main() -> None:
     game: pathlib.Path = options.game
     own = next(path.parent for path in game.glob("*/package.blood") if "ffi: Ffi" in path.read_text())
     # What follows deletes the code of the game, so it has to be a new one or one of ours.
-    note = game / ".gdblood" / "big_game"
+    note = game / ".big_game"
     if not note.exists() and ({file.name for file in own.glob("*.blood")} != {"main.blood", "package.blood"} or (game / "model").exists()):
         sys.exit(f"{game} is somebody's game. Give a folder that `gdblood new` has just made.")
-    note.parent.mkdir(exist_ok=True)
     note.touch()
     for old in own.glob("*.blood"):
         if old.name != "package.blood":
             old.unlink()
 
     packages = [f"units{p}" for p in range(options.unit_packages)]
-    shutil.rmtree(game / "model", ignore_errors=True)
     write_package(game, "model", [], {"model.blood": model()})
     home = {i: packages[i % len(packages)] for i in range(options.units)}
     for package in packages:

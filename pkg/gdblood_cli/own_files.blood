@@ -1,0 +1,59 @@
+namespace gdblood_cli
+
+// gdblood only deletes or replaces what it can be shown to have made. A text file has `OWN_MARK` in its first line, a
+// library has notes with its hash (`own_files.sh`), and a folder has a list of what gdblood wrote in it.
+
+pub const OWN_MARK: str = "Written by gdblood."
+
+/// The list in a folder whose files gdblood deletes: a first line with the mark, and `file <path>` for each.
+pub const OWN_LIST: str = ".made-by-gdblood"
+
+/// Makes `folder`, a path below `root`, and returns where it is. Fails if there is a link on the way, since the files
+/// behind that are somebody else's.
+pub fn own_folder(root: str, folder: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let path = root.clone()
+    for part in folder.split("/") {
+        path = std.path.join(path, part)
+        let found = (try std.sys.Fs.stat(path)).ok() ?? continue
+        if part == ".." || found.kind is .Symlink {
+            fail Stopped { reason: "$path is a link, and gdblood writes and deletes files in that folder. Put a folder there instead" }
+        }
+    }
+    std.sys.Fs.make_dir_all(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    path
+}
+
+/// Fails if there is a text file at `path` that gdblood did not write.
+pub fn stop_unless_marked(path: str) needs { std.sys.Fs } fails { Stopped } {
+    if !exists(path) { return }
+    let text = read_file(path) catch { Stopped { .. } => "not a text" }
+    if text == "" || text.split("\n")[0].contains(OWN_MARK) { return }
+    fail Stopped { reason: "nothing shows that gdblood wrote $path, and it has to write a file of that name. Move yours away, or delete it if an older gdblood wrote it" }
+}
+
+/// What gdblood wrote in the folder, by its list. Fails if there are files but no list.
+pub fn read_own_list(folder: str) -> Set<str> needs { std.sys.Fs } fails { Stopped } {
+    let files: Set<str> = Set.new()
+    let list = std.path.join(folder, OWN_LIST)
+    if !exists(list) {
+        if list_folder(folder)?.is_empty() { return files }
+        fail Stopped { reason: "nothing shows that gdblood made $folder. Delete it, and gdblood makes it again" }
+    }
+    stop_unless_marked(list)?
+    for line in read_file(list)?.lines() { if line.starts_with("file ") { files.insert(line["file ".len()..line.len()].clone()) } }
+    files
+}
+
+pub fn write_own_list(folder: str, files: Set<str>) needs { std.sys.Fs } fails { Stopped } {
+    let names: Vec<str> = []
+    for file in files.items_view() { names.push("file $file\n") }
+    names.sort()
+    let text = "$OWN_MARK It deletes the files with these names when it does not need them.\n${std.text.join(names, "")}"
+    let list = std.path.join(folder, OWN_LIST)
+    if exists(list) && read_file(list)? == text { return }
+    write_file(list, text)?
+}
+
+pub fn write_file(path: str, text: str) needs { std.sys.Fs } fails { Stopped } {
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of()) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+}
