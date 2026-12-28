@@ -121,7 +121,7 @@ priv enum Comparing {
     Part
     /// Any other, field by field.
     Shape(std.meta.Def, std.meta.DefShape)
-    /// Such as a type that contains itself, or a struct with fields only its own package may read.
+    /// Such as a generic type that contains itself, or a struct with fields only its own package may read.
     Unknown
 }
 
@@ -152,6 +152,7 @@ priv fn comparing(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, 
     if within.has_part(def, args) { return .Part }
     if within.is_endless(s, b, ty) { return .Unknown }
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
+    if is_engine_enum(s, b, path, shape) { return .Operator }
     let is_own = package_of(path) == package_of(std.meta.def_info(s, s.target).path)
     let is_hidden = match shape {
         .Struct { linear, fields } => linear || (!is_own && has_private_field(fields))
@@ -163,6 +164,19 @@ priv fn comparing(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, 
         _ => true
     }
     if is_hidden { .Unknown } else { .Shape(def, shape) }
+}
+
+/// Whether it is one of Godot's enums, such as `Control.FocusMode`. The number in its `Other` is private, but gdblood itself
+/// wrote its `==`.
+priv fn is_engine_enum(s: std.meta.Schema, b: std.meta.Builder, path: str, shape: std.meta.DefShape) -> bool {
+    let .Enum { variants, .. } = shape else { return false }
+    if package_of(path) != "gdblood" { return false }
+    for v in variants {
+        for f in v.fields {
+            if type_node(b, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.UnknownValue" { return true }
+        }
+    }
+    false
 }
 
 priv fn has_private_field(fields: Vec<std.meta.Field>) -> bool {
