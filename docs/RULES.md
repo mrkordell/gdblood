@@ -53,8 +53,9 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 - **A class needs a name that is free in Godot,** which knows no namespaces. The build refuses a second `Box` in one game,
   and a class named like one of Godot 4.7's. A newer Godot, its editor and other extensions can have more
   names. If one is taken, an error at the start of the game says by whom, and your class is missing. A script
-  whose `class_name` repeats yours is what Godot refuses: `hides a native class`. It says nothing about a C# class with
-  `[GlobalClass]`: GDScript then gets yours.
+  whose `class_name` repeats yours is what Godot refuses: `hides a native class`. Of a C# class with
+  `[GlobalClass]` it says nothing, and GDScript then gets yours, so gdblood warns when the game starts. It knows the scripts
+  of the last import.
 - **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
   `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`

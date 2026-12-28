@@ -131,6 +131,14 @@ if [[ -n "${GODOT:-}" ]]; then
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
       if grep -q ERROR "$new_game/log"; then exit 1; fi
+      # What an import writes about a script, which Godot itself says nothing of when it is C#.
+      scripts="godot/.godot/global_script_class_cache.cfg"
+      mkdir -p godot/.godot
+      printf 'list=[{\n"base": &"Node",\n"class": &"ClickCounter",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"C#",\n"path": "res://Twin.cs"\n}]\n' >"$scripts"
+      GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+        tee "$new_game/log"
+      grep -qF 'WARNING: res://Twin.cs has a global class `ClickCounter`, and so has the Blood code.' "$new_game/log"
+      rm "$scripts"
       # A mistake is reported with its line.
       sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/click_counter.blood
       line="$(grep -n '// mistake$' space_race/click_counter.blood | cut -d: -f1 | head -n 1)"

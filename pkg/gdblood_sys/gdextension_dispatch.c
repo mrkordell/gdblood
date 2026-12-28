@@ -30,6 +30,7 @@
 #define GDBLOOD_HASH_NODE_GET_NAME 2002593661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_GET_API_TYPE 2475317043LL
+#define GDBLOOD_HASH_PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST 2915620761LL
 #define GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS 2323990056LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
@@ -6611,6 +6612,8 @@ static void gdblood_free_unused_blocks(void) {
     }
 }
 
+static void gdblood_warn_of_script_classes(void);
+
 static void gdblood_blood_init_level(int32_t level) {
     // A game that the editor's program runs has this level too.
     if (level == GDEXTENSION_INITIALIZATION_EDITOR && gdblood_is_editor()) {
@@ -6624,6 +6627,7 @@ static void gdblood_blood_init_level(int32_t level) {
         gdblood_name_classes();
         gdblood_frame_t frame = {0};
         gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
+        gdblood_warn_of_script_classes();
         gdblood_open_jobs();
         gdblood_take_saved_from_engine();
     }
@@ -7302,6 +7306,46 @@ uint8_t gdblood_sys_class_inherits(
     gdblood_sys_ptrcall_push_string_name_utf8(class_name, class_len);
     gdblood_sys_ptrcall_push_string_name_utf8(ancestor, ancestor_len);
     return gdblood_sys_ptrcall_commit_bool();
+}
+
+// Warns of each script with a global class named like one of ours. For C# Godot says nothing, and GDScript then gets
+// ours. No more than a warning, because the list is what the last import found: a script may have a new name since.
+static void gdblood_warn_of_script_classes(void) {
+    uint64_t settings = gdblood_sys_get_singleton((const uint8_t *)"ProjectSettings", 15);
+    void *get_list = gdblood_sys_get_method_bind((const uint8_t *)"ProjectSettings", 15,
+        (const uint8_t *)"get_global_class_list", 21, GDBLOOD_HASH_PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST);
+    if (!settings || !get_list || !g_rt.print_warning) {
+        return;
+    }
+    gdblood_sys_ptrcall_begin(get_list, settings);
+    void *list = gdblood_sys_ptrcall_commit_value(GDEXTENSION_VARIANT_TYPE_ARRAY);
+    gdblood_variant_t class_key = {{0}};
+    gdblood_variant_t path_key = {{0}};
+    gdblood_sys_string_set_variant(&class_key, (const uint8_t *)"class", 5);
+    gdblood_sys_string_set_variant(&path_key, (const uint8_t *)"path", 4);
+    const int64_t count = gdblood_size_of(list);
+    for (int64_t i = 0; i < count; ++i) {
+        void *entry = gdblood_sys_variant_index_box(list, i);
+        void *name = gdblood_sys_variant_key_box(entry, &class_key);
+        char class_name[GDBLOOD_MAX_NAME_BYTES] = {0};
+        gdblood_sys_variant_to_utf8_copy(name, (uint8_t *)class_name, sizeof(class_name) - 1);
+        if (gdblood_find_class((const uint8_t *)class_name, strlen(class_name))) {
+            void *path = gdblood_sys_variant_key_box(entry, &path_key);
+            char script[512] = {0};
+            gdblood_sys_variant_to_utf8_copy(path, (uint8_t *)script, sizeof(script) - 1);
+            char text[GDBLOOD_MAX_NAME_BYTES + sizeof(script) + 160];
+            snprintf(text, sizeof(text),
+                "%s has a global class `%s`, and so has the Blood code. Other scripts get the one in Blood. Rename one of them.",
+                script, class_name);
+            g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
+            gdblood_sys_variant_box_free(path);
+        }
+        gdblood_sys_variant_box_free(name);
+        gdblood_sys_variant_box_free(entry);
+    }
+    gdblood_destroy_variant_safe(&path_key);
+    gdblood_destroy_variant_safe(&class_key);
+    gdblood_sys_variant_box_free(list);
 }
 
 uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len) {
