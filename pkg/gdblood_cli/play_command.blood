@@ -165,6 +165,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     let repeated: u64 = if verb == "again" { was_said } else { 0 }
     let failed: Vec<str> = []
+    let is_over = false
     for i in 0..commands.len() {
         let command = commands[i]
         // Before the answer: `again` repeats a command that ends the game, and a `stop` meanwhile has the last word.
@@ -172,10 +173,11 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let answer = player.ask(command)?
         player.show(answer)?
         if answer.error == "" { continue }
-        if i >= repeated || answer.ended == .Some(true) { return 1 }
+        is_over = i >= repeated || answer.ended == .Some(true)
+        if is_over { break }
         failed.push(command.clone())
     }
-    if failed.is_empty() { return 0 }
+    if failed.is_empty() { return if is_over { 1 } else { 0 } }
     std.sys.Stdio.eprintln("gdblood: ${failed.len()} of the $repeated repeated commands failed, and the others went on: ${std.text.join(failed, "; ")}")
     1
 }

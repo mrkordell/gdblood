@@ -96,8 +96,8 @@ def main() -> int:
 
         WALKER.write_text(good.replace(STEP, STEP + "    let none: Vec<str> = []\n    gdblood.print_godot(none[0])\n"))
         expect("files changed" in play("status")[2], "does not notice a changed file", "")
-        status, answers, said = play("again", "get 7")
-        expect(any("still not true" in answer.get("error", "") for answer in answers) and answers[-1].get("value") == 7
+        status, answers, said = play("again", "get (7)", "get Nobody")
+        expect(any("still not true" in answer.get("error", "") for answer in answers) and answers[-2].get("value") == 7
                and "1 of the " in said, "`again` does not go on after a command that failed", (answers, said))
         found = [problem for answer in answers for problem in answer["problems"]]
         line = 1 + WALKER.read_text().split("\n").index("    gdblood.print_godot(none[0])")
