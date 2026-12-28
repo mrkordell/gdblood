@@ -49,6 +49,10 @@ pub fn Instance.downcast<T: Class + std.Storable + std.Portable>(object: Object)
 
 priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
     let class_name = Class.class_name<T>()
+    if gdblood_sys.GdExtensionDispatch.class_is_dormant(class_name) != 0 {
+        // Godot would make a placeholder, whose calls all fail.
+        stop("`$class_name` does not run in the editor. Mark it `/// @tool` to use it from another tool class.")
+    }
     let object = Object.from_id(construct_id(class_name))
     if object.is_null() && !class_inherits(class_name, "Object") {
         print_error(

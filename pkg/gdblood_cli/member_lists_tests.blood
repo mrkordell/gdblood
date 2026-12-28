@@ -232,6 +232,18 @@ test "one class can be spread over several files" {
     assert list_named(plan, "shop_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
 }
 
+test "a class marked `@tool` also runs in the editor" {
+    let class = "@derive(gdblood.Class)\npub struct Ruler { pub node: gdblood.Node2D }"
+    let plan = plan_with("/// Draws a ruler.\n///\n/// @tool\n$class")
+    assert problems_of(plan) == ""
+    assert entry_of(plan, "shop").contains("ext.tool_class(shop.Ruler.godot_members)")
+    assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
+    assert only_says(plan_with("/// @tool\npub struct Ruler { pub size: i64 }"), "`@tool` belongs above a struct with `@derive(gdblood.Class)`")
+    assert only_says(plan_with("@derive(gdblood.Class)\npub struct Dock { pub node: gdblood.EditorPlugin }"), "Mark it `/// @tool`")
+    assert only_says(plan_with("/// @tool always\n$class"), "nothing can follow `@tool`")
+    assert only_says(plan_with("/// @method\n$class"), "`@method` belongs above a function")
+}
+
 test "a marker that marks nothing is an error" {
     let field = "@derive(gdblood.Class)\npub struct Tag {\n    pub node: gdblood.Node\n    /// @property\n    pub size: i64 = 0\n}"
     assert plan_with(field).has_errors()

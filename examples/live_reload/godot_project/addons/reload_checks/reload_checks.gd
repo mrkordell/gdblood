@@ -171,6 +171,7 @@ func _run_rounds(rounds: int) -> void:
 	GDExtensionManager.reload_extension(EXTENSION)
 	_expect_messages([
 		"Reload: the new build has no class `ReloadOldPanel` that extends `Panel`, but an object of it is open",
+		"Reload: the new build has no class `ReloadQuietPanel` that extends `Panel`, but an object of it is open",
 		"The new build does not start, so the old one keeps running",
 		"Reload: `Branch.children` starts from its default",
 	], "reload without the class of an open object")
@@ -180,7 +181,8 @@ func _run_rounds(rounds: int) -> void:
 	await get_tree().process_frame
 	EditorInterface.save_scene()
 	var panel_scene := FileAccess.get_file_as_string(OLD_PANEL_SCENE)
-	_expect(panel_scene.contains("ReloadOldPanel") and panel_scene.contains("written by the author"),
+	_expect(panel_scene.contains("ReloadOldPanel") and panel_scene.contains("written by the author")
+			and panel_scene.contains("ReloadQuietPanel") and panel_scene.contains("kept by the editor"),
 			"the scene of the panel keeps its class and value: " + panel_scene)
 	EditorInterface.close_scene()
 	EditorInterface.open_scene_from_path(SCENE)

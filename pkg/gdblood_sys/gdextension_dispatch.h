@@ -409,7 +409,10 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
-    const uint8_t *parent_name, size_t parent_len);
+    const uint8_t *parent_name, size_t parent_len,
+    uint8_t is_tool);  // Whether its code runs in the editor too.
+// Whether this is the editor and the class only runs in the game.
+uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len);
 // Does nothing for a class that `gdblood_sys_register_blood_class` refused.
 void gdblood_sys_unregister_blood_class(int64_t class_id);
 // Sends the class's notifications to `member`; without this it gets none.

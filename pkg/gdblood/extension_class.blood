@@ -162,6 +162,8 @@ pub struct Extension {
     priv object: u64
     priv turn: i64 = 0
     priv answer: i64 = 0
+    /// Whether the class whose turn it is runs in the editor too.
+    priv is_tool: bool = false
 }
 
 pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64, object: u64) -> Extension {
@@ -192,6 +194,26 @@ pub fn Extension.class<T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
     members: |mut Members<T>| -> (),
 ) needs { Godot } {
+    ext.is_tool = false
+    ext.take_turn<T>(members)
+}
+
+/// `class` for one marked `/// @tool`, whose code also runs in the editor. The editor gives the objects of
+/// any other class property values to show and save, but runs none of their code.
+@inline(always)
+pub fn Extension.tool_class<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut ext: Extension,
+    members: |mut Members<T>| -> (),
+) needs { Godot } {
+    ext.is_tool = true
+    ext.take_turn<T>(members)
+}
+
+@inline(always)
+priv fn Extension.take_turn<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut ext: Extension,
+    members: |mut Members<T>| -> (),
+) needs { Godot } {
     ext.turn += 1
     if ext.turn == ext.class_id || ext.class_id == 0 {
         if ext.begin_members<T>(ext.turn) is .Some(pass) {
@@ -215,6 +237,7 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
                 class_id,
                 name,
                 Class.base_name<T>(),
+                if ext.is_tool { 1 } else { 0 },
             ) == 0 { return .None }
             .Some(Members { pass: .Register, class_id, signals: SignalList { class_name: name.clone() } })
         }

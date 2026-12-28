@@ -178,7 +178,7 @@ def main() -> int:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = path.read_text(encoding="utf-8")
             namespace = namespace_of(path)
-            in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
+            in_library = re.findall(r"^    ext\.(?:tool_)?class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
             for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
                 called.append(name)

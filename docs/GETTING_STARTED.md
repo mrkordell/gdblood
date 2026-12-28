@@ -81,6 +81,9 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 | `/// @method` | GDScript, C# and scenes can call it |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
 
+`/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
+with GDScript's `@tool`. Without it the editor only shows and saves the exported fields.
+
 A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { count })` sends it:
 
 ```blood

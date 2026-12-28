@@ -210,6 +210,9 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
             plan.report(file, declared.line, "`${declared.name}` has to be `pub`, so that the list of classes can name it")
             continue
         }
+        if !is_tool(declared) && !declared.fields.is_empty() && declared.fields[0].type_text.starts_with("gdblood.Editor") {
+            plan.report(file, declared.line, "`${declared.name}` extends an editor class, so it has to run in the editor. Mark it `/// @tool`.")
+        }
         classes.push(ClassLines { class: i })
     }
     classes
@@ -262,6 +265,26 @@ priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
         if !is_marker_word(stray.marker.word) { continue }
         plan.report(source.files[stray.file], stray.marker.line, "`@${stray.marker.word}` belongs above a function")
     }
+    for declared in source.declared.types {
+        for marker in declared.markers {
+            let file = source.files[declared.file]
+            if marker.word == "tool" {
+                if !has_derive(declared, "Class") {
+                    plan.report(file, marker.line, "`@tool` belongs above a struct with `@derive(gdblood.Class)`")
+                } else if marker.rest != "" {
+                    plan.report(file, marker.line, "nothing can follow `@tool`")
+                }
+            } else if is_marker_word(marker.word) {
+                plan.report(file, marker.line, "`@${marker.word}` belongs above a function")
+            }
+        }
+    }
+}
+
+/// Whether the class also runs in the editor.
+priv fn is_tool(class: TypeDeclaration) -> bool {
+    for marker in class.markers { if marker.word == "tool" { return true } }
+    false
 }
 
 /// The class a function belongs to, as a place in `classes`.
@@ -907,19 +930,20 @@ priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list:
 priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, game: GamePackages, mut plan: GeneratedPlan) {
     let list = begin_file(game.packages[0], "library_entry.blood", "${game.packages[0]}.gdblood_entry")
     list.push_line(ENTRY_START)
-    let names: Vec<str> = []
+    let entered: Vec<str> = []
     list.push_line("    if gdblood.is_member_call(event, member) {\n        match class_id {")
     for i in source.order_classes(classes) {
         let declared = source.declared.types[classes[i].class]
         if !game.packages.contains(source.files[declared.file].package) { continue }
         let name = full_name(declared.namespace_name, declared.name)
-        names.push(name.clone())
+        let form = if is_tool(declared) { "tool_class" } else { "class" }
+        entered.push("ext.$form($name.$MEMBERS_FUNCTION)")
         if !has_calls(classes[i]) { continue }
-        list.push_line("            ${names.len()} => $name.$CALL_FUNCTION(member, instance, object)")
+        list.push_line("            ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object)")
     }
     list.push_line("            _ => {}\n        }\n        return 0\n    }")
     list.push_line("    let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object)")
-    for name in names { list.push_line("    ext.class($name.$MEMBERS_FUNCTION)") }
+    for line in entered { list.push_line("    $line") }
     list.push_line("    ext.answer()\n}")
     plan.files.push(list)
 }

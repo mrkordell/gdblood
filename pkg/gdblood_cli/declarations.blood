@@ -46,6 +46,7 @@ pub struct TypeDeclaration {
     pub fields: Vec<FieldDeclaration> = []
     /// The types named in an enum's variants, or the one that `type Percent = u64` stands for.
     pub mentions: Vec<str> = []
+    pub markers: Vec<Marker> = []
 }
 
 /// A field of a struct.
@@ -147,7 +148,6 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
                 above = Preamble {}
             }
             "struct" | "enum" | "type" if named => {
-                d.report_stray(index, above)
                 at = d.read_type(file, index, namespace_name, above, at)
                 above = Preamble {}
             }
@@ -444,6 +444,7 @@ priv fn Declarations.read_type(
         is_alias: file.token_is(keyword, "type")
         is_private: above.is_private
         derives: above.derives.clone()
+        markers: above.markers.clone()
     }
     if declared.is_alias {
         // A refined type may go on with `where`, which is not needed here.

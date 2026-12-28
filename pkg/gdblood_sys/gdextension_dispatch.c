@@ -28,6 +28,7 @@
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
+#define GDBLOOD_HASH_ENGINE_IS_EDITOR_HINT 36873697LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
 
 // The generated bindings number their methods; there are 14,864 in Godot 4.7. A number past the end works too, by name.
@@ -4061,6 +4062,7 @@ typedef struct {
     uint32_t copies;
     uint8_t copies_reported;
     uint8_t registered;
+    uint8_t is_dormant;  // Runs in the game only, and this is the editor.
 } gdblood_class_t;
 
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
@@ -4548,6 +4550,113 @@ uint8_t gdblood_sys_state_is_moving(void) {
         g_frame->event == GDBLOOD_EVENT_FREE && g_frame->instance;
 }
 
+static uint8_t gdblood_is_editor(void) {
+    uint64_t engine = gdblood_sys_get_singleton((const uint8_t *)"Engine", 6);
+    void *is_editor_hint = gdblood_sys_get_method_bind(
+        (const uint8_t *)"Engine", 6, (const uint8_t *)"is_editor_hint", 14, GDBLOOD_HASH_ENGINE_IS_EDITOR_HINT);
+    if (!engine || !is_editor_hint) {
+        return 0;
+    }
+    gdblood_sys_ptrcall_begin(is_editor_hint, engine);
+    return gdblood_sys_ptrcall_commit_bool();
+}
+
+// Adds an object of this class to what the next build gets. Takes the saved fields, and as many
+// resources as `resource_count`, from the value stack.
+static void gdblood_save_entry(uint64_t object_id, const gdblood_class_t *cls, int64_t resource_count) {
+    gdblood_sys_value_push_array(resource_count);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
+    gdblood_sys_value_push_array(4);
+    gdblood_variant_t entry = gdblood_value_pop();
+    if (!g_has_saved) {
+        gdblood_sys_value_push_dictionary(0);
+        g_saved = gdblood_value_pop();
+        g_has_saved = 1;
+    }
+    gdblood_variant_t key;
+    gdblood_sys_variant_from_i64(&key, (int64_t)object_id);
+    GDExtensionBool valid = 0;
+    g_rt.variant_set(&g_saved, &key, &entry, &valid);
+    gdblood_destroy_variant_safe(&key);
+    gdblood_destroy_variant_safe(&entry);
+}
+
+// Notes `node` if it is a placeholder: an object of a class that does not run in the editor.
+static void gdblood_save_placeholder(const gdblood_variant_t *node) {
+    void *class_name = gdblood_sys_variant_call_box(node, (const uint8_t *)"get_class", 9);
+    for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+        if (g_classes[i].is_dormant && gdblood_text_equals(class_name, g_classes[i].name)) {
+            gdblood_sys_value_push_text(
+                GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)g_classes[i].name, g_classes[i].name_len);
+            gdblood_sys_value_push_nil();
+            gdblood_save_entry(gdblood_sys_variant_to_object(node), &g_classes[i], 0);
+        }
+    }
+    gdblood_sys_variant_box_free(class_name);
+}
+
+// The nodes of the class below `root`, as an Array in a box.
+static gdblood_variant_t *gdblood_nodes_of_class(gdblood_variant_t *root, const gdblood_class_t *cls) {
+    gdblood_variant_t wanted[4];  // Pattern, class, recursive, only nodes with an owner.
+    gdblood_sys_string_set_variant(&wanted[0], (const uint8_t *)"*", 1);
+    gdblood_sys_string_set_variant(&wanted[1], (const uint8_t *)cls->name, cls->name_len);
+    gdblood_sys_variant_from_bool(&wanted[2], 1);
+    gdblood_sys_variant_from_bool(&wanted[3], 0);
+    GDExtensionConstVariantPtr args[4] = {&wanted[0], &wanted[1], &wanted[2], &wanted[3]};
+    gdblood_string_name_t method = {{0}};
+    g_rt.string_name_new_utf8(&method, "find_children", 13);
+    gdblood_variant_t *nodes = gdblood_box_new_nil();
+    GDExtensionCallError err;
+    memset(&err, 0, sizeof(err));
+    g_rt.variant_call(root, &method, args, 4, nodes, &err);
+    gdblood_destroy_string_name_safe(&method);
+    for (int i = 0; i < 4; ++i) {
+        gdblood_destroy_variant_safe(&wanted[i]);
+    }
+    return nodes;
+}
+
+// Godot keeps the values of its placeholders through a reload by itself, and tells no extension about
+// them. The next build has to know their classes all the same, or it could start without one of them.
+static void gdblood_save_placeholders(void) {
+    gdblood_variant_t engine;
+    gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
+    void *main_loop = gdblood_sys_variant_call_box(&engine, (const uint8_t *)"get_main_loop", 13);
+    // When the editor closes, its main loop goes before its extensions do.
+    const uint8_t is_running = gdblood_sys_variant_to_object(main_loop) != 0;
+    gdblood_sys_variant_box_free(main_loop);
+    gdblood_destroy_variant_safe(&engine);
+    if (!is_running) {
+        return;
+    }
+    gdblood_variant_t editor;
+    gdblood_variant_from_object(&editor, gdblood_find_singleton((const uint8_t *)"EditorInterface", 15));
+    void *roots = gdblood_sys_variant_call_box(&editor, (const uint8_t *)"get_open_scene_roots", 20);
+    void *root_count = gdblood_sys_variant_call_box(roots, (const uint8_t *)"size", 4);
+    for (int64_t r = 0; r < gdblood_sys_variant_to_i64(root_count); ++r) {
+        gdblood_variant_t *root = (gdblood_variant_t *)gdblood_sys_variant_index_box(roots, r);
+        gdblood_save_placeholder(root);
+        for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+            if (!g_classes[i].is_dormant) {
+                continue;
+            }
+            gdblood_variant_t *nodes = gdblood_nodes_of_class(root, &g_classes[i]);
+            void *node_count = gdblood_sys_variant_call_box(nodes, (const uint8_t *)"size", 4);
+            for (int64_t n = 0; n < gdblood_sys_variant_to_i64(node_count); ++n) {
+                gdblood_variant_t *node = (gdblood_variant_t *)gdblood_sys_variant_index_box(nodes, n);
+                gdblood_save_placeholder(node);
+                gdblood_sys_variant_box_free(node);
+            }
+            gdblood_sys_variant_box_free(node_count);
+            gdblood_sys_variant_box_free(nodes);
+        }
+        gdblood_sys_variant_box_free(root);
+    }
+    gdblood_sys_variant_box_free(root_count);
+    gdblood_sys_variant_box_free(roots);
+    gdblood_destroy_variant_safe(&editor);
+}
+
 void gdblood_sys_state_save(void) {
     const gdblood_instance_t *instance = g_frame->instance;
     const gdblood_class_t *cls = &g_classes[instance->class_id];
@@ -4564,21 +4673,7 @@ void gdblood_sys_state_save(void) {
     for (size_t i = 0; i < count; ++i) {
         g_rt.variant_new_copy(gdblood_value_slot(), &kept->references.items[i].holder);
     }
-    gdblood_sys_value_push_array((int64_t)count);
-    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
-    gdblood_sys_value_push_array(4);
-    gdblood_variant_t entry = gdblood_value_pop();
-    if (!g_has_saved) {
-        gdblood_sys_value_push_dictionary(0);
-        g_saved = gdblood_value_pop();
-        g_has_saved = 1;
-    }
-    gdblood_variant_t key;
-    gdblood_sys_variant_from_i64(&key, (int64_t)instance->object_id);
-    GDExtensionBool valid = 0;
-    g_rt.variant_set(&g_saved, &key, &entry, &valid);
-    gdblood_destroy_variant_safe(&key);
-    gdblood_destroy_variant_safe(&entry);
+    gdblood_save_entry(instance->object_id, cls, (int64_t)count);
 }
 
 void *gdblood_sys_state_saved_box(void) {
@@ -4662,6 +4757,9 @@ static void gdblood_blood_deinit_level(int32_t level) {
     }
     g_is_main_thread = 1;
     gdblood_forget_saved();
+    if (gdblood_can_reload() && gdblood_is_editor()) {
+        gdblood_save_placeholders();
+    }
     atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
     // In a reload, Godot frees the struct of every object of a class as the class goes.
     gdblood_frame_t frame = {0};
@@ -4901,8 +4999,10 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
         return;
     }
     // Every object gets many of these, so a class that does not listen costs no Blood call.
-    int64_t member = g_classes[instance->class_id].notification_member;
-    if (member == 0) {
+    const gdblood_class_t *cls = &g_classes[instance->class_id];
+    const int64_t member = cls->notification_member;
+    // The editor makes one object of a dormant class, to read the default values of its properties.
+    if (member == 0 || cls->is_dormant) {
         return;
     }
     const int64_t code = what;
@@ -5025,10 +5125,20 @@ uint8_t gdblood_sys_class_inherits(
     return gdblood_sys_ptrcall_commit_bool();
 }
 
+uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len) {
+    for (int64_t i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+        if (g_classes[i].name_len == class_len && memcmp(g_classes[i].name, class_name, class_len) == 0) {
+            return g_classes[i].is_dormant;
+        }
+    }
+    return 0;
+}
+
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
-    const uint8_t *parent_name, size_t parent_len) {
+    const uint8_t *parent_name, size_t parent_len,
+    uint8_t is_tool) {
     if (class_id <= 0 || class_id >= GDBLOOD_MAX_CLASSES) {
         gdblood_report_internal_error("too many classes in one extension", "gdblood_sys_register_blood_class");
         return 0;
@@ -5056,7 +5166,9 @@ uint8_t gdblood_sys_register_blood_class(
         gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
         return 0;
     }
-    gdblood_sys_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, 0);
+    // Godot gives the editor placeholders of a runtime class, which hold property values and run nothing.
+    cls->is_dormant = !is_tool && gdblood_is_editor();
+    gdblood_sys_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, !is_tool);
     // Godot has said why if it refused the class, such as one that extends another class since the
     // last build. Its methods would fail one by one.
     cls->registered = gdblood_class_exists(class_name, class_len);

@@ -61,7 +61,7 @@ echo "[5/7] Blood check, lint, and test"
 python3 scripts/compare_lists_with_blood_map.py . examples/*/
 
 echo "[6/7] Build the examples, and a new game outside the repository"
-examples=(hello_gdblood hello_ui callback_checks)
+examples=(hello_gdblood hello_ui callback_checks inspector)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
 mkdir "$work/new_game" "$work/reload"
 scripts/gdblood_command_test.sh "$work/new_game"
@@ -84,6 +84,7 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
+    GDBLOOD_INSPECTOR=1 timeout 300 "$godot" --headless --editor --path examples/inspector/godot_project
     (
       cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
