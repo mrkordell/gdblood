@@ -54,4 +54,6 @@ func cpu_ms() -> int:
 # Godot with C# crashes again while it answers that one, and says nothing.
 func end(computed_ms: int, waited_ms: int) -> void:
 	printerr("gdblood: no frame ended within %d seconds, %d of them computing" % [waited_ms / 1000, computed_ms / 1000])
-	OS.execute("kill", ["-FPE", str(OS.get_process_id())])
+	# Any thread may take the signal, and starting a program ends with one looking for signals. So it comes after that: a
+	# main thread that got no processor for a while would otherwise be too late, and this one would take it.
+	OS.execute("sh", ["-c", "sleep 1; kill -FPE %d" % OS.get_process_id()])
