@@ -388,6 +388,19 @@ rm -r godot/addons/gdblood
 is_untouched "wrote the plugin through a link"
 gdblood/gdblood build
 
+echo "A game that was copied or renamed goes on without a question"
+cp -r . "$work/copied"
+mv "$work/copied" "$work/another name"
+text="$(<.gdblood/engine/gdblood/text_files.blood)"
+(
+  cd "$work/another name"
+  echo "// Changed." >>.gdblood/engine/gdblood/text_files.blood
+  gdblood/gdblood build --exports
+  gdblood/gdblood generate --clean
+  [[ "$(<.gdblood/engine/gdblood/text_files.blood)" == "$text" ]]
+) >"$work/log" 2>&1 || fail "a game in another place was stopped, or its engine was not made anew"
+rm -r "$work/another name"
+
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
 cp -r space_race_rules tank_race_rules
