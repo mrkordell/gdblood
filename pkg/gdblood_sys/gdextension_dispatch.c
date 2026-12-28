@@ -6543,6 +6543,20 @@ static void gdblood_begin_frame(void) {
     }
 }
 
+// This build ends. If the next one cannot start, this one does again, and must not count on a call that went to the old
+// waker. Every object then gets a new struct and lists itself.
+static void gdblood_forget_changes(void) {
+    gdblood_remove_waker();
+    g_changes.count = 0;
+    g_changes_later.count = 0;
+    gdblood_lock(&g_changes_lock);
+    g_changes_elsewhere.count = 0;
+    atomic_store(&g_has_changes_elsewhere, 0);
+    gdblood_unlock(&g_changes_lock);
+    atomic_store(&g_is_woken[0], 0);
+    atomic_store(&g_is_woken[1], 0);
+}
+
 void gdblood_sys_listen_changes(int64_t class_id, int64_t member, uint8_t is_node) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
         g_classes[class_id].changed_member = member;
@@ -7783,7 +7797,7 @@ static void gdblood_blood_deinit_level(int32_t level) {
         snprintf(text, sizeof(text), "%lld Blood object(s) were never freed", (long long)live);
         g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
     }
-    gdblood_remove_waker();
+    gdblood_forget_changes();
     gdblood_remove_language();
     gdblood_resources_remove_loader();
     // The names stay: another thread may still be in a method that reports an error with them.

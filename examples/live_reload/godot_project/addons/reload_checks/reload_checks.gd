@@ -191,6 +191,7 @@ func _run_rounds(rounds: int) -> void:
 		GONE % ["ReloadBox", "ReloadBox"], DROPPED % ["hp", "hp"], DROPPED % ["boxes", "boxes"],
 		"Reload: `ReloadPlain.mana` has another type now",
 		GONE % ["ReloadQuietNote", "ReloadQuietNote"], GONE % ["ReloadDeepNote", "ReloadDeepNote"],
+		GONE % ["ReloadLostBoard", "ReloadLostBoard"],
 	], "first reload")
 	_check_state("new unknown", "true default")
 	_check_members("after", "before", "new_answer", "ReloadNewPanel", "ReloadOldPanel")
@@ -216,6 +217,7 @@ func _run_rounds(rounds: int) -> void:
 	_check_edits()
 	await _check_jobs()
 	_check_deep_state()
+	await _check_waiting_changes()
 
 	for i in THREADS:
 		var thread := Thread.new()
@@ -424,6 +426,51 @@ func _check_edits() -> void:
 		other.free()
 	_reload("before")
 	_log.take()
+
+
+# A `changed` that still waits when a reload comes runs once after it, whatever becomes of the build and of the class.
+func _check_waiting_changes() -> void:
+	var boards: Array[Node] = []
+	for name: StringName in [&"ReloadBoard", &"ReloadLostBoard", &"ReloadBareBoard"]:
+		boards.append(ClassDB.instantiate(name))
+		add_child(boards[-1])
+	# What makes the build `renamed` try every saved state, and be refused.
+	var shelf: Node = ClassDB.instantiate(&"ReloadShelf")
+	shelf.call(&"hide", ClassDB.instantiate(&"ReloadBook"))
+	await _expect_shown_by(boards, ["before nothing to 0;", "before nothing to 0;", "before nothing to 0;"], "at first")
+	var score := 0
+	for build: String in ["refused", "renamed", "before"]:
+		for board in boards:
+			board.call(&"add", 1)
+		score += 1
+		_replace_library(build)
+		GDExtensionManager.reload_extension(EXTENSION)
+		var shown := "before nothing to %d;" % score
+		await _expect_shown_by(boards, [shown, shown, shown], "after the build `%s`, which left the old one running" % build)
+		for board in boards:
+			board.call(&"add", 1)
+		score += 1
+		shown = "before %d to %d;" % [score - 1, score]
+		await _expect_shown_by(boards, [shown, shown, shown], "after a change that followed the build `%s`" % build)
+	shelf.free()
+	for board in boards:
+		board.call(&"add", 1)
+	_reload("after")
+	await _expect_shown_by(boards, ["after nothing to 7;", "", "after nothing to no field;"], "without a class and a field")
+	boards[0].call(&"add", 1)
+	_reload("before")
+	await _expect_shown_by(boards, ["before nothing to 8;", "before nothing to 7;", "before nothing to 0;"], "with both again")
+	for board in boards:
+		board.free()
+	_log.take()
+
+
+func _expect_shown_by(boards: Array[Node], expected: Array, when: String) -> void:
+	for frame in 3:
+		await get_tree().process_frame
+	_expect_equal(boards.map(func(board: Node) -> String: return board.get_meta(&"shown", "")), expected, "what `changed` showed " + when)
+	for board in boards:
+		board.set_meta(&"shown", "")
 
 
 # Saving stops where Godot would refuse the value, long before the stack is full.

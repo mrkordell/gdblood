@@ -13,8 +13,11 @@ pub struct ReloadBoard.State {
 pub fn ReloadBoard.State.add(mut s: ReloadBoard.State, points: i64) { s.score += points }
 
 pub fn ReloadBoard.changed(me: ReloadBoard, s: ReloadBoard.State, was: Option<view ReloadBoard.State>) needs { gdblood.Godot } {
-    let before = if was is .Some(old) { "${old.score}" } else { "nothing" }
-    let log = me.as_object().get_meta("shown", .String(""))
-    me.as_object().set_meta("shown", .String("${log.value.to<str>() ?? ""}$BUILD $before to ${s.score};"))
+    log_shown(me.as_object(), if was is .Some(old) { "${old.score}" } else { "nothing" }, "${s.score}")
+}
+
+pub fn log_shown(object: gdblood.Object, before: str, now: str) needs { gdblood.Godot } {
+    let log = object.get_meta("shown", .String(""))
+    object.set_meta("shown", .String("${log.value.to<str>() ?? ""}$BUILD $before to $now;"))
     log.release()
 }
