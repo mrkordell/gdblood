@@ -19,6 +19,9 @@ that session. You can also add fields, functions and classes; the tape still fit
 A tape works because Blood code learns everything from Godot: which function is called, with what, and what each
 call into Godot answers. All of that is on the tape. An event is one call from Godot into your code.
 
+[Background jobs](GETTING_STARTED.md#heavy-work-on-other-threads) do not run again. The tape has what each one made and when your handler got it, so its
+threads, files and clocks do not matter. To look into the job itself, call its function from a test.
+
 ## Options
 
 | | |
@@ -92,6 +95,9 @@ This is not promised:
   thread was busy. The trap of two threads that wait for each other cannot be replayed.
 - **State that cannot be saved.** When a tape has only the last minutes, a field starts with its default value if
   [a reload could not save it](PLATFORMS.md#reloading-in-the-editor) either. If the replay then parts from the tape, it names those fields.
+- **Jobs that make something a tape cannot hold.** That is a type that contains itself, and most types of `std` other
+  than `Vec`, `Map`, `Set`, `Option` and `Result`. The replay stops at the handler with status 1 and names the job. If your code gives a
+  job another input than in the recording, nobody notices: the handler still gets what the job made then.
 - **Your own C libraries.** What code of your own reaches through `extern service` runs again in the replay, and is not on the tape.
 - **Clocks and files outside of Godot.** Blood keeps its clock, files and random numbers out of every function that needs only
   `gdblood.Godot`. `std.perf.now_ns()` gets past that, so `build` warns about it. Use `Time.get_ticks_usec()`.

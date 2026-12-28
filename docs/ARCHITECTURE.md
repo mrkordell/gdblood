@@ -226,6 +226,10 @@ export having to name each one.
 - **A crash loses nothing** because the file is mapped into memory: each record is stored before the call is made.
 - **A tape without its beginning** starts with the state of every object, saved by field name as for a reload
   (`state_snapshot.blood`). That is only possible while no Blood code runs on any thread.
+- **Background jobs do not run in a replay.** `gdblood_answer_job` tells the recorder of the job just before the handler. The
+  result is asked for in the job's own type, through `gdblood_background`, and stands with the handler's event. The player
+  makes it again in a new box, and gives the handler the number of that box instead of the recorded one. A
+  derive needs a type of its own, so the generated lists have a struct `Taped..` around each result.
 - **Threads.** Outer events are numbered as they begin and end, and so is each `edit`. The player puts an event where its
   last edit ended.
 

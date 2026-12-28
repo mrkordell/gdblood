@@ -4965,9 +4965,15 @@ static void gdblood_answer_job(gdblood_job_t *job) {
     if (gdblood_find_object(job->object_id)) {
         gdblood_variant_t answer = {{0}};
         gdblood_variant_t ignored = {{0}};
+#ifdef GDBLOOD_RECORDER
+        gdblood_tape_job_ends(job->object_id, job->name, job->function, is_cancelled ? NULL : &job->box, job->problem);
+#endif
         // 0 and 1 are `RESULT_FAILED` and `RESULT_CANCELLED` in background_job.blood.
         gdblood_sys_variant_from_i64(&answer, is_cancelled ? 1 : (int64_t)job->box);
         gdblood_variant_call(&job->handler, "call", &answer, &ignored);
+#ifdef GDBLOOD_RECORDER
+        gdblood_tape_job_answered();
+#endif
         gdblood_destroy_variant_safe(&ignored);
         gdblood_destroy_variant_safe(&answer);
     }
@@ -5084,10 +5090,10 @@ static void gdblood_blood_deinit_level(int32_t level) {
         return;
     }
     g_is_main_thread = 1;
+    gdblood_stop_jobs();
 #ifdef GDBLOOD_RECORDER
     gdblood_tape_stop();
 #endif
-    gdblood_stop_jobs();
     gdblood_forget_saved();
     atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
     // In a reload, Godot frees the struct of every object of a class as the class goes.

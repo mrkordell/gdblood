@@ -141,8 +141,11 @@ priv struct JobLine {
     package: str
     namespace_name: str
     constant: ListLine
-    /// The line of the entry file that runs it.
+    /// The struct that a tape needs for its result.
+    taped: ListLine
+    /// The line of the entry file that runs it, and the one for a tape.
     call: ListLine
+    tape_call: ListLine
 }
 
 /// A game's own package, and then every package it uses.
@@ -205,13 +208,29 @@ priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
 /// Reports `std.perf.now_ns()`. Blood keeps the other clocks out of a method, but lets this one into any
 /// function. Its answer is not on a tape, so a game that acts on it may part from its replay (docs/REPLAY.md).
 priv fn Source.warn_hidden_clock(source: Source, mut plan: GeneratedPlan) {
-    for file in source.files {
+    for index in 0..source.files.len() {
+        let file = source.files[index]
         if file.is_test() || file.package.starts_with("gdblood") { continue }
         for i in 2..file.tokens.len() {
             if !file.token_is(i, "now_ns") || !file.token_is(i - 1, ".") || !file.token_is(i - 2, "perf") { continue }
+            // What a job makes is on the tape.
+            if source.is_in_job(index, file.tokens[i].line) { continue }
             plan.report(file, file.tokens[i].line, "a replay cannot know what `std.perf.now_ns()` answered. Use `gdblood.Time.get_ticks_usec()` for anything the game acts on.", true)
         }
     }
+}
+
+/// Whether the last function that begins at or above `line` is marked `@background`.
+priv fn Source.is_in_job(source: Source, file: u64, line: u64) -> bool {
+    let start: u64 = 0
+    let is_job = false
+    for function in source.declared.functions {
+        if function.file != file || function.line > line || function.line < start { continue }
+        start = function.line
+        is_job = false
+        for marker in function.markers { if marker.word == "background" { is_job = true } }
+    }
+    is_job
 }
 
 priv fn compare_places(a: Problem, b: Problem) -> Ordering {
@@ -424,6 +443,7 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
     let constant = if function.owner.is_empty() { constant_name(plain) } else { "${function.owner}.${constant_name(plain)}" }
     let path = full_name(function.namespace_name, own_name(function))
     let input = if function.parameters.is_empty() { "()" } else { function.parameters[0].type_text.clone() }
+    let taped = "Taped${capitals(function.owner)}${capitals(plain)}"
     let argument = if function.parameters.is_empty() { "" } else if function.parameters[0].convention == "move" { "move input" } else { "input" }
     JobLine {
         package: file.package.clone()
@@ -433,12 +453,35 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
             text: "pub const $constant: gdblood.Background<$input, ${function.result}> = gdblood.Background { id: ${job_id(path)}, name: \"$path\" } // ${file_name(file.path)}"
             function: .Some(index)
         }
+        taped: ListLine {
+            sort_key: constant.clone()
+            text: "@derive(gdblood.TapedResult) pub struct $taped { pub result: ${function.result} }"
+            function: .Some(index)
+        }
+        tape_call: ListLine {
+            sort_key: path.clone()
+            text: "call.tape(${full_name(function.namespace_name, constant)}, { move result => ${full_name(function.namespace_name, taped)} { result: move result } }, { move taped => taped.result })"
+            function: .Some(index)
+        }
         call: ListLine {
             sort_key: path.clone()
             text: "call.job(${full_name(function.namespace_name, constant)}, { move input => $path($argument) }) // ${file_name(file.path)}"
             function: .Some(index)
         }
     }
+}
+
+/// `play_season` is `PlaySeason`, and `Season.Cup` is `SeasonCup`.
+priv fn capitals(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let is_first = true
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c == '_' || c == '.' { is_first = true; continue }
+        out.push_byte(if is_first && c >= 'a' && c <= 'z' { c - 32 } else { c })
+        is_first = false
+    }
+    out.into_str_lossy()
 }
 
 /// The same number in every build, so that a recording can name the job.
@@ -1006,6 +1049,7 @@ priv fn Source.write_jobs(source: Source, jobs: Vec<JobLine>, mut plan: Generate
         if place == plan.files.len() { plan.files.push(begin_file(job.package, file_name, job.namespace_name)) }
         plan.files[place].push_line("")
         source.write_line(job.constant, "", mut plan.files[place])
+        source.write_line(job.taped, "", mut plan.files[place])
     }
 }
 
@@ -1088,6 +1132,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     for line in ["        ext.jobs()", "        ext.answer()", "    }", "}"] { list.push_line(line) }
     for line in BACKGROUND_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS).split("\n") { list.push_line(line) }
     for job in jobs { if game.packages.contains(job.package) { source.write_line(job.call, "        ", mut list) } }
+    for job in jobs { if game.packages.contains(job.package) { source.write_line(job.tape_call, "        ", mut list) } }
     for line in ["        call.answer()", "    }", "}"] { list.push_line(line) }
     plan.files.push(list)
 }

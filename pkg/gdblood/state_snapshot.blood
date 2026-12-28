@@ -31,6 +31,80 @@ pub fn rebuild_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     fill_state<T>(me, SavedFields { type_name: Class.class_name<T>(), entries: move entries }, true)
 }
 
+/// The result of a background job, on a tape. The `gdblood` command writes a struct around the result of each job
+/// for this, because a derive needs a type of its own.
+@deriver(
+    gdblood.derive_taped_result,
+    uses: [
+        gdblood.GodotType,
+        gdblood.Variant,
+        gdblood.DictionaryEntry,
+        gdblood.SavedFields,
+        gdblood.NotKept,
+        gdblood.save_field,
+        gdblood.save_exported_field,
+        gdblood.save_nothing,
+        gdblood.save_godot_field,
+        gdblood.load_godot_field,
+        gdblood.save_number,
+        gdblood.save_run,
+        gdblood.save_instance,
+        gdblood.add_to_list,
+        gdblood.save_list,
+        gdblood.save_struct,
+        gdblood.save_variant,
+        gdblood.take_saved,
+        gdblood.note_not_kept,
+        gdblood.note_cannot_keep,
+        gdblood.load_exported,
+        gdblood.load_value,
+        gdblood.load_number,
+        gdblood.load_run,
+        gdblood.load_instance,
+        gdblood.load_list,
+        gdblood.load_parts,
+        gdblood.load_map,
+        gdblood.load_set,
+        gdblood.open_saved,
+        gdblood.is_variant,
+        gdblood.no_such_variant,
+        gdblood.close_saved,
+        std.Vec,
+        std.Set.items_view,
+        std.Map.keys_view,
+        std.Map.values_view,
+    ],
+)
+pub trait TapedResult {
+    /// Whether a value of this type can be written down whole.
+    fn can_tape() -> bool
+    fn save(result: Self) -> Variant
+    fn load(value: Variant, mut notes: SavedFields, mut objects: SavedObjects) -> Self fails { NotKept }
+}
+
+/// Hands what a job made to the recorder.
+@cold
+priv fn tape_result<T: TapedResult>(result: T) needs { gdblood_sys.Jobs } {
+    let out = std.bytes.Bytes.new()
+    put_variant(mut out, TapedResult.save<T>(result))
+    gdblood_sys.Jobs.result_save(out.view_of())
+}
+
+/// What a job made in the recording, or nothing if this build cannot have all of it.
+@cold
+priv fn untape_result<T: TapedResult>() -> Option<T> needs { gdblood_sys.Jobs } {
+    let bytes: Vec<u8> = Vec.filled(gdblood_sys.Jobs.result_len().to_u64(), 0)
+    let _ = gdblood_sys.Jobs.result_copy(mut bytes)
+    let reader = StateReader { bytes: move bytes }
+    let value = reader.take_variant()
+    let notes = SavedFields { type_name: "", entries: [] }
+    let objects = SavedObjects { is_exact: true }
+    try {
+        let result = TapedResult.load<T>(value, mut notes, mut objects)?
+        if notes.notes.is_empty() { .Some(move result) } else { .None }
+    } catch { NotKept {} => .None }
+}
+
 // The numbers in front of the values are Godot's own for its types: `gdblood_sys.VariantType`.
 
 priv fn put_entries(mut out: std.bytes.Bytes, entries: Vec<DictionaryEntry>) {

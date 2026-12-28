@@ -108,6 +108,10 @@ const gdblood_tape_call_t gdblood_tape_calls[GDBLOOD_TAPE_CALL_COUNT] = {
     {"godot_version_minor", "", "u"},
     {"godot_version_patch", "", "u"},
     {"is_single_precision", "", "b"},
+    {"job_cancel", "q", ""},
+    {"job_is_running", "q", "b"},
+    {"job_progress", "q", "d"},
+    {"job_start", "qoT", "q"},
     {"last_f32", "i", "f"},
     {"last_i32", "i", "i"},
     {"last_utf8_copy", "q", "lX"},
@@ -1990,6 +1994,65 @@ uint8_t gdblood_sys_is_single_precision(void) {
     gdblood_tape_answers(t);
     gdblood_tape_answer(t, &result, sizeof(result));
     gdblood_tape_answered(t);
+    return result;
+}
+
+void real_gdblood_sys_job_cancel(uint64_t run);
+void gdblood_sys_job_cancel(uint64_t run) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) { real_gdblood_sys_job_cancel(run); return; }
+    gdblood_tape_call(t, GDBLOOD_TAPE_JOB_CANCEL);
+    gdblood_tape_value(t, &run, sizeof(run));
+    if (gdblood_tape_ask(t)) real_gdblood_sys_job_cancel(run);
+    gdblood_tape_answers(t);
+    gdblood_tape_answered(t);
+}
+
+uint8_t real_gdblood_sys_job_is_running(uint64_t run);
+uint8_t gdblood_sys_job_is_running(uint64_t run) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) return real_gdblood_sys_job_is_running(run);
+    gdblood_tape_call(t, GDBLOOD_TAPE_JOB_IS_RUNNING);
+    gdblood_tape_value(t, &run, sizeof(run));
+    uint8_t result;
+    memset(&result, 0, sizeof(result));
+    if (gdblood_tape_ask(t)) result = real_gdblood_sys_job_is_running(run);
+    gdblood_tape_answers(t);
+    gdblood_tape_answer(t, &result, sizeof(result));
+    gdblood_tape_answered(t);
+    return result;
+}
+
+double real_gdblood_sys_job_progress(uint64_t run);
+double gdblood_sys_job_progress(uint64_t run) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) return real_gdblood_sys_job_progress(run);
+    gdblood_tape_call(t, GDBLOOD_TAPE_JOB_PROGRESS);
+    gdblood_tape_value(t, &run, sizeof(run));
+    double result;
+    memset(&result, 0, sizeof(result));
+    if (gdblood_tape_ask(t)) result = real_gdblood_sys_job_progress(run);
+    gdblood_tape_answers(t);
+    gdblood_tape_answer(t, &result, sizeof(result));
+    gdblood_tape_answered(t);
+    return result;
+}
+
+uint64_t real_gdblood_sys_job_start(uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len);
+uint64_t gdblood_sys_job_start(uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) return real_gdblood_sys_job_start(function, input, object_id, name, name_len);
+    gdblood_tape_call(t, GDBLOOD_TAPE_JOB_START);
+    gdblood_tape_value(t, &function, sizeof(function));
+    gdblood_tape_value(t, &object_id, sizeof(object_id));
+    gdblood_tape_bytes(t, name, name_len * sizeof(*name));
+    uint64_t result;
+    memset(&result, 0, sizeof(result));
+    if (gdblood_tape_ask(t)) result = real_gdblood_sys_job_start(function, input, object_id, name, name_len);
+    gdblood_tape_answers(t);
+    gdblood_tape_answer(t, &result, sizeof(result));
+    gdblood_tape_answered(t);
+    gdblood_tape_drop_input(t, function, input);
     return result;
 }
 

@@ -25,6 +25,8 @@ pub struct NotKept {}
 /// questions here, and the second time finds the answers.
 pub struct SavedObjects {
     priv by_id: Map<u64, Vec<SavedObject>> = Map.new()
+    /// For a tape: every object fits, and a background job still has the number it had.
+    priv is_exact: bool = false
 }
 
 priv struct SavedObject {
@@ -48,15 +50,15 @@ priv fn SavedObjects.find(mut objects: SavedObjects, id: u64, class_name: str, i
     new
 }
 
-priv fn SavedObjects.ask_godot(mut objects: SavedObjects, is_exact: bool) needs { Godot } {
+priv fn SavedObjects.ask_godot(mut objects: SavedObjects) needs { Godot } {
     let ids = objects.by_id.keys()
     for id in ids {
         let known = objects.by_id.lookup(id) ?? []
         for object in mut known {
             if object.is_blood {
                 object.handle = gdblood_sys.GdExtensionDispatch.object_state(id, object.class_name)
-                object.fits = is_exact || object.handle != 0
-            } else if !is_exact {
+                object.fits = objects.is_exact || object.handle != 0
+            } else if !objects.is_exact {
                 object.fits = fits_class(.Object(Object { id }), object.class_name)
             }
         }
@@ -120,6 +122,9 @@ pub fn save_nothing() -> Variant { .StringName("not kept") }
 
 @cold
 pub fn save_number<T: SavedNumber>(value: T) -> Variant { .Int(SavedNumber.save<T>(value)) }
+
+@cold
+pub fn save_run(run: Run) -> Variant { .Int(run.number.cast_signed()) }
 
 /// A field whose type Godot has too, in one call: most fields are, and every class has them.
 @cold
@@ -227,6 +232,13 @@ pub fn load_number<T: SavedNumber>(value: Variant) -> T fails { NotKept } {
     SavedNumber.load<T>(number) ?? fail NotKept {}
 }
 
+/// The next build has none of the jobs of this one, and its own have the same numbers.
+@cold
+pub fn load_run(value: Variant, mut objects: SavedObjects) -> Run fails { NotKept } {
+    let .Int(number) = value else { fail NotKept {} }
+    if objects.is_exact { Run { number: number.cast_unsigned() } } else { Run.none() }
+}
+
 /// Every object has its new struct by now, so the handle is the one the new build knows it by.
 @cold
 pub fn load_instance<T: Class>(value: Variant, mut objects: SavedObjects) -> Instance<T> fails { NotKept } {
@@ -327,11 +339,11 @@ priv fn fill_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     is_exact: bool,
 ) needs { Godot } {
     let fields = fields.clone()
-    let objects = SavedObjects {}
+    let objects = SavedObjects { is_exact }
     let trial = Class.create<T>(Object.none())
     let trial_fields = fields.clone()
     Class.load<T>(mut trial, mut trial_fields, mut objects)
-    objects.ask_godot(is_exact)
+    objects.ask_godot()
     let key = Class.box_key<T>()
     let (state, found) = take_state<T>(me, key, true)
     Class.load<T>(mut state, mut fields, mut objects)

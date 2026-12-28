@@ -20,8 +20,8 @@ fail() {
 # record NAME=VALUE...: plays the game to its end, or until it dies
 record() {
   rm -f "$tape"
-  env GDBLOOD_RECORD="$tape" "$@" timeout 120 "$godot" --headless --fixed-fps 60 --path "$game/godot" \
-    --quit-after 400 >"$work/log" 2>&1 </dev/null || true
+  env GDBLOOD_RECORD="$tape" "$@" timeout 120 "$godot" --headless --path "$game/godot" \
+    --quit-after 100 >"$work/log" 2>&1 </dev/null || true
   [[ -s "$tape" ]] || fail "there is no tape"
 }
 
@@ -49,6 +49,7 @@ pub struct Runner {
     pub random: gdblood.RandomNumberGenerator = gdblood.RandomNumberGenerator.none()
     pub friend: gdblood.Instance<Runner> = gdblood.Instance.none()
     pub title: str = ""
+    pub lap: gdblood.Run = gdblood.Run.none()
 }
 
 /// @override
@@ -87,6 +88,43 @@ pub fn Runner.coin_at(me: gdblood.Instance<Runner>, index: i64) -> i64 needs { g
     me.read() { s => s.coins[index.to_u64()].worth }
 }
 
+pub struct Lap { pub coins: Vec<Coin>, pub name: Option<str>, pub best: Result<u64, str> }
+
+/// Its clock and its pace are not those of a replay.
+///
+/// @background
+pub fn run_lap(steps: u64) -> Lap needs { gdblood.Progress } {
+    let end = std.perf.now_ns() + 50000000
+    while std.perf.now_ns() < end {}
+    let worth = (std.perf.now_ns() % 1000).to_i64()
+    Lap { coins: [Coin { worth, place: gdblood.Vector2 { x: 0.1, y: 3.0 } }], name: .Some("lap"), best: .Ok(steps) }
+}
+
+/// @background
+pub fn stumble(index: u64) -> i64 { [1i64, 2][index] }
+
+/// @method
+pub fn Runner.start_laps(me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
+    me.set_lap(me.start_job(RUN_LAP, 3u64, Runner.LAP_DONE))
+    let _ = me.start_job(STUMBLE, 5u64, Runner.STUMBLED)
+}
+
+/// @handler
+pub fn Runner.lap_done(me: gdblood.Instance<Runner>, result: gdblood.JobResult<Lap>) needs { gdblood.Godot } {
+    if result is .Done(lap) {
+        me.node().set_z_index(lap.coins[0].worth)
+        me.node().set_name("${lap.name ?? "none"}_${lap.coins[0].place.x}_${lap.best is .Ok(3)}")
+    }
+}
+
+/// @handler
+pub fn Runner.stumbled(me: gdblood.Instance<Runner>, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    if result is .Failed { me.node().set_z_index(1) }
+}
+
+/// @method
+pub fn Runner.lap_progress(me: gdblood.Instance<Runner>) -> f64 needs { gdblood.Godot } { me.lap().progress() }
+
 /// @method
 pub fn Runner.die(_me: gdblood.Instance<Runner>) needs { gdblood.Godot } {
     let os = gdblood.OS.singleton()
@@ -112,12 +150,17 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	frame += 1
-	if frame == 100: $Third.free()
-	if frame == 150:
+	if frame == 25: $Third.free()
+	if OS.has_environment("WITH_JOBS"):
+		if frame == 5: $Second.start_laps()
+		if frame > 5 and has_node("Second"): $Second.lap_progress()
+		# Its handler hears of the end after this frame.
+		while frame == 45 and has_node("Second") and $Second.lap_progress() < 1.0: OS.delay_msec(10)
+	if frame == 35:
 		for thread in threads: thread.wait_to_finish()
-	if frame == 300 and OS.has_environment("WITH_BUG"): $First.coin_at(1000)
-	if frame == 310 and OS.has_environment("KILLED_IN_BLOOD"): $First.die()
-	if frame == 320 and OS.has_environment("KILLED"): OS.kill(OS.get_process_id())
+	if frame == 70 and OS.has_environment("WITH_BUG"): $First.coin_at(1000)
+	if frame == 75 and OS.has_environment("KILLED_IN_BLOOD"): $First.die()
+	if frame == 80 and OS.has_environment("KILLED"): OS.kill(OS.get_process_id())
 GDSCRIPT
 cat > godot/main.tscn <<'SCENE'
 [gd_scene load_steps=2 format=3]
@@ -156,9 +199,9 @@ said="coin_run/runner.blood:$(grep -n 'dbg(worth)' coin_run/runner.blood | cut -
 replay 0 "$said"
 shown="$(grep -c "$said" "$work/log")"
 replay 0 "before it, as asked" --until 20
-replay 0 "Runner._process of object" --events --function Runner._process --from 900
+replay 0 "Runner._process of object" --events --function Runner._process --from 200
 [[ "$(grep -c "$said" "$work/log")" -lt "$shown" ]] || fail "--from did not shorten what \`dbg\` says"
-replay 0 '"trap":' --json --from 900
+replay 0 '"trap":' --json --from 200
 grep '^{' "$work/log" | python3 -c 'import json, sys; [json.loads(line) for line in sys.stdin]'
 
 echo "A change shows where the replay parts from the tape"
@@ -174,7 +217,7 @@ printf '%s\n' "$runner" > coin_run/runner.blood
 rm coin_run/another.blood
 
 echo "The last minutes are enough"
-record WITH_BUG=1 GDBLOOD_RECORD_SEGMENT_EVENTS=100
+record WITH_BUG=1 GDBLOOD_RECORD_SEGMENT_EVENTS=30
 replay 0 "$trap_line"
 grep -q "last minutes of the session" "$work/log" || fail "the tape was not cut"
 
@@ -183,7 +226,7 @@ printf '%s\n' "$runner" | sed 's/^    pub total: i64 = 0/&\n    pub tree: Branch
   sed 's/^    let friend = me.friend()/    me.edit() { mut s => s.tree.children.push(Branch {}) }\n    me.node().set_z_index(me.read() { s => s.tree.children.len().to_i64() })\n&/' > coin_run/runner.blood
 printf '\npub struct Branch { pub children: Vec<Branch> = [] }\n' >> coin_run/runner.blood
 gdblood/gdblood build
-record GDBLOOD_RECORD_SEGMENT_EVENTS=100
+record GDBLOOD_RECORD_SEGMENT_EVENTS=30
 replay 3 "Branch.children\` starts from its default"
 printf '%s\n' "$runner" > coin_run/runner.blood
 gdblood/gdblood build
@@ -191,7 +234,7 @@ gdblood/gdblood build
 echo "A killed game leaves its tape"
 record KILLED=1 2>/dev/null
 replay 0 "The game did not end by itself"
-for events in 0 100; do
+for events in 0 30; do
   record KILLED_IN_BLOOD=1 GDBLOOD_RECORD_SEGMENT_EVENTS="$events" 2>/dev/null
   replay 0 "the recording ends in the last of these calls"
   grep -q "OS.kill(" "$work/log" || fail "the call that the game died in is missing"
@@ -200,6 +243,22 @@ done
 echo "Edits from several threads keep their order"
 record WITH_THREADS=1
 replay 0 "all as in the recording"
+
+echo "What background jobs made is on the tape, and they do not run again"
+for events in 0 30; do
+  record WITH_JOBS=1 GDBLOOD_RECORD_SEGMENT_EVENTS="$events"
+  replay 0 "all as in the recording"
+done
+record WITH_JOBS=1
+replay 0 "told that the job \`coin_run.run_lap\` ended" --events
+grep -q "told that the job \`coin_run.stumble\` ended: .*coin_run/runner.blood:" "$work/log" || fail "the job's trap is not named"
+printf '%s\n' "$runner" | sed 's/^pub fn stumble(.*/pub fn stumble(index: u64) -> i64 { dbg(index).to_i64() }/' > coin_run/runner.blood
+replay 0 "all as in the recording"
+if grep -q "coin_run/runner.blood:.*: 5" "$work/log"; then fail "a job ran in the replay"; fi
+printf '%s\n' "$runner" | sed 's/pub best: Result<u64, str>/pub best: Option<str>/; s/best: .Ok(steps)/best: .None/; s/lap.best is .Ok(3)/lap.best is .None/' > coin_run/runner.blood
+replay 3 "it makes something else than in the recording"
+printf '%s\n' "$runner" > coin_run/runner.blood
+gdblood/gdblood build
 
 echo "No tape when the author wants none"
 GDBLOOD_RECORD=0 timeout 120 "$godot" --headless --path godot --quit-after 10 >"$work/log" 2>&1 </dev/null

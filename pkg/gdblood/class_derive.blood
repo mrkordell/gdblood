@@ -22,6 +22,11 @@ pub fn derive_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan {
     try { plan_godot_type(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
 }
 
+@budget(max_steps: 4000000)
+pub fn derive_taped_result(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_taped_result(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
 priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fails { std.meta.Refused } {
     match std.meta.def_info(s, s.target).shape {
         .Struct { linear: false, fields } => fields.clone()
@@ -158,6 +163,27 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("save", save)
         member("load", load)
     ])
+}
+
+priv fn plan_taped_result(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "the struct around a result")?
+    if fields.len() != 1 { fail refuse("", "the struct around a result has one field") }
+    let result = fields[0].ty
+    let b = std.meta.builder(s)
+    let fits = can_save(s, mut b, result, [])
+    let (save, load) = if fits {
+        let whole = std.meta.param(mut b, 0)
+        let part = std.meta.field_expr(mut b, whole, fields[0].name)
+        let notes = std.meta.param(mut b, 1)
+        let loaded = load_expr(s, mut b, notes, whole, result, [])?
+        let init = std.meta.FieldInit { name: fields[0].name.clone(), value: loaded }
+        (save_expr(s, mut b, part, result, [])?, std.meta.quote_record(mut b, s.target, [init]))
+    } else {
+        let target = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+        (call_fn(s, mut b, "save_nothing", [], [])?, try_fn(s, mut b, "no_such_variant", [target], [])?)
+    }
+    let can_tape = std.meta.bool_lit(mut b, fits)
+    std.meta.emit(b, [member("can_tape", can_tape), member("save", save), member("load", load)])
 }
 
 priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {

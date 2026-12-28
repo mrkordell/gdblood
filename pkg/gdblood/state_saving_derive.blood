@@ -6,6 +6,8 @@ priv enum SavedForm {
     /// A type Godot has too, or an engine object.
     Godot
     Number
+    /// The run of a background job, which only a tape keeps.
+    Run
     Instance(std.meta.Ty)
     List(std.meta.Ty)
     Array(std.meta.Ty, u32)
@@ -41,7 +43,7 @@ priv fn saved_form(
 ) -> SavedForm {
     if engine_class(s, ty) is .Some(_) { return .Godot }
     match std.meta.ty_node(s, ty) {
-        .Bool | .Str => .Godot
+        .Bool | .Str | .Unit => .Godot
         .Scalar { kind } => match kind {
             .I32 | .I64 | .F32 | .F64 => .Godot
             .U8 | .U16 | .U32 | .U64 | .I8 | .I16 => .Number
@@ -64,13 +66,14 @@ priv fn saved_named_form(
     let info = std.meta.def_info(s, def)
     if is_godot_value(info.path) { return .Godot }
     match info.path {
+        "gdblood.Run" => { return .Run }
         "gdblood.Instance" => { return .Instance(args[0]) }
         "std.Vec" => { return if is_godot_list(s, args[0]) { .Godot } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
     }
-    if info.path.starts_with("std.") && info.path != "std.Option" { return .Unknown }
+    if info.path.starts_with("std.") && info.path != "std.Option" && info.path != "std.Result" { return .Unknown }
     for other in within {
         if other.id == def.id { return .Unknown }
     }
@@ -115,7 +118,7 @@ priv fn is_godot_list(s: std.meta.Schema, element: std.meta.Ty) -> bool {
 /// Whether a value of type `ty` can be kept whole. A field with a default need not be: it is left out.
 priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: Vec<std.meta.Def>) -> bool {
     match saved_form(s, mut b, ty, within) {
-        .Godot | .Number | .Instance(_) => true
+        .Godot | .Number | .Run | .Instance(_) => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -226,8 +229,6 @@ priv fn save_fields(
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
-        // The next build has none of the jobs of this one, and there is nothing to say about that.
-        if std.meta.ty_node(s, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run" { continue }
         let part = std.meta.field_expr(mut b, value, f.name)
         let is_exported = std.meta.attr_bool(f.attrs, "export")?
         if !is_exported && saved_form(s, mut b, f.ty, within) is .Godot {
@@ -264,6 +265,7 @@ priv fn save_expr(
             std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [ty], [move_arg(copy)])
         }
         .Number => call_fn(s, mut b, "save_number", [ty], [read])?
+        .Run => call_fn(s, mut b, "save_run", [], [read])?
         .Instance(class) => call_fn(s, mut b, "save_instance", [class], [read])?
         .List(element) | .Array(element, _) => save_items(s, mut b, value, element, within)?
         .Set(element) => {
@@ -423,6 +425,7 @@ priv fn load_expr(
     match saved_form(s, mut b, ty, within) {
         .Godot => try_fn(s, mut b, "load_value", [ty], [read, objects])?
         .Number => try_fn(s, mut b, "load_number", [ty], [read])?
+        .Run => try_fn(s, mut b, "load_run", [], [read, objects])?
         .Instance(class) => try_fn(s, mut b, "load_instance", [class], [read, objects])?
         .List(element) => load_items(s, mut b, outer, value, element, within)?
         .Set(element) => {

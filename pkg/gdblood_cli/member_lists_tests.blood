@@ -125,6 +125,9 @@ test "a background job gets a constant, and a line in the export without an engi
     let export = entry[start..entry.len()].clone()
     assert export.contains("call.job(shop.COUNT_UP, { move input => shop.count_up(input) })")
     assert export.contains("call.job(shop.Counter.REST, { move input => shop.Counter.rest() })")
+    // For a tape.
+    assert plan.files[0].text.contains("@derive(gdblood.TapedResult) pub struct TapedCountUp { pub result: Vec<i64> }")
+    assert export.contains("call.tape(shop.Counter.REST, { move result => shop.TapedCounterRest { result: move result } }, { move taped => taped.result })")
     // This is what keeps every job away from the scene.
     assert start > 0 && !export.contains("GdExtensionDispatch") && !export.contains("gdblood.Godot")
 }

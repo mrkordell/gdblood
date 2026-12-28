@@ -38,6 +38,7 @@ typedef struct {
     uint32_t depth;   // Events that run inside each other.
     uint32_t paused;  // Above 0 while Blood is asked for something that is no part of the game.
     uint8_t plays;
+    uint8_t tells_of_job;  // The next event of its object is the handler of a job.
     uint8_t trapped;  // The last event that was recorded, if nothing says why yet.
     // The call that is being put together.
     uint16_t call;
@@ -82,6 +83,8 @@ void gdblood_tape_note(const uint8_t *utf8, size_t len);
 // The records of a tape. Each begins with one of these letters.
 //   E what u8, class u16, member i32, object u64, and for one that is in no other: begin u64
 //   C call u16, what it takes          A what it is answered
+//   J name, function u64, box u64, problem, has_result u8, [bytes]: after the E of an event that is a handler which
+//     is told that this background job ended. The job itself is not on the tape
 //   T end u64: events of other threads up to this one have ended by now
 //   H when u64: the edit of an object begins    G when u64: it is done
 //   R trapped u8, result i64, [text of the trap], and for one that is in no other: end u64
@@ -154,6 +157,12 @@ void gdblood_tape_start(const gdblood_tape_host_t *host, const char *folder, con
 void gdblood_tape_stop(void);
 // After an event that trapped.
 void gdblood_tape_explain_trap(const char *message);
+// Around the call of a job's handler. Without a `box` or in one that is 0 there is no result. It can change the box.
+void gdblood_tape_job_ends(uint64_t object_id, const char *name, uint64_t function, uint64_t *box, const char *problem);
+void gdblood_tape_job_answered(void);
+// While playing: the job is not run, so nobody else takes its input.
+void gdblood_tape_drop_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t input);
+// What Blood was asked for: the state of an object, or what a job made.
 void gdblood_tape_fields(const uint8_t *fields, size_t len);
 // Between these two Blood is asked for something that is no part of the game.
 void gdblood_tape_pause(void);

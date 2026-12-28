@@ -41,8 +41,9 @@ NOT_TAPED = {
 ])
 # Where an edit of an object begins and ends, which orders the events of several threads.
 EDITS = {"state_hold": 1, "state_release": 0}
-# Only while the library loads or is replaced, outside of every recorded event.
+# Only outside of every recorded event, such as while the library loads or is replaced.
 NEVER_IN_AN_EVENT = {
+    "job_work", "job_total", "job_step", "job_is_cancelled",  # On the thread of a job.
     "init", "library_init", "set_dispatch_callbacks", "set_extended_callbacks", "snapshot_state",
     "state_save", "state_saved_box",
 }
@@ -136,6 +137,9 @@ class Wrapper:
             if name == "number" and kind == "uint32_t":
                 # The place of the method in the bindings, which its name says better.
                 pass
+            elif self.short == "job_start" and name == "input":
+                # A box, which is another one in every run.
+                pass
             elif kind in SCALARS:
                 self.inputs += {"object_id": "o", "argument_id": "o", "hash": "H"}.get(name, SCALARS[kind])
                 self.put.append(f"gdblood_tape_value(t, &{name}, sizeof({name}));")
@@ -199,6 +203,8 @@ class Wrapper:
             lines.append("    gdblood_tape_answers(t);")
             lines += [f"    {line}" for line in self.take]
             lines.append("    gdblood_tape_answered(t);")
+            if self.short == "job_start":
+                lines.append("    gdblood_tape_drop_input(t, function, input);")
             if self.short == "get_method_bind":
                 lines.append("    gdblood_tape_name_method(t, result, class_name, class_len, method_name, method_len);")
             if self.short == "numbered_method":
@@ -220,7 +226,7 @@ def main() -> int:
     wrappers = [
         Wrapper(symbol, *declared[symbol], calls[symbol])
         for symbol in sorted(calls)
-        if symbol.removeprefix("gdblood_sys_") not in NEVER_IN_AN_EVENT and not symbol.startswith("gdblood_sys_job_")
+        if symbol.removeprefix("gdblood_sys_") not in NEVER_IN_AN_EVENT
     ]
     taped = [wrapper for wrapper in wrappers if wrapper.short not in NOT_TAPED]
     described = "".join(f'    {{"{w.short}", "{w.inputs}", "{w.outputs}"}},\n' for w in taped)

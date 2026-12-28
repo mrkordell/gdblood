@@ -26,6 +26,7 @@
 
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object)
     __attribute__((weak));
+extern uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box) __attribute__((weak));
 extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
 extern const char *blood_last_trap_msg(void) __attribute__((weak));
 uint8_t real_gdblood_sys_state_is_moving(void);
@@ -70,6 +71,17 @@ static struct {
     uint64_t events_wanted;  // For tests: a new segment after this many events.
     uint8_t cannot_snapshot;
     const gdblood_tape_live_t *asked;  // The object whose state comes next.
+    // The job that ended, until its handler begins.
+    struct {
+        uint64_t object_id;  // 0 if there is none.
+        const char *name;
+        const char *problem;
+        uint64_t function;
+        uint64_t box;
+        uint8_t *result;
+        uint32_t result_len;
+        uint8_t has_result;
+    } job;
 } g_tape = {.file = -1, .lock = PTHREAD_MUTEX_INITIALIZER};
 
 static int64_t now_ns(void) {
@@ -371,6 +383,12 @@ void gdblood_tape_drop(gdblood_tape_objects_t *objects, uint64_t object_id) {
 void gdblood_tape_fields(const uint8_t *fields, size_t len) {
     gdblood_tape_thread_t *t = &gdblood_tape_this;
     if (!g_tape.asked) {
+        g_tape.job.result = (uint8_t *)malloc(len > 0 ? len : 1);
+        if (g_tape.job.result) {
+            memcpy(g_tape.job.result, fields, len);
+            g_tape.job.result_len = (uint32_t)len;
+            g_tape.job.has_result = 1;
+        }
         return;
     }
     const uint16_t class_number = (uint16_t)g_tape.asked->class_id;
@@ -477,6 +495,46 @@ static uint8_t kind_of(int32_t event) {
     }
 }
 
+void gdblood_tape_job_ends(uint64_t object_id, const char *name, uint64_t function, uint64_t *box, const char *problem) {
+    if (!atomic_load(&g_tape.on)) {
+        return;
+    }
+    g_tape.job.name = name;
+    g_tape.job.problem = problem ? problem : "";
+    g_tape.job.function = function;
+    if (box && *box) {
+        // Blood can only look at the result by taking it out, so it comes back in another box.
+        *box = gdblood_background(GDBLOOD_JOB_SAVE_RESULT, function, 0, *box);
+        g_tape.job.box = *box;
+    }
+    g_tape.job.object_id = object_id;
+    gdblood_tape_this.tells_of_job = 1;
+}
+
+void gdblood_tape_job_answered(void) {
+    free(g_tape.job.result);
+    memset(&g_tape.job, 0, sizeof(g_tape.job));
+    gdblood_tape_this.tells_of_job = 0;
+}
+
+static void write_text(gdblood_tape_thread_t *t, const void *text, uint32_t len) {
+    write_bytes(t, &len, sizeof(len));
+    write_bytes(t, text, len);
+}
+
+static void write_job(gdblood_tape_thread_t *t) {
+    write_letter(t, 'J');
+    write_text(t, g_tape.job.name, (uint32_t)strlen(g_tape.job.name));
+    write_bytes(t, &g_tape.job.function, sizeof(g_tape.job.function));
+    write_bytes(t, &g_tape.job.box, sizeof(g_tape.job.box));
+    write_text(t, g_tape.job.problem, (uint32_t)strlen(g_tape.job.problem));
+    write_bytes(t, &g_tape.job.has_result, sizeof(g_tape.job.has_result));
+    if (g_tape.job.has_result) {
+        write_text(t, g_tape.job.result, g_tape.job.result_len);
+    }
+    t->tells_of_job = 0;  // What the handler calls is not told of it again.
+}
+
 static void enter_outer_event(gdblood_tape_thread_t *t, int32_t event) {
     // On the main thread and between two events is the one moment when every object can be looked at.
     if (event == GDBLOOD_EVENT_CALL && g_tape.host.is_quiet() && is_segment_over()) {
@@ -530,6 +588,10 @@ int64_t gdblood_tape_dispatch(int32_t event, int64_t class_id, int64_t member, u
         const uint64_t begin = atomic_fetch_add(&g_tape.stamp, 1) + 1;
         write_bytes(t, &begin, sizeof(begin));
         t->seen_end = atomic_load(&g_tape.last_end);
+    }
+    // Other threads run events of the same object meanwhile, and only the main one tells of jobs.
+    if (kind == GDBLOOD_TAPE_RUNS && t->tells_of_job && object == g_tape.job.object_id) {
+        write_job(t);
     }
     finish_record(t);
 

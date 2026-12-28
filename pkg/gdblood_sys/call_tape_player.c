@@ -30,6 +30,7 @@ enum {
 
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object)
     __attribute__((weak));
+extern uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box) __attribute__((weak));
 extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
 extern const char *blood_last_trap_msg(void) __attribute__((weak));
 
@@ -129,6 +130,10 @@ static struct {
     uint8_t answers_itself;
     uint64_t own_answer;
     const snapshot_t *snapshot;
+    const uint8_t *job_result;  // Or this, with its length.
+    uint32_t job_result_len;
+    // The handler of a job runs: the box with the result, when the game was recorded and now.
+    uint64_t recorded_box, box;
     snapshot_t *snapshots;
     size_t snapshot_count;
     gdblood_tape_objects_t objects;
@@ -408,6 +413,27 @@ static uint8_t take_result(stream_t *in, uint8_t is_outer, result_record_t *out)
     return !is_outer || take_into(in, &out->end, 8);
 }
 
+typedef struct {
+    const char *name;
+    const char *problem;  // Empty if the job did not trap.
+    const uint8_t *result;
+    uint64_t function;
+    uint64_t box;
+    uint32_t name_len, problem_len, result_len;
+    uint8_t has_result;
+} job_record_t;
+
+// After its letter.
+static uint8_t take_job(stream_t *in, job_record_t *out) {
+    memset(out, 0, sizeof(*out));
+    if (!take_into(in, &out->name_len, 4) || !(out->name = (const char *)take(in, out->name_len)) ||
+        !take_into(in, &out->function, 8) || !take_into(in, &out->box, 8) || !take_into(in, &out->problem_len, 4) ||
+        !(out->problem = (const char *)take(in, out->problem_len)) || !take_into(in, &out->has_result, 1)) {
+        return 0;
+    }
+    return !out->has_result || (take_into(in, &out->result_len, 4) && (out->result = take(in, out->result_len)));
+}
+
 static void fail_to_read(const char *why) {
     fprintf(stderr, "gdblood: this tape cannot be played: %s\n", why);
     _Exit(UNREADABLE);
@@ -492,6 +518,11 @@ static void find_events(segment_t *segment, stream_t *in) {
                 is_whole = open_count > 0 && skip_values(in, gdblood_tape_calls[open[open_count - 1]].answers, 0);
                 open_count -= is_whole;
                 break;
+            case 'J': {
+                job_record_t job;
+                is_whole = take_job(in, &job);
+                break;
+            }
             case 'X': {
                 uint32_t len = 0;
                 is_whole = take_into(in, &len, 4) && take(in, len);
@@ -874,6 +905,10 @@ uint64_t gdblood_tape_play_handle(uint64_t object_id) {
 uint64_t gdblood_tape_play_object(void) { return g_play.object; }
 
 int64_t gdblood_tape_play_fields(uint8_t *out, size_t max_len) {
+    if (g_play.job_result) {
+        memcpy(out, g_play.job_result, g_play.job_result_len < max_len ? g_play.job_result_len : max_len);
+        return g_play.job_result_len;
+    }
     const snapshot_t *object = g_play.snapshot;
     if (!object) {
         return 0;
@@ -937,6 +972,42 @@ static int64_t ask_blood(int32_t event, int64_t class_id, int64_t member, uint64
     t->depth--;
     g_play.answers_itself = before;
     return result;
+}
+
+static uint64_t ask_for_job(int32_t request, uint64_t function, uint64_t box) {
+    gdblood_tape_thread_t *t = &gdblood_tape_this;
+    const uint8_t before = g_play.answers_itself;
+    g_play.answers_itself = 1;
+    t->depth++;
+    const uint64_t answer = gdblood_background(request, function, 0, box);
+    t->depth--;
+    g_play.answers_itself = before;
+    return answer;
+}
+
+void gdblood_tape_drop_input(gdblood_tape_thread_t *t, uint64_t function, uint64_t input) {
+    if (t->plays) {
+        ask_for_job(GDBLOOD_JOB_DROP_INPUT, function, input);
+    }
+}
+
+// The box with what the job made in the recording.
+static uint64_t box_with_result(const job_record_t *job) {
+    char what[512];
+    if (!job->has_result) {
+        snprintf(what, sizeof(what), "the job `%.*s` made a value of a type that a tape cannot hold", (int)job->name_len, job->name);
+        finish(UNREADABLE, what, NULL, NULL);
+    }
+    g_play.job_result = job->result;
+    g_play.job_result_len = job->result_len;
+    const uint64_t box = ask_for_job(GDBLOOD_JOB_LOAD_RESULT, job->function, 0);
+    g_play.job_result = NULL;
+    if (!box) {
+        snprintf(what, sizeof(what), "this build has no job `%.*s`, or it makes something else than in the recording",
+            (int)job->name_len, job->name);
+        finish(PARTED, what, NULL, NULL);
+    }
+    return box;
 }
 
 static void find_names_of_this_build(void) {
@@ -1293,7 +1364,6 @@ void gdblood_tape_play_answers(gdblood_tape_thread_t *t) {
 }
 
 void gdblood_tape_play_answer(gdblood_tape_thread_t *t, void *value, size_t size) {
-    (void)t;
     if (g_play.answers_itself) {
         memset(value, 0, size);
         memcpy(value, &g_play.own_answer, size < 8 ? size : 8);
@@ -1301,6 +1371,10 @@ void gdblood_tape_play_answer(gdblood_tape_thread_t *t, void *value, size_t size
         return;
     }
     take_into(g_play.stream, value, size);
+    // Another run has the result of a job in another box.
+    if (g_play.box && t->call == GDBLOOD_TAPE_FRAME_ARG_I64 && word_at(t->takes) == 0 && word_at((const uint8_t *)value) == g_play.recorded_box) {
+        memcpy(value, &g_play.box, size);
+    }
 }
 
 void gdblood_tape_play_answer_bytes(gdblood_tape_thread_t *t, void *bytes, size_t size) {
@@ -1373,6 +1447,12 @@ static void play_event(void) {
     if ((letter & ~GDBLOOD_TAPE_OUTER) != 'E' || !take_event(in, letter & GDBLOOD_TAPE_OUTER, &started)) {
         fail_to_read("the file is damaged");
     }
+    job_record_t job = {0};
+    if (in->at < in->len && in->bytes[in->at] == 'J') {
+        in->at++;
+        take_job(in, &job);
+    }
+    const uint64_t outer_recorded_box = g_play.recorded_box, outer_box = g_play.box;
     const uint8_t outer_kind = g_event_kind;
     const uint64_t outer_number = g_play.number, outer_object = g_play.object;
     const int64_t outer_class = g_play.recorded_class, outer_member = g_play.recorded_member;
@@ -1396,13 +1476,32 @@ static void play_event(void) {
     g_play.is_listed = g_play.trace > 0 && g_play.number >= g_play.from &&
         (!g_play.function[0] || strcmp(g_play.function, name.text) == 0);
     if (g_play.is_listed) {
-        if (g_play.json) {
-            print_trace("{\"event\": %llu, \"function\": \"%s\", \"object\": %llu, \"depth\": %u, \"thread\": %u}",
-                (unsigned long long)g_play.number, name.text, (unsigned long long)started.object, t->depth, in->thread);
-        } else {
-            print_trace("%*sevent %llu: %s of object #%llu%s", (int)(4 * t->depth), "", (unsigned long long)g_play.number, name.text,
-                (unsigned long long)started.object, in->thread == g_play.segments[0].streams[0].thread ? "" : " on another thread");
+        text_t ended = {0};
+        if (job.name && g_play.json) {
+            text_t part = {0};
+            add(&part, "%.*s", (int)job.name_len, job.name);
+            add(&ended, ", \"job\": ");
+            add_json(&ended, part.text);
+            part.len = 0;
+            add(&part, "%.*s", (int)job.problem_len, job.problem);
+            if (part.len) {
+                add(&ended, ", \"job_problem\": ");
+                add_json(&ended, part.text);
+            }
+            free(part.text);
+        } else if (job.name) {
+            add(&ended, ", told that the job `%.*s` ended%s%.*s", (int)job.name_len, job.name, job.problem_len ? ": " : "",
+                (int)job.problem_len, job.problem);
         }
+        if (g_play.json) {
+            print_trace("{\"event\": %llu, \"function\": \"%s\", \"object\": %llu, \"depth\": %u, \"thread\": %u%s}",
+                (unsigned long long)g_play.number, name.text, (unsigned long long)started.object, t->depth, in->thread, text_of(&ended));
+        } else {
+            print_trace("%*sevent %llu: %s of object #%llu%s%s", (int)(4 * t->depth), "", (unsigned long long)g_play.number, name.text,
+                (unsigned long long)started.object, in->thread == g_play.segments[0].streams[0].thread ? "" : " on another thread",
+                text_of(&ended));
+        }
+        free(ended.text);
     }
     const int64_t class_id = class_now(started.class_id);
     const int64_t member = started.member ? member_now(started.class_id, class_id, started.member) : 0;
@@ -1416,6 +1515,9 @@ static void play_event(void) {
     if (started.event == 0 || started.event >= sizeof(events) / sizeof(events[0])) {
         fail_to_read("the file is damaged");
     }
+    g_play.recorded_box = job.box;
+    g_play.box = job.box ? box_with_result(&job) : 0;
+    const uint64_t box = g_play.box;
     const uint64_t handle = started.event == GDBLOOD_TAPE_CREATES ? 0 : gdblood_tape_play_handle(started.object);
     t->depth++;
     int64_t result = gdblood_dispatch(events[started.event], class_id, member, handle, started.object);
@@ -1469,6 +1571,11 @@ static void play_event(void) {
     } else if (result != ended.result) {
         finish(PARTED, "it has another result", NULL, NULL);
     }
+    if (box) {
+        ask_for_job(GDBLOOD_JOB_DROP_RESULT, job.function, box);  // Unless the handler took it.
+    }
+    g_play.recorded_box = outer_recorded_box;
+    g_play.box = outer_box;
     g_event_kind = outer_kind;
     g_play.number = outer_number;
     g_play.object = outer_object;
