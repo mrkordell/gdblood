@@ -15,6 +15,9 @@ pub const CALL_FUNCTION: str = "godot_call"
 // The limit of `Members.method8`, set in `gdblood_codegen`.
 priv const MAX_ARGUMENTS: u64 = 8
 
+// `Handler.with` to `Handler.with4`.
+priv const MAX_BOUND_VALUES: u64 = 4
+
 // What provides `gdblood.System`. Blood lets only an exported function do that, and the exports have to be in the
 // package of the game.
 priv const SYSTEM_LAYERS: str = "std.tasks.PoolTasks, std.sys.Threads.Live, std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.Net.Live, std.sys.SystemProcess, std.sys.Random.Live, std.sys.SystemStdio"
@@ -555,8 +558,8 @@ priv fn Source.bound_values(source: Source, function: FunctionDeclaration, marke
     let names: Vec<str> = []
     let listed: str = marker.rest[5..marker.rest.len()].clone()
     for part in listed.split(",") { names.push(part.trim()) }
-    if names.len() > 2 {
-        plan.report(file, marker.line, "a signal can be connected with two values at most. Put more in a struct with `@derive(gdblood.GodotType)`.")
+    if names.len() > MAX_BOUND_VALUES {
+        plan.report(file, marker.line, "a signal can be connected with $MAX_BOUND_VALUES values at most. Put more in a struct with `@derive(gdblood.GodotType)`.")
         return .None
     }
     let count = function.parameters.len()
@@ -594,7 +597,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     let form = match bound {
         0 => "signal_handler"
         1 => "signal_handler_with"
-        _ => "signal_handler_with2"
+        _ => "signal_handler_with$bound"
     }
     lines.members.push(ListLine {
         sort_key: function.name.clone()

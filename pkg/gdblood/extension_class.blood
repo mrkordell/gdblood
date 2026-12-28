@@ -470,6 +470,63 @@ pub fn Members.signal_handler_with2<
     }
 }
 
+/// `signal_handler` for a handler that is connected `with3` values.
+@inline(always)
+pub fn Members.signal_handler_with3<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    Y: GodotType,
+    Z: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |Instance<T>, S, X, Y, Z| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(3) else { return }
+        let count = signal_argument_count<S>()
+        let .Some(first) = read_argument<X>(count) else { return }
+        let .Some(second) = read_argument<Y>(count + 1) else { return }
+        let .Some(third) = read_argument<Z>(count + 2) else { return }
+        write_result<R>(body(running_instance(m.instance, m.object), signal, first, second, third))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value1")
+        add_argument<Y>("value2")
+        add_argument<Z>("value3")
+        let _ = finish_method()
+    }
+}
+
+/// `signal_handler` for a handler that is connected `with4` values.
+@inline(always)
+pub fn Members.signal_handler_with4<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    Y: GodotType,
+    Z: GodotType,
+    W: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |Instance<T>, S, X, Y, Z, W| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(4) else { return }
+        let count = signal_argument_count<S>()
+        let .Some(first) = read_argument<X>(count) else { return }
+        let .Some(second) = read_argument<Y>(count + 1) else { return }
+        let .Some(third) = read_argument<Z>(count + 2) else { return }
+        let .Some(fourth) = read_argument<W>(count + 3) else { return }
+        write_result<R>(body(running_instance(m.instance, m.object), signal, first, second, third, fourth))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value1")
+        add_argument<Y>("value2")
+        add_argument<Z>("value3")
+        add_argument<W>("value4")
+        let _ = finish_method()
+    }
+}
+
 priv fn add_signal_arguments<S: Signal>() needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)

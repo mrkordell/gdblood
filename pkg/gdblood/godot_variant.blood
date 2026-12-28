@@ -6,14 +6,20 @@ pub struct RID {
     pub id: i64 = 0
 }
 
-/// A method of an object, looked up by name when it is called.
+/// A method of an object, looked up by name when it is called, or a lambda of GDScript.
 ///
 /// This is what `Object.connect` takes. `method` is a method registered on `object`,
 /// by Godot or by the extension. `bound` values are passed after the caller's own arguments.
+///
+/// `call` runs it. A lambda can only come from Godot: Blood 0.0.25 has no function value that could use the
+/// engine.
 pub struct Callable {
     pub object: Object
     pub method: str
     pub bound: Vec<Variant> = []
+    /// What keeps a callable that `object`, `method` and `bound` do not describe: a lambda, a static
+    /// function, or one with `unbind`. Null for all others. A field with the callable keeps it alive.
+    pub keeper: Object = Object.none()
 }
 
 pub fn Callable.new(object: Object, method: str) -> Callable {
@@ -99,6 +105,13 @@ pub fn Held.release<T>(move held: Held<T>) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.variant_box_free(owner)
 }
 
+/// The value, with every object in it alive until the running method returns, like `Ref.until_return`.
+pub fn Held.until_return<T>(move held: Held<T>) -> T needs { Godot } {
+    let Held { value, owner } = move held
+    gdblood_sys.GdExtensionDispatch.frame_take_box(owner)
+    value
+}
+
 /// Pairs a value read from a box with the box; used by generated returns.
 priv fn hold_value<T>(move value: T, owner: std.ffi.MutPtr<u8>) -> Held<T> {
     Held { value: move value, owner }
@@ -150,11 +163,11 @@ priv fn push_value_callable(value: Callable) needs { Godot } {
 }
 
 priv fn push_nested_callable(value: Callable, depth: u64) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_member(
-        TAG_CALLABLE,
-        value.object.id,
-        value.method,
-    )
+    if value.keeper.is_null() {
+        gdblood_sys.GdExtensionDispatch.value_push_member(TAG_CALLABLE, value.object.id, value.method)
+    } else {
+        gdblood_sys.GdExtensionDispatch.value_push_kept_callable(value.keeper.id)
+    }
     if !value.bound.is_empty() {
         push_nested_array(value.bound, depth)
         gdblood_sys.GdExtensionDispatch.value_bind_callable()
@@ -270,7 +283,7 @@ priv fn read_member_name(var_ptr: std.ffi.Ptr<u8>, getter: str) -> str needs { G
     name
 }
 
-/// Reads a `Callable`. A GDScript lambda has no method name, so it reads as an empty one.
+/// Reads a `Callable`.
 pub fn read_variant_callable(var_ptr: std.ffi.Ptr<u8>) -> Callable needs { Godot } {
     let too_deep = false
     let callable = read_nested_callable(var_ptr, 0, mut too_deep)
@@ -290,11 +303,14 @@ priv fn read_nested_callable(
     )
     let bound = read_nested_array(std.ffi.Ptr.as_const(args), depth, mut too_deep)
     gdblood_sys.GdExtensionDispatch.variant_box_free(args)
-    Callable {
-        object: read_member_object(var_ptr, "get_object")
-        method: read_member_name(var_ptr, "get_method")
-        bound
-    }
+    let named = Callable { object: read_member_object(var_ptr, "get_object"), method: read_member_name(var_ptr, "get_method"), bound }
+    push_nested_callable(named, depth)
+    let keeper = gdblood_sys.GdExtensionDispatch.value_keep_callable(var_ptr)
+    if keeper == 0 { return move named }
+    // The keeper has the bound values too.
+    named.bound = []
+    named.keeper = Object { id: keeper }
+    named
 }
 
 /// Reads a `Signal` from a GDExtension `Variant*` pointer.

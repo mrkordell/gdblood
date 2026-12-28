@@ -838,6 +838,12 @@ static GDExtensionPtrOperatorEvaluator mock_get_operator(
 
 #define MOCK_FN(fn) ((GDExtensionInterfaceFunctionPtr)(uintptr_t)(fn))
 
+static void mock_variant_evaluate(
+    GDExtensionVariantOperator op, GDExtensionConstVariantPtr a, GDExtensionConstVariantPtr b,
+    GDExtensionUninitializedVariantPtr r_return, GDExtensionBool *r_valid) {
+    (void)op; (void)a; (void)b; (void)r_return; (void)r_valid;
+    assert(!"no test compares Variants");
+}
 static GDExtensionMainLoopFrameCallback g_after_frame = NULL;
 static void mock_register_main_loop(GDExtensionClassLibraryPtr library, const GDExtensionMainLoopCallbacks *callbacks) {
     (void)library;
@@ -845,6 +851,7 @@ static void mock_register_main_loop(GDExtensionClassLibraryPtr library, const GD
 }
 
 static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name) {
+    if (strcmp(p_name, "variant_evaluate") == 0) return MOCK_FN(mock_variant_evaluate);
     if (strcmp(p_name, "register_main_loop_callbacks") == 0) return MOCK_FN(mock_register_main_loop);
     if (strcmp(p_name, "get_godot_version2") == 0) return MOCK_FN(mock_get_godot_version2);
     if (strcmp(p_name, "print_warning") == 0) return MOCK_FN(mock_print_warning);

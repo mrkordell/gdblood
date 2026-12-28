@@ -150,7 +150,8 @@ def main() -> int:
             expected[owner, squeeze(f"pub const {constant}: gdblood.Handler<{handler}>")] += 1
             namespace = owner.removesuffix("." + name)
             if len(sent) == 1 and (f"{namespace}.{sent[0]}" in signals or sent[0] in signals):
-                form = ["signal_handler", "signal_handler_with", "signal_handler_with2"][bound]
+                form = ["signal_handler", "signal_handler_with", "signal_handler_with2", "signal_handler_with3",
+                        "signal_handler_with4"][bound]
                 expected[owner, squeeze(f"m.{form}({constant}, {path})")] += 1
             else:
                 expected[owner, squeeze(method)] += 1

@@ -18,7 +18,7 @@ namespace gdblood
 /// takes the name and not the method itself.
 ///
 /// `X` is what the method needs besides the signal's arguments, such as the row a button is in: one
-/// type, or a tuple of two. The value is given where the signal is connected and arrives last.
+/// type, or a tuple of up to four. The value is given where the signal is connected and arrives last.
 ///
 /// ```blood
 /// /// @handler with number
@@ -28,7 +28,7 @@ namespace gdblood
 /// ```
 pub struct Handler<T, A, X = ()> {
     pub name: str
-    /// Filled in by `with` and `with2`.
+    /// Filled in by `with` to `with4`.
     pub bound: Vec<Variant> = []
 }
 
@@ -49,6 +49,36 @@ pub fn Handler.with2<T, A, X: GodotType, Y: GodotType>(
     let bound: Vec<Variant> = []
     push_value<X>(mut bound, move first)
     push_value<Y>(mut bound, move second)
+    Handler { name: handler.name.clone(), bound: move bound }
+}
+
+/// The handler with all three values it needs.
+pub fn Handler.with3<T, A, X: GodotType, Y: GodotType, Z: GodotType>(
+    handler: Handler<T, A, (X, Y, Z)>,
+    move first: X,
+    move second: Y,
+    move third: Z,
+) -> Handler<T, A> {
+    let bound: Vec<Variant> = []
+    push_value<X>(mut bound, move first)
+    push_value<Y>(mut bound, move second)
+    push_value<Z>(mut bound, move third)
+    Handler { name: handler.name.clone(), bound: move bound }
+}
+
+/// The handler with all four values it needs.
+pub fn Handler.with4<T, A, X: GodotType, Y: GodotType, Z: GodotType, W: GodotType>(
+    handler: Handler<T, A, (X, Y, Z, W)>,
+    move first: X,
+    move second: Y,
+    move third: Z,
+    move fourth: W,
+) -> Handler<T, A> {
+    let bound: Vec<Variant> = []
+    push_value<X>(mut bound, move first)
+    push_value<Y>(mut bound, move second)
+    push_value<Z>(mut bound, move third)
+    push_value<W>(mut bound, move fourth)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
@@ -114,7 +144,7 @@ priv fn connect_handler<T: Class + std.Storable + std.Portable, A>(
 /// this reports it now and returns `GODOT_ERR_METHOD_NOT_FOUND`.
 pub fn Object.connect(obj: Object, signal: str, callable: Callable, flags: i64 = 0) -> i64 needs { Godot } {
     let target = callable.object
-    if callable.method != "" && !target.is_null() {
+    if callable.keeper.is_null() && callable.method != "" && !target.is_null() {
         let purpose = "connect it to `${obj.get_class()}.$signal`"
         if !has_handler(target, target.get_class(), callable.method, purpose) { return GODOT_ERR_METHOD_NOT_FOUND }
     }

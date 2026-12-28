@@ -64,6 +64,13 @@ class Killer extends Node:
 			target.free()
 
 
+class LambdaMaker extends Node:
+	var step := 1
+
+	func make() -> Callable:
+		return func(value: int) -> int: return value + step
+
+
 class Witness extends Node:
 	var freed_counts: Array[int] = []
 
@@ -120,6 +127,7 @@ func _ready() -> void:
 	_check_new_results()
 	_check_threads()
 	await _check_jobs()
+	await _check_callables()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -136,6 +144,78 @@ func _check_repeated_calls() -> void:
 	var lookups := calls.count_name_lookups()
 	_expect(lookups == 0, "calls made again looked up %d names" % lookups)
 	calls.free()
+
+
+static func _triple(value: int) -> int:
+	return value * 3
+
+
+func _plus_one(value: int) -> int:
+	return value + 1
+
+
+# In a function of its own, whose temporary values are gone when it returns.
+func _keep_lambda(keeper: CallableKeeper) -> int:
+	var captured := RefCounted.new()
+	keeper.keep(func(value: int) -> int: return value if captured else -1)
+	return captured.get_instance_id()
+
+
+func _check_callables() -> void:
+	var keeper := CallableKeeper.new()
+	add_child(keeper)
+	var seen := []
+	var offset := 100
+	var lambda := func(value: int) -> int:
+		seen.append(value)
+		return value + offset
+	_expect(keeper.call_now(lambda, 5) == 105 and seen == [5], "a lambda is called with what it captured")
+	_expect(keeper.call_now(_plus_one, 5) == 6, "a named method is called")
+	_expect(keeper.call_now(_triple, 5) == 15, "a static function is called")
+	_expect(keeper.call_now(func(value: int, more: int) -> int: return value - more, 5) == null, "a call without enough arguments")
+	_expect(_log.take().size() >= 1, "it is an error")
+	_expect(keeper.call_now((func(value: int, more: int) -> int: return value - more).bind(2), 5) == 3, "a lambda with a bound value")
+	_expect(keeper.call_now((func() -> int: return 9).unbind(1), 5) == 9, "a lambda with an argument unbound")
+	_expect(keeper.describe(Callable(self, "_plus_one").bind(3)) == "_plus_one 1 true", "a named method with a bound value is no lambda")
+
+	# Given back, it is the very same callable.
+	_expect(keeper.give_back(lambda) == lambda and keeper.give_back(lambda).call(1) == 101, "a lambda comes back")
+	_expect(keeper.give_back(Callable(self, "_plus_one")) == Callable(self, "_plus_one"), "a named method comes back")
+	_expect(keeper.give_back(Callable()) == Callable(), "an empty callable comes back")
+	_expect(keeper.bind_more(func(a: int, b: int, c: String) -> Array: return [a, b, c]).call(0) == [0, 1, "two"], "values bound in Blood")
+	_expect(keeper.bind_more((func(a: int, b: int, c: String, d: int) -> Array: return [a, b, c, d]).bind(3)).call(0) == [0, 1, "two", 3],
+			"values bound in Blood come before those it had")
+
+	# A field keeps it, and what it captured, and no longer than that.
+	var captured_id := _keep_lambda(keeper)
+	keeper.wait_for(func(value: int) -> void: seen.append(value * 2))
+	seen.clear()
+	_expect(keeper.is_kept_valid() and is_instance_id_valid(captured_id), "a kept lambda is alive")
+	_expect(keeper.call_kept(21) == 21 and seen == [42], "kept lambdas are called later")
+	keeper.keep(func(value: int) -> void: seen.append(value))
+	_expect(not is_instance_id_valid(captured_id), "a lambda that is replaced goes, with what it captured")
+	keeper.call_kept_later(77)
+	_expect(not 77 in seen, "a deferred call waits")
+	await get_tree().process_frame
+	_expect(77 in seen, "a deferred call comes")
+
+	# The object it was made in goes first.
+	var maker := LambdaMaker.new()
+	keeper.keep(maker.make())
+	_expect(keeper.call_kept(1) == 2, "a lambda of another object")
+	maker.free()
+	_expect_errors([], "callables")
+	_expect(not keeper.is_kept_valid(), "a lambda whose object is gone is not valid")
+	_expect(keeper.call_kept(1) == null and _log.take().size() >= 1, "calling it is an error")
+
+	keeper.connect_to(func() -> void: seen.append("renamed"))
+	keeper.name = "Other"
+	_expect("renamed" in seen, "a signal connected in Blood to a lambda")
+	keeper.ask()
+	_expect(keeper.get_meta("answered") == "why 1 b 2.5 true" and keeper.get_meta("partly") == "why 1 b 2.5"
+			and keeper.get_meta("four") == "7 8 9 ten", "three and four bound values")
+	_expect_errors([], "bound values")
+	keeper.free()
 
 
 ## Lets frames pass until `runner` has heard `count` things, for ten seconds at most.

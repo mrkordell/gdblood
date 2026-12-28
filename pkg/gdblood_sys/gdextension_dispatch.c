@@ -105,6 +105,7 @@ typedef struct {
     GDExtensionInterfaceVariantGetPtrConstructor variant_get_ptr_constructor;
     GDExtensionInterfaceVariantConstruct variant_construct;
     GDExtensionInterfaceVariantCall variant_call;
+    GDExtensionInterfaceVariantEvaluate variant_evaluate;
     GDExtensionInterfaceVariantGet variant_get;
     GDExtensionInterfaceVariantSet variant_set;
     GDExtensionInterfaceVariantGetIndexed variant_get_indexed;
@@ -1062,6 +1063,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.variant_get_ptr_constructor, "variant_get_ptr_constructor");
     gdblood_load_symbol((void **)&g_rt.variant_construct, "variant_construct");
     gdblood_load_symbol((void **)&g_rt.variant_call, "variant_call");
+    gdblood_load_symbol((void **)&g_rt.variant_evaluate, "variant_evaluate");
     gdblood_load_symbol((void **)&g_rt.variant_get, "variant_get");
     gdblood_load_symbol((void **)&g_rt.variant_set, "variant_set");
     gdblood_load_symbol((void **)&g_rt.variant_get_indexed, "variant_get_indexed");
@@ -1096,7 +1098,7 @@ uint8_t gdblood_sys_init(
         !g_rt.variant_get_ptr_destructor || !g_rt.variant_new_nil || !g_rt.variant_new_copy ||
         !g_rt.variant_destroy || !g_rt.variant_get_type ||
         !g_rt.get_variant_from_type || !g_rt.get_variant_to_type ||
-        !g_rt.variant_get_ptr_constructor || !g_rt.variant_construct || !g_rt.variant_call ||
+        !g_rt.variant_get_ptr_constructor || !g_rt.variant_construct || !g_rt.variant_call || !g_rt.variant_evaluate ||
         !g_rt.variant_can_convert_strict || !g_rt.register_main_loop_callbacks || !g_rt.variant_get || !g_rt.variant_set || !g_rt.variant_get_indexed ||
         !g_rt.variant_get_ptr_internal_getter || !g_rt.packed_byte_array_index ||
         !g_rt.packed_byte_array_index_const || !g_rt.ref_set_object ||
@@ -3494,6 +3496,8 @@ static void gdblood_values_free(gdblood_variant_t *values, int64_t count) {
     free(values);
 }
 
+static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable);
+static gdblood_variant_t *gdblood_box_new_nil(void);
 static const void **gdblood_values_pointers(const gdblood_variant_t *values, int64_t count) {
     const void **pointers = (const void **)malloc((size_t)(count > 0 ? count : 1) * sizeof(void *));
     if (!pointers) {
@@ -3623,6 +3627,66 @@ void gdblood_sys_value_bind_callable(void) {
     gdblood_destroy_variant_safe(&arguments);
     gdblood_destroy_variant_safe(&callable);
     *gdblood_value_slot() = bound;
+}
+
+// The metadata of the object that keeps a Callable for Blood.
+#define GDBLOOD_CALLABLE_META "gdblood_callable"
+
+static int32_t gdblood_call_is_true(void *self, const char *method) {
+    gdblood_variant_t answer = {{0}};
+    gdblood_variant_call(self, method, NULL, &answer);
+    const uint8_t is_true = gdblood_sys_variant_to_bool(&answer);
+    gdblood_destroy_variant_safe(&answer);
+    return is_true;
+}
+
+// Whether `callable` is more than the named method on top of the stack: a lambda, a static function, or a
+// method with `unbind`. Then a new RefCounted object keeps it until the callback returns, by when the state or
+// Godot has a reference of its own. Returns the object's id, or 0. Takes the named method from the stack.
+uint64_t gdblood_sys_value_keep_callable(const void *callable) {
+    gdblood_variant_t named = gdblood_value_pop();
+    gdblood_variant_t self = {{0}};
+    g_rt.variant_new_copy(&self, callable);
+    uint64_t keeper_id = 0;
+    if (!gdblood_call_is_true(&self, "is_standard") && !gdblood_call_is_true(&self, "is_null")) {
+        gdblood_variant_t is_same = {{0}};
+        GDExtensionBool valid = 0;
+        g_rt.variant_evaluate(GDEXTENSION_VARIANT_OP_EQUAL, &named, &self, &is_same, &valid);
+        if (!valid || !gdblood_sys_variant_to_bool(&is_same)) {
+            keeper_id = gdblood_keep_callable(&self);
+        }
+        gdblood_destroy_variant_safe(&is_same);
+    }
+    gdblood_destroy_variant_safe(&self);
+    gdblood_destroy_variant_safe(&named);
+    return keeper_id;
+}
+
+// Pushes the Callable that `keeper_id` keeps.
+void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
+    gdblood_variant_t callable = {{0}};
+    void *keeper = gdblood_find_value_object(keeper_id);
+    if (keeper) {
+        gdblood_variant_t self = {{0}};
+        gdblood_variant_t name = {{0}};
+        gdblood_variant_from_object(&self, keeper);
+        gdblood_sys_variant_from_string_name_utf8(
+            &name, (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
+        gdblood_variant_call(&self, "get_meta", &name, &callable);
+        gdblood_destroy_variant_safe(&name);
+        gdblood_destroy_variant_safe(&self);
+    } else {
+        gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_CALLABLE, &callable, NULL, 0);
+    }
+    *gdblood_value_slot() = callable;
+}
+
+// The top of the stack in a box.
+void *gdblood_sys_value_pop_box(void) {
+    gdblood_variant_t *box = gdblood_box_new_nil();
+    gdblood_destroy_variant_safe(box);
+    *box = gdblood_value_pop();
+    return box;
 }
 
 static const char *gdblood_packed_conversion(int32_t variant_type) {
@@ -3902,7 +3966,7 @@ void *gdblood_sys_utility_call_values(void *utility, int64_t arg_count, int32_t 
 static const char *gdblood_box_call_problem(
     const void *box, const char *method, const gdblood_variant_t *args, int64_t arg_count) {
     GDExtensionVariantType type = g_rt.variant_get_type(box);
-    if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY) {
+    if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY || type == GDEXTENSION_VARIANT_TYPE_CALLABLE) {
         return NULL;
     }
     if (type != GDEXTENSION_VARIANT_TYPE_ARRAY) {
@@ -3923,7 +3987,7 @@ static const char *gdblood_box_call_problem(
     return NULL;
 }
 
-// Calls a method of the Array or Dictionary in `box`, which shares it with everybody who has it, with the top
+// Calls a method of the Callable, Array or Dictionary in `box`, which shares it with everybody who has it, with the top
 // `arg_count` values. The boxed result is nil after a call that was refused.
 void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t method_len, int64_t arg_count) {
     char name[GDBLOOD_MAX_NAME_BYTES];
@@ -3952,14 +4016,17 @@ void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t meth
             *result = answer;
         } else {
             gdblood_destroy_variant_safe(&answer);
-            problem = "it has no such method, or not for these arguments";
+            problem = g_rt.variant_get_type(box) == GDEXTENSION_VARIANT_TYPE_CALLABLE
+                ? "its object is gone, or has no such method for these arguments"
+                : "it has no such method, or not for these arguments";
         }
         gdblood_destroy_string_name_safe(&method_sn);
         free(arg_ptrs);
     }
     if (problem) {
         char text[GDBLOOD_MAX_NAME_BYTES + 96];
-        snprintf(text, sizeof(text), "`%s` on a held value did nothing: %s", name, problem);
+        snprintf(text, sizeof(text), "`%s` on a %s did nothing: %s", name,
+                 g_rt.variant_get_type(box) == GDEXTENSION_VARIANT_TYPE_CALLABLE ? "callable" : "held value", problem);
         gdblood_report_in_caller(text);
     }
     gdblood_values_free(args, arg_count);
@@ -5479,6 +5546,46 @@ void gdblood_sys_frame_take_reference(uint64_t object_id) {
     // Not the last one, so nothing is freed and no Blood code runs.
     GDExtensionBool last = 0;
     g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, object, NULL, &last);
+}
+
+// Takes over the box, whose value lives until the callback returns.
+void gdblood_sys_frame_take_box(void *box) {
+    if (g_frame) {
+        gdblood_reference_t reference = {0, {{0}}};
+        g_rt.variant_new_copy(&reference.holder, box);
+        gdblood_references_add(&g_frame->held, reference);
+    }
+    gdblood_sys_variant_box_free(box);
+}
+
+static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
+    void *keeper = g_frame ? gdblood_construct_object((const uint8_t *)"RefCounted", 10) : NULL;
+    if (!keeper) {
+        return 0;
+    }
+    const uint64_t keeper_id = gdblood_id_of(keeper);
+    gdblood_variant_t args[2];
+    memset(args, 0, sizeof(args));
+    gdblood_reference_t reference = gdblood_reference_to(keeper_id);
+    gdblood_sys_variant_from_string_name_utf8(
+        &args[0], (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
+    g_rt.variant_new_copy(&args[1], callable);
+    const void *arg_ptrs[2] = {&args[0], &args[1]};
+    gdblood_string_name_t method = {{0}};
+    g_rt.string_name_new_utf8(&method, "set_meta", 8);
+    gdblood_variant_t ignored = {{0}};
+    GDExtensionCallError err;
+    memset(&err, 0, sizeof(err));
+    g_rt.variant_call(&reference.holder, &method, arg_ptrs, 2, &ignored, &err);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_string_name_safe(&method);
+    gdblood_destroy_variant_safe(&args[1]);
+    gdblood_destroy_variant_safe(&args[0]);
+    gdblood_references_add(&g_frame->held, reference);
+    // The reference that the object was made with.
+    GDExtensionBool last = 0;
+    g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, keeper, NULL, &last);
+    return keeper_id;
 }
 
 const void *gdblood_sys_frame_virtual_name(void) {

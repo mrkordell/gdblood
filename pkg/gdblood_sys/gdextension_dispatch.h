@@ -366,6 +366,10 @@ void gdblood_sys_value_push_array(int64_t count);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
 void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
+// A Callable that is more than an object, a method and bound values, such as a lambda.
+uint64_t gdblood_sys_value_keep_callable(const void *callable);
+void gdblood_sys_value_push_kept_callable(uint64_t keeper_id);
+void *gdblood_sys_value_pop_box(void);
 void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
 void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
 void gdblood_sys_value_push_packed_i64(const int64_t *data, size_t len);
@@ -478,6 +482,7 @@ void gdblood_sys_job_work(uint64_t job);
 void gdblood_sys_job_total(uint64_t job, uint64_t steps);
 uint8_t gdblood_sys_job_step(uint64_t job);
 uint8_t gdblood_sys_job_is_cancelled(uint64_t job);
+void gdblood_sys_frame_take_box(void *box);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
 void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);
