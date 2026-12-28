@@ -65,7 +65,7 @@ echo "The library that players get knows the author's lines and its source, and 
 table() { tail -c "$(tail -c 11 "$1" | sed 's/^0*//')" "$1"; }
 table "$library" >"$work/table"
 grep -q '^declared Main.clicked ' "$work/table" || fail "the library does not know where a method is"
-grep -q '^place Main.clicked ' "$work/table" || fail "the library has no line for a call"
+grep -q '^place Main.State.clicked ' "$work/table" || fail "the library has no line for a call"
 grep -qx 'file space_race_rules/clicks.blood' "$work/table" || fail "the library names other files: $(cat "$work/table")"
 if grep '^near ' "$work/table"; then fail "the compiler joined calls, so they have no line"; fi
 if grep -qaF "$work" "$library"; then fail "players could see the folder $work"; fi

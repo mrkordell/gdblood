@@ -127,6 +127,8 @@ func _initialize() -> void:
 	check("recursion", MESSAGES["null"], place_of("down"),
 		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")],
 		mishaps.begin.bind("recursion"))
+	check("in a rule", MESSAGES["index"], place_of("in a rule"), ["Mishaps.State.break_rule " + place_of("in a rule")],
+		mishaps.call.bind("break_rule", 9))
 	# A method that comes back to itself through Godot, until the stack is nearly full. The game goes on.
 	mishaps.begin("round")
 	var overflows := reports.take()
@@ -148,7 +150,7 @@ func _initialize() -> void:
 	mishaps.namesakes()
 	var endless := []
 	endless.append(endless)
-	for method: String in ["take", "take_a", "take_b", "take_c"]:
+	for method: String in ["take", "take_a", "take_b", "take_c", "take_in_rule"]:
 		check("an argument of " + method, "nested over 100 deep", place_of("declared: " + method), [],
 			mishaps.call.bind(method, endless))
 	endless.clear()

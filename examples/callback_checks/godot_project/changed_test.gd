@@ -1,6 +1,6 @@
 # Checks when `changed` runs after a change of an object's state, how often, and what stops it. A change that is made right
 # after a wait for `process_frame` is shown by the next.
-# godot --headless --path . --script changed_test.gd [-- debug]
+# godot --headless --path . --script changed_test.gd
 extends SceneTree
 
 
@@ -143,10 +143,7 @@ func _check_all() -> void:
 	_expect_no_error("the first frame of a circle, which may still settle")
 	await _frames(3)
 	var circle := errors.take()
-	# Only a debug build knows the author's lines.
-	var place := ""
-	if "debug" in OS.get_cmdline_user_args():
-		place = " (callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
+	var place := " (callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
 	_expect("`changed` ran 8 times" in circle and "runs `ScoreBoard.slider_moved`%s, which" % place in circle,
 			"the circle was explained as: " + circle)
 	# It goes on in each frame, eight times. It is only reported once.
