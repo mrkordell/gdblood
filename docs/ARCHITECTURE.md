@@ -179,6 +179,11 @@ member, so the `gdblood` command writes a second function for that, `godot_call`
 number of classes or members. Errors and traps go to Godot's log under the name of the
 class and member, and the failed call returns a zero of its declared type.
 
+Blood compiles a generic function again for every class, and most classes have no exported fields and no nodes of the
+scene. So only the entry of a class with exported fields goes on with `ext.properties`, and only that of one with nodes
+with `ext.scene_fields`. For the same reason a closure in such a function, which is one more function for every class,
+should be there once and not in two branches.
+
 Blood refuses a function in which it has to expand more than 256 inlined functions that
 take a closure, and each line of these lists is one. So the command writes a list of more
 than 200 classes or members as several functions, `classes0`, `classes1` and so on, which

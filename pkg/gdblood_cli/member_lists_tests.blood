@@ -492,6 +492,19 @@ test "a game with more classes than Blood takes in one function has its library 
     for i in 0..listed.len() { assert entry.contains("\n                ${i + 1} => ${listed[i]}.godot_call(") }
 }
 
+test "only a class with exported fields or nodes of the scene has the code for them" {
+    let fields = "namespace shop\n@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    FIELD\n}"
+    let class = "ext.class<shop.Dial, shop.Dial.State>(shop.Dial.godot_members)"
+    for (field, added) in [
+        ("pub turns: i64 = 0", "")
+        ("@gdblood.Class(export: true, range: \"0,9\") priv turns: i64 = 0", "; ext.properties<shop.Dial.State>()")
+        ("@gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button", "; ext.scene_fields<shop.Dial.State>()")
+    ] {
+        let entry = entry_of(plan_files([("shop/dial.blood", "shop", fields.replace("FIELD", field))]), "shop")
+        assert entry.contains("\n        $class$added\n")
+    }
+}
+
 test "a line that looks like a marker but marks nothing is an error" {
     let tool = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
     for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {

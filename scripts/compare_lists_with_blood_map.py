@@ -221,6 +221,7 @@ def main() -> int:
 
     # A field is read by a method with its name, or by `rows_copy`, and that has the field's type.
     fields = 0
+    needed_parts: set[tuple[str, str]] = set()
     names = [f"{name}.State" for name in sorted(classes)]
     reply = ask_blood(workspace, "show", "--json", *names)
     for item in reply.get("items", [reply]):
@@ -236,7 +237,10 @@ def main() -> int:
             line = next(i for i in range(first, len(lines)) if re.search(rf"(^|\s){re.escape(name)}:", lines[i]))
             places.append(f"{plain(name)} {line + 1} {source}")
         if places:
+            needed_parts.add((class_name, "scene_fields"))
             expected[class_name, squeeze("m.scene_places(\"" + r"\n".join(places) + "\")")] += 1
+        if re.search(r"@gdblood\.Class\([^()]*\bexport\b", body):
+            needed_parts.add((class_name, "properties"))
         for part in split_top_level(re.sub(r"\n", ",", body)):
             field = re.fullmatch(r"(?:@gdblood\.Class\(.*\)\s*)?pub (\S+): (.+?)(?: = .*)?", part)
             if field:
@@ -245,6 +249,7 @@ def main() -> int:
 
     actual = collections.Counter()
     entered = set()
+    entered_parts: set[tuple[str, str]] = set()
     called = []
     misnumbered = []
     callable_classes = set()
@@ -261,8 +266,10 @@ def main() -> int:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = join_parts(path.read_text(encoding="utf-8"), misnumbered)
             namespace = namespace_of(path)
-            in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class<.+>\((.+)\.godot_members\)$", text, re.M)
+            in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class<.+>\((.+)\.godot_members\)(?:; .+)?$", text, re.M)
             entered.update(in_library)
+            for name, rest in re.findall(r"\((.+)\.godot_members\); (.+)$", text, re.M):
+                entered_parts.update((name, part) for part in re.findall(r"ext\.(\w+)<", rest))
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^                (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
                 called.append(name)
@@ -307,6 +314,7 @@ def main() -> int:
     problems += misnumbered
     problems += [f"never called: {name}" for name in callable_classes - set(called)]
     problems += [f"not in the library: {name}" for name in classes.keys() - entered]
+    problems += [f"in one of source and library only: ext.{part} of {name}" for name, part in needed_parts ^ entered_parts]
     problems += [f"in the library, but no class: {name}" for name in entered - classes.keys()]
     problems += [f"not a background job as it is written: {name}" for name in jobs.items() ^ written_jobs.items()]
     problems += [f"in one of source and library only: {name}" for name in job_constants.keys() ^ entered_jobs]

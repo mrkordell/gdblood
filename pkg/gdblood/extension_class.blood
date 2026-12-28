@@ -159,7 +159,6 @@ pub fn library_init(
 ///
 /// Blood has no mutable globals to keep a class table in, so the list of classes is a function
 /// that runs once per callback. The class whose turn matches answers and the rest are skipped.
-@derive(Copy)
 pub struct Extension {
     priv event: Option<gdblood_sys.CallbackEvent>
     priv class_id: i64
@@ -171,6 +170,10 @@ pub struct Extension {
     priv answer: i64 = 0
     /// Whether the class whose turn it is runs in the editor too.
     priv is_tool: bool = false
+    /// Whether Godot took the class whose turn it was. It refuses one whose name it already has.
+    priv is_registered: bool = false
+    /// The fields that an object has again after a reload.
+    priv kept: Vec<str> = []
 }
 
 pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> Extension {
@@ -225,8 +228,39 @@ priv fn Extension.take_turn<H: ClassHandle, T: Class + std.Storable + std.Portab
     if ext.turn == ext.class_id || ext.class_id == 0 {
         if ext.begin_members<H, T>(ext.turn) is .Some(pass) {
             members(mut pass)
-            ext.finish_members<H, T>(pass)
+            if pass.pass is .FindVirtual { ext.answer = pass.found }
         }
+    }
+}
+
+/// The exported fields of the class that `class` has just added. The generated entry has this line, and that for `scene_fields`, only
+/// for a class with such fields, because Blood compiles the functions behind it again for each class.
+@inline(always)
+pub fn Extension.properties<T: Class + std.Storable + std.Portable + std.Shareable>(mut ext: Extension) needs { Godot } {
+    if ext.turn == ext.class_id || ext.class_id == 0 { ext.serve_properties<T>() }
+}
+
+priv fn Extension.serve_properties<T: Class + std.Storable + std.Portable + std.Shareable>(ext: Extension) needs { Godot } {
+    match ext.event {
+        .Some(.Load) if ext.is_registered => register_properties<T>(Class.class_name<T>())
+        .Some(.Call) if ext.member < 0 => call_property<T>(ext.member, ext.instance, ext.object, ext.cell)
+        .Some(.Describe) if ext.member < 0 => explain("property accessor")
+        _ => {}
+    }
+}
+
+/// The fields for nodes of the scene, of the class that `class` has just added.
+@inline(always)
+pub fn Extension.scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(mut ext: Extension) needs { Godot } {
+    if ext.turn == ext.class_id { ext.serve_scene_fields<T>() }
+}
+
+priv fn Extension.serve_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(ext: Extension) needs { Godot } {
+    let me = running_place(ext.instance, ext.object, ext.cell)
+    match ext.event {
+        .Some(.Fill) => fill_before_ready<T>(me)
+        .Some(.Restore) => fill_after_reload<T>(me, ext.kept)
+        _ => {}
     }
 }
 
@@ -240,12 +274,13 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
     match event {
         .Load => {
             let name = Class.class_name<T>()
-            if gdblood_sys.GdExtensionDispatch.register_blood_class(
+            ext.is_registered = gdblood_sys.GdExtensionDispatch.register_blood_class(
                 class_id,
                 name,
                 Class.base_name<T>(),
                 if ext.is_tool { 1 } else { 0 },
-            ) == 0 { return .None }
+            ) != 0
+            if !ext.is_registered { return .None }
             .Some(Members { pass: .Register, class_id, signals: SignalList { class_name: name.clone() } })
         }
         .Unload => {
@@ -273,11 +308,7 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             .None
         }
         .Restore => {
-            restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
-            .None
-        }
-        .Fill => {
-            fill_before_ready<T>(running_place(ext.instance, ext.object, ext.cell))
+            ext.kept = restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
         .Explain => {
@@ -291,20 +322,13 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             .None
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
-        // For `Extension.jobs`.
-        .StartJobThread | .JoinJobThread | .RestForJobs | .ClockForJobs => .None
-        .Describe | .Call if ext.member < 0 => {
-            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object, ext.cell) } else { explain("property accessor") }
-            .None
-        }
+        // For `Extension.scene_fields` and `Extension.jobs`.
+        .Fill | .StartJobThread | .JoinJobThread | .RestForJobs | .ClockForJobs => .None
+        // For `Extension.properties`.
+        .Describe if ext.member < 0 => .None
         .Describe => .Some(Members { pass: .Describe, member: ext.member })
         .Call => .None
     }
-}
-
-priv fn Extension.finish_members<H: ClassHandle, T: Class>(mut ext: Extension, pass: Members<H>) needs { Godot } {
-    if pass.pass is .FindVirtual { ext.answer = pass.found }
-    if pass.pass is .Register { register_properties<T>(pass.signals.class_name) }
 }
 
 /// The object whose callback is being served.

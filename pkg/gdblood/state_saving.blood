@@ -361,16 +361,16 @@ pub fn close_saved(mut outer: SavedFields, inner: SavedFields) {
     for note in inner.notes { outer.notes.push(note.clone()) }
 }
 
-/// Fills a new struct with what the last build saved for this object.
+/// Fills a new struct with what the last build saved for this object. Returns the names of the fields that it filled.
 @cold
-pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
+pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Vec<str> needs { Godot } {
     let class_name = Class.class_name<T>()
     let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
     let saved = read_variant(std.ffi.Ptr.as_const(box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     let .Dictionary(entries) = saved else {
         reload_note("the state of a `$class_name` was not saved, and starts from its defaults")
-        return
+        return []
     }
     let fields = SavedFields { type_name: class_name.clone(), entries: entries.clone() }
     let objects = SavedObjects {}
@@ -388,7 +388,7 @@ pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     let all = SavedFields { type_name: "", entries: [] }
     close_saved(mut all, fields)
     for note in all.notes { reload_note(note) }
-    fill_after_reload<T>(me, kept)
+    kept
 }
 
 @cold
