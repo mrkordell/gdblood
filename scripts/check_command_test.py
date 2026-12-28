@@ -34,8 +34,6 @@ MISTAKES = {
         "markers", WALKER, "delta: f32", "pub fn Walker._process(me: Walker, delta: f64)"),
     "value of a short enum": ([(COUNTER, COUNT, COUNT + "    let place: gdblood.BoxContainer.AlignmentMode = .MIDDLE\n")],
         "types", COUNTER, ".MIDDLE", "CENTER"),
-    "engine call inside edit": ([(COUNTER, COUNT, '    me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }\n')],
-        "rules", COUNTER, "me.edit()", "`s.button.set_text(..)` runs inside `edit`"),
     "misspelled method": ([(WALKER, MOVE, "me.node().set_pos(position)")], "types", WALKER, "set_pos(", "`set_position`"),
     "method of a class below": ([(WALKER, KEEP_LABEL, "is .Some(label) { me.set_label(label); found.set_text(\"a\") }")],
         "types", WALKER, "found.set_text", "`if gdblood.Label.downcast("),
@@ -123,6 +121,36 @@ NOT_OURS = {
     "lent value kept": "pub fn keep(mut a: Vec<str>, b: str) { a.push(b) }",
 }
 
+
+# Calls inside `edit` that are right, though they look like calls into the engine. The first is wrong, and gets a warning.
+CALLS_IN_EDIT = """
+pub fn ClickCounter.slip(me: ClickCounter) needs { gdblood.Godot } {
+    me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }
+}
+
+pub struct Tin { pub clicks: i64 = 0 }
+pub fn Tin.edit_all(mut t: Tin, body: |mut Tin|) { body(mut t) }
+pub trait Titled { fn title(x: Self) -> i64 }
+impl Titled for ClickCounter { fn title(_x: ClickCounter) -> i64 { 4 } }
+pub service Dice { fn roll() -> i64 }
+pub layer Dice.Six: Dice { fn roll() -> i64 { 6 } }
+pub fn ClickCounter.double(_me: ClickCounter, a: i64) -> i64 { a * 2 }
+pub fn ClickCounter.rolled(_me: ClickCounter) -> i64 needs { Dice } { Dice.roll() }
+pub fn ClickCounter.handle(me: ClickCounter) -> gdblood.Control needs { gdblood.Godot } { gdblood.Control.from_id(me.node().id) }
+
+pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
+    let it = me
+    it.edit() { mut s => s.clicks = it.double(3) }
+    me.edit() { mut s => s.clicks = me.title() }
+    provide { Dice.Six } { me.edit() { mut s => s.clicks = me.rolled() } }
+    let _ = me.edit() { mut s => s.clicks += 1; me.handle() }
+    let _ = me.edit() { mut s => s.clicks += 1; me.to_node() }
+    let _ = me.edit() { mut s => s.button.to_node() }
+    let _ = me.edit() { mut s => s.clicks += 1; gdblood.Engine.singleton() }
+    let tin = Tin {}
+    tin.edit_all() { mut t => t.clicks = me.clicks() }
+}
+"""
 
 TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn property == &"mana"\n'
 
@@ -224,11 +252,6 @@ def main() -> int:
             (game / path).write_text(text.replace(old, new, 1))
         status, answer = check(game)
         wrong = judge(game, mistake, status, answer)
-        if name == "engine call inside edit" and not wrong:
-            # Every command refuses what `check` refuses.
-            built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
-            if built.returncode == 0 or mistake[4] not in built.stdout + built.stderr:
-                wrong = f"`gdblood build` says something else:\n{built.stdout}\n{built.stderr}"
         if name == "value of a short enum" and answer["problems"][0]["fix"]:
             wrong = "Blood names every value, and gdblood repeats them"
         if wrong:
@@ -265,6 +288,20 @@ def main() -> int:
             print(f"FAILED {name}: not told once\n{told}")
         for changed, original in good.items():
             shutil.copy(source / original, game / changed)
+    if not wanted or wanted in "calls in edit":
+        with (game / COUNTER).open("a") as file:
+            file.write(CALLS_IN_EDIT)
+        status, answer = check(game)
+        about = [found for found in answer["warnings"] if "runs inside `edit`" in found["message"]]
+        if status != 0 or len(about) != 1 or "`s.button.set_text(..)`" not in about[0]["message"]:
+            failures += 1
+            print(f"FAILED calls in edit: not one warning, for the first call\n{json.dumps(answer, indent=2)}")
+        for command in ("build", "test"):
+            said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
+            if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
+                failures += 1
+                print(f"FAILED calls in edit: `{command}` says something else than `check`\n{said.stdout}\n{said.stderr}")
+        shutil.copy(source / good[COUNTER], game / COUNTER)
     if leaves_godot(game):
         failures += 1
         print("FAILED killed `check`: Godot goes on")

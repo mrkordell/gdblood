@@ -36,33 +36,54 @@ priv const EDITS: str = """
         pub node: gdblood.Node
         pub label: gdblood.Label = gdblood.Label.none()
         pub place: gdblood.Vector2 = gdblood.Vector2.ZERO
-        pub side: gdblood.Side = .LEFT
+        pub rows: Vec<str> = []
+        pub total: i64 = 0
     }
+
+    pub struct Drawer { pub label: gdblood.Label, pub total: i64 = 0 }
+
+    pub trait Named { fn title(x: Self) -> str { "a" } }
 
     pub fn Till.double(me: Till, a: i64) -> i64 { a * 2 }
 
-    pub fn Till.f(me: Till) {
-        me.edit() { mut s => LINE }
+    pub fn Till.f(me: Till, other: Drawer) {
+        LINE
     }
+
+    test "a" { me.edit() { mut s => s.label.set_text("a") } }
     """
 
-priv fn calls_found(line: str) -> u64 {
-    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", EDITS.replace("LINE", line))])
-    find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n")).len()
+priv fn calls_found(line: str, more: str = "") -> u64 {
+    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "${EDITS.replace("LINE", line)}\n$more")])
+    let found = find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n"))
+    assert found.all({ problem => problem.kind == "warning" })
+    found.len()
 }
 
-test "only calls into the engine are refused inside `edit`" {
-    assert calls_found("s.label.set_text(\"a\")") == 1
-    assert calls_found("me.set_place(s.place)") == 1
-    assert calls_found("gdblood.print_godot(\"a\")") == 1
-    assert calls_found("s.place = s.place.add(gdblood.Vector2.new(1.0, 2.0))") == 0
-    assert calls_found("s.label = gdblood.Label.none()") == 0
-    assert calls_found("me.node().hide()") == 1
-    assert calls_found("me.as_object().emit()") == 1
-    assert calls_found("s.label = pick(me.node(), me.as_object())") == 0
-    assert calls_found("s.is_shown = s.label.is_alive()") == 0
-    assert calls_found("s.is_shown = s.side.is_left()") == 0
-    assert calls_found("s.price = me.double(2)") == 0
+test "a call into the engine inside `edit` gets a warning" {
+    for inside in ["s.label.set_text(\"a\")", "me.set_place(s.place)", "s.total = me.total()", "me.node().hide()", "me.emit(Till.Sold {})", "s.total += 1; me.node().add_child(s.label)"] {
+        assert calls_found("me.edit() { mut s => $inside }") == 1
+        assert calls_found("start(me, 1)\n    me.edit_in_place() { mut s => $inside }") == 1
+    }
+}
+
+test "nothing is said of a call inside `edit` that may be right" {
+    for inside in [
+        "s.place = s.place.add(gdblood.Vector2.new(1.0, 2.0))", "s.label = gdblood.Label.none()", "s.label = pick(me.node(), me.as_object())"
+        "s.is_shown = s.label.is_alive()", "s.total = me.double(2)", "s.name = me.title()", "s.node = me.to_node()", "s.node = s.label.to_node()"
+        "let input = gdblood.Input.singleton()", "s.rows.map() { s => s.label.set_text(\"a\") }", "if a is .Some(me) { me.total() }", "let me = other; me.total()"
+        "match a { (me, 1) => me.total() }", "for s in s.rows { s.label.hide() }"
+    ] { assert calls_found("me.edit() { mut s => $inside }") == 0 }
+    for line in [
+        "other.edit() { mut s => s.label.set_text(\"a\") }", "let it = me; it.edit() { mut s => it.total() }", "me.edit() { mut me => me.total() }"
+        "let me = other; me.edit() { mut s => me.total() }", "me.edit() { mut other => other.rows.push(\"a\") }", "x.me.edit() { mut s => me.total() }"
+        "if a is .Some(me) { me.edit() { mut s => me.total() } }"
+    ] { assert calls_found(line) == 0 }
+    let hides = "me.edit() { mut s => me.node().hide(); me.total() }"
+    assert calls_found(hides, "pub trait Shy { fn hide(x: Self); fn total(x: Self) -> i64 }") == 0
+    assert calls_found(hides, "pub fn Drawer.edit(mut d: Drawer, f: |mut Drawer|) { f(mut d) }") == 0
+    assert calls_found(hides, "@derive(gdblood.Class)\npub struct Till.State { pub node: gdblood.Node }") == 0
+    assert calls_found("me.edit() { mut s => s.label.set_text(\"a\") }", "pub fn gdblood.Label.set_text(x: gdblood.Label) {}") == 0
 }
 
 test "a report of failed tests gives the place of each" {
