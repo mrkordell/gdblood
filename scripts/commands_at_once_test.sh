@@ -78,6 +78,8 @@ repeat() {
 
 edit 0
 gdblood/gdblood generate 2>/dev/null
+# Otherwise `known` cannot read the generated files any more, and `is_expected` would forgive everything.
+known | grep -x "Timer.get_groups" >/dev/null || { echo "the engine has no Timer.get_groups, or in another form" >&2; exit 1; }
 setsid gdblood/gdblood watch --build-only > "$work/watch.log" 2>&1 &
 watcher=$!
 loops=()
