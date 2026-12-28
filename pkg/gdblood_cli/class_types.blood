@@ -52,6 +52,17 @@ pub fn ClassLines.object_members(class: ClassLines) -> Vec<str> {
     names
 }
 
+/// The function of the state that gdblood writes, unless the author has one of that name.
+priv const BLANK: str = "blank"
+
+priv fn Source.has_function(source: Source, namespace_name: str, owner: str, name: str) -> bool {
+    let wanted = full_name(namespace_name, "$owner.$name")
+    for found in source.declared.functions {
+        if found.namespace_name == namespace_name && full_name(namespace_name, "${found.owner}.${found.name}") == wanted { return true }
+    }
+    false
+}
+
 /// The type for the objects of a class, and what each object has whatever its fields are.
 pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: GeneratedFile) {
     let declared = source.declared.types[class.class]
@@ -135,6 +146,10 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
             /// Whether a step is still to come. Inside a step it is false, unless that step has started a new run.
             pub fn $name.is_waiting(me: $name, steps: gdblood.Steps<$name>) -> bool needs { gdblood.Godot } { gdblood.is_waiting<$name>(me, steps) }
             """)
+    }
+    if !source.has_function(declared.namespace_name, state, BLANK) {
+        file.push_line("/// The fields as they are in a new object, and no node. For a test of a function that takes the state.")
+        file.push_line("pub fn $state.$BLANK() -> $state { gdblood.Class.create<$state>(gdblood.Object.none()) }")
     }
     if base == "" { return }
     file.push_line("/// The object as the engine class it extends.")

@@ -130,6 +130,16 @@ test "a field and a function cannot both be `me.level`" {
     assert problems_in(plan_fields("pub level: i64 = 0", "pub fn Panel.State.level(s: Panel.State) -> i64 { 0 }")) == ""
 }
 
+test "a test gets a state without nodes, unless the author makes one" {
+    assert fields_of(plan_fields("pub level: i64 = 0")).contains("pub fn Panel.State.blank() -> Panel.State {")
+    for owner in ["Panel.State", "game.Panel.State"] {
+        let own = plan_fields("pub level: i64 = 0", "pub fn $owner.blank(level: i64) -> Panel.State { Panel.State { node: gdblood.Node.none(), level } }")
+        assert problems_in(own) == "" && !fields_of(own).contains("blank")
+    }
+    // The object's is the author's to name.
+    assert fields_of(plan_fields("pub level: i64 = 0", "pub fn Panel.blank(me: Panel) {}")).contains("pub fn Panel.State.blank()")
+}
+
 test "a class is written as its state" {
     let plan = plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel { pub node: gdblood.Node }")
     assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:3: error: this struct holds the state of a class, so write `pub struct Panel.State`")

@@ -359,7 +359,8 @@ Every field of a class has methods:
   `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`. A field and a
   function cannot share a name either, since both would be `me.level(..)`: call the function `get_level`.
 - **A function that only works on the fields** can take the state: `pub fn Roster.State.cut(mut s: Roster.State, number: i64)`
-  is `s.cut(number)` inside an `edit`. It needs no Godot, so a test can call it with a `Roster.State { .. }` of its own.
+  is `s.cut(number)` inside an `edit`. It needs no Godot, so a test can call it: `let s = Roster.State.blank()` has every
+  field as in a new object, and `node` is `none()`. Write a `blank` of your own to begin with something else.
 
 ## Fields in the Inspector
 
