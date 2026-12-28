@@ -5,20 +5,19 @@ namespace my_game
 pub struct Main.State {
     pub node: gdblood.CenterContainer
     pub clicks: i64 = 0
-    pub button: gdblood.Button = gdblood.Button.none()
+    @gdblood.Class(node: "Button") pub button: gdblood.Button
+}
+
+/// A rule: it changes the state `s`, and has no Godot.
+///
+/// @handler
+pub fn Main.State.clicked(mut s: Main.State) { s.clicks += 1 }
+
+/// Shows the state. gdblood runs this after `_ready`, and then after every change.
+pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
+    s.button.set_text(my_game_rules.click_text(s.clicks))
 }
 
 pub fn Main._ready(me: Main) needs { gdblood.Godot } {
-    me.node().set_anchors_and_offsets_preset(.FULL_RECT)
-    let button = gdblood.Button.new()
-    button.set_text("Click me")
-    button.on_pressed(me, Main.CLICKED)
-    me.set_button(button)
-    me.node().add_child(button)
-}
-
-/// @handler
-pub fn Main.clicked(me: Main) needs { gdblood.Godot } {
-    me.set_clicks(me.clicks() + 1)
-    me.button().set_text(my_game_rules.click_text(me.clicks()))
+    me.button().on_pressed(me, Main.CLICKED)
 }

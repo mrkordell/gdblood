@@ -110,6 +110,7 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
+    "$godot" --headless --path examples/callback_checks/godot_project --script changed_test.gd
     # Quits while a background job runs. `timeout` turns a wait without end into a failure.
     timeout 60 "$godot" --headless --path examples/callback_checks/godot_project --script job_quit_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script many_objects_test.gd
@@ -148,7 +149,7 @@ if [[ -n "${GODOT:-}" ]]; then
       grep -qF 'WARNING: res://Twin.cs has a global class `Main`, and so has the Blood code.' "$new_game/log"
       rm "$scripts"
       # A mistake is reported with its line.
-      sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
+      sed -i 's/^    me.button().on_pressed(.*$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
       line="$(grep -n '// mistake$' space_race/main.blood | cut -d: -f1 | head -n 1)"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
@@ -235,6 +236,7 @@ if [[ -n "${GODOT:-}" ]]; then
     XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
     timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
+    "$godot" --headless --path examples/callback_checks/godot_project --script changed_test.gd -- debug
     # Five errors with a program that never answers. Waiting for it once is allowed.
     PATH="$work/stuck:$PATH" timeout 60 "$godot" --headless --path examples/callback_checks/godot_project \
       --script author_lines_test.gd -- stuck

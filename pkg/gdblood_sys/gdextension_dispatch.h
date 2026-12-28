@@ -487,6 +487,13 @@ enum {
     GDBLOOD_HOOK_COUNT,
 };
 void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member);
+// Runs `member` at the end of each call that changed an object of the class, and of a node from the end of `_ready`
+// on. Also after a frame, for what was changed from elsewhere.
+void gdblood_sys_listen_changes(int64_t class_id, int64_t member, uint8_t is_node);
+// Whether the class being served has such a member. Then Blood calls `state_changed` after each change of a struct,
+// with the box open.
+uint8_t gdblood_sys_frame_shows(void);
+void gdblood_sys_state_changed(uint64_t cell);
 // Whether a class is `ancestor` or below it. Both must be registered.
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);

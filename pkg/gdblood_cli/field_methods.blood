@@ -35,6 +35,8 @@ priv struct FieldMethods {
     class: TypeDeclaration
     /// The methods that the class has whatever its fields are.
     object_members: Vec<str>
+    /// Whether the class has a `changed`, which is not to run after a setter that made no difference.
+    shows: bool = false
     lines: Vec<FieldLine> = []
     /// The field each method belongs to.
     taken: Map<str, str> = Map.new()
@@ -60,18 +62,18 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         let class = source.declared.types[classes[i].class]
         let path = full_name(class.namespace_name, class.name)
         plan.files.push(begin_file(source.files[class.file].package, "$path$FIELDS_ENDING", class.namespace_name))
-        let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members() }
+        let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members(), shows: classes[i].changed is .Some(_) }
         let offer = ClassOffer { path, name: class.name.clone() }
         for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
         plan.offers.push(offer)
         let last = plan.files.len() - 1
         source.write_object_type(classes[i], mut plan.files[last])
         m.write(source.files[class.file].path, mut plan.files[last])
-        source.write_class_state(class, mut plan.files[last])
+        source.write_class_state(class, m.shows, mut plan.files[last])
     }
 }
 
-/// The names of the author's functions of each class.
+/// The names of each class's functions that receive the object: the author's, and those around rules.
 pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> Vec<Vec<str>> {
     let found: Vec<Vec<str>> = []
     for _class in classes { found.push([]) }
@@ -80,6 +82,7 @@ pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> 
         // `Counter.State.add` belongs to the state, not to the object.
         if class_of_state(function.owner) is .None { found[c].push(function.name.clone()) }
     }
+    for c in 0..classes.len() { for index in classes[c].rules { found[c].push(source.declared.functions[index].name.clone()) } }
     found
 }
 
@@ -113,7 +116,7 @@ pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDecla
         return offer
     }
     let methods = source.reading_methods(m.class, field)
-    let changes = source.changing_methods(m.class, field)
+    let changes = source.changing_methods(m.class, field, m.shows)
     for change in changes { if functions.contains(change.name) { offer.own_function = change.name.clone() } }
     // An author's own `Meter.set_fill` is `me.set_fill(1.0)` too, and does something besides.
     if offer.own_function == "" { for change in changes { methods.push(change.clone()) } }
@@ -253,7 +256,30 @@ pub fn Source.reading_methods(source: Source, class: TypeDeclaration, field: Fie
     methods
 }
 
-pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration) -> Vec<FieldMethod> {
+/// `==` for two values of a type that is quickly compared: nothing for any other type, and for what an author wrote.
+priv fn Source.is_equal(source: Source, namespace_name: str, type_text: str, a: str, b: str) -> Option<str> {
+    if type_text == "f64" || type_text == "f32" { return .Some("gdblood.same_$type_text($a, $b)") }
+    if is_number(type_text) || type_text == "bool" || type_text == "str" || source.class_of_object(namespace_name, type_text) is .Some(_) { return .Some("$a == $b") }
+    if source.engine_class(type_text) is .Some(_) { .Some("$a.id == $b.id") } else { .None }
+}
+
+/// The body of `set_rows` in a class with a `changed`, which compares the value with the one before.
+priv fn Source.setting_compared(source: Source, class: TypeDeclaration, field: FieldDeclaration, taken: TakenValue, is_kept: bool) -> Vec<str> {
+    let name = field.name.clone()
+    let lines: Vec<str> = taken.copies.clone()
+    let kept = if is_kept { "kept" } else { "field" }
+    if source.is_equal(class.namespace_name, field.type_text, "s.$name", "taken") is .Some(same) {
+        lines.push(changing_call(class, field, "change_compared_$kept", taken, "let differs = !($same); s.$name = move taken; ((), differs)"))
+        return lines
+    }
+    let index: u64 = 0
+    while class.fields[index].name != field.name { index += 1 }
+    lines.push("let old = ${changing_call(class, field, "change_unnoted_$kept", taken, "std.mem.replace(mut s.$name, move taken)")}")
+    lines.push("gdblood.note_difference(me.place, ${class.name}.$STATE_CONSTANT, $index, move old) { mut s, move old => s.$name = move old }")
+    lines
+}
+
+pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration, shows: bool) -> Vec<FieldMethod> {
     let name = field.name.clone()
     let plain = plain_name(name)
     let kind = field.type_text.clone()
@@ -261,17 +287,22 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
     let taken = source.taken_value(home, "value", kind)
     let set = "s.$name = move taken"
     if source.may_hold_resource(home, kind) {
-        let body: Vec<str> = [changing_call(class, field, "change_kept", taken, set)]
+        let body: Vec<str> = if shows { source.setting_compared(class, field, taken, true) } else { [changing_call(class, field, "change_kept", taken, set)] }
         return [FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body }]
     }
     let methods: Vec<FieldMethod> = [
-        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: changing(class, field, taken, set, "") }
+        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: if shows { source.setting_compared(class, field, taken, false) } else { changing(class, field, taken, set, "") } }
     ]
     if is_number(kind) {
         let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, taken)" } else { ".Ok(s.$name + taken)" }
         let types = if is_integer(kind) { "" } else { "<$kind, std.Overflow>" }
         let check = "gdblood.check_sum(outcome, ${label_of(class, field)})"
-        let body = changing(class, field, taken, "gdblood.store_sum$types(mut s.$name, $sum)", check)
+        let step = "gdblood.store_sum$types(mut s.$name, $sum)"
+        let body = changing(class, field, taken, step, check)
+        if shows {
+            let same = source.is_equal(home, kind, "before", "s.$name") ?? "false"
+            body = ["let outcome = ${changing_call(class, field, "change_compared_field", taken, "let before = s.$name; let fits = $step; (fits, !($same))")}", check]
+        }
         methods.push(FieldMethod { name: "add_$plain", parameters: ", ${taken.parameter}", body })
     }
     if kind == "bool" {
