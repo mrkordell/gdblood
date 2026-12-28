@@ -46,3 +46,14 @@ pub fn ScoreKeeper.add_points(me: gdblood.Instance<ScoreKeeper>, points: i64) ->
     me.emit(ScoreKeeper.ScoreChanged { score, label: me.label() })
     score
 }
+
+/// Asks a C# object for an icon, which may turn out to be something else.
+///
+/// @method
+pub fn ScoreKeeper.describe_icon_of(_me: gdblood.Instance<ScoreKeeper>, giver: gdblood.Object, wants_icon: bool) -> str needs { gdblood.Godot } {
+    let answer = giver.call("GiveIcon", [.Bool(wants_icon)])
+    let icon = answer.value.to<gdblood.Texture2D>()
+    let text = if icon is .Some(found) { "${found.get_width()} wide" } else { "no icon" }
+    answer.release()
+    text
+}

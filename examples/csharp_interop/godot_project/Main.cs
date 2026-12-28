@@ -47,6 +47,9 @@ public partial class Main : Node
         var scripted = GetNode<KeeperScript>("ScriptedKeeper");
         Check("C# script on a Blood node", scripted.ScoreWithBonus() == 15 && scripted.GetClass() == "ScoreKeeper");
 
+        Check("an object from C#", keeper.Call("describe_icon_of", this, true).AsString() == "7 wide");
+        Check("an object of another class from C#", keeper.Call("describe_icon_of", this, false).AsString() == "no icon");
+
         var rows = new StandingRow[50];
         await Task.Run(() => BloodInterop.FillStandings(rows));
         Check("fill an array directly, on a worker thread", rows[49].TeamId == 49 && rows[49].Rating == 1549);
@@ -61,6 +64,8 @@ public partial class Main : Node
         Bench.Run(unobserved);
         unobserved.Free();
     }
+
+    public Resource GiveIcon(bool wantsIcon) => wantsIcon ? new GradientTexture1D { Width = 7 } : new Gradient();
 
     private static bool Throws(Action action)
     {
