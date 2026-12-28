@@ -71,6 +71,7 @@ priv fn Source.has_function(source: Source, namespace_name: str, owner: str, nam
 /// `edit` calls its closure itself and is always inlined, which keeps builds small. ARCHITECTURE.md says why, in
 /// "Functions that take a closure".
 pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: GeneratedFile) {
+    let shows = class.changed is .Some(_)
     let declared = source.declared.types[class.class]
     let name = declared.name.clone()
     let state = state_type(name)
@@ -78,6 +79,8 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
     let is_counted = base != "Object" && source.bindings.is_counted(base)
     let created = if is_counted { "gdblood.Ref<$name>" } else { name.clone() }
     let create = if is_counted { "new_counted_object" } else { "new_object" }
+    let end_edit = if shows { "end_shown_edit" } else { "end_edit" }
+    let end_edit_in_place = if shows { "end_shown_edit_in_place" } else { "end_edit" }
     file.push_line("""
 
         /// An object of the class `$name`. Its fields are in `$state`.
@@ -102,7 +105,7 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         pub fn $name.edit<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
             let (state, found) = gdblood.begin_edit<$state>(me.place, false)
             let result = body(mut state)
-            gdblood.end_edit<$state>(me.place, move state, found)
+            gdblood.${end_edit}<$state>(me.place, move state, found)
             result
         }
 
@@ -111,7 +114,7 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         pub fn $name.edit_in_place<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
             let (state, found) = gdblood.begin_edit<$state>(me.place, true)
             let result = body(mut state)
-            gdblood.end_edit<$state>(me.place, move state, found)
+            gdblood.${end_edit_in_place}<$state>(me.place, move state, found)
             result
         }
 

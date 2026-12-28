@@ -6286,16 +6286,12 @@ static void gdblood_list_change(gdblood_instance_t *instance) {
 // Nothing here can trap, so the box may be open.
 void gdblood_sys_state_changed(uint64_t cell) {
     gdblood_instance_t *instance = gdblood_record_in(cell);
+    const gdblood_class_t *cls = &g_classes[instance->class_id];
+    if (cls->changed_member == 0 || cls->is_dormant) {
+        return;
+    }
     atomic_fetch_add(&instance->changes, 1);
     gdblood_list_change(instance);
-}
-
-uint8_t gdblood_sys_frame_shows(void) {
-    if (!g_frame || g_frame->class_id <= 0) {
-        return 0;
-    }
-    const gdblood_class_t *cls = &g_classes[g_frame->class_id];
-    return cls->changed_member != 0 && !cls->is_dormant;
 }
 
 // A new object has its first values to show. So has one that got a new struct in a reload.

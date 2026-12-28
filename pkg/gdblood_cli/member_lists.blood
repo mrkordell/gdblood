@@ -1772,7 +1772,8 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         let name = full_name(declared.namespace_name, declared.name)
         let form = if is_tool(declared) { "tool_class" } else { "class" }
         let line = "ext.$form<${object_type(name)}, ${state_type(name)}>($name.$MEMBERS_FUNCTION)"
-        if declared.fields.any({ field => field.is_exported }) { line.push("; ext.properties<${state_type(name)}>()") }
+        let properties = if classes[i].changed is .Some(_) { "shown_properties" } else { "properties" }
+        if declared.fields.any({ field => field.is_exported }) { line.push("; ext.$properties<${state_type(name)}>()") }
         if declared.fields.any({ field => field.node_path != "" }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
         entered.push(line)
         if !has_calls(classes[i]) { continue }

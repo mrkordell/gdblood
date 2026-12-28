@@ -32,8 +32,6 @@ pub linear struct StateCell<T> {
     /// The id of the object that has the cell, or 0. Godot uses no id twice, so the handle of an object
     /// that was freed does not fit the one that has the cell now.
     priv owner: u64 = 0
-    /// Whether the class has a `changed`, so that the C layer wants to hear of each change.
-    priv shows: bool = false
     /// The last state that a `changed` showed to its end, kept only for one that asks for it. Not one in which
     /// it trapped: the author's code takes this for what is on the screen.
     priv last: Option<Shared<T>>
@@ -226,13 +224,6 @@ pub fn OpenedCell.share_guard<T: std.Portable + std.Shareable>(opened: OpenedCel
     }
 }
 
-/// Tells the C layer that the state is another one now, if the class has a `changed` to show it.
-pub fn OpenedCell.note_change<T>(opened: OpenedCell<T>) needs { Godot } {
-    if opened.shows() { gdblood_sys.GdExtensionDispatch.state_changed(opened.name()) }
-}
-
-pub fn OpenedCell.shows<T>(opened: OpenedCell<T>) -> bool { opened.block.cells[opened.index].shows }
-
 /// Whether a `read` or another thread looks at the state right now.
 pub fn OpenedCell.is_read<T: std.Portable + std.Shareable>(opened: OpenedCell<T>) -> bool {
     match opened.block.cells[opened.index].state {
@@ -324,7 +315,7 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
                 if !opened.has_state() {
                     state = opened.swap_state(move state)
                     opened.block.cells[opened.index].lost_by = opened.editor() & (CHANGES_FIELD - 1)
-                    opened.note_change()
+                    gdblood_sys.GdExtensionDispatch.state_changed(opened.name())
                 }
                 opened.set_editor(0)
             }
@@ -403,55 +394,32 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
 ) needs { Godot } {
-    let _ = put_state<T>(me, key, Shared.new(move state), true, true)
+    put_state<T>(me, key, Shared.new(move state), true)
 }
 
 /// Puts `state` in the cell of an object that this thread is changing, and makes the object keep the resources
 /// in it.
-///
-/// Returns whether the class has a `changed`. With `notes_change` this compares the state with the one before, for that. If
-/// an `edit_in_place` had taken that one out, there is nothing to compare, and this counts as a change.
 priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: Shared<T>,
     ends_edit: bool,
-    notes_change: bool,
-) -> bool needs { Godot } {
+) needs { Godot } {
     let is_prepared = Class.holds_resources<T>() && prepare_resources<T>(me, key, state)
     let old: Option<Shared<T>> = .Some(move state)
-    let compared: Option<Shared<T>> = .None
-    let shows = false
     match open_cell<T>(me, key) {
         .Some(opened) => {
             old = opened.swap_state(move old)
             opened.set_editor(0)
             if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
-            shows = opened.shows()
-            if notes_change && shows { if old is .Some(_) { release_state<T>(std.mem.replace(mut compared, opened.share_state())) } else { opened.note_change() } }
             opened.close()
         }
         .None => {}
     }
     if ends_edit { gdblood_sys.GdExtensionDispatch.state_release() }
-    // Takes too long for an open box.
-    if compared is .Some(new) { if old is .Some(before) { if !is_same<T>(before, new, ALL_FIELDS) { note_change<T>(me, key) } } }
-    release_state<T>(move compared)
     release_state<T>(move old)
     // Letting go can free an object, whose last words may reach this one.
     if is_prepared { gdblood_sys.GdExtensionDispatch.state_release_dropped() }
-    shows
-}
-
-/// Whether `field` has the same value in both states, or every one with `ALL_FIELDS`.
-priv fn is_same<T: Class + std.Storable + std.Portable + std.Shareable>(before: Shared<T>, now: Shared<T>, field: u64) -> bool {
-    Shared.with(before) { a => Shared.with(now) { b => Class.same<T>(a, b, field) } }
-}
-
-priv fn note_change<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
-    let .Some(opened) = open_cell<T>(me, key) else { return }
-    opened.note_change()
-    opened.close()
 }
 
 /// Takes references to the resources in `state`, or returns false if the object keeps just those already.
@@ -503,7 +471,6 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
         state: .Some(Shared.new(Class.create<T>(me.object)))
         guard: .Some(Shared.new_mutex(false))
         owner: me.object.id
-        shows: gdblood_sys.GdExtensionDispatch.frame_shows() != 0
         last: .None
     }
     if me.block == 0 {
@@ -584,7 +551,7 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
             continue
         }
         let cell = if is_read {
-            StateCell { state: opened.share_state(), guard: .None }
+            StateCell { state: opened.share_state(), guard: .None, last: .None }
         } else {
             std.mem.replace(mut opened.block.cells[opened.index], blank_cell<T>())
         }

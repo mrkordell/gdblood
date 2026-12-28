@@ -248,11 +248,12 @@ priv fn reading_shared(class: TypeDeclaration, field: FieldDeclaration, value: s
 ///
 /// The method has no result: Blood refuses a function without one that ends in `me.add_clicks(1)` if that has
 /// one.
-priv fn changing(class: TypeDeclaration, field: FieldDeclaration, given: TakenValue, step: str, check: str) -> Vec<str> {
+priv fn changing(class: TypeDeclaration, field: FieldDeclaration, given: TakenValue, step: str, check: str, shows: bool) -> Vec<str> {
     let lines: Vec<str> = given.copies.clone()
     let result = if check == "" { "" } else { "let outcome = " }
     lines.push("$result${changing_call(class, field, "change_field", given, step)}")
     if check != "" { lines.push(check.clone()) }
+    if shows { lines.push(noting(class)) }
     lines
 }
 
@@ -322,18 +323,22 @@ priv fn Source.is_equal(source: Source, namespace_name: str, type_text: str, a: 
     if source.engine_class(type_text) is .Some(_) { .Some("$a.id == $b.id") } else { .None }
 }
 
+/// For a class with a `changed`, which only these classes pay for.
+priv fn noting(class: TypeDeclaration) -> str { "gdblood.note_change(me.place, ${class.name}.$STATE_CONSTANT)" }
+
 /// The body of `set_rows` in a class with a `changed`, which compares the value with the one before.
 priv fn Source.setting_compared(source: Source, class: TypeDeclaration, field: FieldDeclaration, taken: TakenValue, is_kept: bool) -> Vec<str> {
     let name = field.name.clone()
     let lines: Vec<str> = taken.copies.clone()
-    let kept = if is_kept { "kept" } else { "field" }
+    let change = if is_kept { "change_kept" } else { "change_field" }
     if source.is_equal(class.namespace_name, field.type_text, "s.$name", "taken") is .Some(same) {
-        lines.push(changing_call(class, field, "change_compared_$kept", taken, "let differs = !($same); s.$name = move taken; ((), differs)"))
+        lines.push("let differs = ${changing_call(class, field, change, taken, "let differs = !($same); s.$name = move taken; differs")}")
+        lines.push("if differs { ${noting(class)} }")
         return lines
     }
     let index: u64 = 0
     while class.fields[index].name != field.name { index += 1 }
-    lines.push("let old = ${changing_call(class, field, "change_unnoted_$kept", taken, "std.mem.replace(mut s.$name, move taken)")}")
+    lines.push("let old = ${changing_call(class, field, change, taken, "std.mem.replace(mut s.$name, move taken)")}")
     lines.push("gdblood.note_difference(me.place, ${class.name}.$STATE_CONSTANT, $index, move old) { mut s, move old => s.$name = move old }")
     lines
 }
@@ -350,38 +355,43 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
         return [FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body }]
     }
     let methods: Vec<FieldMethod> = [
-        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: if shows { source.setting_compared(class, field, taken, false) } else { changing(class, field, taken, set, "") } }
+        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: if shows { source.setting_compared(class, field, taken, false) } else { changing(class, field, taken, set, "", false) } }
     ]
     if is_number(kind) {
         let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, taken)" } else { ".Ok(s.$name + taken)" }
         let types = if is_integer(kind) { "" } else { "<$kind, std.Overflow>" }
         let check = "gdblood.check_sum(outcome, ${label_of(class, field)})"
         let step = "gdblood.store_sum$types(mut s.$name, $sum)"
-        let body = changing(class, field, taken, step, check)
+        let body = changing(class, field, taken, step, check, false)
         if shows {
             let same = source.is_equal(home, kind, "before", "s.$name") ?? "false"
-            body = ["let outcome = ${changing_call(class, field, "change_compared_field", taken, "let before = s.$name; let fits = $step; (fits, !($same))")}", check]
+            body = [
+                "let (outcome, differs) = ${changing_call(class, field, "change_field", taken, "let before = s.$name; let fits = $step; (move fits, !($same))")}"
+                "if differs { ${noting(class)} }"
+                check
+            ]
         }
         methods.push(FieldMethod { name: "add_$plain", parameters: ", ${taken.parameter}", body })
     }
     if kind == "bool" {
-        let body = changing(class, field, TakenValue { value: "true" }, "s.$name = s.$name != taken", "")
+        let body = changing(class, field, TakenValue { value: "true" }, "s.$name = s.$name != taken", "", shows)
         methods.push(FieldMethod { name: "toggle_$plain", body })
     }
     if type_arguments(kind, "Vec") is .Some(inner) {
         let item = source.taken_value(home, "value", inner[0])
         let push = item.copies.clone()
         push.push(changing_call(class, field, "push_element", item, "gdblood.push_if_room(mut s.$name, move taken)"))
+        if shows { push.push(noting(class)) }
         methods.push(FieldMethod { name: "push_$plain", parameters: ", ${item.parameter}", body: push })
         let check = "gdblood.check_element(outcome, index, ${label_of(class, field)})"
-        let body = changing(class, field, item, "gdblood.change_element(mut s.$name, index, move taken)", check)
+        let body = changing(class, field, item, "gdblood.change_element(mut s.$name, index, move taken)", check, shows)
         methods.push(FieldMethod { name: "set_${plain}_at", parameters: ", index: u64, ${item.parameter}", body })
     }
     if type_arguments(kind, "Map") is .Some(inner) {
         // A trap in an author's own `Hash` would cost the object all its values.
         if !source.is_hashed_by_author(home, inner[0]) {
             let pair = taken_pair(source.taken_value(home, "key", inner[0]), source.taken_value(home, "value", inner[1]))
-            let body = changing(class, field, pair, "gdblood.insert_pair(mut s.$name, move taken)", "")
+            let body = changing(class, field, pair, "gdblood.insert_pair(mut s.$name, move taken)", "", shows)
             methods.push(FieldMethod { name: "insert_$plain", parameters: ", ${pair.parameter}", body })
         }
     }

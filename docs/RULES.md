@@ -14,6 +14,7 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **A mistake in a rule changes nothing**: the object keeps the state from before it.
 - **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
   `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
+  What another thread changes may be seen a frame later, while it goes on changing the same object.
 - **It is for what the player sees.** An object that is freed before the frame is drawn is not shown any more, and neither is what
   changes while the game quits. So do not save in `changed`. Save in the function that decides to, or when the player leaves.
 - **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,

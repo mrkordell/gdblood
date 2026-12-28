@@ -493,9 +493,7 @@ void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member);
 // Runs `member` before the next frame is drawn, for each object of the class that has changed. A new object has, and a
 // node waits until it is ready.
 void gdblood_sys_listen_changes(int64_t class_id, int64_t member, uint8_t is_node);
-// Whether the class being served has such a member. Then Blood calls `state_changed` after each change of a struct,
-// with the box open.
-uint8_t gdblood_sys_frame_shows(void);
+// Says so after a change of the struct in `cell`, with the box open. Nothing happens for a class without such a member.
 void gdblood_sys_state_changed(uint64_t cell);
 // Does it now. Returns 0 if that is not possible: on another thread, or while it is being done.
 uint8_t gdblood_sys_show_changes(void);

@@ -57,12 +57,8 @@ pub fn Source.write_class_state(source: Source, class: TypeDeclaration, is_compa
     file.push_line("    fn save(state: $state, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out, 1) }")
     file.push_line("    fn load(mut state: $state, mut saved: gdblood.SavedFields, mut objects: gdblood.SavedObjects) { $name.$STATE_CODE.load(mut state, mut saved, mut objects) }")
     file.push_line("    fn resources(state: $state, mut out: Vec<u64>) { $name.$STATE_CODE.resources(state, mut out) }")
-    file.push_line(if is_compared {
-        "    fn same(a: $state, b: $state, field: u64) -> bool { $name.$STATE_CODE.same(a, b, field) }"
-    } else {
-        "    fn same(_a: $state, _b: $state, _field: u64) -> bool { false }"
-    })
     file.push_line("}")
+    if is_compared { file.push_line("impl gdblood.ComparedState for ${full_name(class.namespace_name, state)} { fn same(a: $state, b: $state, field: u64) -> bool { $name.$STATE_CODE.same(a, b, field) } }") }
 }
 
 priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, is_compared: bool, parts: Vec<u64>, mut file: GeneratedFile) {
