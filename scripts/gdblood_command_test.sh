@@ -157,6 +157,20 @@ expect_refusal "no method \`.set_click\`"
 printf '%s\n\npub fn ClickCounter.set_button(me: gdblood.Instance<ClickCounter>) {}\n' "$good" > "$source"
 expect_refusal "error: \`set_button\` is a function of the class: write \`ClickCounter.set_button(me, ..)\`"
 printf '%s\n' "$good" > "$source"
+cat >> "$source" <<'BLOOD'
+
+pub struct Badge { pub number: i64, pub icon: gdblood.Texture2D }
+impl std.Eq for Badge { fn eq(a: Badge, b: Badge) -> bool { a.number == b.number } }
+impl std.Hash for Badge { fn hash(x: Badge) -> u64 { 0 } }
+pub enum Prize { None, Named(str) }
+BLOOD
+with_types="$(cat "$source")"
+sed -i 's/pub clicks: i64 = 0/&\n    pub worn: Map<Badge, i64> = Map.new()/' "$source"
+expect_refusal "an object in the key of a Map would not be kept alive; keep it in the value"
+printf '%s\n' "$with_types" > "$source"
+sed -i 's/pub clicks: i64 = 0/&\n    pub won: Option<Prize.Named> = .None/' "$source"
+expect_refusal "won: gdblood cannot tell whether this type holds objects, which it would have to keep alive. For one variant of an enum, use the enum itself"
+printf '%s\n' "$good" > "$source"
 sed -i 's/pub button: /priv button: /' "$source"
 expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. Use it in \`read\` and \`edit\`."
 printf '%s\n' "$good" > "$source"

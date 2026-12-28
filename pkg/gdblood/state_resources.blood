@@ -36,7 +36,8 @@ priv enum ObjectHolder {
     /// Read by a function of this package.
     Known(std.meta.Def)
     Vec(std.meta.Ty)
-    MapValues(std.meta.Def, std.meta.Ty)
+    /// `std.Map.values_view`, and the types of the key and the value.
+    Map(std.meta.Def, std.meta.Ty, std.meta.Ty)
     /// A struct or enum, to look into.
     Shape(std.meta.Def, std.meta.DefShape)
     /// Not something the derived code can walk through.
@@ -120,7 +121,7 @@ priv fn object_holder(
         "gdblood.Callable" => .Known(std.meta.declared_use(s, "gdblood.push_callable_resources")?)
         "gdblood.BoundSignal" => .Opaque([])
         "std.Vec" => .Vec(args[0])
-        "std.Map" => .MapValues(std.meta.declared_use(s, "std.Map.values_view")?, args[1])
+        "std.Map" => .Map(std.meta.declared_use(s, "std.Map.values_view")?, args[0], args[1])
         _ => if path.starts_with("std.") && path != "std.Option" {
             .Opaque(args)
         } else {
@@ -145,7 +146,7 @@ priv fn holds_objects(
         // `list_resources` refuses an unknown type.
         .Handle | .Known(_) | .Unknown => true
         .Vec(element) => holds_objects(s, mut b, element, seen)?
-        .MapValues(_, value) => holds_objects(s, mut b, value, seen)?
+        .Map(_, key, value) => holds_objects(s, mut b, key, seen)? || holds_objects(s, mut b, value, seen)?
         .Opaque(inside) => {
             for part in inside {
                 if holds_objects(s, mut b, part, seen)? { return true }
@@ -201,7 +202,10 @@ priv fn list_resources(
         }
         .Known(push) => .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         .Vec(element) => .Some(for_each(s, mut b, field, value, element, within)?)
-        .MapValues(values_view, element) => {
+        .Map(values_view, key, element) => {
+            if holds_objects(s, mut b, key, [])? {
+                fail refuse(field, "an object in the key of a Map would not be kept alive; keep it in the value")
+            }
             let .Named { args, .. } = type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
                 callee: values_view
@@ -216,7 +220,11 @@ priv fn list_resources(
             field,
             "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
         )
-        .Unknown => fail refuse(field, "gdblood cannot tell whether this type holds objects, which it would have to keep alive")
+        // Blood does not say which enum a type such as `Prize.Named` belongs to.
+        .Unknown => fail refuse(
+            field,
+            "gdblood cannot tell whether this type holds objects, which it would have to keep alive. For one variant of an enum, use the enum itself",
+        )
         .Shape(def, shape) => {
             if is_endless(s, b, ty, within) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
             let inner = inside(within, type_name(s, b, ty))
