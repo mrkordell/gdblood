@@ -12,8 +12,9 @@
     Counter.show(me, 1)                             me.show(1)
     me.object                                       me.as_object()
 
-Give it all of a game at once: it has to see each class to know its name. It prints the lines that it leaves to
-you, and what it cannot see the build reports. Run it once; a second time it changes nothing. In a `.md` file it
+Give it all of a game at once: it has to see each class to know its name. It leaves strings and comments alone, and a
+class whose name another type of the game has too. It prints the lines with those for you to look at, and what it cannot
+see the build reports. Run it once; a second time it changes nothing. In a `.md` file it
 changes the examples between ```blood and ```.
 """
 
@@ -27,6 +28,7 @@ NAME = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
 CLASS = re.compile(
     r"@derive\([^)]*\b(?:gdblood\.)?Class\b[^)]*\)\s*(?:(?:///?[^\n]*|@[^\n]*)\n\s*)*(?:pub\s+|priv\s+)?struct\s+(" + NAME + r")\b"
 )
+TYPE = re.compile(r"\b(?:struct|enum|type|trait)\s+(" + NAME + r")\b")
 # A comment, a raw string, a text block, a string, or a character.
 OPAQUE = re.compile(r'//[^\n]*|r#".*?"#|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'', re.S)
 
@@ -66,6 +68,21 @@ def namespace_of(text: str) -> str:
     return found[1] if found else ""
 
 
+def hide(text: str) -> tuple[str, list[str]]:
+    """The code without its strings and comments, and what to put in their places."""
+    hidden: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        hidden.append(match[0])
+        return f"\0{len(hidden) - 1}\0"
+
+    return OPAQUE.sub(keep, text), hidden
+
+
+def show(code: str, hidden: list[str]) -> str:
+    return re.sub("\0(\\d+)\0", lambda match: hidden[int(match[1])], code)
+
+
 class Game:
     def __init__(self, texts: list[str]):
         self.classes: set[str] = set()
@@ -73,8 +90,13 @@ class Game:
         # With the namespace, because two may have a class of one name.
         self.of_state: set[tuple[str, str, str]] = set()
         self.of_object: set[tuple[str, str, str]] = set()
+        others: set[str] = set()
         for text in texts:
             self.classes |= {name for name in CLASS.findall(text) if not name.endswith(".State")}
+            others |= set(TYPE.findall(hide(text)[0])) - set(CLASS.findall(text))
+        # Only a reader can tell which of the two is meant.
+        self.ambiguous = self.classes & others
+        self.classes -= self.ambiguous
         for text in texts:
             for owner, name, parameter, first in re.findall(rf"\bfn\s+({NAME})\.((?:r#)?\w+)(?:<[^(]*>)?\(\s*(?:(?:mut|move)\s+)?(\w+):\s*([\w.<>]+)", text):
                 owner = self.short(owner)
@@ -106,6 +128,7 @@ class Game:
         # A file with a class in the new form has been converted before.
         if not self.classes or any(name.endswith(".State") for name in CLASS.findall(text)):
             return text
+        text, hidden = hide(text)
         any_class = r"(?:[a-z_]\w*\.)*(?:" + "|".join(sorted(map(re.escape, self.classes), key=len, reverse=True)) + r")\b"
         held = set(re.findall(r"\b(\w+):\s*gdblood\.Instance<", text)) | set(re.findall(r"\blet\s+(\w+)\s*=\s*gdblood\.Instance\.new<", text))
         # A counted object comes in a `Ref`, whose `object` stays.
@@ -123,11 +146,7 @@ class Game:
 
             return re.sub(rf"(?<![\w.])({any_class})\.((?:r#)?\w+)\b", owner, code)
 
-        out, last = "", 0
-        for match in OPAQUE.finditer(text):
-            out += name_state(text[last : match.start()]) + match[0]
-            last = match.end()
-        text = out + name_state(text[last:])
+        text = name_state(text)
 
         text = re.sub(rf"gdblood\.Instance<({NAME})>", r"\1", text)
         text = re.sub(rf"gdblood\.Instance\.(?:new|new_counted)<({NAME})>\(", r"\1.new(", text)
@@ -137,7 +156,22 @@ class Game:
         for name in held | {"me"}:
             text = re.sub(rf"(?<![\w.]){name}\.object\b(?!\()", f"{name}.as_object()", text)
         text = re.sub(r"\.read\(\) \{ (\w+) => \1\.node \}", ".node()", text)
-        return self.call_on_object(text, any_class)
+        return show(self.call_on_object(text, any_class), hidden)
+
+    def left_over(self, text: str) -> list[tuple[int, str]]:
+        """The lines that a person has to look at."""
+        found: dict[int, str] = {}
+        calls = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(self.classes))) + r")\.\w+\(") if self.classes else None
+        for match in OPAQUE.finditer(text):
+            for offset, line in enumerate(match[0].split("\n")):
+                if "gdblood.Instance" in line or (calls and calls.search(line)):
+                    found[text.count("\n", 0, match.start()) + 1 + offset] = "in a string or a comment"
+        for number, line in enumerate(text.splitlines(), 1):
+            if any(re.search(rf"\b{re.escape(name)}\b", line) for name in self.ambiguous):
+                found[number] = "two types have this name"
+            elif "gdblood.Instance" in line:
+                found.setdefault(number, "by hand")
+        return sorted(found.items())
 
     def call_on_object(self, text: str, any_class: str) -> str:
         """`Counter.show(me, 1)` is `me.show(1)`."""
@@ -177,9 +211,10 @@ def main() -> None:
             after = game.convert(before)
         if after != before:
             file.write_text(after)
-        for number, line in enumerate(after.splitlines(), 1):
-            if "gdblood.Instance" in line:
-                print(f"{file}:{number}: by hand: {line.strip()}")
+        if after == before and file.suffix != ".md":
+            continue
+        for number, reason in game.left_over(after):
+            print(f"{file}:{number}: {reason}: {after.splitlines()[number - 1].strip()}")
 
 
 main()

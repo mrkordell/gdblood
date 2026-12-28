@@ -181,6 +181,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     let plan = GeneratedPlan {}
     let jobs = source.find_jobs(mut plan)
     let classes = source.find_classes(mut plan)
+    source.report_old_names(mut plan)
     source.check_signals(mut plan)
     source.check_exports(games, mut plan)
     source.check_stray_markers(mut plan)
@@ -274,6 +275,11 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         }
         if !is_tool(declared) && !declared.fields.is_empty() && declared.fields[0].type_text.starts_with("gdblood.Editor") {
             plan.report(file, declared.line, "`${declared.name}` extends an editor class, so it has to run in the editor. Mark it `/// @tool`.")
+        }
+        // The derive refuses this too, but can only name the line of `@derive`.
+        for field in declared.fields {
+            if field.has_default || field.name == "node" || field.node_path != "" { continue }
+            plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
         }
         classes.push(ClassLines { class: i })
     }

@@ -516,10 +516,10 @@ test "a class that runs in the editor cannot keep one that does not" {
     let rack = "/// @tool\n@derive(gdblood.Class)\npub struct Rack.State {\n    pub node: gdblood.Node\n"
     for kind in ["Item", "Option<Item>", "Vec<Item>", "Map<str, Item>", "Chest"] {
         let chest = "@derive(gdblood.GodotType)\npub struct Chest { pub item: Item }"
-        let field = "    @gdblood.Class(export) pub held: $kind\n}"
+        let field = "    @gdblood.Class(export) pub held: $kind = nothing()\n}"
         assert only_says(plan_with("$item\n$chest\n$rack$field"), "would save the scene without it")
         assert problems_of(plan_with("/// @tool\n$item\n$chest\n$rack$field")) == ""
-        assert problems_of(plan_with("$item\n$chest\n$rack    pub held: $kind\n}")) == ""
+        assert problems_of(plan_with("$item\n$chest\n$rack    pub held: $kind = nothing()\n}")) == ""
     }
     let property = "}\n/// @property\npub fn Rack.get_held(me: Rack) -> Item { me.held() }\npub fn Rack.set_held(me: Rack, value: Item) {}"
     assert only_says(plan_with("$item\n$rack$property"), "`Rack` runs in the editor, but `Item` does not")

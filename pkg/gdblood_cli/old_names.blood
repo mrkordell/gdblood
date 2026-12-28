@@ -1,0 +1,18 @@
+/// The old way to write a class, which somebody may still know from older code. Nothing else depends on this file: to
+/// drop it, delete it, its test, and the call in `plan_generated`.
+namespace gdblood_cli
+
+/// Reports each line with `gdblood.Instance`, for which Blood could only say that it knows no such name.
+pub fn Source.report_old_names(source: Source, mut plan: GeneratedPlan) {
+    for file in source.files {
+        let last_line: u64 = 0
+        for at in 0..file.tokens.len() {
+            if !(file.token_is(at, "gdblood") && file.token_is(at + 1, ".") && file.token_is(at + 2, "Instance")) { continue }
+            let line = file.tokens[at].line
+            // One for a line is enough.
+            if line == last_line { continue }
+            last_line = line
+            plan.report(file, line, "`gdblood.Instance` is gone: an object of the class `Box` is a `Box`, as in `me: Box`, and its fields are in `pub struct Box.State`. Write `Box.new()`, `Box.none()` and `Box.downcast(object)`, and `me.as_object()` for `me.object`.")
+        }
+    }
+}

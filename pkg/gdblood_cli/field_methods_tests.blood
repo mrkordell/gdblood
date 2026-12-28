@@ -145,6 +145,16 @@ test "a class is written as its state" {
     assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:3: error: this struct holds the state of a class, so write `pub struct Panel.State`")
 }
 
+test "the old way to write an object is explained" {
+    let plan = plan_fields("", "/// `gdblood.Instance<Panel>` in a comment.\npub fn Panel.old(me: gdblood.Instance<Panel>, other: gdblood.Instance<Panel>) {}")
+    assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:8: error: `gdblood.Instance` is gone: an object of the class `Box` is a `Box`")
+}
+
+test "a field without a default is an error at its line" {
+    assert problems_in(plan_fields("pub level: i64")).contains("game/a.blood:5: error: `level` needs a default value")
+    assert problems_in(plan_fields("@gdblood.Class(node: \"Bar\") pub bar: gdblood.Node")) == ""
+}
+
 test "a name that gdblood writes is refused where the author has it" {
     let plan = plan_fields("", "pub fn Panel.downcast() {}\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: Panel) {}\npub fn Panel.godot_members() {}")
     assert plan.problems.len() == 3
