@@ -140,8 +140,30 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.write_namespaces(classes, mut plan)
     source.write_fields(classes, mut plan)
     for game in games { source.write_entry(classes, game, mut plan) }
+    source.check_namespaces(mut plan)
     plan.problems.sort_by() { a, b => compare_places(a, b) }
     plan
+}
+
+/// Reports a file that declares something for Godot before any `namespace`. Blood allows that, but the generated
+/// files could not name it. What else is wrong in such a file mostly follows from this.
+priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
+    let nameless: Set<u64> = Set.new()
+    for declared in source.declared.types {
+        if declared.namespace_name == "" && (has_derive(declared, "Class") || has_derive(declared, "Signal")) { nameless.insert(declared.file) }
+    }
+    for function in source.declared.functions {
+        for marker in function.markers {
+            if function.namespace_name == "" && is_marker_word(marker.word) { nameless.insert(function.file) }
+        }
+    }
+    for index in nameless.items_view() {
+        let file = source.files[index]
+        let others: Vec<Problem> = []
+        for problem in plan.problems { if problem.path != file.path { others.push(problem.clone()) } }
+        plan.problems = others
+        plan.report(file, 1, "the file needs a namespace. Make its first line `namespace ${file.package}`.")
+    }
 }
 
 priv fn compare_places(a: Problem, b: Problem) -> Ordering {

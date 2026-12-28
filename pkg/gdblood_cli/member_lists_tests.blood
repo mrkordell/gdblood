@@ -92,6 +92,15 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
 }
 
+test "a class or a marker needs a namespace above it" {
+    let class = "@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }"
+    let method = "/// @method\npub fn Door.open(me: gdblood.Instance<Door>) {}"
+    let named = ("shop/counter.blood", "shop", COUNTER.clone())
+    assert only_says(plan_files([named.clone(), ("shop/door.blood", "shop", "$class\n$method")]), "shop/door.blood:1: error: the file needs a namespace. Make its first line `namespace shop`.")
+    assert only_says(plan_files([named.clone(), ("shop/door.blood", "shop", "namespace shop\n$class"), ("shop/open.blood", "shop", method.clone())]), "shop/open.blood:1: error:")
+    assert problems_of(plan_files([named.clone(), ("shop/sums.blood", "shop", "pub fn double(x: i64) -> i64 { x * 2 }")])) == ""
+}
+
 test "an override has to fit Godot's" {
     let me = "me: gdblood.Instance<Counter>"
     assert only_says(plan_with("/// @override\npub fn Counter.ready($me) {}"), "Godot's name is `_ready`")
