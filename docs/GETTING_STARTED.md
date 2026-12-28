@@ -124,11 +124,14 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 Every class of a running game is bound, with Godot's own names. Blood prints them:
 
 ```sh
-blood map --sig 'gdblood.Tree.*'          # everything a Tree has, inherited methods included
+blood map --sig 'gdblood.Tree.*'          # a Tree's methods, inherited ones included, except Object's
+blood map --sig 'gdblood.Object.*'        # what every object has: get_meta, call, connect, ...
 blood map --sig 'gdblood.Tree.on_*'       # its signals, with the arguments a handler gets
 blood map --sig 'gdblood.*.get_children'  # which classes have a method
 grep _gui_input gdblood/pkg/gdblood/generated/overrides.tsv   # what an override receives
 ```
+
+`Object`'s methods need `as_object()` on any other class: `tree.as_object().set_meta("stock", .Int(3))`.
 
 [Code generation](CODEGEN.md#how-godot-types-map-to-blood) says what each Godot type becomes. Godot's
 class reference has the descriptions.
