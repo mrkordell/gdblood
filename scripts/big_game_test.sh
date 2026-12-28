@@ -28,8 +28,9 @@ case "$1" in
     "$ROOT/gdblood" new "$game" 2>/dev/null
     python3 "$ROOT/scripts/make_big_game.py" "$game" "${size[@]}" --unit-packages 2 --methods 260 --leagues 6
     cd "$game"
-    # What Blood needs depends on how many jobs it has, and on what it finds in its cache.
-    export BLOOD_JOBS=4 XDG_CACHE_HOME="$game/.cache"
+    # What Blood needs depends on how many jobs it has, and on what it finds in its cache. Blood takes no cache that is
+    # inside the workspace it builds.
+    export BLOOD_JOBS=4 XDG_CACHE_HOME="$game-cache"
     mkdir -m 700 "$XDG_CACHE_HOME"
     measure=(python3 "$ROOT/scripts/measure_build.py")
     "${measure[@]}" "${limits[@]}" gdblood/gdblood build --debug
