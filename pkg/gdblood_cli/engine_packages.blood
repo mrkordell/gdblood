@@ -6,6 +6,10 @@ pub const ENGINE_FOLDER: str = ".gdblood/engine"
 priv const ENGINE_PACKAGES: [str; 2] = ["gdblood_sys", "gdblood"]
 priv const CLASSES: str = "gdblood/generated/classes"
 
+/// The file of gdblood that names engine classes which most games do without. It is left out, and so are those
+/// classes, until the game names one of its functions.
+priv const ONLY_WHEN_USED: str = "gdblood/text_files.blood"
+
 /// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
 /// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
 pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
@@ -35,9 +39,14 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let current: Set<str> = Set.new()
     let words: Set<str> = Set.new()
     let own: Vec<(str, str)> = []
+    let optional = ""
     for name in ENGINE_PACKAGES {
         for path in engine_files(from, name)? {
             let text = read_file(std.path.join(from, path))?
+            if path == ONLY_WHEN_USED {
+                optional = text
+                continue
+            }
             if name == "gdblood" { add_words(mut words, text) }
             own.push((path.clone(), move text))
         }
@@ -45,6 +54,13 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     for package in workspace.packages {
         if !package.is_extension_code() { continue }
         for path in workspace.blood_files_of(package, "")? { add_words(mut words, read_file(std.path.join(workspace.root, path))?) }
+    }
+    let functions = functions_in(optional)
+    let is_kept = !is_clean && exists(std.path.join(to, ONLY_WHEN_USED))
+    if is_kept || functions.any({ name => words.contains(name) }) {
+        add_words(mut words, optional)
+        own.push((ONLY_WHEN_USED.clone(), move optional))
+        functions = []
     }
     let classes = EngineClasses.read(read_file(std.path.join(from, "gdblood/generated/class_names.tsv"))?)
     let written = std.path.join(to, CLASSES)
@@ -56,18 +72,33 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
         write_changed(to, "$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? "", mut current)?
     }
     for file in own { write_changed(to, file.0, file.1, mut current)? }
-    write_changed(to, "gdblood/generated/left_out.blood", names_left_out(classes.others(needed)), mut current)?
+    write_changed(to, "gdblood/generated/left_out.blood", names_left_out(classes.others(needed), functions), mut current)?
     remove_others(to, "", current)?
 }
 
-/// Declares the classes that are left out, in a namespace whose name says what to do.
+/// Declares what is left out, in a namespace whose name says what to do.
 ///
 /// Blood answers a name it does not know with the nearest it does. For a new `gdblood.Timer` that was
 /// `std.time.Timer`, and now it asks "did you mean gdblood.run_gdblood_generate.Timer".
-priv fn names_left_out(names: Vec<str>) -> str {
-    let text = "// Written by gdblood: the classes of Godot that no code here names yet.\nnamespace gdblood.run_gdblood_generate\n\n"
-    for name in names { text.push("pub linear struct $name {}\n") }
+priv fn names_left_out(classes: Vec<str>, functions: Vec<str>) -> str {
+    let text = "// Written by gdblood: the classes of Godot and the functions that no code here names yet.\nnamespace gdblood.run_gdblood_generate\n\n"
+    for name in classes { text.push("pub linear struct $name {}\n") }
+    for name in functions { text.push("pub fn $name() {}\n") }
     text
+}
+
+/// The names of the public functions in `code` that belong to no type.
+pub fn functions_in(code: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for line in code.lines() {
+        if !line.starts_with("pub fn ") { continue }
+        let rest = line["pub fn ".len()..]
+        let end: u64 = 0
+        while end < rest.len() && (is_name_start(rest.byte(end)) || is_digit(rest.byte(end))) { end += 1 }
+        if end < rest.len() && rest[end..end + 1] == "." { continue }
+        names.push(rest[0..end].clone())
+    }
+    names
 }
 
 /// What Blood reads of a package of gdblood, without its tests and the classes.

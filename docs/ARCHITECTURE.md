@@ -291,7 +291,8 @@ one trait.
   `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
   the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
   time a build of a small game takes, and most of the memory. The choice goes by names alone: too much may be kept, but nothing the source
-  names is missing. `generated/class_names.tsv` says which file has a name.
+  names is missing. `generated/class_names.tsv` says which file has a name. `text_files.blood` is only there once
+  the game names one of its functions, so its three classes cost nothing before.
 - **The engine only grows while the author works.** A class stays when no code names it any more, until `generate --clean`.
   Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
   correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what

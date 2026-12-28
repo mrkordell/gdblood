@@ -63,6 +63,15 @@ rm space_race/door.blood
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
 [[ -e "$used/button.blood" && ! -e "$used/audio_stream_player2d.blood" ]] || fail "wrong classes: $(ls "$used")"
+text_files=.gdblood/engine/gdblood/text_files.blood
+[[ ! -e "$used/file_access.blood" && ! -e "$used/dir_access.blood" && ! -e "$used/os.blood" && ! -e "$text_files" ]] ||
+  fail "a build has the classes for files, which nothing uses: $(ls "$used")"
+printf '\npub fn save() -> bool needs { gdblood.Godot } { gdblood.write_text("user://save.json", "{}") }\n' >> "$source"
+if "${BLOOD:-blood}" check >"$work/log" 2>&1; then fail "Blood knew a function that no code named before"; fi
+grep -q "did you mean gdblood.run_gdblood_generate.write_text" "$work/log" || fail "Blood did not say what to run for a function"
+gdblood/gdblood test
+[[ -e "$used/file_access.blood" && -e "$text_files" ]] || fail "\`write_text\` did not bring its classes"
+printf '%s\n' "$good" > "$source"
 printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO.to_f64())\n    player.play()\n}\n' >> "$source"
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
