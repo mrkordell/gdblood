@@ -789,7 +789,7 @@ func _check_wrong_objects_inside() -> void:
 		_expect(answer == null, "%s took a Gradient: %s" % [call[0], answer])
 		var said := _log.take()
 		_expect(said.size() == 1 and said[0].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
-	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad]], "map": [{"a": good}, {"a": bad}],
+	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad], good, 7, {"a": good}, null], "map": [{"a": good}, {"a": bad}],
 		"struct": [[{"a": good}, 1], [{"a": bad}, 1]]}
 	for how: String in values:
 		_expect(taker.read_as(values[how][0], how) == "7 wide", "a right %s is %s" % [how, taker.read_as(values[how][0], how)])
