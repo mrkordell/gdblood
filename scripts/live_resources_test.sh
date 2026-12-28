@@ -63,8 +63,8 @@ watch_two_games() {
   mv ../second/godot second_godot
   cp "$box" second_godot/
   rm -r ../second
-  cp "$ROOT/examples/live_reload/watched/click_counter.blood" second/click_counter.blood
-  sed -i 's/^namespace watched/namespace second/; s/title-a/title-two/' second/click_counter.blood
+  cp "$ROOT/examples/live_reload/watched/main.blood" second/main.blood
+  sed -i 's/^namespace watched/namespace second/; s/title-a/title-two/' second/main.blood
   sed -i 's/"watched_rules"/"watched_rules"\n        "second"\n        "second_rules"/' workspace.blood
   start_watching first watched
   wait_for "title-a"
@@ -73,7 +73,7 @@ watch_two_games() {
   others+=("$first")
   start_watching second second
   wait_for "title-two"
-  change second/click_counter.blood title-two title-three "title-three"
+  change second/main.blood title-two title-three "title-three"
   sleep 5
   [[ "$(starts)" == 2 ]] || { echo "the second game started $(starts) times and not 2" >&2; exit 1; }
   stop_watching

@@ -50,8 +50,8 @@ make_watched_game() {
   rm -rf watched
   "$ROOT/gdblood" new "$folder/watched" 2>/dev/null
   cd "$folder/watched"
-  class=watched/click_counter.blood
+  class=watched/main.blood
   box=godot/box.tres
-  cp "$ROOT/examples/live_reload/watched/click_counter.blood" "$class"
+  cp "$ROOT/examples/live_reload/watched/main.blood" "$class"
   printf '[gd_resource type="StyleBoxFlat" format=3]\n[resource]\ncorner_detail = 3\n' >"$box"
 }
