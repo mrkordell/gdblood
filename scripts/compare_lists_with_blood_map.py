@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 BLOOD = os.environ.get("BLOOD", "blood")
-MARKERS = ("handler", "method", "override", "property", "static")
+MARKERS = ("handler", "method", "property", "static")
 
 
 def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
@@ -138,10 +138,12 @@ def main() -> int:
     for full_name, item in documented.items():
         words = [line.strip()[1:].split(None, 1) for line in (item.get("doc") or "").splitlines() if line.strip().startswith("@")]
         words = [word for word in words if word and word[0] in MARKERS]
-        if not words:
-            continue
-        marker, rest = words[0][0], (words[0][1] if len(words[0]) > 1 else "")
         owner, _, function = full_name.rpartition(".")
+        # Godot's own methods have no marker. Any other name with `_` has one, or is `priv`.
+        is_override = not words and owner in classes and function.startswith("_") and re.match(r"pub fn", item["sig"])
+        if not words and not is_override:
+            continue
+        marker, rest = ("override", "") if is_override else (words[0][0], words[0][1] if len(words[0]) > 1 else "")
         if owner not in classes:
             sys.exit(f"{full_name} is marked, but Blood knows no class {owner}")
         listed_functions += 1

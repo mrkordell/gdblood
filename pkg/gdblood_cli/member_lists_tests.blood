@@ -35,7 +35,6 @@ priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() 
 
 test "each marker becomes a line of the list" {
     let plan = plan_with("""
-        /// @override
         pub fn Counter._ready(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
         /// Counts.
         ///
@@ -109,11 +108,26 @@ test "a class or a marker needs a namespace above it" {
     assert problems_of(plan_files([named.clone(), ("shop/sums.blood", "shop", "pub fn double(x: i64) -> i64 { x * 2 }")])) == ""
 }
 
-test "an override has to fit Godot's" {
+test "Godot's own methods need no marker, and have to fit Godot's" {
     let me = "me: gdblood.Instance<Counter>"
-    assert only_says(plan_with("/// @override\npub fn Counter.ready($me) {}"), "Godot's name is `_ready`")
-    assert only_says(plan_with("/// @override\npub fn Counter._toggled($me) {}"), "Write `pub fn Counter._toggled(me: gdblood.Instance<Counter>, toggled_on: bool)`")
-    assert only_says(plan_with("/// @override\npub fn Counter._mix($me) {}"), "uses a raw C pointer")
+    let plan = plan_with("pub fn Counter._toggled($me, on: bool) {}")
+    assert problems_of(plan) == "" && plan.files[0].text.contains("(Counter._toggled)")
+    assert only_says(plan_with("pub fn Counter._toggled($me) {}"), "Write `pub fn Counter._toggled(me: gdblood.Instance<Counter>, toggled_on: bool)`")
+    assert only_says(plan_with("pub fn Counter._mix($me) {}"), "uses a raw C pointer")
+    assert only_says(plan_with("pub fn Counter._ready() {}"), "its first parameter has to be `me: gdblood.Instance<Counter>`")
+    assert only_says(plan_with("priv fn Counter._ready($me) {}"), "cannot be `priv`")
+    assert only_says(plan_with("/// @method\npub fn Counter._ready($me) {}"), "Delete `@method`")
+    assert only_says(plan_with("/// @override\npub fn Counter._ready($me) {}"), "shop/counter.blood:11: error: Godot's own methods, such as `_ready`, need no marker")
+}
+
+test "a name with `_` that Godot does not have is a mistake" {
+    let me = "me: gdblood.Instance<Counter>"
+    let user = "\n/// @method\npub fn Counter.use($me) { Counter._raedy(me) }"
+    assert only_says(plan_with("pub fn Counter._raedy($me) {}$user"), "Godot has no method `_raedy` that a `Button` can override. Did you mean `_ready`?")
+    assert only_says(plan_with("pub fn Counter._count_up($me) {}"), "that a `Button` can override. If only your own code calls it, make it `priv`")
+    assert problems_of(plan_with("priv fn Counter._raedy($me) {}$user")) == ""
+    assert problems_of(plan_with("/// @handler\npub fn Counter._on_pressed($me) {}")) == ""
+    assert only_says(plan_with("pub fn Counter.ready($me) {}"), "Godot's own method is `_ready`")
 }
 
 test "two members of a class cannot share a name" {
@@ -121,7 +135,7 @@ test "two members of a class cannot share a name" {
     assert only_says(plan_with(method), "shop/counter.blood:4: error: `Counter` has two members that Godot would call `counted`")
     let property = "/// @property\npub fn Counter.get_counted(me: gdblood.Instance<Counter>) -> i64 { 0 }\npub fn Counter.set_counted(me: gdblood.Instance<Counter>, value: i64) {}"
     assert only_says(plan_with(property), "has two members that Godot would call `counted`")
-    let override = "/// @override\npub fn Counter._ready(me: gdblood.Instance<Counter>) {}"
+    let override = "pub fn Counter._ready(me: gdblood.Instance<Counter>) {}"
     assert problems_of(plan_with(override)) == ""
 }
 
@@ -134,9 +148,8 @@ test "a handler constant needs its marker" {
 }
 
 test "a forgotten marker is a warning" {
-    let forgotten = plan_with("pub fn Counter._ready(me: gdblood.Instance<Counter>) {}\npub fn Counter.clicked(me: gdblood.Instance<Counter>) {}")
+    let forgotten = plan_with("pub fn Counter.clicked(me: gdblood.Instance<Counter>) {}")
     assert !forgotten.has_errors()
-    assert problems_of(forgotten).contains("Godot will not call `Counter._ready`")
     assert problems_of(forgotten).contains("nothing calls `Counter.clicked`")
     let used = plan_with("pub fn Counter.show(me: gdblood.Instance<Counter>) {}\nfn f() { Counter.show(me) }")
     assert problems_of(used) == ""
@@ -429,11 +442,11 @@ test "two constants of a class cannot share a name" {
 
 test "the methods that an object answers for itself with are overrides" {
     let me = "me: gdblood.Instance<Counter>"
-    let plan = plan_with("/// @override\npub fn Counter._get($me, property: str) -> Option<gdblood.Variant> { .None }\n/// @override\npub fn Counter._to_string($me) -> str { \"\" }")
+    let plan = plan_with("pub fn Counter._get($me, property: str) -> Option<gdblood.Variant> { .None }\npub fn Counter._to_string($me) -> str { \"\" }")
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains("m.dynamic_get(Counter._get)") && plan.files[0].text.contains("m.to_string(Counter._to_string)")
-    assert only_says(plan_with("/// @override\npub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: gdblood.Instance<Counter>, property: str, value: gdblood.Variant) -> bool`")
-    assert only_says(plan_with("/// @override\npub fn Counter.get_property_list($me) -> Vec<gdblood.PropertyInfo> { [] }"), "Godot's name is `_get_property_list`")
+    assert only_says(plan_with("pub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: gdblood.Instance<Counter>, property: str, value: gdblood.Variant) -> bool`")
+    assert only_says(plan_with("pub fn Counter.get_property_list($me) -> Vec<gdblood.PropertyInfo> { [] }"), "Godot's own method is `_get_property_list`")
 }
 
 test "a marker in a fenced example marks nothing" {

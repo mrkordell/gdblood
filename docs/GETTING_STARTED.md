@@ -65,17 +65,20 @@ when you add a node. The name you give `new` becomes the name of the folder with
 
 ## Giving functions to Godot
 
-Every struct with `@derive(gdblood.Class)` becomes a Godot class. A line above a function says what
-Godot does with it:
+Every struct with `@derive(gdblood.Class)` becomes a Godot class. Godot calls its own methods, such as `_ready`,
+`_process`, `_draw`, `_gui_input` and `_notification`, if the class has them:
 
 ```blood
-/// @override
 pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } { .. }
 ```
 
+The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
+is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
+
+For any other function, a line above it says what Godot does with it:
+
 | | |
 |---|---|
-| `/// @override` | Godot calls it. The name and arguments are Godot's: `_ready`, `_process`, `_draw`, `_gui_input`, `_notification` |
 | `/// @handler` | A signal can be connected to it. `ClickCounter.clicked` becomes the constant `ClickCounter.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
@@ -231,7 +234,6 @@ pub struct Walker {
     @gdblood.Class(node: "Label") pub label: gdblood.Label
 }
 
-/// @override
 pub fn Walker._process(me: gdblood.Instance<Walker>, delta: f64) needs { gdblood.Godot } {
     let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     let step = input.scale((me.speed() * delta).to_f32())
@@ -267,7 +269,6 @@ pub struct RatingsChart.Picked { pub number: i64 }
 @derive(gdblood.Class)
 pub struct RatingsChart { pub node: gdblood.Button }
 
-/// @override
 pub fn RatingsChart._pressed(me: gdblood.Instance<RatingsChart>) needs { gdblood.Godot } {
     me.emit(RatingsChart.Picked { number: 7 })
 }
@@ -278,7 +279,6 @@ pub struct TeamScreen {
     pub chart: gdblood.Instance<RatingsChart> = gdblood.Instance.none()
 }
 
-/// @override
 pub fn TeamScreen._ready(me: gdblood.Instance<TeamScreen>) needs { gdblood.Godot } {
     let screen = me.node()
     let search = gdblood.LineEdit.new()
@@ -400,10 +400,9 @@ empty number or text.
 
 ### Properties you only know at run time
 
-These are Godot's own methods, with `/// @override` above each:
+These are Godot's own methods:
 
 ```blood
-/// @override
 pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
     let list: Vec<gdblood.PropertyInfo> = []
     for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
@@ -440,7 +439,6 @@ pub struct Roster {
     pub players: Vec<Player> = [Player { name: "Ada", number: 7 }, Player { name: "Bo", number: 12 }]
 }
 
-/// @override
 pub fn Roster._ready(me: gdblood.Instance<Roster>) needs { gdblood.Godot } { Roster.build_rows(me) }
 
 pub fn Roster.build_rows(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {

@@ -271,10 +271,10 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
     }
 }
 
-priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" || word == "static" }
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@override`, `@property` and `@static` above a function, `@tool` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property` and `@static` above a function, `@tool` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -294,7 +294,8 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         return
     }
     let text = match marker.word {
-        "handler" | "method" | "override" | "property" | "static" => "`@${marker.word}` belongs above a function"
+        "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
+        "handler" | "method" | "property" | "static" => "`@${marker.word}` belongs above a function"
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
@@ -535,7 +536,22 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         }
         marker = .Some(candidate.clone())
     }
+    let engine: Option<EngineVirtual> = .None
+    if class is .Some(c) && function.name.starts_with("_") { engine = source.bindings.find(source.engine_base(classes[c]), function.name) }
+    if marker is .None && class is .Some(c) && function.name.starts_with("_") && !file.is_test() {
+        // Godot's own methods need no marker. An author's helper may be `priv`, whatever its name.
+        if engine is .Some(_) {
+            marker = .Some(Marker { word: "override", rest: "", line: function.line })
+        } else if is_member && !function.is_private {
+            source.report_unknown_virtual(function, source.engine_base(classes[c]), mut plan)
+            return
+        }
+    }
     let .Some(found) = marker else { return }
+    if engine is .Some(virtual) && found.word != "override" {
+        plan.report(file, found.line, "`${function.name}` is Godot's own method of a `${virtual.class_name}`, which Godot calls without a marker. Delete `@${found.word}`, or choose a name without `_`")
+        return
+    }
 
     let name = if function.owner.is_empty() { function.name.clone() } else { "${function.owner}.${function.name}" }
     let .Some(c) = class else {
@@ -556,11 +572,22 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
     }
     if source.refuses_shape(function, name, file, mut plan) { return }
     match found.word {
-        "override" => source.list_override(index, found, name, mut classes[c], mut plan)
+        "override" => source.list_override(index, name, mut classes[c], mut plan)
         "property" => source.list_property(index, found, name, mut classes[c], mut plan)
         "handler" => source.list_handler(index, found, name, mut classes[c], mut plan)
         _ => source.list_method(index, found, name, mut classes[c], mut plan)
     }
+}
+
+/// Reports a name that looks like one of Godot's methods and is none, so that `_raedy` does not go unnoticed.
+priv fn Source.report_unknown_virtual(source: Source, function: FunctionDeclaration, base: str, mut plan: GeneratedPlan) {
+    let file = source.files[function.file]
+    if !source.bindings.has_class(base) {
+        plan.report(file, function.line, "gdblood does not know what a `$base` can override. Is it the engine class in the first field, and are its bindings generated?")
+        return
+    }
+    let hint = if source.bindings.nearest_name(base, function.name) is .Some(near) { " Did you mean `$near`?" } else { "" }
+    plan.report(file, function.line, "Godot has no method `${function.name}` that a `$base` can override.$hint If only your own code calls it, make it `priv` or leave out the `_`")
 }
 
 /// Reports what no function called by Godot can have.
@@ -838,23 +865,10 @@ priv fn split_parameters(text: str) -> Vec<Parameter> {
     parameters
 }
 
-priv fn Source.list_override(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+priv fn Source.list_override(source: Source, index: u64, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
     let function = source.declared.functions[index]
     let file = source.files[function.file]
-    if marker.rest != "" {
-        plan.report(file, marker.line, "nothing can follow `@override`")
-        return
-    }
-    let base = source.engine_base(lines)
-    if !source.bindings.has_class(base) {
-        plan.report(file, function.line, "gdblood does not know what a `$base` can override. Is it the engine class in the first field, and are its bindings generated?")
-        return
-    }
-    let .Some(engine) = source.bindings.find(base, function.name) else {
-        let hint = if source.bindings.find(base, "_${function.name}") is .Some(_) { " Godot's name is `_${function.name}`." } else { "" }
-        plan.report(file, function.line, "`$base` has no `${function.name}` to override.$hint")
-        return
-    }
+    let .Some(engine) = source.bindings.find(source.engine_base(lines), function.name) else { return }
     if engine.unbound_reason != "" {
         plan.report(file, function.line, "gdblood cannot override `${engine.class_name}.${engine.name}`: it ${engine.unbound_reason}")
         return
@@ -1038,10 +1052,10 @@ priv fn Source.check_constant_uses(source: Source, classes: Vec<ClassLines>, mut
     }
 }
 
-/// Warns about functions that look as if a marker was forgotten: those with the name of an engine
-/// method, and those that nothing calls.
+/// Warns about functions that look as if a marker was forgotten, because nothing calls them.
 priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     let candidates: Vec<u64> = []
+    let hints: Map<u64, str> = Map.new()
     let declared_times: Map<str, u64> = Map.new()
     for i in 0..source.declared.functions.len() {
         let function = source.declared.functions[i]
@@ -1052,10 +1066,12 @@ priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: G
         if is_marked || file.is_test() { continue }
         let c = source.class_of(function, classes) ?? continue
         if !source.receives_object(function, classes[c].class) { continue }
-        let base = source.engine_base(classes[c])
-        if function.name.starts_with("_") && source.bindings.find(base, function.name) is .Some(_) {
-            plan.report(file, function.line, "Godot will not call `${function.owner}.${function.name}`: mark it `/// @override`", true)
-            continue
+        // These have been listed or reported.
+        let is_engines = source.bindings.find(source.engine_base(classes[c]), function.name) is .Some(_)
+        if function.name.starts_with("_") && (is_engines || !function.is_private) { continue }
+        let engine_name = "_${function.name}"
+        if source.bindings.find(source.engine_base(classes[c]), engine_name) is .Some(_) && !function.is_private {
+            hints.insert(i, " Godot's own method is `$engine_name`.")
         }
         candidates.push(i)
     }
@@ -1085,7 +1101,7 @@ priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: G
         plan.report(
             source.files[function.file],
             function.line,
-            "nothing calls `${function.owner}.${function.name}`. If Godot should, mark it `/// @handler`, `/// @method` or `/// @override`.",
+            "nothing calls `${function.owner}.${function.name}`. If Godot should, mark it `/// @handler` or `/// @method`.${hints.lookup(i) ?? ""}",
             true,
         )
     }
@@ -1200,12 +1216,12 @@ priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list:
     let index = line.function ?? return
     let function = source.declared.functions[index]
     let marker = ""
-    for candidate in function.markers { if is_marker_word(candidate.word) { marker = candidate.word.clone() } }
+    for candidate in function.markers { if is_marker_word(candidate.word) { marker = ", marked `@${candidate.word}`" } }
     list.sources.push(GeneratedLine {
         number: list.line_count
         path: source.files[function.file].path.clone()
         line: function.line
-        meaning: "`${function.owner}.${function.name}`, marked `@$marker`: Godot cannot call it as it is written"
+        meaning: "`${function.owner}.${function.name}`$marker: Godot cannot call it as it is written"
     })
 }
 

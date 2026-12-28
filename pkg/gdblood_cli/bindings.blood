@@ -106,6 +106,44 @@ pub fn Bindings.find(list: Bindings, class_name: str, name: str) -> Option<Engin
     .None
 }
 
+/// The method of `class_name` or of a class above it that `name` is likely a slip for: at most two letters away.
+pub fn Bindings.nearest_name(list: Bindings, class_name: str, name: str) -> Option<str> {
+    let ancestors: Set<str> = Set.new()
+    let current = class_name.clone()
+    for _step in 0..64 {
+        ancestors.insert(current.clone())
+        current = list.parents.get_cloned(current) ?? break
+    }
+    let names: Vec<str> = [method.0.clone() for method in OBJECT_METHODS]
+    for found in list.virtuals.values_view() { if ancestors.contains(found.class_name) { names.push(found.name.clone()) } }
+    names.sort()
+    let nearest: Option<str> = .None
+    let least: u64 = 3
+    for known in names {
+        let distance = letters_apart(known, name)
+        if distance < least {
+            least = distance
+            nearest = .Some(known.clone())
+        }
+    }
+    nearest
+}
+
+/// How many letters have to be added, removed or changed to make one name of the other.
+priv fn letters_apart(a: str, b: str) -> u64 {
+    // Each row of the table is made from the one above it.
+    let above: Vec<u64> = [i for i in 0..b.len() + 1]
+    for i in 0..a.len() {
+        let row: Vec<u64> = [i + 1]
+        for j in 0..b.len() {
+            let changed = above[j] + if a.byte(i) == b.byte(j) { 0 } else { 1 }
+            row.push(std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1))
+        }
+        above = move row
+    }
+    above[b.len()]
+}
+
 /// The class that each engine class extends.
 pub fn Bindings.all_parents(list: Bindings) -> Map<str, str> { list.parents.clone() }
 

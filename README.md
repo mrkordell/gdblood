@@ -43,7 +43,6 @@ pub struct ClickCounter {
     pub button: gdblood.Button = gdblood.Button.none()
 }
 
-/// @override
 pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
     let button = gdblood.Button.new()
     button.set_text("Click me")
@@ -76,7 +75,7 @@ test "one click is not `1 times`" {
 
 - `@derive(gdblood.Class)` makes the struct a Godot class. `node` says which class it extends.
 - `me` is the object, like `self` in GDScript. Each field gets methods, such as `me.clicks()` and `me.set_clicks(5)`.
-- `/// @override` marks a function that Godot calls. `/// @handler` marks one that a signal can call, and gives you
+- Godot calls `_ready`, `_process` and its other methods by their names. `/// @handler` marks one that a signal can call, and gives you
   the constant `ClickCounter.CLICKED` to connect it with.
 - `needs { gdblood.Godot }` says that a function uses the engine.
 

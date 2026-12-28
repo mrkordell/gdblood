@@ -79,7 +79,7 @@ aborts if any mismatch is found.
 | `pkg/gdblood/generated/godot_value_methods.blood` | The methods of `Vector2` and the other value types that call Godot |
 | `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method16`, and `static0` to `static16` |
-| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to check `/// @override` |
+| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to find and check those that an author wrote |
 | `pkg/gdblood/generated/class_names.tsv` | Every class with its file and that file's constants and traits. The `gdblood` command finds the classes a game uses with it |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
 
