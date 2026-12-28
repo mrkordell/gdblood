@@ -6,25 +6,25 @@ namespace gdblood
 @derive(Eq)
 pub struct PropertyInfo {
     pub name: str
-    /// Godot's `type`: `gdblood.TYPE_INT` and the others.
-    pub variant_type: i64 = TYPE_NIL
+    /// Godot's `type`.
+    pub variant_type: Variant.Type = .NIL
     pub class_name: str = ""
-    pub hint: i64 = PROPERTY_HINT_NONE
+    pub hint: PropertyHint = .NONE
     pub hint_string: str = ""
-    pub usage: i64 = PROPERTY_USAGE_DEFAULT
+    pub usage: Flags<PropertyUsageFlags> = Flags.of([.DEFAULT])
 }
 
 /// A property that the inspector shows and scenes save, with the hints that an exported field of type `T` has.
 pub fn PropertyInfo.of<T: GodotType>(name: str) -> PropertyInfo needs { Godot } {
     let shape = GodotType.shape<T>()
-    let hint = choose_hint(shape, PropertyHint {})
+    let hint = choose_hint(shape, InspectorHint {})
     PropertyInfo {
         name: name.clone()
-        variant_type: variant_tag(shape.variant_type).to_i64()
-        class_name: shape.object_class.clone()
+        variant_type: Variant.Type.from_i64(variant_tag(shape.variant_type).to_i64())
+        class_name: declared_class(shape)
         hint: hint.kind
         hint_string: hint.text.clone()
-        usage: argument_usage(shape).to_i64()
+        usage: Flags.from_mask(argument_usage(shape).to_i64())
     }
 }
 
@@ -35,10 +35,10 @@ impl GodotType for PropertyInfo {
         .Dictionary([
             DictionaryEntry { key: .String("name"), value: .String(x.name.clone()) },
             DictionaryEntry { key: .String("class_name"), value: .String(x.class_name.clone()) },
-            DictionaryEntry { key: .String("type"), value: .Int(x.variant_type) },
-            DictionaryEntry { key: .String("hint"), value: .Int(x.hint) },
+            DictionaryEntry { key: .String("type"), value: .Int(x.variant_type.to_i64()) },
+            DictionaryEntry { key: .String("hint"), value: .Int(x.hint.to_i64()) },
             DictionaryEntry { key: .String("hint_string"), value: .String(x.hint_string.clone()) },
-            DictionaryEntry { key: .String("usage"), value: .Int(x.usage) },
+            DictionaryEntry { key: .String("usage"), value: .Int(x.usage.mask) },
         ])
     }
     fn from_variant(move value: Variant) -> Option<PropertyInfo> {
@@ -55,9 +55,9 @@ impl GodotType for PropertyInfo {
                 }
             } else if entry.value is .Int(number) {
                 match key {
-                    "type" => { info.variant_type = number }
-                    "hint" => { info.hint = number }
-                    "usage" => { info.usage = number }
+                    "type" => { info.variant_type = Variant.Type.from_i64(number) }
+                    "hint" => { info.hint = PropertyHint.from_i64(number) }
+                    "usage" => { info.usage = Flags.from_mask(number) }
                     _ => {}
                 }
             }

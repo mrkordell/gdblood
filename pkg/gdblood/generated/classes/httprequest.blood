@@ -47,39 +47,25 @@ impl GodotType for HTTPRequest {
     }
 }
 
-pub const HTTPREQUEST_RESULT_SUCCESS: i64 = 0
-pub const HTTPREQUEST_RESULT_CHUNKED_BODY_SIZE_MISMATCH: i64 = 1
-pub const HTTPREQUEST_RESULT_CANT_CONNECT: i64 = 2
-pub const HTTPREQUEST_RESULT_CANT_RESOLVE: i64 = 3
-pub const HTTPREQUEST_RESULT_CONNECTION_ERROR: i64 = 4
-pub const HTTPREQUEST_RESULT_TLS_HANDSHAKE_ERROR: i64 = 5
-pub const HTTPREQUEST_RESULT_NO_RESPONSE: i64 = 6
-pub const HTTPREQUEST_RESULT_BODY_SIZE_LIMIT_EXCEEDED: i64 = 7
-pub const HTTPREQUEST_RESULT_BODY_DECOMPRESS_FAILED: i64 = 8
-pub const HTTPREQUEST_RESULT_REQUEST_FAILED: i64 = 9
-pub const HTTPREQUEST_RESULT_DOWNLOAD_FILE_CANT_OPEN: i64 = 10
-pub const HTTPREQUEST_RESULT_DOWNLOAD_FILE_WRITE_ERROR: i64 = 11
-pub const HTTPREQUEST_RESULT_REDIRECT_LIMIT_REACHED: i64 = 12
-pub const HTTPREQUEST_RESULT_TIMEOUT: i64 = 13
 pub const SIGNAL_HTTPREQUEST_REQUEST_COMPLETED: str = "request_completed"
-pub fn HTTPRequest.request(obj: HTTPRequest, url: str, custom_headers: Vec<str> = [], method: i64 = 0, request_data: str = "") -> i64 needs { Godot } {
+pub fn HTTPRequest.request(obj: HTTPRequest, url: str, custom_headers: Vec<str> = [], method: HTTPClient.Method = .GET, request_data: str = "") -> Error needs { Godot } {
     GodotCalls.begin(6227, "HTTPRequest.request", 3215244323, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(url)
     push_value_packed_string_array(custom_headers)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(request_data)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn HTTPRequest.request_raw(obj: HTTPRequest, url: str, custom_headers: Vec<str> = [], method: i64 = 0, request_data_raw: Vec<u8> = []) -> i64 needs { Godot } {
+pub fn HTTPRequest.request_raw(obj: HTTPRequest, url: str, custom_headers: Vec<str> = [], method: HTTPClient.Method = .GET, request_data_raw: Vec<u8> = []) -> Error needs { Godot } {
     GodotCalls.begin(6228, "HTTPRequest.request_raw", 2714829993, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(url)
     push_value_packed_string_array(custom_headers)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(method.to_i64())
     push_value_packed_byte_array(request_data_raw)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn HTTPRequest.cancel_request(obj: HTTPRequest) needs { Godot } {
     GodotCalls.call0_void(6229, "HTTPRequest.cancel_request", 3218959716, obj.id)
@@ -88,8 +74,8 @@ pub fn HTTPRequest.set_tls_options<A0: IsTLSOptions>(obj: HTTPRequest, client_op
     let _client_options = IsTLSOptions.to_tlsoptions(client_options)
     GodotCalls.call4_void(6230, "HTTPRequest.set_tls_options", 2210231844, obj.id, 2, _client_options.id, 0, 0, 0)
 }
-pub fn HTTPRequest.get_http_client_status(obj: HTTPRequest) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(6231, "HTTPRequest.get_http_client_status", 1426656811, obj.id)
+pub fn HTTPRequest.get_http_client_status(obj: HTTPRequest) -> HTTPClient.Status needs { Godot } {
+    HTTPClient.Status.from_i64(GodotCalls.call0_i64(6231, "HTTPRequest.get_http_client_status", 1426656811, obj.id))
 }
 pub fn HTTPRequest.set_use_threads(obj: HTTPRequest, enable: bool) needs { Godot } {
     GodotCalls.call4_void(6232, "HTTPRequest.set_use_threads", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
@@ -156,24 +142,24 @@ pub fn HTTPRequest.set_https_proxy(obj: HTTPRequest, host: str, port: i64) needs
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 /// Runs `handler` of `me` on every `request_completed(result, response_code, headers, body)`.
-pub fn HTTPRequest.on_request_completed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, (i64, i64, Vec<str>, Vec<u8>)>, flags: i64 = 0) needs { Godot } { connect_handler<T, (i64, i64, Vec<str>, Vec<u8>)>(HTTPRequest.as_object(obj), "HTTPRequest", "request_completed", me, handler, flags) }
-pub fn HTTPRequest.on_ready<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "ready", me, handler, flags) }
-pub fn HTTPRequest.on_renamed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "renamed", me, handler, flags) }
-pub fn HTTPRequest.on_tree_entered<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_entered", me, handler, flags) }
-pub fn HTTPRequest.on_tree_exiting<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_exiting", me, handler, flags) }
-pub fn HTTPRequest.on_tree_exited<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_exited", me, handler, flags) }
-pub fn HTTPRequest.on_child_entered_tree<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "child_entered_tree", me, handler, flags) }
-pub fn HTTPRequest.on_child_exiting_tree<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "child_exiting_tree", me, handler, flags) }
-pub fn HTTPRequest.on_child_order_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "child_order_changed", me, handler, flags) }
-pub fn HTTPRequest.on_replacing_by<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "replacing_by", me, handler, flags) }
-pub fn HTTPRequest.on_editor_description_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "editor_description_changed", me, handler, flags) }
-pub fn HTTPRequest.on_editor_state_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "editor_state_changed", me, handler, flags) }
+pub fn HTTPRequest.on_request_completed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, (i64, i64, Vec<str>, Vec<u8>)>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, (i64, i64, Vec<str>, Vec<u8>)>(HTTPRequest.as_object(obj), "HTTPRequest", "request_completed", me, handler, flags) }
+pub fn HTTPRequest.on_ready<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "ready", me, handler, flags) }
+pub fn HTTPRequest.on_renamed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "renamed", me, handler, flags) }
+pub fn HTTPRequest.on_tree_entered<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_entered", me, handler, flags) }
+pub fn HTTPRequest.on_tree_exiting<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_exiting", me, handler, flags) }
+pub fn HTTPRequest.on_tree_exited<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "tree_exited", me, handler, flags) }
+pub fn HTTPRequest.on_child_entered_tree<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "child_entered_tree", me, handler, flags) }
+pub fn HTTPRequest.on_child_exiting_tree<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "child_exiting_tree", me, handler, flags) }
+pub fn HTTPRequest.on_child_order_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "child_order_changed", me, handler, flags) }
+pub fn HTTPRequest.on_replacing_by<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "replacing_by", me, handler, flags) }
+pub fn HTTPRequest.on_editor_description_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(HTTPRequest.as_object(obj), "HTTPRequest", "editor_description_changed", me, handler, flags) }
+pub fn HTTPRequest.on_editor_state_changed<T: ClassHandle>(obj: HTTPRequest, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(HTTPRequest.as_object(obj), "HTTPRequest", "editor_state_changed", me, handler, flags) }
 
 // Inherited from Node.
 pub fn HTTPRequest.add_sibling<A0: IsNode>(obj: HTTPRequest, sibling: A0, force_readable_name: bool = false) needs { Godot } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
 pub fn HTTPRequest.set_name(obj: HTTPRequest, name: str) needs { Godot } { Node.set_name(Node.from_id(obj.id), name) }
 pub fn HTTPRequest.get_name(obj: HTTPRequest) -> str needs { Godot } { Node.get_name(Node.from_id(obj.id)) }
-pub fn HTTPRequest.add_child<A0: IsNode>(obj: HTTPRequest, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn HTTPRequest.add_child<A0: IsNode>(obj: HTTPRequest, node: A0, force_readable_name: bool = false, internal: Node.InternalMode = .DISABLED) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
 pub fn HTTPRequest.remove_child<A0: IsNode>(obj: HTTPRequest, node: A0) needs { Godot } { Node.remove_child(Node.from_id(obj.id), node) }
 pub fn HTTPRequest.reparent<A0: IsNode>(obj: HTTPRequest, new_parent: A0, keep_global_transform: bool = true) needs { Godot } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
 pub fn HTTPRequest.get_child_count(obj: HTTPRequest, include_internal: bool = false) -> i64 needs { Godot } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
@@ -228,13 +214,13 @@ pub fn HTTPRequest.set_process_unhandled_input(obj: HTTPRequest, enable: bool) n
 pub fn HTTPRequest.is_processing_unhandled_input(obj: HTTPRequest) -> bool needs { Godot } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
 pub fn HTTPRequest.set_process_unhandled_key_input(obj: HTTPRequest, enable: bool) needs { Godot } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
 pub fn HTTPRequest.is_processing_unhandled_key_input(obj: HTTPRequest) -> bool needs { Godot } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
-pub fn HTTPRequest.set_process_mode(obj: HTTPRequest, mode: i64) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
-pub fn HTTPRequest.get_process_mode(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn HTTPRequest.set_process_mode(obj: HTTPRequest, mode: Node.ProcessMode) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn HTTPRequest.get_process_mode(obj: HTTPRequest) -> Node.ProcessMode needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
 pub fn HTTPRequest.can_process(obj: HTTPRequest) -> bool needs { Godot } { Node.can_process(Node.from_id(obj.id)) }
-pub fn HTTPRequest.set_process_thread_group(obj: HTTPRequest, mode: i64) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
-pub fn HTTPRequest.get_process_thread_group(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
-pub fn HTTPRequest.set_process_thread_messages(obj: HTTPRequest, flags: i64) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
-pub fn HTTPRequest.get_process_thread_messages(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn HTTPRequest.set_process_thread_group(obj: HTTPRequest, mode: Node.ProcessThreadGroup) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn HTTPRequest.get_process_thread_group(obj: HTTPRequest) -> Node.ProcessThreadGroup needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn HTTPRequest.set_process_thread_messages(obj: HTTPRequest, flags: [Node.ProcessThreadMessages]) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn HTTPRequest.get_process_thread_messages(obj: HTTPRequest) -> Flags<Node.ProcessThreadMessages> needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
 pub fn HTTPRequest.set_process_thread_group_order(obj: HTTPRequest, order: i64) needs { Godot } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
 pub fn HTTPRequest.get_process_thread_group_order(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
 pub fn HTTPRequest.queue_accessibility_update(obj: HTTPRequest) needs { Godot } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
@@ -245,13 +231,13 @@ pub fn HTTPRequest.set_process_internal(obj: HTTPRequest, enable: bool) needs { 
 pub fn HTTPRequest.is_processing_internal(obj: HTTPRequest) -> bool needs { Godot } { Node.is_processing_internal(Node.from_id(obj.id)) }
 pub fn HTTPRequest.set_physics_process_internal(obj: HTTPRequest, enable: bool) needs { Godot } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
 pub fn HTTPRequest.is_physics_processing_internal(obj: HTTPRequest) -> bool needs { Godot } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
-pub fn HTTPRequest.set_physics_interpolation_mode(obj: HTTPRequest, mode: i64) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
-pub fn HTTPRequest.get_physics_interpolation_mode(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn HTTPRequest.set_physics_interpolation_mode(obj: HTTPRequest, mode: Node.PhysicsInterpolationMode) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn HTTPRequest.get_physics_interpolation_mode(obj: HTTPRequest) -> Node.PhysicsInterpolationMode needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
 pub fn HTTPRequest.is_physics_interpolated(obj: HTTPRequest) -> bool needs { Godot } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
 pub fn HTTPRequest.is_physics_interpolated_and_enabled(obj: HTTPRequest) -> bool needs { Godot } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
 pub fn HTTPRequest.reset_physics_interpolation(obj: HTTPRequest) needs { Godot } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
-pub fn HTTPRequest.set_auto_translate_mode(obj: HTTPRequest, mode: i64) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
-pub fn HTTPRequest.get_auto_translate_mode(obj: HTTPRequest) -> i64 needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn HTTPRequest.set_auto_translate_mode(obj: HTTPRequest, mode: Node.AutoTranslateMode) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn HTTPRequest.get_auto_translate_mode(obj: HTTPRequest) -> Node.AutoTranslateMode needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
 pub fn HTTPRequest.can_auto_translate(obj: HTTPRequest) -> bool needs { Godot } { Node.can_auto_translate(Node.from_id(obj.id)) }
 pub fn HTTPRequest.set_translation_domain_inherited(obj: HTTPRequest) needs { Godot } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
 pub fn HTTPRequest.get_window(obj: HTTPRequest) -> Option<Window> needs { Godot } { Node.get_window(Node.from_id(obj.id)) }
@@ -280,8 +266,8 @@ pub fn HTTPRequest.set_unique_name_in_owner(obj: HTTPRequest, enable: bool) need
 pub fn HTTPRequest.is_unique_name_in_owner(obj: HTTPRequest) -> bool needs { Godot } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
 pub fn HTTPRequest.atr(obj: HTTPRequest, message: str, context: str = "") -> str needs { Godot } { Node.atr(Node.from_id(obj.id), message, context) }
 pub fn HTTPRequest.atr_n(obj: HTTPRequest, message: str, plural_message: str, n: i64, context: str = "") -> str needs { Godot } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
-pub fn HTTPRequest.rpc(obj: HTTPRequest, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
-pub fn HTTPRequest.rpc_id(obj: HTTPRequest, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn HTTPRequest.rpc(obj: HTTPRequest, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn HTTPRequest.rpc_id(obj: HTTPRequest, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
 pub fn HTTPRequest.update_configuration_warnings(obj: HTTPRequest) needs { Godot } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
 pub fn HTTPRequest.call_deferred_thread_group(obj: HTTPRequest, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
 pub fn HTTPRequest.set_deferred_thread_group(obj: HTTPRequest, property: str, value: Variant) needs { Godot } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }

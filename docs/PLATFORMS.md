@@ -154,7 +154,7 @@ What to know before turning it on:
 - A field with `node: "Panel/Bar"` keeps its node, and a new one is filled right after the reload. If you change the path
   of a field, its old node stays until the scene is opened again.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,
-  on `OBJECT_NOTIFICATION_EXTENSION_RELOADED`.
+  on `Object.NOTIFICATION_EXTENSION_RELOADED`.
 - **A tool script that calls scene objects from a thread of its own can crash the editor during a reload.**
   Godot 4.7 and 4.8 look the method up while the class is being replaced. Under constant calls from four
   threads the editor crashed there 3 times in about 800 reloads. Code that is already running in a method is safe: it finishes in the

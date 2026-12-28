@@ -23,12 +23,15 @@ pub struct Bindings {
     priv virtuals: Map<str, EngineVirtual> = Map.new()
     /// The types that are no engine classes, such as `gdblood.Vector2`, by their full names.
     priv types: Map<str, TypeDeclaration> = Map.new()
+    /// Godot's enums, such as `gdblood.MouseButton`, and its constants.
+    priv enums: EngineEnums = EngineEnums {}
 }
 
-/// Reads `overrides.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
+/// Reads `overrides.tsv` and `enums.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
 /// without the 954 files of engine classes.
-pub fn Bindings.read(overrides: str, files: Vec<SourceFile>) -> Bindings {
+pub fn Bindings.read(overrides: str, enums: str, files: Vec<SourceFile>) -> Bindings {
     let list = Bindings.parse(overrides)
+    list.enums = EngineEnums.parse(enums)
     let declared = Declarations {}
     for i in 0..files.len() { declared.add_file(files[i], i) }
     for found in declared.types {

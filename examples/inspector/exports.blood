@@ -42,6 +42,9 @@ pub struct Hero.State {
     @gdblood.Class(export, layers: "2d_physics") pub hits: u32 = 1
     @gdblood.Class(export) pub level: u8 = 1
     @gdblood.Class(export, range: "0,1,0.05") pub odds: Vec<f64> = []
+    @gdblood.Class(export) pub focus: gdblood.Control.FocusMode = .ALL
+    @gdblood.Class(export) pub grows: gdblood.Flags<gdblood.Control.SizeFlags> = gdblood.Flags.of([.FILL])
+    @gdblood.Class(export) pub hotkey: gdblood.Key = .SPACE
 }
 
 /// What the game sees of the values that the editor saved.
@@ -74,6 +77,35 @@ pub fn Hero.take_all(me: Hero, items: Vec<Item>, extra: Option<Item>) -> Hero ne
 pub struct Hero.Packed {
     pub first: Item
     pub items: Vec<Item>
+}
+
+/// Godot's enums as arguments, results and fields. A number that gdblood has no name for comes back as it was.
+///
+/// @method
+pub fn Hero.turn(
+    me: Hero,
+    side: gdblood.Side,
+    grows: gdblood.Flags<gdblood.Control.SizeFlags> = gdblood.Flags.of([.EXPAND, .FILL]),
+) -> gdblood.Side needs { gdblood.Godot } {
+    if grows.contains(.EXPAND) { me.set_focus(.CLICK) }
+    me.set_grows(grows)
+    match side {
+        .LEFT => .RIGHT
+        .RIGHT => .LEFT
+        _ => side
+    }
+}
+
+/// Sent with one of Godot's enums and a list of flags.
+@derive(gdblood.Signal)
+pub struct Hero.Turned {
+    pub side: gdblood.Side
+    pub grows: gdblood.Flags<gdblood.Control.SizeFlags>
+}
+
+/// @method
+pub fn Hero.send_turned(me: Hero, side: gdblood.Side) needs { gdblood.Godot } {
+    me.emit(Hero.Turned { side, grows: me.grows() })
 }
 
 /// @method

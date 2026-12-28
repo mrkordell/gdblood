@@ -209,6 +209,7 @@ priv fn run_blood(
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     explain_first(plan, output.stderr, mut said)
     if output.stderr != "" { said.push(output.stderr.trim_end()) }
+    if output.status is .Code { code: 0 } { return 0 }
     explain_errors(workspace, plan, output.stderr, mut said)
     if output.status is .Code { code } { code } else { 1 }
 }
@@ -222,5 +223,5 @@ priv fn generate_only(gdblood: str, here: str, is_clean: bool, mut said: Vec<str
     let plan = generate_files(workspace, gdblood, every, mut unread, mut said, is_clean)?
     if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
     std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
-    (workspace, plan)
+    (move workspace, move plan)
 }

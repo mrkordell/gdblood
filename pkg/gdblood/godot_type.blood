@@ -117,8 +117,12 @@ pub struct TypeShape {
     /// `.None` for a value of any type.
     pub variant_type: Option<gdblood_sys.VariantType>
     pub object_class: str = ""
-    /// The names of an enum's values, such as `Common,Rare`.
+    /// Godot's name of an enum of its own, such as `Control.FocusMode`.
+    pub engine_enum: str = ""
+    /// The names of an enum's values, such as `Common,Rare`, or `None:0,Click:1` where they are not numbered from 0.
     pub choices: str = ""
+    /// Whether several of the choices can be combined.
+    pub is_flags: bool = false
     /// The smallest and the largest number that fits, such as `0,255`.
     pub range: str = ""
     /// The type of a list's items, or the two of a dictionary's keys and values.
@@ -128,6 +132,7 @@ pub struct TypeShape {
 /// How the type reads in an error.
 pub fn TypeShape.describe(shape: TypeShape) -> str {
     if shape.object_class != "" { return shape.object_class.clone() }
+    if shape.engine_enum != "" { return "a ${shape.engine_enum}" }
     if shape.choices != "" { return "one of ${shape.choices.replace(",", ", ")}" }
     if shape.range != "" { return "an int from ${shape.range.replace(",", " to ")}" }
     let kind = match shape.variant_type ?? .Nil {

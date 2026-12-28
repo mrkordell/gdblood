@@ -13,7 +13,7 @@ pub fn write_text(path: str, text: str) -> bool needs { Godot } {
     // running copies of the game, from writing into the same one.
     let system = OS.singleton()
     let new_path = "$path.${system.get_process_id()}-${system.get_thread_caller_id()}.new"
-    let .Some(file) = FileAccess.open(new_path, FILE_ACCESS_WRITE) else {
+    let .Some(file) = FileAccess.open(new_path, .WRITE) else {
         let reason = if DirAccess.dir_exists_absolute(folder_of(path)) {
             error_string(FileAccess.get_open_error())
         } else {
@@ -31,7 +31,7 @@ pub fn write_text(path: str, text: str) -> bool needs { Godot } {
         reason = "not all of it could be stored, as on a full disk"
     } else {
         let error = DirAccess.rename_absolute(new_path, path)
-        if error == GODOT_ERROR_OK { return true }
+        if error == Error.OK { return true }
         reason = error_string(error)
     }
     let _ = DirAccess.remove_absolute(new_path)
@@ -77,9 +77,9 @@ pub enum FileText {
 
 /// Reads a whole file, as for a saved game. If it is there but cannot be read, the reason is in Godot's log too.
 pub fn read_text(path: str) -> FileText needs { Godot } {
-    let .Some(file) = FileAccess.open(path, FILE_ACCESS_READ) else {
+    let .Some(file) = FileAccess.open(path, .READ) else {
         let error = FileAccess.get_open_error()
-        return if error == GODOT_ERR_FILE_NOT_FOUND { .Missing } else { unreadable(path, error_string(error)) }
+        return if error == Error.ERR_FILE_NOT_FOUND { .Missing } else { unreadable(path, error_string(error)) }
     }
     let length = file.object.get_length()
     let bytes = file.object.get_buffer(length)

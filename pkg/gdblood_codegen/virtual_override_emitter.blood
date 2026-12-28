@@ -37,7 +37,7 @@ priv fn emit_virtual_argument(
     let frame = "gdblood_sys.GdExtensionDispatch.frame_arg"
     let local = "${indent}let _a${index} ="
     if is_integer_type(godot_type) {
-        out.push_str("${local} ${frame}_i64(${index})\n")
+        out.push_str("${local} ${number_to_enum(godot_type, "${frame}_i64(${index})")}\n")
         return
     }
     match godot_type {
@@ -75,7 +75,7 @@ priv fn emit_virtual_result(
     let indent = "        "
     let frame = "gdblood_sys.GdExtensionDispatch.frame_return"
     if is_integer_type(godot_type) {
-        out.push_str("${indent}${frame}_i64(${call})\n")
+        out.push_str("${indent}${frame}_i64(${if is_bitfield_type(godot_type) { "$call.mask" } else { enum_to_number(godot_type, call) }})\n")
         return
     }
     match godot_type {

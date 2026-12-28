@@ -122,7 +122,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         let group = std.meta.attr_str(f.attrs, "group", "")?
         let subgroup = std.meta.attr_str(f.attrs, "subgroup", "")?
         if !std.meta.attr_bool(f.attrs, "export")? {
-            if hint.kind != PROPERTY_HINT_NONE || group != "" || subgroup != "" { fail refuse(f.name, "what the inspector shows needs `export` too") }
+            if hint.kind != .NONE || group != "" || subgroup != "" { fail refuse(f.name, "what the inspector shows needs `export` too") }
             continue
         }
         if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
@@ -136,7 +136,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         let texts: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(first)
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
-            std.meta.read_arg(std.meta.uint_lit(mut b, hint.kind.to_u64()))
+            std.meta.read_arg(std.meta.uint_lit(mut b, hint.kind.to_i64().to_u64()))
             std.meta.read_arg(std.meta.str_lit(mut b, hint.text))
             std.meta.read_arg(std.meta.str_lit(mut b, group))
             std.meta.read_arg(std.meta.str_lit(mut b, subgroup))
@@ -223,26 +223,26 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
 }
 
 /// What the inspector is asked to show for a field, checked against the field's type.
-priv fn asked_hint(s: std.meta.Schema, f: std.meta.Field) -> PropertyHint fails { std.meta.Refused } {
-    let found: Vec<(str, PropertyHint)> = []
+priv fn asked_hint(s: std.meta.Schema, f: std.meta.Field) -> InspectorHint fails { std.meta.Refused } {
+    let found: Vec<(str, InspectorHint)> = []
     for word in ["range", "options", "flags", "layers", "file", "placeholder"] {
         let value = std.meta.attr_str(f.attrs, word, "")?
         if value == "" { continue }
-        let kind = match word {
-            "range" => PROPERTY_HINT_RANGE
-            "options" => PROPERTY_HINT_ENUM
-            "flags" => PROPERTY_HINT_FLAGS
-            "file" => PROPERTY_HINT_FILE
-            "placeholder" => PROPERTY_HINT_PLACEHOLDER_TEXT
+        let kind: PropertyHint = match word {
+            "range" => .RANGE
+            "options" => .ENUM
+            "flags" => .FLAGS
+            "file" => .FILE
+            "placeholder" => .PLACEHOLDER_TEXT
             _ => layers_hint(value) ?? fail refuse(f.name, "`layers` is one of 2d_physics, 2d_render, 2d_navigation, 3d_physics, 3d_render, 3d_navigation and avoidance")
         }
         let text = if word == "layers" || (word == "file" && value == "*") { "" } else { value }
-        found.push((word.clone(), PropertyHint { kind, text }))
+        found.push((word.clone(), InspectorHint { kind, text }))
     }
-    if std.meta.attr_bool(f.attrs, "dir")? { found.push(("dir", PropertyHint { kind: PROPERTY_HINT_DIR })) }
-    if std.meta.attr_bool(f.attrs, "multiline")? { found.push(("multiline", PropertyHint { kind: PROPERTY_HINT_MULTILINE_TEXT })) }
-    if std.meta.attr_bool(f.attrs, "no_alpha")? { found.push(("no_alpha", PropertyHint { kind: PROPERTY_HINT_COLOR_NO_ALPHA })) }
-    if found.is_empty() { return PropertyHint {} }
+    if std.meta.attr_bool(f.attrs, "dir")? { found.push(("dir", InspectorHint { kind: .DIR })) }
+    if std.meta.attr_bool(f.attrs, "multiline")? { found.push(("multiline", InspectorHint { kind: .MULTILINE_TEXT })) }
+    if std.meta.attr_bool(f.attrs, "no_alpha")? { found.push(("no_alpha", InspectorHint { kind: .COLOR_NO_ALPHA })) }
+    if found.is_empty() { return InspectorHint {} }
     if found.len() > 1 { fail refuse(f.name, "the inspector takes one of `${found[0].0}` and `${found[1].0}`, not both") }
     let word = found[0].0.clone()
     let wanted = match word {
@@ -256,15 +256,15 @@ priv fn asked_hint(s: std.meta.Schema, f: std.meta.Field) -> PropertyHint fails 
     found[0].1.clone()
 }
 
-priv fn layers_hint(name: str) -> Option<i64> {
+priv fn layers_hint(name: str) -> Option<PropertyHint> {
     match name {
-        "2d_physics" => .Some(PROPERTY_HINT_LAYERS_2D_PHYSICS)
-        "2d_render" => .Some(PROPERTY_HINT_LAYERS_2D_RENDER)
-        "2d_navigation" => .Some(PROPERTY_HINT_LAYERS_2D_NAVIGATION)
-        "3d_physics" => .Some(PROPERTY_HINT_LAYERS_3D_PHYSICS)
-        "3d_render" => .Some(PROPERTY_HINT_LAYERS_3D_RENDER)
-        "3d_navigation" => .Some(PROPERTY_HINT_LAYERS_3D_NAVIGATION)
-        "avoidance" => .Some(PROPERTY_HINT_LAYERS_AVOIDANCE)
+        "2d_physics" => .Some(.LAYERS_2D_PHYSICS)
+        "2d_render" => .Some(.LAYERS_2D_RENDER)
+        "2d_navigation" => .Some(.LAYERS_2D_NAVIGATION)
+        "3d_physics" => .Some(.LAYERS_3D_PHYSICS)
+        "3d_render" => .Some(.LAYERS_3D_RENDER)
+        "3d_navigation" => .Some(.LAYERS_3D_NAVIGATION)
+        "avoidance" => .Some(.LAYERS_AVOIDANCE)
         _ => .None
     }
 }

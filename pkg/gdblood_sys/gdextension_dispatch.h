@@ -320,7 +320,10 @@ void gdblood_sys_signal_spec_begin(
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type,
-    const uint8_t *object_class, size_t object_class_len);
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).

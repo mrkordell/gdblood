@@ -7,8 +7,8 @@ test "a game gets the classes it names whole, and the classes that those name" {
         std.sys.write_text("/c/node.blood", "pub struct Node {}\npub fn Node.get_tree(obj: Node) -> Tree {}\n")?
         std.sys.write_text("/c/tree.blood", "pub struct Tree {}\n")?
         std.sys.write_text("/c/door.blood", "pub struct Door {}\n")?
-        let classes = EngineClasses.read("Button\tbutton.blood\tBUTTON_LEFT IsButton\nNode\tnode.blood\t\nTree\ttree.blood\t\nDoor\tdoor.blood\tDOOR_OPEN\n")
-        for code in ["fn f(b: gdblood.Button) {\n    // Door\n}", "let left = gdblood.BUTTON_LEFT"] {
+        let classes = EngineClasses.read("Button\tbutton.blood\tSIGNAL_BUTTON_PRESSED IsButton\nNode\tnode.blood\t\nTree\ttree.blood\t\nDoor\tdoor.blood\tDOOR_OPEN\n")
+        for code in ["fn f(b: gdblood.Button) {\n    // Door\n}", "let left = gdblood.SIGNAL_BUTTON_PRESSED"] {
             let words: Set<str> = Set.new()
             add_words(mut words, code)
             let needed = classes.needed_by(words, "/c")?
@@ -21,4 +21,20 @@ test "a game gets the classes it names whole, and the classes that those name" {
 test "a file that few games need is asked for by the name of a function in it" {
     let code = "namespace gdblood\n\npub fn read_text(path: str) -> str { load(path) }\n\npub fn Text.size(t: Text) -> i64 { 0 }\n\npriv fn load(path: str) -> str { path }\n"
     assert functions_in(code) == ["read_text"]
+}
+
+test "an enum comes without its class, and a class in a label brings nothing" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/c")?
+        std.sys.write_text("/c/node.blood", "pub struct Node {}\npub fn Node.get_side(obj: Node) -> Door.Side {}\n")?
+        std.sys.write_text("/c/door.blood", "pub struct Door {}\n")?
+        std.sys.write_text("/c/door.side.enum.blood", "pub enum Door.Side { LEFT }\nlabels(\"Node:0,Door:1\", Door.Side)\n")?
+        let classes = EngineClasses.read("Node\tnode.blood\t\nDoor\tdoor.blood\t\nDoor.Side\tdoor.side.enum.blood\t\n")
+        let cases: Vec<(str, u64)> = [("gdblood.Node", 2), ("gdblood.Door.Side.LEFT", 1), ("gdblood.Door.OPEN", 1), ("gdblood.Door.new()", 1), ("\"$${gdblood.Door.new()}\"", 1)]
+        for (code, count) in cases {
+            let words: Set<str> = Set.new()
+            add_words(mut words, code)
+            assert classes.needed_by(words, "/c")?.len() == count
+        }
+    }
 }

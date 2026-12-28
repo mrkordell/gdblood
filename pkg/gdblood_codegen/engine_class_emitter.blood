@@ -21,6 +21,10 @@ priv fn map_borrowed_type(api: ExtensionApi, allowlist: AllowlistConfig, godot_t
     if math_builtin_tag(godot_type) is .Some(_) && !allowlist.includes_math_builtin(godot_type) {
         return .Unmapped("needs builtin `${godot_type}`, which is not in the builtin list")
     }
+    if enum_type_name(godot_type) is .Some(name) {
+        if !has_enum(api, allowlist, name) { return .Unmapped("needs enum `$name`, whose class is not in the class list") }
+        return .Mapped(if is_bitfield_type(godot_type) { "Flags<$name>" } else { name })
+    }
     if builtin_type_binding(godot_type) is .Some(b) {
         return .Mapped(b.blood_type.clone())
     }
@@ -168,7 +172,7 @@ priv fn emit_ptrcall_push_arg(mut out: std.bytes.Bytes, api: ExtensionApi, allow
 
 /// Emits the code that turns the Variant box `_box` into the method's result.
 priv fn emit_box_return(mut out: std.bytes.Bytes, api: ExtensionApi, godot_type: str) {
-    let value = read_variant_expression(godot_type, "std.ffi.Ptr.as_const(_box)")
+    let value = number_to_enum(godot_type, read_variant_expression(godot_type, "std.ffi.Ptr.as_const(_box)"))
     if returns_held(api, godot_type) {
         out.push_str("    hold_value(${value}, _box)\n")
         return
@@ -196,7 +200,7 @@ priv fn emit_ptrcall_commit_return(
     ret_type: str,
 ) {
     if is_integer_type(ret_type) {
-        push_dispatch_line(mut out, "ptrcall_commit_i64()")
+        out.push_str("    ${number_to_enum(ret_type, "gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()")}\n")
         return
     }
     match ret_type {
@@ -317,7 +321,7 @@ priv fn emit_numbered_call(
     match m.return_type {
         "bool" => out.push_str("    ${call} != 0\n")
         "RID" => out.push_str("    RID { id: ${call} }\n")
-        _ => if result == "object" { emit_object_return(mut out, api, m.return_type, call) } else { out.push_str("    ${call}\n") }
+        _ => if result == "object" { emit_object_return(mut out, api, m.return_type, call) } else { out.push_str("    ${number_to_enum(m.return_type, call)}\n") }
     }
     true
 }
@@ -344,10 +348,10 @@ priv fn takes_subclasses(allowlist: AllowlistConfig, arg: ArgumentSpec) -> bool 
     arg.default_value == "" && allowlist.includes_engine_class(arg.godot_type)
 }
 
-/// The argument as the declared type.
+/// The argument as the declared type, and an enum as the number Godot takes for it.
 priv fn argument_value(allowlist: AllowlistConfig, arg: ArgumentSpec) -> str {
     let ident = sanitize_param_name(arg.name)
-    if takes_subclasses(allowlist, arg) { "_${arg.name}" } else { ident }
+    if takes_subclasses(allowlist, arg) { "_${arg.name}" } else { enum_to_number(arg.godot_type, ident) }
 }
 
 /// How a bound method is declared, on its own class and on the classes that inherit it.
@@ -394,6 +398,8 @@ priv fn method_signature(
             t = "A${ai}"
             signature.type_params.push("A${ai}: Is${arg.godot_type}")
         }
+        // A list written at the call stays on the stack.
+        if is_bitfield_type(arg.godot_type) && enum_type_name(arg.godot_type) is .Some(name) { t = "[$name]" }
         let param = "${sanitize_param_name(arg.name)}: ${t}"
         if argc - ai <= defaults.len() {
             param.push(" = ${defaults[argc - 1 - ai]}")
@@ -581,19 +587,10 @@ priv fn emit_class_traits(
     out.push_str("\n")
 }
 
-/// Emits class constants, class-scoped enums, signal names and virtual method hashes.
-priv fn emit_class_constants(mut out: std.bytes.Bytes, allowlist: AllowlistConfig, spec: ClassSpec) {
+/// Emits class constants, signal names and virtual method hashes.
+priv fn emit_class_constants(mut out: std.bytes.Bytes, spec: ClassSpec) {
     let class_upper = to_upper_snake_case(spec.name)
-    if allowlist.emit_class_enums {
-        for c in spec.constants {
-            out.push_str("pub const ${class_upper}_${c.name}: i64 = ${c.value}\n")
-        }
-        for en in spec.enums {
-            for ev in en.values {
-                out.push_str("pub const ${class_upper}_${ev.name}: i64 = ${ev.value}\n")
-            }
-        }
-    }
+    for c in spec.constants { out.push_str("pub const ${spec.name}.${c.name}: i64 = ${c.value}\n") }
     for s in spec.signals {
         out.push_str("pub const SIGNAL_${class_upper}_${to_upper_snake_case(s.name)}: str = \"${s.name}\"\n")
     }
@@ -626,7 +623,7 @@ pub fn emit_engine_class(
     coverage.class_count += 1
     emit_class_handle(mut out, api, allowlist, spec)
     emit_class_traits(mut out, api, allowlist, spec, parameters)
-    emit_class_constants(mut out, allowlist, spec)
+    emit_class_constants(mut out, spec)
     for m in spec.methods {
         if m.is_virtual {
             continue

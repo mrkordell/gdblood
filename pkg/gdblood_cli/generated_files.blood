@@ -89,7 +89,7 @@ priv fn read_bindings(gdblood: str) -> Bindings needs { std.sys.Fs } fails { Sto
             files.push(SourceFile.read(path, "gdblood", read_file(path)?))
         }
     }
-    Bindings.read(read_file("$package/generated/overrides.tsv")?, files)
+    Bindings.read(read_file("$package/generated/overrides.tsv")?, read_file("$package/generated/enums.tsv")?, files)
 }
 
 /// Every package gets the files the plan has for it and loses the others that gdblood wrote: a class, a struct in a
@@ -157,7 +157,7 @@ pub fn GeneratedPlan.explain_engine_in_trait(plan: GeneratedPlan, line: str) -> 
 }
 
 /// Says what Blood's errors mean for the author where Blood cannot know: those in a generated file, and
-/// those about a method that `me` does not have.
+/// those about a method that `me` does not have, or about one of Godot's constants. `output` is shown first.
 pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str, mut said: Vec<str>) {
     let explained: Set<str> = Set.new()
     for file in plan.files {
@@ -170,8 +170,11 @@ pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str
             if explained.insert(text.clone()) { said.push(text) }
         }
     }
-    for line in output.lines() {
-        let text = explain_missing_method(plan, line) ?? continue
+    let lines = output.lines()
+    for i in 0..lines.len() {
+        // The line of code is the third after the error.
+        let code = if i + 3 < lines.len() { lines[i + 3].clone() } else { "" }
+        let text = explain_missing_method(plan, lines[i]) ?? plan.enums.advise_line(lines[i], code) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -180,15 +183,28 @@ pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str
 pub fn explain_missing_method(plan: GeneratedPlan, line: str) -> Option<str> {
     let missing = text_between(line, "no method `.", "`") ?? return .None
     let path = text_between(line, "` on `", "`") ?? return .None
-    let place = line.split(") at ")
     for offer in plan.offers {
         if offer.path != path { continue }
         let why = offer.explain_missing(missing) ?? return .None
-        let column = place[place.len() - 1].split(":")
-        if place.len() < 2 || column.len() < 2 { return .Some(why) }
-        return .Some("${column[0]}:${column[1]}: error: $why")
+        return .Some(at_place_of(line, why))
     }
     .None
+}
+
+/// `why` with the file and line that Blood's message ends with.
+pub fn at_place_of(line: str, why: str) -> str {
+    let place = line.split(") at ")
+    let column = place[place.len() - 1].split(":")
+    if place.len() < 2 || column.len() < 2 { why.clone() } else { "${column[0]}:${column[1]}: error: $why" }
+}
+
+/// What to write in place of a constant in one line of Blood's output, with the place.
+pub fn EngineEnums.advise_line(known: EngineEnums, line: str, code: str = "") -> Option<str> {
+    let start = ((try line.find("] rejected ")).ok() ?? return .None) + "] rejected ".len()
+    let message: str = line[start..line.len()].clone()
+    // Without a place in a file the line is not an error of its own.
+    if !message.contains(" at ") { return .None }
+    .Some(at_place_of(line, known.advise(message, code) ?? return .None))
 }
 
 priv fn text_between(line: str, before: str, after: str) -> Option<str> {

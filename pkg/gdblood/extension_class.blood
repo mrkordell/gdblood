@@ -100,16 +100,16 @@ pub struct ClassAttrs {
 pub struct Property {
     pub name: str
     pub shape: TypeShape
-    /// What the author asked for, or `PROPERTY_HINT_NONE`.
-    pub hint: PropertyHint
+    /// What the author asked for, or `PropertyHint.NONE`.
+    pub hint: InspectorHint
     /// The headings that begin with this field.
     pub group: str = ""
     pub subgroup: str = ""
 }
 
-/// How the inspector edits a value: a `PROPERTY_HINT_` number and the text that goes with it.
-pub struct PropertyHint {
-    pub kind: i64 = PROPERTY_HINT_NONE
+/// How the inspector edits a value: the kind of editor and the text that goes with it.
+pub struct InspectorHint {
+    pub kind: PropertyHint = .NONE
     pub text: str = ""
 }
 
@@ -125,7 +125,7 @@ pub fn describe_property<T: GodotType>(
     out.push(Property {
         name: name.clone()
         shape: GodotType.shape<T>()
-        hint: PropertyHint { kind: hint.to_i64(), text: hint_text.clone() }
+        hint: InspectorHint { kind: PropertyHint.from_i64(hint.to_i64()), text: hint_text.clone() }
         group: group.clone()
         subgroup: subgroup.clone()
     })
@@ -345,66 +345,70 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
 }
 
 /// Registers a property with `set_<name>` and `get_<name>`.
-priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: PropertyHint) needs { Godot } {
+priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: InspectorHint) needs { Godot } {
     let hint = choose_hint(shape, asked)
     register_property_with_usage(
-        class_name, name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text,
-        PROPERTY_USAGE_DEFAULT.to_u32(), "set_$name", "get_$name",
+        class_name, name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text,
+        argument_usage(shape), "set_$name", "get_$name",
     )
 }
 
 /// The inspector's hint for a value: what the author asked for, or else what follows from the type.
-priv fn choose_hint(shape: TypeShape, asked: PropertyHint) -> PropertyHint needs { Godot } {
+priv fn choose_hint(shape: TypeShape, asked: InspectorHint) -> InspectorHint needs { Godot } {
     if !shape.parts.is_empty() {
         let parts: Vec<str> = []
         let is_plain = true
         for part in shape.parts {
-            let hint = choose_hint(part, if shape.parts.len() == 1 { asked } else { PropertyHint {} })
-            if hint.kind != PROPERTY_HINT_NONE { is_plain = false }
+            let hint = choose_hint(part, if shape.parts.len() == 1 { asked } else { InspectorHint {} })
+            if hint.kind != .NONE { is_plain = false }
             let kind = variant_tag(part.variant_type)
-            parts.push(if hint.kind == PROPERTY_HINT_NONE { "$kind:" } else { "$kind/${hint.kind}:${hint.text}" })
+            parts.push(if hint.kind == .NONE { "$kind:" } else { "$kind/${hint.kind.to_i64()}:${hint.text}" })
         }
         // A packed array says what is in it by itself.
         let is_known = shape.variant_type is .Some(.Array) || shape.variant_type is .Some(.Dictionary)
-        if is_plain && !is_known { return PropertyHint {} }
-        return PropertyHint { kind: PROPERTY_HINT_TYPE_STRING, text: std.text.join(parts, ";") }
+        if is_plain && !is_known { return InspectorHint {} }
+        return InspectorHint { kind: .TYPE_STRING, text: std.text.join(parts, ";") }
     }
-    if asked.kind != PROPERTY_HINT_NONE { return asked.clone() }
-    if shape.choices != "" { return PropertyHint { kind: PROPERTY_HINT_ENUM, text: shape.choices.clone() } }
-    if shape.range != "" { return PropertyHint { kind: PROPERTY_HINT_RANGE, text: shape.range.clone() } }
-    if shape.object_class == "" { return PropertyHint {} }
+    if asked.kind != .NONE { return asked.clone() }
+    if shape.choices != "" { return InspectorHint { kind: if shape.is_flags { .FLAGS } else { .ENUM }, text: shape.choices.clone() } }
+    if shape.range != "" { return InspectorHint { kind: .RANGE, text: shape.range.clone() } }
+    if shape.object_class == "" { return InspectorHint {} }
     if class_inherits(shape.object_class, "Resource") {
-        return PropertyHint { kind: PROPERTY_HINT_RESOURCE_TYPE, text: shape.object_class.clone() }
+        return InspectorHint { kind: .RESOURCE_TYPE, text: shape.object_class.clone() }
     }
     if class_inherits(shape.object_class, "Node") {
-        return PropertyHint { kind: PROPERTY_HINT_NODE_TYPE, text: shape.object_class.clone() }
+        return InspectorHint { kind: .NODE_TYPE, text: shape.object_class.clone() }
     }
-    PropertyHint {}
+    InspectorHint {}
 }
 
 /// Adds an argument with all that Godot's own methods say about theirs, for GDScript to check.
 priv fn add_shaped_arg(name: str, shape: TypeShape) needs { Godot } {
     let hint = item_hint(shape)
-    add_method_arg_ex(name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+    add_method_arg_ex(name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
 }
 
 priv fn set_shaped_return(shape: TypeShape) needs { Godot } {
     let hint = item_hint(shape)
-    set_method_return_class(shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+    set_method_return_class(declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
 }
 
 /// What makes an argument `Array[Item]` to GDScript.
-priv fn item_hint(shape: TypeShape) -> PropertyHint {
-    if !(shape.variant_type is .Some(.Array)) || shape.parts.is_empty() { return PropertyHint {} }
+priv fn item_hint(shape: TypeShape) -> InspectorHint {
+    if !(shape.variant_type is .Some(.Array)) || shape.parts.is_empty() { return InspectorHint {} }
     let item = shape.parts[0].clone()
-    if item.object_class != "" { return PropertyHint { kind: PROPERTY_HINT_ARRAY_TYPE, text: item.object_class } }
-    PropertyHint {}
+    if item.object_class != "" { return InspectorHint { kind: .ARRAY_TYPE, text: item.object_class } }
+    InspectorHint {}
 }
 
-/// Tells GDScript that `Variant` is meant, and not nothing.
+/// Tells GDScript that `Variant` is meant, and not nothing, or that a number is a value of an enum.
 priv fn argument_usage(shape: TypeShape) -> u32 {
-    if shape.variant_type is .None { (PROPERTY_USAGE_DEFAULT + PROPERTY_USAGE_NIL_IS_VARIANT).to_u32() } else { PROPERTY_USAGE_DEFAULT.to_u32() }
+    let kind: PropertyUsageFlags = if shape.variant_type is .None { .NIL_IS_VARIANT } else if shape.engine_enum == "" { .NONE } else if shape.is_flags { .CLASS_IS_BITFIELD } else { .CLASS_IS_ENUM }
+    mask_of([PropertyUsageFlags.DEFAULT, kind]).to_u32()
 }
+
+/// What Godot calls the class of a value, which for a number is its enum.
+priv fn declared_class(shape: TypeShape) -> str { if shape.engine_enum != "" { shape.engine_enum.clone() } else { shape.object_class.clone() } }
 
 priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.class_inherits(
@@ -584,7 +588,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
         // Without an object only the number can say which class it is.
         begin_method_with_flags(
             m.signals.class_name, name, STATIC_MEMBER + m.class_id * 0x1_0000_0000 + m.turn,
-            (METHOD_FLAG_NORMAL + METHOD_FLAG_STATIC).to_u32(), returned,
+            mask_of([MethodFlags.NORMAL, .STATIC]).to_u32(), returned,
         )
     } else {
         begin_method(m.signals.class_name, name, m.turn, returned)
@@ -768,12 +772,12 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
 /// scenes and tweens can use. `range` is the inspector slider, as in `ClassAttrs`.
 pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) needs { Godot } {
     if !(m.pass is .Register) { return }
-    let asked = if range.is_empty() { PropertyHint {} } else { PropertyHint { kind: PROPERTY_HINT_RANGE, text: range.clone() } }
+    let asked = if range.is_empty() { InspectorHint {} } else { InspectorHint { kind: .RANGE, text: range.clone() } }
     register_shaped_property(m.signals.class_name, name, GodotType.shape<V>(), asked)
 }
 
-/// Receives every notification sent to the object, such as `NODE_NOTIFICATION_PAUSED` or
-/// `CONTROL_NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
+/// Receives every notification sent to the object, such as `Node.NOTIFICATION_PAUSED` or
+/// `Control.NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
 /// gets none.
 @inline(always)
 pub fn Members.notification<T: ClassHandle>(
@@ -833,7 +837,11 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
     begin_signal(signals.class_name, Signal.signal_name<S>())
-    for argument in arguments { add_signal_arg(argument.name, argument.shape.variant_type ?? .Nil, argument.shape.object_class) }
+    for argument in arguments {
+        let (name, shape) = (argument.name.clone(), argument.shape.clone())
+        let hint = item_hint(shape)
+        add_signal_arg(name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
+    }
     let _ = finish_signal()
 }
 

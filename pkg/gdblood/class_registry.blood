@@ -63,7 +63,7 @@ pub fn begin_method(
         class_name,
         method_name,
         method_tag,
-        METHOD_FLAG_NORMAL.to_u32(),
+        MethodFlags.NORMAL.to_i64().to_u32(),
         return_type,
     )
 }
@@ -123,7 +123,7 @@ pub fn finish_method() -> i32 needs { Godot } {
     gdblood_sys.GdExtensionDispatch.method_spec_commit()
 }
 
-/// Registers a property with explicit `PROPERTY_USAGE_*` flags.
+/// Registers a property with explicit `PropertyUsageFlags`, as `mask_of` gives them.
 pub fn register_property_with_usage(
     class_name: str,
     property_name: str,
@@ -165,7 +165,7 @@ pub fn register_exported_property(
         "",
         hint,
         hint_string,
-        PROPERTY_USAGE_DEFAULT.to_u32(),
+        PropertyUsageFlags.DEFAULT.to_i64().to_u32(),
         setter_name,
         getter_name,
     )
@@ -198,11 +198,21 @@ pub fn begin_signal(class_name: str, signal_name: str) needs { Godot } {
     )
 }
 
-pub fn add_signal_arg(arg_name: str, variant_type: gdblood_sys.VariantType, object_class: str = "") needs { Godot } {
+pub fn add_signal_arg(
+    arg_name: str,
+    variant_type: gdblood_sys.VariantType,
+    class_name: str,
+    hint: u32,
+    hint_string: str,
+    usage: u32,
+) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.signal_spec_add_arg(
         arg_name,
         variant_type.to_raw_tag(),
-        object_class,
+        class_name,
+        hint,
+        hint_string,
+        usage,
     )
 }
 

@@ -116,6 +116,8 @@ pub struct GeneratedPlan {
     pub scene_classes: SceneClasses = SceneClasses {}
     /// Where the author's traits and `impl`s are, to explain Blood's errors in them.
     pub traits: Vec<TraitPlace> = []
+    /// To explain Blood's errors about Godot's constants.
+    pub enums: EngineEnums = EngineEnums {}
 }
 
 pub struct TraitPlace {
@@ -230,6 +232,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_signals(mut plan)
     source.check_exports(games, mut plan)
     source.check_stray_markers(mut plan)
+    source.check_engine_constants(mut plan)
     for i in 0..source.declared.functions.len() { source.list_function(i, mut classes, mut plan) }
     source.list_constants(mut classes, mut plan)
     source.list_scene_fields(mut classes, mut plan)
@@ -250,6 +253,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     }
     source.check_namespaces(mut plan)
     plan.problems.sort_by() { a, b => compare_places(a, b) }
+    plan.enums = move source.bindings.enums
     plan
 }
 
@@ -1139,7 +1143,7 @@ priv fn qualified(type_text: str) -> str {
     let out = ""
     let start: u64 = 0
     for i in 0..type_text.len() + 1 {
-        if i < type_text.len() && (is_name_start(type_text.byte(i)) || is_digit(type_text.byte(i))) { continue }
+        if i < type_text.len() && (is_name_start(type_text.byte(i)) || is_digit(type_text.byte(i)) || type_text.byte(i) == '.') { continue }
         let name: str = type_text[start..i].clone()
         let is_plain = name.is_empty() || name == "Vec" || name == "Option" || name.byte(0) >= 'a'
         if !is_plain { out.push("gdblood.") }

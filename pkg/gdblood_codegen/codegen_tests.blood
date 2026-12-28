@@ -220,7 +220,7 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert verify_math_builtin_offsets(api, allowlist).is_empty()
 
     let enums_src = emit_global_enums(api, allowlist)
-    assert enums_src.contains("pub const SIDE_LEFT: i64 = 0")
+    assert enums_src.contains("pub enum Side {\n    LEFT\n")
     assert enums_src.contains("pub const GODOT_CONST_UINT8_MAX: i64 = 255")
 
     let math_src = emit_math_builtins(api, allowlist)
@@ -233,7 +233,8 @@ test "parse_extension_api reads all 10 top-level Godot 4.8 schema sections" {
     assert classes_src.contains("pub fn Node2D.as_gd")
     assert classes_src.contains("pub fn Node2D.as_node")
     assert classes_src.contains("pub fn Node2D.as_object")
-    assert classes_src.contains("pub const NODE_PROCESS_MODE_INHERIT: i64 = 0")
+    let mode = if find_enum(api, allowlist, "Node.ProcessMode") is .Some(found) { emit_enum_file(api, found) } else { "" }
+    assert mode.contains("pub enum Node.ProcessMode {\n    INHERIT\n") && !classes_src.contains("pub enum")
     assert classes_src.contains("pub fn Node.set_name")
     assert classes_src.contains("pub fn Node.get_name")
     assert classes_src.contains("pub fn Node.get_parent(obj: Node) -> Option<Node> ")
@@ -284,8 +285,6 @@ test "identifier casing helpers format Godot names cleanly" {
     assert to_upper_snake_case("PropertyHint") == "PROPERTY_HINT"
     assert to_lower_snake_case("CanvasItem") == "canvas_item"
     assert strip_leading_underscores("_ready") == "ready"
-    assert format_enum_constant_name("Side", "SIDE_LEFT") == "SIDE_LEFT"
-    assert format_enum_constant_name("Error", "OK") == "GODOT_ERROR_OK"
 }
 
 test "emit_engine_classes binds object, array and vararg methods and records what it skips" {
@@ -312,6 +311,7 @@ test "emit_engine_classes binds object, array and vararg methods and records wha
     {"name": "Font", "inherits": "RefCounted", "is_refcounted": true, "is_instantiable": false},
     {"name": "Control", "inherits": "Object", "is_refcounted": false, "is_instantiable": true,
      "signals": [{"name": "gui_input"}],
+     "enums": [{"name": "Mode", "values": [{"name": "MODE_OFF", "value": 0}, {"name": "MODE_ON", "value": 1}]}],
      "methods": [
       {"name": "_get_minimum_size", "is_virtual": true, "hash": 9, "return_value": {"type": "Vector2"}},
       {"name": "get_font", "hash": 2, "return_value": {"type": "Font"}},
@@ -338,7 +338,7 @@ test "emit_engine_classes binds object, array and vararg methods and records wha
     assert src.contains("pub fn Control.get_fonts(obj: Control) -> Held<Vec<Font>> ")
     assert src.contains("pub fn Control.get_names(obj: Control) -> Vec<str> ")
     assert src.contains("pub fn Object.call(obj: Object, method: str, varargs: Vec<Variant> = []) -> Held<Variant> ")
-    assert src.contains("pub fn Control.copy_(obj: Control, area: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: -1.0, y: 2.5 } }, mode: i64 = 1, font: Font = Font { id: 0 })")
+    assert src.contains("pub fn Control.copy_(obj: Control, area: Rect2 = Rect2 { position: Vector2 { x: 0.0, y: 0.0 }, size: Vector2 { x: -1.0, y: 2.5 } }, mode: Control.Mode = .ON, font: Font = Font { id: 0 })")
     assert src.contains("pub fn Control.new() -> Control ")
     assert src.contains("pub fn RefCounted.new() -> Ref<RefCounted> ")
     assert !src.contains("pub fn Font.new()")
@@ -413,7 +413,7 @@ test "methods, operators and constructors of a value type are in Blood, ask Godo
     assert coverage.summary().contains("3 of 3 methods, 1 of 2 operators, 1 of 2 constructors of value types bound (3 written in Blood), and 3 of 4 constants")
     assert src.contains("// not bound: Vector2 == Variant ")
     assert constants.contains("pub const Vector2.INF: Vector2 = Vector2 { x: std.f32.INFINITY, y: std.f32.INFINITY }")
-    assert constants.contains("pub const Vector2.AXIS_Y: i64 = 1")
+    assert constants.contains("pub enum Vector2.Axis {\n    Y\n")
     assert constants.contains("// not bound: Vector2.ODD ")
 
     let checks = emit_value_method_calls(api, AllowlistConfig.default_v1())
@@ -453,4 +453,59 @@ test "a short class list gets the parents of its classes and drops names that ar
     let selected = (move config).select_classes(api).engine_classes
     assert selected.len() == 4
     for name in ["Object", "Node", "CanvasItem", "Control"] { assert selected.contains(name) }
+}
+
+priv fn sample_enum(name: str, is_bitfield: bool, names: Vec<str>, values: Vec<i64>) -> EnumBinding {
+    let spec = EnumSpec { name: name.clone(), is_bitfield }
+    for i in 0..names.len() { spec.values.push(EnumValueSpec { name: names[i].clone(), value: values[i] }) }
+    EnumBinding.new(name, spec)
+}
+
+priv fn names_of(binding: EnumBinding) -> str {
+    let names: Vec<str> = []
+    for v in binding.variants { names.push(v.name.clone()) }
+    std.text.join(names, " ")
+}
+
+test "variants drop the words that all of Godot's names begin with" {
+    assert names_of(sample_enum("FocusMode", false, ["FOCUS_NONE", "FOCUS_ALL"], [0, 2])) == "NONE ALL"
+    assert names_of(sample_enum("Key", false, ["KEY_A", "KEY_0"], [65, 48])) == "A KEY_0"
+    assert names_of(sample_enum("Error", false, ["OK", "ERR_BUSY"], [0, 44])) == "OK ERR_BUSY"
+    // One name is the beginning of the others.
+    assert names_of(sample_enum("Messages", true, ["FLAG_MESSAGES", "FLAG_MESSAGES_ALL"], [1, 3])) == "MESSAGES ALL"
+    // A single value has nothing to compare with but the enum's own name.
+    assert names_of(sample_enum("BufferUsage", true, ["BUFFER_USAGE_INDIRECT"], [1])) == "INDIRECT"
+}
+
+test "a variant drops the last word of its enum, unless two would be the same" {
+    assert names_of(sample_enum("KeyModifierMask", true, ["KEY_CODE_MASK", "KEY_MASK_CTRL"], [1, 2])) == "CODE_MASK CTRL"
+    assert names_of(sample_enum("MethodFlags", true, ["METHOD_FLAG_NORMAL", "METHOD_FLAGS_DEFAULT"], [1, 2])) == "NORMAL DEFAULT"
+    assert names_of(sample_enum("Mode", false, ["MODE_ON", "ON", "OFF"], [0, 1, 2])) == "MODE_ON ON OFF"
+}
+
+test "how many values there are is no value" {
+    let format = sample_enum("Image.Format", false, ["FORMAT_L8", "FORMAT_LA8", "FORMAT_MAX"], [0, 1, 2])
+    assert names_of(format) == "L8 LA8" && format.counts.len() == 1
+    assert enum_default(format, 2) == ".Other(UnknownValue { number: 2 })"
+    let operator = sample_enum("VisualShaderNodeFloatOp.Operator", false, ["OP_ADD", "OP_MAX", "OP_ENUM_SIZE"], [0, 1, 2])
+    assert names_of(operator) == "ADD MAX"
+}
+
+test "a second name for a value is a constant, and a number without a name is kept" {
+    let binding = sample_enum("Class.Action", false, ["ACTION_LOAD", "ACTION_CLEAR", "ACTION_KEEP"], [0, 1, 0])
+    let out = std.bytes.Bytes.new()
+    emit_enum(mut out, binding)
+    let source = out.into_str_lossy()
+    assert names_of(binding) == "LOAD CLEAR"
+    assert source.contains("pub const Class.Action.KEEP: Class.Action = .LOAD\n")
+    assert source.contains("        _ => .Other(UnknownValue { number })\n")
+    assert enum_default(binding, 1) == ".CLEAR" && enum_default(binding, 7) == ".Other(UnknownValue { number: 7 })"
+}
+
+test "the default of flags is a list" {
+    let flags = sample_enum("SizeFlags", true, ["SIZE_BEGIN", "SIZE_FILL", "SIZE_EXPAND", "SIZE_END"], [0, 1, 2, 8])
+    assert enum_default(flags, 0) == "[]"
+    assert enum_default(flags, 8) == "[.END]"
+    assert enum_default(flags, 19) == "[.FILL, .EXPAND, .Other(UnknownValue { number: 16 })]"
+    assert inspector_choices(flags) == "Fill:1,Expand:2,End:8"
 }

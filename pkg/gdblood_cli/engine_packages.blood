@@ -47,7 +47,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
                 optional = text
                 continue
             }
-            if name == "gdblood" { add_words(mut words, text) }
+            if name == "gdblood" { add_words(mut words, text, true) }
             own.push((path.clone(), move text))
         }
     }
@@ -58,7 +58,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let functions = functions_in(optional)
     let is_kept = !is_clean && exists(std.path.join(to, ONLY_WHEN_USED))
     if is_kept || functions.any({ name => words.contains(name) }) {
-        add_words(mut words, optional)
+        add_words(mut words, optional, true)
         own.push((ONLY_WHEN_USED.clone(), move optional))
         functions = []
     }
@@ -81,7 +81,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
 /// Blood answers a name it does not know with the nearest it does. For a new `gdblood.Timer` that was
 /// `std.time.Timer`, and now it asks "did you mean gdblood.run_gdblood_generate.Timer".
 priv fn names_left_out(classes: Vec<str>, functions: Vec<str>) -> str {
-    let text = "// Written by gdblood: the classes of Godot and the functions that no code here names yet.\nnamespace gdblood.run_gdblood_generate\n\n"
+    let text = "// Written by gdblood: the classes and enums of Godot and the functions that no code here names yet.\nnamespace gdblood.run_gdblood_generate\n\n"
     for name in classes { text.push("pub linear struct $name {}\n") }
     for name in functions { text.push("pub fn $name() {}\n") }
     text

@@ -158,7 +158,7 @@ errors when it is missing:
 |---|---|
 | `.gdblood/engine/gdblood_sys: is not a directory inside the checkout` | Nothing has been generated yet |
 | `gdblood.Timer is not bound; did you mean gdblood.run_gdblood_generate.Timer` | Your code did not name `Timer` before. Generate, and leave the code as it is |
-| `gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO is not bound` | The same for a constant of a class, `AudioServer` here |
+| `gdblood.AudioServer.SpeakerMode.STEREO is not bound` | The same for an enum of a class |
 
 A method that Blood does not find is always a mistake in your code: a class comes with all its methods, and with every
 class they name.
@@ -236,6 +236,34 @@ The numbers are `f32`, as in the fields, and `i32` in whole vectors. Dividing a 
 error, as it does for a plain whole number. Godot's log then names your method and `Vector2i.div`, but not the line in your code.
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
+
+### Godot's enums and flags
+
+Godot's enums are enums in Blood. The method says which one it takes, so the name of the value is enough:
+
+```blood
+label.set_focus_mode(.NONE)                                // Control.FOCUS_NONE
+label.set_h_size_flags([.EXPAND, .SHRINK_CENTER])          // flags are a list
+if event.get_button_index() == .LEFT { fire() }            // MOUSE_BUTTON_LEFT
+let sizes = label.get_h_size_flags()                       // a method returns them as a set
+if sizes.contains(.EXPAND) { label.set_h_size_flags(sizes.without(.EXPAND).list()) }
+```
+
+In full it is `gdblood.Control.FocusMode.NONE` and `gdblood.MouseButton.LEFT`: Godot's name, without the words that all
+values of the enum begin with. Write a name as in GDScript and the build tells you the right one. A `match` needs an arm `_`,
+because a newer Godot may have values that gdblood does not know. [Code generation](CODEGEN.md#enums-and-flags) has the rules.
+
+Constants that belong to no enum are whole numbers, under the class that Godot's documentation has them in. Notifications are such:
+
+```blood
+pub fn Walker._notification(me: Walker, what: i64) needs { gdblood.Godot } {
+    match what {
+        gdblood.Node.NOTIFICATION_PAUSED => me.set_speed(0.0)
+        gdblood.Node.NOTIFICATION_UNPAUSED => me.set_speed(200.0)
+        _ => {}
+    }
+}
+```
 
 ## Moving with input, and finding a node
 
@@ -413,6 +441,8 @@ The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be
 |---|---|
 | `@export var speed := 200.0` | `@gdblood.Class(export) pub speed: f64 = 200.0` |
 | `@export var rarity: Rarity` | the same, with `@derive(gdblood.GodotType)` on the enum |
+| `@export var side: Side`, or another enum of Godot's | `pub side: gdblood.Side = .LEFT` |
+| `@export var sizes: Control.SizeFlags` | `pub sizes: gdblood.Flags<gdblood.Control.SizeFlags> = gdblood.Flags.of([.FILL])` |
 | `@export var bag: Array[Item]` | `pub bag: Vec<Item> = []` |
 | `@export_range(0, 1, 0.05)` | `range: "0,1,0.05"` |
 | `@export_enum("Easy", "Hard")` | `options: "Easy,Hard"` |
@@ -442,6 +472,7 @@ pub fn Backpack._get_property_list(me: Backpack) -> Vec<gdblood.PropertyInfo> ne
   **`_set(me, property: str, value: gdblood.Variant) -> bool`** gives `false`. Godot does not ask them for exported fields.
 - **`_validate_property(me, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo`** returns the property as the Inspector
   is to show it now. Return it unchanged for all but the ones you mean. Its name cannot change.
+  `property.usage = property.usage.without(.EDITOR)` hides it and still saves it.
 - **`_property_can_revert`** and **`_property_get_revert`** give the Inspector its button for the default value.
 - **`_to_string(me) -> str`** is what `print` and `str` show.
 - **Never set a property by its own name in its `_set`**, such as `me.as_object().set("slot_0", value)`. Godot asks `_set` again, and
@@ -508,9 +539,9 @@ pub fn Roster.State.cut(mut s: Roster.State, number: i64) {
   `Roster.CUT_PLAYER.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)`.
 - **One signal of one object keeps one connection to a handler**, whatever the values. A second is
   refused with an error. Different buttons are different objects, so rows are fine.
-- **Flags** come last: `button.on_pressed(me, Roster.CUT_PLAYER.with(7), gdblood.OBJECT_CONNECT_DEFERRED)`.
+- **Flags** come last: `button.on_pressed(me, Roster.CUT_PLAYER.with(7), [.DEFERRED])`.
   One-shot and deferred connections keep their value. Do not use
-  `OBJECT_CONNECT_APPEND_SOURCE_OBJECT`: it adds an argument that the handler does not have.
+  `.APPEND_SOURCE_OBJECT`: it adds an argument that the handler does not have.
 
 ## Heavy work on other threads
 

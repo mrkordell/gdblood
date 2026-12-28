@@ -32,6 +32,7 @@ func _ready() -> void:
 	_check_lifecycle()
 	_check_exports()
 	_check_defaults_and_constants()
+	_check_engine_enums()
 	_check_objects_in_structs()
 	_check_objects_and_statics()
 	_check_dynamic_properties()
@@ -96,6 +97,32 @@ func _check_defaults_and_constants() -> void:
 
 
 signal greeted(text: String)
+
+
+# Godot's own enums, and lists of its flags, are numbers here.
+func _check_engine_enums() -> void:
+	var hero: Hero = $Hero
+	_expect_equal([hero.focus, hero.grows, hero.hotkey], [Control.FOCUS_CLICK, Control.SIZE_SHRINK_END, KEY_F1], "the values of the scene")
+	_expect_equal(hero.turn(SIDE_LEFT), SIDE_RIGHT, "an enum as argument and result")
+	_expect_equal([hero.focus, hero.grows], [Control.FOCUS_CLICK, Control.SIZE_EXPAND_FILL], "flags with their default")
+	hero.turn(SIDE_TOP, 0)
+	_expect_equal(hero.grows, 0, "no flags")
+	hero.turn(SIDE_TOP, Control.SIZE_FILL | 1024)
+	_expect_equal(hero.grows, Control.SIZE_FILL | 1024, "a flag that gdblood does not know")
+	_expect_equal(hero.call("turn", 77), 77, "a value that gdblood does not know")
+	hero.set("hotkey", 123456)
+	_expect_equal(hero.hotkey, 123456, "a value that gdblood does not know in a field")
+	var sent := []
+	hero.turned.connect(func(side: Side, grows: int) -> void: sent.append([side, grows]))
+	hero.turn(SIDE_TOP, Control.SIZE_EXPAND)
+	hero.send_turned(SIDE_BOTTOM)
+	_expect_equal(sent, [[SIDE_BOTTOM, Control.SIZE_EXPAND]], "a signal with an enum and flags")
+	var arguments: Array = hero.get_signal_list().filter(func(s: Dictionary) -> bool: return s.name == "turned")[0].args
+	_expect_equal(arguments.map(func(a: Dictionary) -> String: return a["class_name"]), ["Side", "Control.SizeFlags"], "the enums of a signal")
+	_expect(arguments[0].usage & PROPERTY_USAGE_CLASS_IS_ENUM and arguments[1].usage & PROPERTY_USAGE_CLASS_IS_BITFIELD, "GDScript knows the enums of a signal")
+	hero.set("focus", "all")
+	_expect_equal(hero.focus, Control.FOCUS_CLICK, "a text changes nothing")
+	_expect_errors([], "Godot's enums")
 
 
 # Whatever is in a value, an object of another class never reaches the author's code.

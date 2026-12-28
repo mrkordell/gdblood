@@ -60,6 +60,30 @@ printf '@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }\n' > 
 expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make its first line \`namespace space_race\`."
 rm space_race/door.blood
 
+echo "A constant of Godot's is reported under its name in Blood, and a missing value with all there are"
+sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
+expect_refusal "error: \`gdblood.Control.FOCUS_NONE\` is \`gdblood.Control.FocusMode.NONE\` in Blood, and \`.NONE\` is enough"
+printf '%s\n' "$good" > "$source"
+sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.NEVER)/' "$source"
+expect_refusal "error: \`gdblood.Control.FocusMode\` has NONE, CLICK, ALL, ACCESSIBILITY"
+printf '%s\n' "$good" > "$source"
+
+printf '\npub fn hide(at: gdblood.Control) needs { gdblood.Godot } { at.set_focus_mode(.NEVER) }\n' >> "$source"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a wrong value"; fi
+grep -q "error: .gdblood.Control.FocusMode. has NONE, CLICK, ALL, ACCESSIBILITY" "$work/log" || fail "\`test\` did not list the values"
+printf '%s\n' "$good" > "$source"
+
+# expect_hint CODE ANSWER
+expect_hint() {
+  sed -i "s/^    button.set_text.*/&\n    $1/" "$source"
+  expect_refusal "$2"
+  printf '%s\n' "$good" > "$source"
+}
+expect_hint 'button.set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
+expect_hint 'button.set_h_size_flags(button.get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
+expect_hint 'button.set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
+expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
+
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
 [[ -e "$used/button.blood" && ! -e "$used/audio_stream_player2d.blood" ]] || fail "wrong classes: $(ls "$used")"
@@ -72,7 +96,7 @@ grep -q "did you mean gdblood.run_gdblood_generate.write_text" "$work/log" || fa
 gdblood/gdblood test
 [[ -e "$used/file_access.blood" && -e "$text_files" ]] || fail "\`write_text\` did not bring its classes"
 printf '%s\n' "$good" > "$source"
-printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO.to_f64())\n    player.play()\n}\n' >> "$source"
+printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AudioServer.SpeakerMode.STEREO.to_i64().to_f64())\n    player.play()\n}\n' >> "$source"
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
 

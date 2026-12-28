@@ -11,6 +11,19 @@ priv fn value_trait(function_name: str) -> Option<str> {
     }
 }
 
+/// The function with the enum for each number that is one. Godot describes these as an `int`, because a script has
+/// no other type for them.
+priv fn with_enums(move f: UtilityFunctionSpec) -> UtilityFunctionSpec {
+    let kind = if f.name == "error_string" { "enum::Error" } else { "enum::Variant.Type" }
+    match f.name {
+        "error_string" | "type_string" => { f.arguments[0].godot_type = kind }
+        "type_convert" => { f.arguments[1].godot_type = kind }
+        "typeof" => { f.return_type = kind }
+        _ => {}
+    }
+    move f
+}
+
 /// Why a utility function gets no binding, or `.None` when it gets one.
 priv fn utility_skip_reason(api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec) -> Option<str> {
     match f.name {
@@ -84,7 +97,7 @@ priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: All
     } else {
         push_dispatch_line(mut out, "ptrcall_begin_utility(_function)")
         for arg in f.arguments {
-            emit_ptrcall_push_arg(mut out, api, allowlist, arg.godot_type, escape_blood_ident(arg.name))
+            emit_ptrcall_push_arg(mut out, api, allowlist, arg.godot_type, enum_to_number(arg.godot_type, escape_blood_ident(arg.name)))
         }
         emit_ptrcall_commit_return(mut out, api, allowlist, f.return_type)
     }
@@ -98,7 +111,8 @@ pub fn emit_utility_functions(api: ExtensionApi, allowlist: AllowlistConfig, mut
     push_header_banner(mut out, api, "utility_functions")
     out.push_str("namespace gdblood\n")
     let category = ""
-    for f in api.utility_functions {
+    for described in api.utility_functions {
+        let f = with_enums(described.clone())
         if f.category != category {
             category = f.category.clone()
             out.push_str("\n// ${category}\n")

@@ -287,7 +287,8 @@ one trait.
   `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
 - **gdblood is trimmed, and the game is not copied.** The command writes gdblood's two packages into the game's
   workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 82 of 954.
-  Each is whole, so a method that Blood does not know does not exist. They are members like the author's own packages, so a build, `blood check`,
+  Each is whole, so a method that Blood does not know does not exist. An enum has a file of its own: `RenderingDevice.DataFormat`
+  is in the methods of textures, and would bring all of `RenderingDevice`. They are members like the author's own packages, so a build, `blood check`,
   `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
   the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
   time a build of a small game takes, and most of the memory. The choice goes by names alone: too much may be kept, but nothing the source

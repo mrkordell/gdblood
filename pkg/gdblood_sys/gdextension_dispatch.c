@@ -2899,6 +2899,30 @@ void gdblood_sys_method_spec_set_return_class(
     g_method_stage.return_usage = usage;
 }
 
+static void gdblood_stage_arg(
+    gdblood_spec_stage_t *stage,
+    const uint8_t *arg_name, size_t arg_len,
+    int32_t variant_type,
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage) {
+    if (stage->arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
+        stage->overflowed = 1;
+        return;
+    }
+    gdblood_staged_arg_t *slot = &stage->args[stage->arg_count++];
+    slot->name_len = gdblood_copy_bounded(
+        slot->name, sizeof(slot->name), arg_name, arg_len, &stage->overflowed);
+    slot->class_len = gdblood_copy_bounded(
+        slot->class_name, sizeof(slot->class_name), class_name, class_len, &stage->overflowed);
+    slot->hint_len = gdblood_copy_bounded(
+        slot->hint_string, sizeof(slot->hint_string), hint_string, hint_len, &stage->overflowed);
+    slot->variant_type = variant_type;
+    slot->hint = hint;
+    slot->usage = usage;
+}
+
 void gdblood_sys_method_spec_add_arg_ex(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type,
@@ -2906,20 +2930,8 @@ void gdblood_sys_method_spec_add_arg_ex(
     uint32_t hint,
     const uint8_t *hint_string, size_t hint_len,
     uint32_t usage) {
-    if (g_method_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
-        g_method_stage.overflowed = 1;
-        return;
-    }
-    gdblood_staged_arg_t *slot = &g_method_stage.args[g_method_stage.arg_count++];
-    slot->name_len = gdblood_copy_bounded(
-        slot->name, sizeof(slot->name), arg_name, arg_len, &g_method_stage.overflowed);
-    slot->class_len = gdblood_copy_bounded(
-        slot->class_name, sizeof(slot->class_name), class_name, class_len, &g_method_stage.overflowed);
-    slot->hint_len = gdblood_copy_bounded(
-        slot->hint_string, sizeof(slot->hint_string), hint_string, hint_len, &g_method_stage.overflowed);
-    slot->variant_type = variant_type;
-    slot->hint = hint;
-    slot->usage = usage;
+    gdblood_stage_arg(
+        &g_method_stage, arg_name, arg_len, variant_type, class_name, class_len, hint, hint_string, hint_len, usage);
 }
 
 void gdblood_sys_method_spec_add_arg(
@@ -3150,17 +3162,12 @@ void gdblood_sys_signal_spec_begin(
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type,
-    const uint8_t *object_class, size_t object_class_len) {
-    if (g_signal_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
-        g_signal_stage.overflowed = 1;
-        return;
-    }
-    gdblood_staged_arg_t *slot = &g_signal_stage.args[g_signal_stage.arg_count++];
-    slot->name_len = gdblood_copy_bounded(
-        slot->name, sizeof(slot->name), arg_name, arg_len, &g_signal_stage.overflowed);
-    slot->class_len = gdblood_copy_bounded(
-        slot->class_name, sizeof(slot->class_name), object_class, object_class_len, &g_signal_stage.overflowed);
-    slot->variant_type = variant_type;
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage) {
+    gdblood_stage_arg(
+        &g_signal_stage, arg_name, arg_len, variant_type, class_name, class_len, hint, hint_string, hint_len, usage);
 }
 
 int32_t gdblood_sys_signal_spec_commit(void) {
@@ -3193,7 +3200,8 @@ int32_t gdblood_sys_signal_spec_commit(void) {
         gdblood_init_property_info(
             &args_info[i], &arg_name_sns[i], &arg_cls_sns[i], &arg_hint_strs[i],
             arg->variant_type, (const uint8_t *)arg->name, arg->name_len,
-            (const uint8_t *)arg->class_name, arg->class_len, 0, (const uint8_t *)"", 0, 0);
+            (const uint8_t *)arg->class_name, arg->class_len, arg->hint,
+            (const uint8_t *)arg->hint_string, arg->hint_len, arg->usage);
     }
 
     g_rt.classdb_register_signal(

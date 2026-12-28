@@ -57,10 +57,6 @@ impl GodotType for AnimationNode {
     }
 }
 
-pub const ANIMATION_NODE_FILTER_IGNORE: i64 = 0
-pub const ANIMATION_NODE_FILTER_PASS: i64 = 1
-pub const ANIMATION_NODE_FILTER_STOP: i64 = 2
-pub const ANIMATION_NODE_FILTER_BLEND: i64 = 3
 pub const SIGNAL_ANIMATION_NODE_TREE_CHANGED: str = "tree_changed"
 pub const SIGNAL_ANIMATION_NODE_NODE_UPDATED: str = "node_updated"
 pub const SIGNAL_ANIMATION_NODE_ANIMATION_NODE_RENAMED: str = "animation_node_renamed"
@@ -126,7 +122,7 @@ pub fn AnimationNode.get_processing_animation_tree_instance_id(obj: AnimationNod
 pub fn AnimationNode.is_process_testing(obj: AnimationNode) -> bool needs { Godot } {
     GodotCalls.call0_i64(1259, "AnimationNode.is_process_testing", 36873697, obj.id) != 0
 }
-pub fn AnimationNode.blend_animation(obj: AnimationNode, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { Godot } {
+pub fn AnimationNode.blend_animation(obj: AnimationNode, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: Animation.LoopedFlag = .NONE) needs { Godot } {
     GodotCalls.begin(1260, "AnimationNode.blend_animation", 1630801826, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(animation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
@@ -134,10 +130,10 @@ pub fn AnimationNode.blend_animation(obj: AnimationNode, animation: str, time: f
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if seeked { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_external_seeking { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(blend)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(looped_flag)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(looped_flag.to_i64())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimationNode.blend_node<A1: IsAnimationNode>(obj: AnimationNode, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
+pub fn AnimationNode.blend_node<A1: IsAnimationNode>(obj: AnimationNode, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode.FilterAction = .IGNORE, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
     let _node = IsAnimationNode.to_animation_node(node)
     GodotCalls.begin(1261, "AnimationNode.blend_node", 1746075988, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
@@ -146,13 +142,13 @@ pub fn AnimationNode.blend_node<A1: IsAnimationNode>(obj: AnimationNode, name: s
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if seek { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_external_seeking { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(blend)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(filter)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(filter.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if sync { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if test_only { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
-pub fn AnimationNode.blend_input(obj: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
-    GodotCalls.call8_f64(1262, "AnimationNode.blend_input", 1361527350, obj.id, 21845, cell_i64(input_index), cell_f64(time), cell_bool(seek), cell_bool(is_external_seeking), cell_f64(blend), cell_i64(filter), cell_bool(sync), cell_bool(test_only))
+pub fn AnimationNode.blend_input(obj: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode.FilterAction = .IGNORE, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
+    GodotCalls.call8_f64(1262, "AnimationNode.blend_input", 1361527350, obj.id, 21845, cell_i64(input_index), cell_f64(time), cell_bool(seek), cell_bool(is_external_seeking), cell_f64(blend), cell_i64(filter.to_i64()), cell_bool(sync), cell_bool(test_only))
 }
 pub fn AnimationNode.set_parameter(obj: AnimationNode, name: str, value: Variant) needs { Godot } {
     GodotCalls.begin(1263, "AnimationNode.set_parameter", 3776071444, obj.id)
@@ -168,15 +164,15 @@ pub fn AnimationNode.get_parameter(obj: AnimationNode, name: str) -> Held<Varian
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 /// Runs `handler` of `me` on every `tree_changed()`.
-pub fn AnimationNode.on_tree_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "tree_changed", me, handler, flags) }
+pub fn AnimationNode.on_tree_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "tree_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `node_updated(object_id)`.
-pub fn AnimationNode.on_node_updated<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(AnimationNode.as_object(obj), "AnimationNode", "node_updated", me, handler, flags) }
+pub fn AnimationNode.on_node_updated<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, i64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, i64>(AnimationNode.as_object(obj), "AnimationNode", "node_updated", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_node_renamed(object_id, old_name, new_name)`.
-pub fn AnimationNode.on_animation_node_renamed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str, str)>, flags: i64 = 0) needs { Godot } { connect_handler<T, (i64, str, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_renamed", me, handler, flags) }
+pub fn AnimationNode.on_animation_node_renamed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str, str)>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, (i64, str, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_renamed", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_node_removed(object_id, node_name)`.
-pub fn AnimationNode.on_animation_node_removed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str)>, flags: i64 = 0) needs { Godot } { connect_handler<T, (i64, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_removed", me, handler, flags) }
-pub fn AnimationNode.on_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "changed", me, handler, flags) }
-pub fn AnimationNode.on_setup_local_to_scene_requested<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "setup_local_to_scene_requested", me, handler, flags) }
+pub fn AnimationNode.on_animation_node_removed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str)>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, (i64, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_removed", me, handler, flags) }
+pub fn AnimationNode.on_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "changed", me, handler, flags) }
+pub fn AnimationNode.on_setup_local_to_scene_requested<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
 pub fn AnimationNode.set_path(obj: AnimationNode, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
@@ -198,8 +194,8 @@ pub fn AnimationNode.set_scene_unique_id(obj: AnimationNode, id: str) needs { Go
 pub fn AnimationNode.get_scene_unique_id(obj: AnimationNode) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn AnimationNode.emit_changed(obj: AnimationNode) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn AnimationNode.duplicate(obj: AnimationNode, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn AnimationNode.duplicate_deep(obj: AnimationNode, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn AnimationNode.copy_from_resource<A0: IsResource>(obj: AnimationNode, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn AnimationNode.duplicate_deep(obj: AnimationNode, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AnimationNode.copy_from_resource<A0: IsResource>(obj: AnimationNode, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn AnimationNode.init_ref(obj: AnimationNode) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
