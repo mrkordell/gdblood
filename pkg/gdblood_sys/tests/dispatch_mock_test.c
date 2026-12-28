@@ -1083,6 +1083,9 @@ static void test_utility_functions(void) {
     gdblood_sys_variant_box_free(gdblood_sys_utility_call_values(last, 1, 0));
     expect_refused("`last` not called: an argument holds a freed object");
     g_node_freed = 0;
+    gdblood_sys_value_push_too_deep();
+    gdblood_sys_variant_box_free(gdblood_sys_utility_call_values(last, 1, 0));
+    expect_refused("`last` not called: an argument is nested over 100 deep");
     assert(g_live_variants == 0 && g_live_strings == 0 && gdblood_sys_live_variant_boxes() == 0);
 }
 

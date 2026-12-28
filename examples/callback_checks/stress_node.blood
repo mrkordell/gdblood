@@ -275,3 +275,49 @@ pub fn StressNode.wrong_reads_that_found_something(
     if object.is_alive() { found.push("a freed object") }
     found
 }
+
+/// Whether Blood reads the value as null, as an argument and as `holder`'s metadata.
+///
+/// @method
+pub fn StressNode.reads_as_null(
+    _me: gdblood.Instance<StressNode>,
+    value: gdblood.Variant,
+    holder: gdblood.Object,
+) -> bool needs { gdblood.Godot } {
+    let held = holder.get_meta("nested")
+    let both = value is .Nil && held.value is .Nil
+    held.release()
+    both
+}
+
+/// Puts `levels` arrays in each other into `holder`'s metadata, and returns the same.
+///
+/// @method
+pub fn StressNode.nest(
+    _me: gdblood.Instance<StressNode>,
+    levels: i64,
+    holder: gdblood.Object,
+) -> gdblood.Variant needs { gdblood.Godot } {
+    let value: gdblood.Variant = .Nil
+    for _ in 0..levels { value = .Array([move value]) }
+    holder.set_meta("nested", value)
+    value
+}
+
+/// The value as a `Map`, written out, or "no map".
+///
+/// @method
+pub fn StressNode.as_map(_me: gdblood.Instance<StressNode>, value: gdblood.Variant) -> str needs { gdblood.Godot } {
+    let .Some(map) = value.to<Map<str, i64>>() else { return "no map" }
+    let parts: Vec<str> = []
+    map.for_each { key, item => parts.push("$key=$item") }
+    std.text.join(parts, " ")
+}
+
+/// A dictionary that Blood made can have the same text twice, as a `String` and as a `StringName`.
+///
+/// @method
+pub fn StressNode.same_key_twice(me: gdblood.Instance<StressNode>) -> str needs { gdblood.Godot } {
+    let second = gdblood.DictionaryEntry { key: .StringName("a"), value: .Int(2) }
+    StressNode.as_map(me, .Dictionary([gdblood.entry("a", 1i64), move second]))
+}

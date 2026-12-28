@@ -46,7 +46,9 @@ priv fn find_entry(entries: Vec<DictionaryEntry>, name: str) -> Option<u64> {
     .None
 }
 
-/// A `Dictionary` with one type of key and one type of value. One that has another in it does not fit.
+/// A `Dictionary` with one type of key and one type of value. One that has another in it does not fit. A
+/// `StringName` key fits `Map<str, V>`, unless the same text is there as a `String` too, which only an entry list
+/// made in Blood can have: no entry is lost without a word.
 impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> GodotType for Map<K, V> {
     fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
     fn to_variant(move x: Map<K, V>) -> Variant {
@@ -62,11 +64,19 @@ impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> God
         let .Dictionary(entries) = value else { return .None }
         let out: Map<K, V> = Map.new()
         for pair in entries {
-            let .Some(key) = pair.key.to<K>() else { return .None }
+            let .Some(key) = read_key<K>(pair.key) else { return .None }
             let .Some(item) = pair.value.to<V>() else { return .None }
             out.insert(move key, move item)
         }
-        .Some(move out)
+        if out.len() == entries.len() { .Some(move out) } else { .None }
+    }
+}
+
+priv fn read_key<K: GodotType>(key: Variant) -> Option<K> {
+    if key.to<K>() is .Some(own) { return .Some(move own) }
+    match key {
+        .StringName(name) => GodotType.from_variant<K>(.String(name.clone()))
+        _ => .None
     }
 }
 

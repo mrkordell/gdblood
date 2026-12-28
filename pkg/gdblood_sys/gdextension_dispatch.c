@@ -316,7 +316,10 @@ static _Thread_local gdblood_spec_stage_t g_signal_stage;
 static _Thread_local gdblood_emit_stage_t g_emit_stage;
 static _Thread_local gdblood_ptrcall_stage_t g_ptrcall_stage;
 static _Thread_local gdblood_value_stack_t g_values;
-static _Thread_local uint8_t g_freed_value;
+// What is wrong with a value on the stack, for the next call to refuse it, or NULL.
+static _Thread_local const char *g_bad_value;
+static const char GDBLOOD_FREED_VALUE[] = "holds a freed object";
+static const char GDBLOOD_DEEP_VALUE[] = "is nested over 100 deep";
 static _Thread_local gdblood_pod_t g_staged_pod;
 static _Thread_local gdblood_pod_t g_last_pod;
 static _Atomic int64_t g_live_variant_boxes;
@@ -1366,15 +1369,17 @@ static inline uint64_t gdblood_id_of(const void *object) {
 // The object to put on the value stack, which the next call refuses to pass on if it was freed.
 static void *gdblood_find_value_object(uint64_t object_id) {
     void *object = gdblood_find_object(object_id);
-    g_freed_value |= object_id && !object;
+    if (object_id && !object) {
+        g_bad_value = GDBLOOD_FREED_VALUE;
+    }
     return object;
 }
 
-// Whether a freed object went onto the value stack since the last call. It is null there.
-static uint8_t gdblood_take_freed_value(void) {
-    uint8_t freed = g_freed_value;
-    g_freed_value = 0;
-    return freed;
+// What is wrong with the values pushed since the last call, or NULL. The part at fault is null there.
+static const char *gdblood_take_bad_value(void) {
+    const char *bad = g_bad_value;
+    g_bad_value = NULL;
+    return bad;
 }
 
 static void gdblood_variant_from_object(void *out_var, void *object) {
@@ -1518,6 +1523,12 @@ static void gdblood_report_refused_call(const void *method_bind, const char *pro
         snprintf(text, sizeof(text), "method %s", problem);
     }
     gdblood_report_in_caller(text);
+}
+
+static void gdblood_report_refused_argument(const void *method_bind, const char *bad_value) {
+    char problem[64];
+    snprintf(problem, sizeof(problem), "not called: an argument %s", bad_value);
+    gdblood_report_refused_call(method_bind, problem);
 }
 
 static void gdblood_report_freed_argument(const void *method_bind, int64_t position) {
@@ -1752,7 +1763,7 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
         offsetof(gdblood_ptrcall_stage_t, args) +
             (size_t)g_ptrcall_stage.arg_count * sizeof(gdblood_ptarg_t));
     gdblood_reset_ptrcall_stage();
-    uint8_t freed_value = gdblood_take_freed_value();
+    const char *bad_value = gdblood_take_bad_value();
 
     uint8_t called = 0;
     void *object = NULL;
@@ -1763,8 +1774,8 @@ static uint8_t gdblood_ptrcall_dispatch(void *ret_ptr) {
         gdblood_report_refused_call(NULL, "not found in the running Godot version");
     } else if (!call.is_static && !call.is_utility && !(object = gdblood_callee(call.method_bind, call.object_id))) {
         // Reported.
-    } else if (freed_value) {
-        gdblood_report_refused_call(call.method_bind, "not called: an argument holds a freed object");
+    } else if (bad_value) {
+        gdblood_report_refused_argument(call.method_bind, bad_value);
     } else if (gdblood_find_staged_objects(&call)) {
         GDExtensionConstTypePtr arg_ptrs[GDBLOOD_MAX_STAGED_ARGS];
         gdblood_ptrcall_build_arg_ptrs(&call, arg_ptrs);
@@ -2686,8 +2697,11 @@ static int32_t gdblood_send_signal(gdblood_emit_stage_t *stage) {
         gdblood_clear_emit_args(stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
     }
-    if (gdblood_take_freed_value()) {
-        snprintf(problem, sizeof(problem), "signal `%s` carries a freed object, which arrives as null",
+    const char *bad_value = gdblood_take_bad_value();
+    if (bad_value) {
+        snprintf(problem, sizeof(problem), bad_value == GDBLOOD_FREED_VALUE
+            ? "signal `%s` carries a freed object, which arrives as null"
+            : "signal `%s` carries a value nested over 100 deep, and what is deeper arrives as null",
             stage->signal_name);
         gdblood_report_in_caller(problem);
     }
@@ -3054,6 +3068,10 @@ static void gdblood_variant_call(
     }
 }
 
+void gdblood_sys_value_push_too_deep(void) {
+    gdblood_sys_value_push_nil();
+    g_bad_value = GDBLOOD_DEEP_VALUE;
+}
 void gdblood_sys_value_push_nil(void) { g_rt.variant_new_nil(gdblood_value_slot()); }
 void gdblood_sys_value_push_bool(uint8_t value) { gdblood_sys_variant_from_bool(gdblood_value_slot(), value); }
 void gdblood_sys_value_push_i64(int64_t value) { gdblood_sys_variant_from_i64(gdblood_value_slot(), value); }
@@ -3236,7 +3254,10 @@ void gdblood_sys_ptrcall_push_value(int32_t variant_type) {
 // Moves the top value into a slot Godot already initialized, such as a virtual method's
 // return value. `variant_type` 0 means the slot is itself a Variant.
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type) {
-    gdblood_take_freed_value();  // A result may hold a freed object; the caller sees null.
+    // A result may hold a freed object; the caller sees null.
+    if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE) {
+        gdblood_report_in_caller("a result is nested over 100 deep, and what is deeper arrives as null");
+    }
     gdblood_variant_t value = gdblood_value_pop();
     if (slot && variant_type == 0) {
         g_rt.variant_destroy(slot);
@@ -3298,12 +3319,12 @@ void *gdblood_sys_ptrcall_commit_value(int32_t variant_type) {
 // Calls a vararg method with the top `arg_count` values and returns its boxed result.
 void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int64_t arg_count) {
     gdblood_variant_t *args = gdblood_values_detach(arg_count);
-    uint8_t freed_value = gdblood_take_freed_value();
+    const char *bad_value = gdblood_take_bad_value();
     void *object = gdblood_callee(method_bind, object_id);
-    if (object && freed_value) {
-        gdblood_report_refused_call(method_bind, "not called: an argument holds a freed object");
+    if (object && bad_value) {
+        gdblood_report_refused_argument(method_bind, bad_value);
     }
-    if (!args || !object || freed_value) {
+    if (!args || !object || bad_value) {
         gdblood_values_free(args, arg_count);
         return gdblood_box_new_nil();
     }
@@ -3322,12 +3343,13 @@ void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int6
 // that returns a Variant or nothing. The boxed result is nil after a call that was refused.
 void *gdblood_sys_utility_call_values(void *utility, int64_t arg_count, int32_t return_type) {
     gdblood_variant_t *args = gdblood_values_detach(arg_count);
-    uint8_t freed_value = gdblood_take_freed_value();
-    if (!utility || freed_value) {
-        gdblood_report_refused_call(utility,
-            utility ? "not called: an argument holds a freed object" : "not found in the running Godot version");
+    const char *bad_value = gdblood_take_bad_value();
+    if (!utility) {
+        gdblood_report_refused_call(NULL, "not found in the running Godot version");
+    } else if (bad_value) {
+        gdblood_report_refused_argument(utility, bad_value);
     }
-    if (!args || !utility || freed_value) {
+    if (!args || !utility || bad_value) {
         gdblood_values_free(args, arg_count);
         return gdblood_box_new_nil();
     }
@@ -3386,13 +3408,14 @@ void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t meth
     // The method can call back into Blood, through a Callable or an object that it frees.
     gdblood_check_state_released();
     gdblood_variant_t *args = gdblood_values_detach(arg_count);
-    uint8_t freed_value = gdblood_take_freed_value();
+    const char *bad_value = gdblood_take_bad_value();
     gdblood_variant_t *result = gdblood_box_new_nil();
     if (!args) {
         return result;
     }
-    const char *problem = freed_value ? "an argument holds a freed object"
-        : gdblood_box_call_problem(box, name, args, arg_count);
+    char bad_argument[64];
+    snprintf(bad_argument, sizeof(bad_argument), "an argument %s", bad_value ? bad_value : "");
+    const char *problem = bad_value ? bad_argument : gdblood_box_call_problem(box, name, args, arg_count);
     if (!problem) {
         const void **arg_ptrs = gdblood_values_pointers(args, arg_count);
         gdblood_string_name_t method_sn = {{0}};
@@ -3797,7 +3820,7 @@ static int64_t gdblood_run_frame(
 
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         result = 0;
-        g_freed_value = 0;
+        g_bad_value = NULL;
         // Before Blood runs again, which replaces the message.
         char *message = gdblood_trap_message(frame);
         while (g_held_count > g_held_base) {
@@ -4039,7 +4062,9 @@ void gdblood_sys_state_save(void) {
     const gdblood_instance_t *instance = g_frame->instance;
     const gdblood_class_t *cls = &g_classes[instance->class_id];
     // A field may hold an object that was freed; it is null in the saved value.
-    gdblood_take_freed_value();
+    if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE) {
+        gdblood_report_in_caller("a field is nested over 100 deep, and a reload loses what is deeper");
+    }
     gdblood_variant_t fields = gdblood_value_pop();
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
     *gdblood_value_slot() = fields;

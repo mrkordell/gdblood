@@ -354,6 +354,8 @@ void gdblood_sys_store_staged_pod(void *dst, int32_t byte_size);
 void gdblood_sys_ptrcall_push_staged_pod(void);
 void gdblood_sys_ptrcall_commit_pod_last(void);
 void gdblood_sys_value_push_nil(void);
+// Null in place of a container that is nested too deeply; the next call is refused, as with a freed object.
+void gdblood_sys_value_push_too_deep(void);
 void gdblood_sys_value_push_bool(uint8_t value);
 void gdblood_sys_value_push_i64(int64_t value);
 void gdblood_sys_value_push_f64(double value);

@@ -413,8 +413,50 @@ func _check_containers() -> void:
 	_expect(found.is_empty(), "wrong reads found %s" % found)
 	_expect_errors([], "wrong reads")
 	node.remove_meta("last")
+
+	_check_nested(node, holder)
+	_expect(node.as_map({&"a": 1, "b": 2}) == "a=1 b=2", "names as keys gave " + node.as_map({&"a": 1, "b": 2}))
+	_expect(node.as_map({"a": 1, 2: 2}) == "no map", "a number among the keys gave " + node.as_map({"a": 1, 2: 2}))
+	_expect(node.same_key_twice() == "no map", "the same key twice gave " + node.same_key_twice())
+	_expect_errors([], "dictionaries as maps")
 	holder.free()
 	node.free()
+
+
+# A container can contain itself, and Blood would copy it for ever.
+func _check_nested(node: StressNode, holder: Object) -> void:
+	var list := []
+	list.append_array([list, list])
+	var dictionary := {}
+	dictionary["self"] = dictionary
+	var mixed := []
+	mixed.append({"list": mixed})
+	var bound := []
+	bound.append(node.bump.bind(bound))
+	for value: Variant in [list, dictionary, mixed, bound]:
+		holder.set_meta("nested", value)
+		_expect(node.reads_as_null(value, holder), "a container in itself was read")
+		_expect_errors(["nested over 100 deep", "nested over 100 deep"], "a container in itself")
+		value.clear()
+
+	# Godot's own limit is just as low, so `str` and `==` are no use here.
+	var hundred: Variant = node.nest(100, holder)
+	_expect(_levels(hundred) == 100 and _levels(holder.get_meta("nested")) == 100, "100 levels were not kept")
+	_expect(not node.reads_as_null(hundred, holder), "100 levels were read as null")
+	_expect_errors([], "100 levels")
+	holder.set_meta("nested", 0)
+	for levels: int in [101, 20000]:
+		_expect(_levels(node.nest(levels, holder)) == 100, "%d levels were not cut off" % levels)
+		_expect(holder.get_meta("nested") is int, "%d levels were sent" % levels)
+		_expect_errors(["nested over 100 deep", "nested over 100 deep"], "%d levels" % levels)
+
+
+func _levels(value: Variant) -> int:
+	var levels := 0
+	while value is Array:
+		value = value[0]
+		levels += 1
+	return levels
 
 
 # A crash here means that a handle reached a freed object.

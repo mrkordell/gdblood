@@ -385,6 +385,9 @@ pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEnt
 
 - **`.to<T>()` gives `.None`** for a missing key and for a value of another type, and converts nothing: numbers
   read from JSON are `f64`. `has_key` tells a missing key from a null.
+- **`.to<Map<str, i64>>()`** is `.None` if a single entry does not fit, so `?? Map.new()` drops the others too.
+- **A container that contains itself**, or is nested over 100 deep, reads as null and logs an error. Blood values
+  nested that deep are not passed to Godot either.
 - **An object that has been freed** reads as null: `.to<gdblood.Object>()` gives one that is not `is_alive()`.
 - **These are copies.** To change a container that Godot has, use the `Held` value it came in:
   ```blood
