@@ -72,8 +72,9 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
    - the same three in `pkg/gdblood_cli`, then `scripts/gdblood_command_test.sh "$(mktemp -d)"`
    - `python3 scripts/compare_lists_with_blood_map.py . examples/*/`
-   - `./gdblood build hello_gdblood`, and the same for `hello_ui` and `callback_checks`
+   - `./gdblood build hello_gdblood`, and the same for `hello_ui`, `callback_checks` and `inspector`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed), and
      `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor.
+     With `GDBLOOD_INSPECTOR=1`, `examples/inspector` runs its checks in the headless editor as well.
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.
    The original is `github.com/Den1zzDev/gdblood`; send nothing there unless this fork's maintainer asks.

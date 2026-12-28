@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 BLOOD = os.environ.get("BLOOD", "blood")
-MARKERS = ("handler", "method", "override", "property")
+MARKERS = ("handler", "method", "override", "property", "static")
 
 
 def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
@@ -71,7 +71,8 @@ def join_parts(text: str, problems: list[str]) -> str:
     return text
 
 
-def parameters_of(signature: str) -> list[tuple[str, str]]:
+def parameters_of(signature: str) -> list[tuple[str, str, str]]:
+    """The name, type and default value of each parameter."""
     start = signature.index("(")
     depth = 0
     for end in range(start, len(signature)):
@@ -81,7 +82,8 @@ def parameters_of(signature: str) -> list[tuple[str, str]]:
     pairs = []
     for parameter in split_top_level(signature[start + 1 : end]):
         name, declared = parameter.split(":", 1)
-        pairs.append((plain(name.strip()), re.split(r"\s=\s", declared)[0].strip()))
+        parts = [*re.split(r"\s=\s", declared, maxsplit=1), ""]
+        pairs.append((plain(name.strip()), parts[0].strip(), parts[1].strip()))
     return pairs
 
 
@@ -145,12 +147,15 @@ def main() -> int:
         listed_functions += 1
         name = classes[owner]
         path = f"{name}.{function}"
-        arguments = parameters_of(item["sig"])[1:]
-        method = f'm.method{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, _ in arguments) + f"{path})"
+        arguments = parameters_of(item["sig"])[0 if marker == "static" else 1 :]
+        method = f'm.{"static" if marker == "static" else "method"}{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, *_ in arguments) + f"{path})"
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
-        elif marker == "method":
+        elif marker in ("method", "static"):
             expected[owner, squeeze(method)] += 1
+            given = [f"m.add_default<{name}, {declared}>({value})" for _, declared, value in arguments if value]
+            if given:
+                expected[owner, squeeze("if m.is_registering() { " + "; ".join(given) + " }")] += 1
         elif marker == "property":
             property_name = function.removeprefix("get_")
             result = re.search(r"-> (.+?)(?: needs .*)?$", item["sig"])[1]
@@ -162,7 +167,7 @@ def main() -> int:
             expected[owner, squeeze(f'm.property<{name}, {result}>("{property_name}", "{limits}")')] += 1
         else:
             bound = len(rest.removeprefix("with ").split(",")) if rest else 0
-            types = [declared for _, declared in arguments]
+            types = [declared for _, declared, _ in arguments]
             sent, given = types[: len(types) - bound], types[len(types) - bound :]
             constant = f"{name}.{plain(function).upper()}"
             handler = ", ".join([name, tuple_of(sent), *([tuple_of(given)] if given else [])])
@@ -176,6 +181,23 @@ def main() -> int:
     for signal in signals:
         owner = signal.rpartition(".")[0]
         expected[owner, squeeze(f"m.signals.add<{classes[owner]}.{signal.rpartition('.')[2]}>()")] += 1
+
+    # `@constant`, and the enums that belong to a class.
+    constants = sorted(s["name"] for s in own if s["kind"] == "const")
+    for i in range(0, len(constants), 200):
+        reply = ask_blood(workspace, "show", "--docs", "--json", *constants[i : i + 200])
+        for item in reply.get("items", [reply]):
+            owner, _, name = item["name"].rpartition(".")
+            if re.search(r"^\s*@constant\s*$", item.get("doc") or "", re.M):
+                convert = "" if re.search(r": i64\b", item["sig"]) else ".to_i64()"
+                expected[owner, squeeze(f'm.constant("{name}", {classes[owner]}.{name}{convert})')] += 1
+    enums = {s["name"].replace("r#", "") for s in own if s["kind"] == "enum" and s["sig"].startswith("pub enum ")}
+    for symbol in own:
+        found = re.fullmatch(r"impl gdblood\.GodotType for (.+)", symbol["sig"])
+        full_name = found[1].replace("r#", "") if found else ""
+        owner, _, name = full_name.rpartition(".")
+        if full_name in enums and owner in classes:
+            expected[owner, squeeze(f'm.enum_constants<{classes[owner]}, {classes[owner]}.{name}>("{name}")')] += 1
 
     # A field is read by a method with its name, or by `rows_copy`, and that has the field's type.
     fields = 0
@@ -204,7 +226,7 @@ def main() -> int:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = join_parts(path.read_text(encoding="utf-8"), misnumbered)
             namespace = namespace_of(path)
-            in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
+            in_library = re.findall(r"^    ext\.(?:tool_)?class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
@@ -226,14 +248,14 @@ def main() -> int:
             calls = dict(re.findall(r"^pub fn (.+)\.godot_call\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
             for name, body in re.findall(r"^pub fn (.+)\.godot_members\(.*\{\n((?:    .*\n)*)\}$", text, re.M):
                 # A member's number is its place in the list, and Godot calls it by that number.
-                numbered = [line.strip() for line in body.splitlines() if not re.match(r"    m\.(signals\.|property<)", line)]
+                numbered = [line.strip() for line in body.splitlines() if not re.match(r"    (m\.(signals\.|property<|constant\(|enum_constants<)|if m\.is_registering\(\) )", line)]
                 arms = re.findall(r"^        (\d+) => (.+)$", calls.get(name, ""), re.M)
                 if arms != [(str(i), line) for i, line in enumerate(numbered, 1)]:
                     misnumbered.append(f"{namespace}.{name}: godot_call has other numbers than godot_members")
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|static\d|signal|property|constant|enum_constants)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 

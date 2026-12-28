@@ -1,0 +1,57 @@
+/// What the editor shows, saves and runs of a class written in Blood.
+namespace inspector
+
+/// Written down where the editor's checks can read it: Blood has no globals.
+priv fn note_run(what: str) needs { gdblood.Godot } {
+    let engine = gdblood.Engine.singleton().as_object()
+    let seen = engine.get_meta("blood_ran", .Array([]))
+    let runs = seen.value.to<Vec<str>>() ?? []
+    seen.release()
+    runs.push(what.clone())
+    engine.set_meta("blood_ran", .PackedStringArray(runs))
+}
+
+/// A class as an author writes it: its code belongs to the game. In the editor it would close the editor.
+@derive(gdblood.Class)
+pub struct GameTimer {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub seconds: f64 = 3.0
+    @gdblood.Class(export) pub title: str = "Timer"
+}
+
+/// @override
+pub fn GameTimer._ready(me: gdblood.Instance<GameTimer>) needs { gdblood.Godot } { note_run("GameTimer._ready ${me.title()}") }
+
+/// @override
+pub fn GameTimer._process(me: gdblood.Instance<GameTimer>, _delta: f64) needs { gdblood.Godot } {
+    note_run("GameTimer._process")
+    if gdblood.Engine.singleton().is_editor_hint() && me.node().get_tree() is .Some(tree) { tree.quit(3) }
+}
+
+/// @override
+pub fn GameTimer._notification(_me: gdblood.Instance<GameTimer>, _what: i64) needs { gdblood.Godot } { note_run("GameTimer._notification") }
+
+/// @method
+pub fn GameTimer.get_doubled(me: gdblood.Instance<GameTimer>) -> f64 needs { gdblood.Godot } { me.seconds() * 2.0 }
+
+/// Its code also runs in the editor, where it draws a preview.
+///
+/// @tool
+@derive(gdblood.Class)
+pub struct PreviewMarker {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub size: f64 = 8.0
+    /// `gdblood.Instance<Item>` is refused here: `Item` does not run in the editor.
+    @gdblood.Class(export) pub pinned: gdblood.Resource = gdblood.Resource { id: 0 }
+}
+
+/// @override
+pub fn PreviewMarker._ready(me: gdblood.Instance<PreviewMarker>) needs { gdblood.Godot } { note_run("PreviewMarker._ready ${me.size()}") }
+
+/// @method
+pub fn PreviewMarker.make_timer(_me: gdblood.Instance<PreviewMarker>) -> f64 needs { gdblood.Godot } {
+    let timer = gdblood.Instance.new<GameTimer>()
+    let seconds = timer.seconds()
+    timer.node().queue_free()
+    seconds
+}

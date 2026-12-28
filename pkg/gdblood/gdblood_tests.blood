@@ -74,9 +74,9 @@ test "a derived class knows its names, defaults and exported fields" {
     let properties: Vec<Property> = []
     Class.properties<TestDoor>(mut properties)
     assert properties.len() == 3
-    assert properties[0].name == "width" && properties[0].hint_string == "0,10,0.5"
-    assert properties[1].name == "material" && properties[1].hint.to_i64() == PROPERTY_HINT_ENUM
-    assert properties[2].name == "label" && properties[2].variant_type is .Some(.String)
+    assert properties[0].name == "width" && properties[0].hint.text == "0,10,0.5"
+    assert properties[1].name == "material" && properties[1].hint.kind == PROPERTY_HINT_ENUM
+    assert properties[2].name == "label" && properties[2].shape.variant_type is .Some(.String)
 }
 
 priv enum Finish {
@@ -115,13 +115,17 @@ test "a derived class lists the resources in its state, but no nodes" {
     assert Class.holds_resources<TestShop>() && !Class.holds_resources<TestDoor>()
 }
 
+priv fn set_door(mut door: TestDoor, index: u64, move value: Variant) -> bool {
+    Class.set_property<TestDoor>(mut door, index, move value) { _object, _class_name, _kind => 0 }
+}
+
 test "a derived class reads and writes exported fields by number and refuses the wrong type" {
     let door: TestDoor = Class.create<TestDoor>(Object.none())
-    assert Class.set_property<TestDoor>(mut door, 0, .Float(4.5)) { _object, _name, _kind => 0 } && door.width == 4.5
-    assert Class.set_property<TestDoor>(mut door, 2, .String("gate")) { _object, _name, _kind => 0 } && door.label == "gate"
-    assert !Class.set_property<TestDoor>(mut door, 0, .String("wide")) { _object, _name, _kind => 0 } && door.width == 4.5
-    assert !Class.set_property<TestDoor>(mut door, 1, .Int(5000000000)) { _object, _name, _kind => 0 } && door.material == 1
-    assert !Class.set_property<TestDoor>(mut door, 3, .Nil) { _object, _name, _kind => 0 }
+    assert set_door(mut door, 0, .Float(4.5)) && door.width == 4.5
+    assert set_door(mut door, 2, .String("gate")) && door.label == "gate"
+    assert !set_door(mut door, 0, .String("wide")) && door.width == 4.5
+    assert !set_door(mut door, 1, .Int(5000000000)) && door.material == 1
+    assert !set_door(mut door, 3, .Nil)
     assert Class.get_property<TestDoor>(door, 0) is .Float(value) && value == 4.5
     assert Class.get_property<TestDoor>(door, 9) is .Nil
 }
@@ -130,7 +134,7 @@ test "a derived signal takes its name and arguments from the struct" {
     assert Signal.signal_name<DoorOpened>() == "door_opened"
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<DoorOpened>(mut arguments)
-    assert arguments.len() == 2 && arguments[0].name == "by" && arguments[1].variant_type is .Some(.Int)
+    assert arguments.len() == 2 && arguments[0].name == "by" && arguments[1].shape.variant_type is .Some(.Int)
     let values: Vec<Variant> = []
     Signal.values<DoorOpened>(DoorOpened { by: "Ada", count: 3 }, mut values)
     assert values.len() == 2
@@ -255,4 +259,45 @@ test "whole vectors wrap around at the ends of their type" {
     assert ends.neg().add(Vector2i.new(-1, 0)) == Vector2i.new(std.i32.MAX, -7)
     assert Vector2i.new(std.i32.MAX, 0).snappedi(1000).y == 0
     assert Vector2.new(std.f32.NAN, 3.9).to_vector2i().y == 3
+}
+
+@derive(GodotType, Copy, Eq)
+priv enum Rarity { Common, VeryRare }
+
+test "an enum is a number to Godot, and only the numbers of its variants fit" {
+    assert GodotType.shape<Rarity>().choices == "Common,Very Rare"
+    assert GodotType.to_variant<Rarity>(.VeryRare) is .Int(1)
+    assert GodotType.from_variant<Rarity>(.Int(1)) == .Some(.VeryRare)
+    assert GodotType.from_variant<Rarity>(.Int(2)) is .None
+    assert GodotType.from_variant<Rarity>(.String("Common")) is .None
+}
+
+test "a list is packed where Godot packs it, and otherwise knows its items" {
+    assert GodotType.variant_type<Vec<str>>() is .Some(.PackedStringArray)
+    assert GodotType.to_variant<Vec<u8>>([1, 2]) is .PackedByteArray(_)
+    let grid: Vec<Vec<Rarity>> = [[.Common], [.VeryRare, .Common]]
+    let value = GodotType.to_variant<Vec<Vec<Rarity>>>(grid.clone())
+    assert GodotType.from_variant<Vec<Vec<Rarity>>>(value.clone()) == .Some(grid)
+    assert GodotType.shape<Vec<Vec<Rarity>>>().describe() == "Array[Array[one of Common, Very Rare]]"
+    assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300)])) == .Some([300u16])
+    assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300), .Int(-1)])) is .None
+}
+
+test "every object in a list from Godot has to be of the class" {
+    let nodes: Vec<Variant> = [.Object(Object.from_id(1)), .Object(Object.none()), .Object(Object.from_id(2))]
+    let all: Option<Vec<Node2D>> = GodotType.from_godot<Vec<Node2D>>(.Array(nodes.clone())) { _object, name, _kind =>
+        if name == "Node2D" { 1 } else { 0 }
+    }
+    assert all is .Some(found) && found.len() == 3 && found[2].id == 2
+    let some: Option<Vec<Node2D>> = GodotType.from_godot<Vec<Node2D>>(.Array(move nodes)) { object, _name, _kind => object.id - 1 }
+    assert some is .None
+}
+
+test "an Option is null or a value" {
+    assert GodotType.variant_type<Option<Node2D>>() is .Some(.Object) && GodotType.object_class<Option<Node2D>>() == "Node2D"
+    assert GodotType.variant_type<Option<i64>>() is .None
+    assert GodotType.from_variant<Option<i64>>(Variant.Nil) is .Some(.None)
+    assert GodotType.from_variant<Option<i64>>(Variant.Int(3)) is .Some(.Some(3))
+    assert GodotType.from_variant<Option<i64>>(Variant.String("3")) is .None
+    assert GodotType.to_variant<Option<str>>(.None) is .Nil
 }

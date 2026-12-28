@@ -463,9 +463,6 @@ static void mock_variant_call(
         g_has_engine_meta = 1;
         mock_variant_new_copy(&g_engine_meta, args[1]);
         mock_variant_new_nil(r_return);
-    } else if (strcmp(method, "is_editor_hint") == 0) {
-        const GDExtensionBool is_editor = 1;
-        mock_from_bool(r_return, (void *)(uintptr_t)&is_editor);
     } else if (strcmp(method, "has_meta") == 0) {
         mock_from_bool(r_return, &g_has_engine_meta);
     } else if (strcmp(method, "get_meta") == 0) {
@@ -686,6 +683,7 @@ static void mock_object_destroy(GDExtensionObjectPtr obj) {
 }
 // ClassDB.class_exists, which the shim asks before it registers a class.
 #define GDBLOOD_TEST_CLASS_EXISTS_HASH 2619796661LL
+#define GDBLOOD_TEST_IS_EDITOR_HINT_HASH 36873697LL
 #define GDBLOOD_TEST_UNREFERENCE_HASH 2240911060LL
 static GDExtensionBool g_name_taken = 0;
 static void *g_last_called;
@@ -725,6 +723,9 @@ static void mock_object_ptrcall(
 
     } else if (tag == (0x2000 + (GDBLOOD_TEST_UNREFERENCE_HASH & 0xff))) {
         mock_reference(obj, -1);
+    } else if (tag == (0x2000 + (GDBLOOD_TEST_IS_EDITOR_HINT_HASH & 0xff)) && ret) {
+        const GDExtensionBool is_editor = 1;
+        memcpy(ret, &is_editor, sizeof(is_editor));
     } else if (tag == (0x2000 + (GDBLOOD_TEST_CLASS_EXISTS_HASH & 0xff)) && ret) {
         const char *name = NULL;
         memcpy(&name, args[0], sizeof(name));
@@ -968,11 +969,16 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
     g_trapped = 0;
     switch (event) {
         case GDBLOOD_EVENT_LOAD:
-            assert(gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4) == 1);
-            assert(gdblood_sys_register_blood_class(GDBLOOD_MAX_CLASSES, (const uint8_t *)"X", 1, (const uint8_t *)"Node", 4) == 0);
+            // Some runs only ask for the names.
+            if (!gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4, 1)) {
+                assert(gdblood_sys_class_inherits((const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4) == 1);
+                return 0;
+            }
+            assert(!g_last_class_info.is_runtime && !gdblood_sys_class_is_dormant((const uint8_t *)"Adder", 5));
+            assert(gdblood_sys_register_blood_class(GDBLOOD_MAX_CLASSES, (const uint8_t *)"X", 1, (const uint8_t *)"Node", 4, 1) == 0);
             int registered = g_register_class_calls;
             g_name_taken = 1;
-            assert(gdblood_sys_register_blood_class(2, (const uint8_t *)"Timer", 5, (const uint8_t *)"Node", 4) == 0);
+            assert(gdblood_sys_register_blood_class(2, (const uint8_t *)"Timer", 5, (const uint8_t *)"Node", 4, 1) == 0);
             g_name_taken = 0;
             assert(g_register_class_calls == registered);
             gdblood_sys_method_spec_begin((const uint8_t *)"Adder", 5, (const uint8_t *)"add", 3, 1, 1, 0, 2);

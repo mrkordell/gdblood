@@ -219,9 +219,9 @@ pub fn load_exported<T: GodotType>(
 @cold
 pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T fails { NotKept } {
     let found: Option<T> = GodotType.from_godot<T>(value.clone()) { object, class_name, kind =>
-        let known = objects.find(object.id, class_name, kind is .Blood)
+        let known = objects.find(object.id, class_name, !(kind is .Engine))
         // The first time no box is known yet, and what is loaded then is thrown away.
-        if !known.fits { 0 } else { std.num.max(known.block, 1) }
+        if !known.fits { 0 } else if kind is .Cell { known.cell + 1 } else { std.num.max(known.block, 1) }
     }
     found ?? fail NotKept {}
 }

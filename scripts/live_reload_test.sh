@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reloads `examples/live_reload` in a headless editor, while threads and the engine call its objects.
 #
-#   live_reload_test.sh build FOLDER [--debug]       makes the game in an empty folder, and both builds
+#   live_reload_test.sh build FOLDER [--debug]       makes the game in an empty folder, and its builds
 #   live_reload_test.sh run FOLDER GODOT [ROUNDS]    100 reloads unless told otherwise
 set -euo pipefail
 
@@ -16,9 +16,13 @@ case "$1" in
     cp -r "$ROOT/examples/live_reload/godot_project" "$game/godot"
     rm -rf "$game/godot/bin" "$game/godot/.godot"
     # One extension whose source changes, as an author would change it.
-    for build in before after; do
+    for build in before after lacking; do
       rm -f "$game"/live_reload/{click_counter,reload_*}.blood
-      cp "$ROOT/examples/live_reload/$build"/*.blood "$game/live_reload/"
+      cp "$ROOT/examples/live_reload/${build/lacking/after}"/*.blood "$game/live_reload/"
+      # A class that does not run in the editor cannot go in a reload, so only `lacking` is without these.
+      if [ "$build" = after ]; then
+        cp "$ROOT"/examples/live_reload/before/reload_{quiet_panel,quiet_note,deep_note}.blood "$game/live_reload/"
+      fi
       (cd "$game" && gdblood/gdblood build ${3:+"$3"})
       cp "$library" "$game/godot/bin/$build.so"
     done

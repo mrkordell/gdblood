@@ -26,8 +26,10 @@ priv fn Source.class_page(source: Source, lines: ClassLines, class: TypeDeclarat
                 properties.push(MemberPage { name, type_text: function.result.clone(), setter: "set_$name", getter: function.name.clone(), doc: function.doc.clone() }.show())
             }
             // Handlers are for signals; a page of them would only hide what a scene is meant to call.
-            if marker.word != "method" { continue }
-            page.push("<method name=\"${function.name}\"><return type=\"${godot_type(function.result)}\" />${parameter_entries(function.parameters, 1)}<description>${in_xml(function.doc)}</description></method>")
+            if marker.word != "method" && marker.word != "static" { continue }
+            let is_static = marker.word == "static"
+            let qualifiers = if is_static { " qualifiers=\"static\"" } else { "" }
+            page.push("<method name=\"${function.name}\"$qualifiers><return type=\"${godot_type(function.result)}\" />${parameter_entries(function.parameters, if is_static { 0 } else { 1 })}<description>${in_xml(function.doc)}</description></method>")
         }
     }
     for field in class.fields {

@@ -95,3 +95,19 @@ priv fn width_of(icons: Map<str, gdblood.Texture2D>) -> str needs { gdblood.Godo
 priv fn describe_icon(icon: gdblood.Texture2D) -> str needs { gdblood.Godot } {
     if icon.is_null() { "null" } else { "${icon.get_width()} wide" }
 }
+
+/// A type that an author converts by hand.
+pub struct Badge { pub icon: gdblood.Texture2D }
+
+impl gdblood.GodotType for Badge {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn to_variant(move x: Badge) -> gdblood.Variant { .Object(x.icon.as_object()) }
+    fn from_variant(move value: gdblood.Variant) -> Option<Badge> { .None }
+    fn from_godot(move value: gdblood.Variant, find: |gdblood.Object, str, gdblood.ObjectKind| -> u64) -> Option<Badge> {
+        let .Some(icon) = gdblood.GodotType.from_godot<gdblood.Texture2D>(move value, find) else { return .None }
+        .Some(Badge { icon })
+    }
+}
+
+/// @method
+pub fn LootTaker.take_badge(_me: gdblood.Instance<LootTaker>, badge: Badge) -> str needs { gdblood.Godot } { describe_icon(badge.icon) }

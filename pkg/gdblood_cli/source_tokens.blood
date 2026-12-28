@@ -61,6 +61,10 @@ pub fn SourceFile.token_is(file: SourceFile, index: u64, text: str) -> bool {
     token.kind != .Text && token.kind != .DocLine && file.text[token.start..token.end] == text
 }
 
+pub fn SourceFile.token_starts_with(file: SourceFile, index: u64, text: str) -> bool {
+    index < file.tokens.len() && file.text[file.tokens[index].start..file.tokens[index].end].starts_with(text)
+}
+
 pub fn SourceFile.kind_at(file: SourceFile, index: u64) -> Option<TokenKind> {
     if index < file.tokens.len() { .Some(file.tokens[index].kind) } else { .None }
 }
@@ -69,6 +73,20 @@ pub fn SourceFile.kind_at(file: SourceFile, index: u64) -> Option<TokenKind> {
 priv struct Lexer {
     line: u64
     open_brackets: i64 = 0
+}
+
+/// Whether nothing but spaces is before `at` on its line.
+priv fn begins_line(text: str, at: u64) -> bool {
+    let before = at
+    while before > 0 && (text.byte(before - 1) == ' ' || text.byte(before - 1) == '\t') { before -= 1 }
+    before == 0 || text.byte(before - 1) == '\n'
+}
+
+/// What a comment says after its slashes.
+pub fn comment_text(line: str) -> str {
+    let at: u64 = 0
+    while byte_at(line, at) == '/' || byte_at(line, at) == '!' { at += 1 }
+    line[at..line.len()].trim()
 }
 
 priv fn is_name_start(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128 }
@@ -97,7 +115,9 @@ priv fn Lexer.read_until_closed(mut l: Lexer, text: str, mut file: SourceFile, f
         }
         if c == '/' && byte_at(text, at + 1) == '/' {
             while at < text.len() && text.byte(at) != '\n' { at += 1 }
-            if byte_at(text, start + 2) == '/' && byte_at(text, start + 3) != '/' {
+            let is_doc = byte_at(text, start + 2) == '/' && byte_at(text, start + 3) != '/'
+            // Any other comment is read only where it may be a marker with a slash too few, on a line of its own.
+            if is_doc || (begins_line(text, start) && comment_text(text[start..at]).starts_with("@")) {
                 file.tokens.push(Token { kind: .DocLine, start, end: at, line })
             }
             continue

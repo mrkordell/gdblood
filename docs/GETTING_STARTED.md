@@ -79,7 +79,30 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 | `/// @handler` | A signal can be connected to it. `ClickCounter.clicked` becomes the constant `ClickCounter.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
+| `/// @static` | The same for a function without `me`: `ClickCounter.with_clicks(3)` in GDScript |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
+
+`/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
+with GDScript's `@tool`. Without it the editor only shows and saves the exported fields.
+
+`/// @constant` stands above a `const` of the class, and an enum named after the class needs no marker:
+
+```blood
+/// @constant
+pub const ClickCounter.MOST: i64 = 100
+
+@derive(gdblood.GodotType, Copy)
+pub enum ClickCounter.Mode { Up, CountDown }
+
+/// @method
+pub fn ClickCounter.add(me: gdblood.Instance<ClickCounter>, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
+```
+
+Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
+or a fenced example it is only text.
+
+GDScript finds `ClickCounter.MOST` and `ClickCounter.Mode.COUNT_DOWN`, and may call `counter.add()`.
+Godot keeps the names of all constants and enum values of a class together, so two enums of a class cannot both have a `None`.
 
 A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { count })` sends it:
 
@@ -112,7 +135,7 @@ counter.reset()
 ```
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
-function that Godot cannot call, and at a constant whose function is not marked. It warns about an
+function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, and about one that nothing calls.
 
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
@@ -328,6 +351,79 @@ Every field of a class has methods:
 - **Names.** `gdblood` refuses a field whose methods cannot exist, and names its line: `rows` beside
   `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`.
 
+## Fields in the Inspector
+
+`export` shows a field in the Inspector and saves it in scenes and resource files. The type says what fits:
+
+```blood
+namespace my_game
+
+@derive(gdblood.GodotType, Copy)
+pub enum Rarity { Common, Rare, Epic }
+
+@derive(gdblood.Class)
+pub struct Item {
+    pub node: gdblood.Resource
+    @gdblood.Class(export) pub title: str = ""
+    @gdblood.Class(export) pub rarity: Rarity = .Common
+}
+
+@derive(gdblood.Class)
+pub struct Hero {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub weapon: gdblood.Instance<Item> = gdblood.Instance.none()
+    @gdblood.Class(export) pub icons: Vec<gdblood.Texture2D> = []
+    @gdblood.Class(export) pub target: Option<gdblood.Node2D> = .None
+    @gdblood.Class(export, group: "Fighting", range: "0,100") pub health: i64 = 100
+    @gdblood.Class(export, flags: "Fire,Water") pub elements: i64 = 0
+}
+```
+
+The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be saved as a `.tres` file, as in GDScript.
+
+| GDScript | Blood |
+|---|---|
+| `@export var speed := 200.0` | `@gdblood.Class(export) pub speed: f64 = 200.0` |
+| `@export var rarity: Rarity` | the same, with `@derive(gdblood.GodotType)` on the enum |
+| `@export var bag: Array[Item]` | `pub bag: Vec<gdblood.Instance<Item>> = []` |
+| `@export_range(0, 1, 0.05)` | `range: "0,1,0.05"` |
+| `@export_enum("Easy", "Hard")` | `options: "Easy,Hard"` |
+| `@export_flags("Fire", "Water")` | `flags: "Fire,Water"` |
+| `@export_flags_2d_physics` | `layers: "2d_physics"` |
+| `@export_file("*.json")`, `@export_dir` | `file: "*.json"`, `dir` |
+| `@export_multiline`, `@export_placeholder("Name")` | `multiline`, `placeholder: "Name"` |
+| `@export_color_no_alpha` | `no_alpha` |
+| `@export_group("Fighting")`, `@export_subgroup("Magic")` | `group: "Fighting"`, `subgroup: "Magic"` |
+
+A group goes on until the next field that begins one. An `Option` can only hold an object here: the Inspector has no
+empty number or text.
+
+### Properties you only know at run time
+
+These are Godot's own methods, with `/// @override` above each:
+
+```blood
+/// @override
+pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
+    let list: Vec<gdblood.PropertyInfo> = []
+    for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
+    move list
+}
+```
+
+- **`_get(me, property: str) -> Option<gdblood.Variant>`** gives `.None` for a property it does not know, and
+  **`_set(me, property: str, value: gdblood.Variant) -> bool`** gives `false`. Godot does not ask them for exported fields.
+- **`_validate_property(me, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo`** returns the property as the Inspector
+  is to show it now. Return it unchanged for all but the ones you mean. Its name cannot change.
+- **`_property_can_revert`** and **`_property_get_revert`** give the Inspector its button for the default value.
+- **`_to_string(me) -> str`** is what `print` and `str` show.
+- **Never set a property by its own name in its `_set`**, such as `me.object.set("slot_0", value)`. Godot asks `_set` again, and
+  this goes on until the stack is full and Godot aborts. Change a field of the struct instead.
+- **In the editor they need `/// @tool`**, as all code does. Without it, saving a scene in the editor drops the values that
+  only `_set` knows, as with GDScript. `notify_property_list_changed` makes the Inspector ask again.
+
+`examples/inspector/backpack.blood` has all of them.
+
 ## Building a list
 
 A button in a row has to say which row it is in. Name that argument after `with`, and give the value
@@ -377,8 +473,8 @@ pub fn Roster.cut(mut s: Roster, number: i64) {
 
 - **Two values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`.
 - **Which values:** numbers, text, engine objects, and a small struct of your own with
-  `@derive(gdblood.GodotType)`, for more than two. To pass on a Blood object, pass its `object` and
-  use `Instance.downcast` in the handler.
+  `@derive(gdblood.GodotType)`, for more than two. A Blood object is a `gdblood.Instance<Player>`, here and
+  in every method and signal.
 - **A resource** given as a value stays alive as long as the connection. A node does not, and the
   handler gets null once it has been freed.
 - **Connections end by themselves** when the button or the receiver is freed. To end one early:

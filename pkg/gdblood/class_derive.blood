@@ -43,18 +43,14 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
     let describe = std.meta.declared_use(s, "gdblood.describe_property")?
     let assign = std.meta.declared_use(s, "gdblood.assign_property")?
-    let describe_object = std.meta.declared_use(s, "gdblood.describe_object_property")?
-    let assign_object = std.meta.declared_use(s, "gdblood.assign_object")?
     let object_type = std.meta.declared_use(s, "gdblood.Object")?
     let b = std.meta.builder(s)
-    let object_ty = std.meta.push_ty(mut b, .Named { def: object_type, args: [] })
-    let no_class = std.meta.str_lit(mut b, "")
 
     let describes: Vec<std.meta.Expr> = []
     let types: Vec<std.meta.Expr> = []
     let gets: Vec<std.meta.Expr> = []
     let sets: Vec<std.meta.Expr> = []
-    let classes: Vec<std.meta.Expr> = []
+    let shapes: Vec<std.meta.Expr> = []
     let lists: Vec<std.meta.Expr> = []
     for f in fields {
         if f.name != "node" {
@@ -65,45 +61,32 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         if f.name != "node" && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
         }
-        let range = std.meta.attr_str(f.attrs, "range", "")?
-        let options = std.meta.attr_str(f.attrs, "options", "")?
+        let hint = asked_hint(s, f)?
+        let group = std.meta.attr_str(f.attrs, "group", "")?
+        let subgroup = std.meta.attr_str(f.attrs, "subgroup", "")?
         if !std.meta.attr_bool(f.attrs, "export")? {
-            if range != "" || options != "" { fail refuse(f.name, "`range` and `options` need `export`") }
+            if hint.kind != PROPERTY_HINT_NONE || group != "" || subgroup != "" { fail refuse(f.name, "what the inspector shows needs `export` too") }
             continue
         }
         if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
-        if range != "" && options != "" { fail refuse(f.name, "use `range` or `options`, not both") }
+        check_exported_type(s, f)?
 
         let first = std.meta.param(mut b, 0)
         let slot = std.meta.field_expr(mut b, first, f.name)
-        let moved = move_arg(std.meta.param(mut b, 2))
-        // A handle is shown as its class, which the generic path below cannot name.
-        if engine_class(s, f.ty) is .Some(class) {
-            if range != "" || options != "" { fail refuse(f.name, "an object takes neither `range` nor `options`") }
-            let property_name = std.meta.str_lit(mut b, f.name)
-            let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, class).name)
-            describes.push(std.meta.fn_call(mut b, describe_object, [
-                std.meta.inout_arg(first), std.meta.read_arg(property_name), std.meta.read_arg(class_name),
-            ]))
-            classes.push(class_name)
-            types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [object_ty], []))
-            let id = std.meta.field_expr(mut b, slot, "id")
-            let held = quote { $object_type { id: $id } }
-            gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(held)]))
-            sets.push(std.meta.fn_call(mut b, assign_object, [std.meta.inout_arg(id), moved]))
-            continue
-        }
-        classes.push(no_class)
         let texts: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(first)
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
-            std.meta.read_arg(std.meta.str_lit(mut b, range))
-            std.meta.read_arg(std.meta.str_lit(mut b, options))
+            std.meta.read_arg(std.meta.uint_lit(mut b, hint.kind.to_u64()))
+            std.meta.read_arg(std.meta.str_lit(mut b, hint.text))
+            std.meta.read_arg(std.meta.str_lit(mut b, group))
+            std.meta.read_arg(std.meta.str_lit(mut b, subgroup))
         ]
         describes.push(generic_call(mut b, describe, f.ty, texts))
         types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
+        shapes.push(std.meta.trait_call_typed(mut b, godot_type, "shape", [f.ty], []))
         let copy = std.meta.copy_expr(mut b, slot)
-        gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(copy)]))
+        gets.push(std.meta.trait_call_typed(mut b, godot_type, "to_variant", [f.ty], [move_arg(copy)]))
+        let moved = move_arg(std.meta.param(mut b, 2))
         let find = std.meta.read_arg(std.meta.param(mut b, 3))
         sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved, find]))
     }
@@ -114,7 +97,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let self_id = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "id")
     let object_of = quote { $object_type { id: $self_id } }
     let nothing = std.meta.unit(mut b)
-    let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
+    let unit_type = std.meta.push_ty(mut b, .Unit)
+    let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [unit_type], [])
+    let nil_shape = std.meta.trait_call_typed(mut b, godot_type, "shape", [unit_type], [])
     let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(nothing)])
     let refused = std.meta.bool_lit(mut b, false)
     let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name)
@@ -123,7 +108,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let property_type = choose(mut b, 0, types, nil_type)
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
-    let property_class = choose(mut b, 0, classes, no_class)
+    let property_shape = choose(mut b, 0, shapes, nil_shape)
     let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
     let resources = std.meta.block_stmts(mut b, lists)
 
@@ -151,7 +136,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
-        member("property_class", property_class)
+        member("property_shape", property_shape)
         member("get_property", get_property)
         member("set_property", set_property)
         member("holds_resources", holds_resources)
@@ -159,6 +144,81 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("save", save)
         member("load", load)
     ])
+}
+
+/// What the inspector is asked to show for a field, checked against the field's type.
+priv fn asked_hint(s: std.meta.Schema, f: std.meta.Field) -> PropertyHint fails { std.meta.Refused } {
+    let found: Vec<(str, PropertyHint)> = []
+    for word in ["range", "options", "flags", "layers", "file", "placeholder"] {
+        let value = std.meta.attr_str(f.attrs, word, "")?
+        if value == "" { continue }
+        let kind = match word {
+            "range" => PROPERTY_HINT_RANGE
+            "options" => PROPERTY_HINT_ENUM
+            "flags" => PROPERTY_HINT_FLAGS
+            "file" => PROPERTY_HINT_FILE
+            "placeholder" => PROPERTY_HINT_PLACEHOLDER_TEXT
+            _ => layers_hint(value) ?? fail refuse(f.name, "`layers` is one of 2d_physics, 2d_render, 2d_navigation, 3d_physics, 3d_render, 3d_navigation and avoidance")
+        }
+        let text = if word == "layers" || (word == "file" && value == "*") { "" } else { value }
+        found.push((word.clone(), PropertyHint { kind, text }))
+    }
+    if std.meta.attr_bool(f.attrs, "dir")? { found.push(("dir", PropertyHint { kind: PROPERTY_HINT_DIR })) }
+    if std.meta.attr_bool(f.attrs, "multiline")? { found.push(("multiline", PropertyHint { kind: PROPERTY_HINT_MULTILINE_TEXT })) }
+    if std.meta.attr_bool(f.attrs, "no_alpha")? { found.push(("no_alpha", PropertyHint { kind: PROPERTY_HINT_COLOR_NO_ALPHA })) }
+    if found.is_empty() { return PropertyHint {} }
+    if found.len() > 1 { fail refuse(f.name, "the inspector takes one of `${found[0].0}` and `${found[1].0}`, not both") }
+    let word = found[0].0.clone()
+    let wanted = match word {
+        "range" => "a number"
+        "options" => "a whole number or a text"
+        "flags" | "layers" => "a whole number"
+        "no_alpha" => "a `gdblood.Color`"
+        _ => "a text"
+    }
+    if !takes_hint(s, f.ty, word) { fail refuse(f.name, "`$word` is for $wanted, or a list of them") }
+    found[0].1.clone()
+}
+
+priv fn layers_hint(name: str) -> Option<i64> {
+    match name {
+        "2d_physics" => .Some(PROPERTY_HINT_LAYERS_2D_PHYSICS)
+        "2d_render" => .Some(PROPERTY_HINT_LAYERS_2D_RENDER)
+        "2d_navigation" => .Some(PROPERTY_HINT_LAYERS_2D_NAVIGATION)
+        "3d_physics" => .Some(PROPERTY_HINT_LAYERS_3D_PHYSICS)
+        "3d_render" => .Some(PROPERTY_HINT_LAYERS_3D_RENDER)
+        "3d_navigation" => .Some(PROPERTY_HINT_LAYERS_3D_NAVIGATION)
+        "avoidance" => .Some(PROPERTY_HINT_LAYERS_AVOIDANCE)
+        _ => .None
+    }
+}
+
+priv fn takes_hint(s: std.meta.Schema, ty: std.meta.Ty, word: str) -> bool {
+    match std.meta.ty_node(s, ty) {
+        .Bool => false
+        .Str => word != "range" && word != "flags" && word != "layers" && word != "no_alpha"
+        .Scalar { kind } => {
+            let is_fraction = kind is .F32 || kind is .F64
+            word == "range" || (!is_fraction && (word == "options" || word == "flags" || word == "layers"))
+        }
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if path == "std.Vec" { return takes_hint(s, args[0], word) }
+            if path == "gdblood.Color" { return word == "no_alpha" }
+            // A type with another name for a number or a text may come from anywhere.
+            !path.starts_with("gdblood.") && !path.starts_with("std.")
+        }
+        _ => false
+    }
+}
+
+/// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
+priv fn check_exported_type(s: std.meta.Schema, f: std.meta.Field) fails { std.meta.Refused } {
+    let .Named { def, args } = std.meta.ty_node(s, f.ty) else { return }
+    if std.meta.def_info(s, def).path != "std.Option" { return }
+    if engine_class(s, args[0]) is .Some(_) { return }
+    if std.meta.ty_node(s, args[0]) is .Named { def: inner, .. } && std.meta.def_info(s, inner).path == "gdblood.Instance" { return }
+    fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
 priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
@@ -199,6 +259,7 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
 }
 
 priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
@@ -210,13 +271,10 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let reads: Vec<std.meta.FieldInit> = []
     let finds: Vec<std.meta.FieldInit> = []
     for f in fields {
-        if engine_class(s, f.ty) is .Some(_) {
-            fail refuse(f.name, "an engine object cannot be a field here; pass it on its own, such as with `Handler.with2`")
-        }
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
         let value = std.meta.copy_expr(mut b, field)
-        let converted = std.meta.trait_call(mut b, s.trait_def, "to_variant", [move_arg(value)])
+        let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(value)])
         values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
         let received = std.meta.param(mut b, 0)
         let count = std.meta.uint_lit(mut b, fields.len())
@@ -244,6 +302,56 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         member("from_variant", from_variant)
         member("from_godot", from_godot)
     ])
+}
+
+priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let to_number = std.meta.declared_use(s, "gdblood.enum_value")?
+    let is_number = std.meta.declared_use(s, "gdblood.is_enum_value")?
+    let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let none = std.meta.declared_use(s, "gdblood.no_value")?
+    let b = std.meta.builder(s)
+    let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let names: Vec<str> = []
+    let arms: Vec<std.meta.MatchArm> = []
+    let from_variant = generic_call(mut b, none, target_ty, [])
+    for v in variants {
+        if !v.fields.is_empty() {
+            fail refuse("", "Godot's enums are numbers, so no value can hold anything, but `${v.name}` does. Pass a struct, or an engine value of each kind")
+        }
+        let number = std.meta.uint_lit(mut b, names.len())
+        let pattern = std.meta.variant_bind_pat(mut b, s.target, v.name, "", [])
+        let value = std.meta.fn_call(mut b, to_number, [std.meta.read_arg(number)])
+        arms.push(std.meta.arm(mut b, pattern, value))
+        let received = std.meta.param(mut b, 0)
+        let matches = std.meta.fn_call(mut b, is_number, [std.meta.read_arg(received), std.meta.read_arg(number)])
+        let one = std.meta.enum_unit(mut b, s.target, v.name)
+        let some = generic_call(mut b, found, target_ty, [move_arg(one)])
+        from_variant = std.meta.if_expr(mut b, matches, some, from_variant)
+        names.push(spaced_words(v.name))
+    }
+    let given = std.meta.param(mut b, 0)
+    let to_variant = std.meta.match_expr(mut b, given, arms)
+    let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.enum_type")?, [])
+    let choices = std.meta.str_lit(mut b, std.text.join(names, ","))
+    let shape = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.enum_shape")?, [std.meta.read_arg(choices)])
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("shape", shape)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+    ])
+}
+
+/// `VeryRare` is `Very Rare`.
+priv fn spaced_words(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let begins = c >= 'A' && c <= 'Z' && i > 0 && name.byte(i - 1) >= 'a'
+        if begins { out.push_byte(' ') }
+        out.push_byte(c)
+    }
+    out.into_str_lossy()
 }
 
 priv fn generic_call(

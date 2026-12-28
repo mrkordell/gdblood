@@ -270,7 +270,11 @@ void gdblood_sys_method_spec_begin(
     uint32_t method_flags,
     uint8_t has_return,
     int32_t return_variant_type);
-void gdblood_sys_method_spec_set_return_class(const uint8_t *class_name, size_t class_len);
+void gdblood_sys_method_spec_set_return_class(
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 void gdblood_sys_method_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type);
@@ -285,12 +289,14 @@ void gdblood_sys_method_spec_add_default_bool(uint8_t value);
 void gdblood_sys_method_spec_add_default_i64(int64_t value);
 void gdblood_sys_method_spec_add_default_f64(double value);
 void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len);
+void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count);
 int32_t gdblood_sys_method_spec_commit(void);
 
 void gdblood_sys_register_property(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *prop_name, size_t prop_len,
     int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len,
     uint32_t hint,
     const uint8_t *hint_string, size_t hint_len,
     uint32_t usage,
@@ -298,12 +304,23 @@ void gdblood_sys_register_property(
     const uint8_t *getter_name, size_t getter_len);
 
 // Staged signal registration (avoids raw pointer arrays in Blood callers).
+void gdblood_sys_register_constant(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *enum_name, size_t enum_len,
+    const uint8_t *name, size_t name_len,
+    int64_t value);
+// A heading in the inspector for the properties registered after it.
+void gdblood_sys_register_property_group(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *title, size_t title_len,
+    uint8_t is_subgroup);
 void gdblood_sys_signal_spec_begin(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *signal_name, size_t signal_len);
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
-    int32_t variant_type);
+    int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len);
 int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).
@@ -363,6 +380,8 @@ void gdblood_sys_value_push_rid(int64_t id);
 void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size_t len);
 void gdblood_sys_value_push_staged_pod(int32_t variant_type);
 void gdblood_sys_value_push_array(int64_t count);
+// Makes the Array on top of the value stack one that only takes this type, and this class if it is Object.
+void gdblood_sys_value_restrict_array(int32_t item_type, const uint8_t *class_name, size_t class_len);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
 void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
@@ -417,11 +436,26 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
-    const uint8_t *parent_name, size_t parent_len);
+    const uint8_t *parent_name, size_t parent_len,
+    uint8_t is_tool);  // Whether its code runs in the editor too.
+// Whether this is the editor and the class only runs in the game.
+uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len);
 // Does nothing for a class that `gdblood_sys_register_blood_class` refused.
 void gdblood_sys_unregister_blood_class(int64_t class_id);
 // Sends the class's notifications to `member`; without this it gets none.
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
+// The methods with which an object answers for itself, which Godot does not look up as virtual ones.
+enum {
+    GDBLOOD_HOOK_GET = 0,
+    GDBLOOD_HOOK_SET = 1,
+    GDBLOOD_HOOK_PROPERTY_LIST = 2,
+    GDBLOOD_HOOK_VALIDATE_PROPERTY = 3,
+    GDBLOOD_HOOK_CAN_REVERT = 4,
+    GDBLOOD_HOOK_GET_REVERT = 5,
+    GDBLOOD_HOOK_TO_STRING = 6,
+    GDBLOOD_HOOK_COUNT,
+};
+void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member);
 // Whether a class is `ancestor` or below it. Both must be registered.
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);

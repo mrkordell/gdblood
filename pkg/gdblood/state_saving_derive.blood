@@ -227,8 +227,14 @@ priv fn save_fields(
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
         let part = std.meta.field_expr(mut b, value, f.name)
-        let is_exported = std.meta.attr_bool(f.attrs, "export")?
-        if !is_exported && saved_form(s, mut b, f.ty, within) is .Godot {
+        if std.meta.attr_bool(f.attrs, "export")? {
+            let copy = std.meta.copy_expr(mut b, part)
+            let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
+            let name = text(mut b, f.name)
+            steps.push(call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?)
+            continue
+        }
+        if saved_form(s, mut b, f.ty, within) is .Godot {
             let name = text(mut b, f.name)
             let copy = std.meta.copy_expr(mut b, part)
             steps.push(call_fn(s, mut b, "save_godot_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
@@ -239,9 +245,8 @@ priv fn save_fields(
         } else {
             call_fn(s, mut b, "save_nothing", [], [])?
         }
-        let save = if is_exported { "save_exported_field" } else { "save_field" }
         let name = text(mut b, f.name)
-        steps.push(call_fn(s, mut b, save, [], [std.meta.inout_arg(out), name, move_arg(saved)])?)
+        steps.push(call_fn(s, mut b, "save_field", [], [std.meta.inout_arg(out), name, move_arg(saved)])?)
     }
     steps
 }

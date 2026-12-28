@@ -780,17 +780,19 @@ func _check_wrong_objects_inside() -> void:
 	_expect(taker.take_map({"a": null}) == "null", "null in a map")
 	_expect(taker.take_nested_map({"a": {"a": good}}) == "7 wide", "an object in a map in a map")
 	_expect(taker.take_struct([{"a": good}, 1]) == "7 wide", "an object in a struct")
+	_expect(taker.take_badge(good) == "7 wide", "an object in a type of the author's")
 	_expect(taker.read_entry({"a": good}) == "7 wide", "an object in an entry")
 	_expect(taker.ask(self, true) == "7 wide", "an object from another script")
 	_expect_errors([], "right objects inside values")
 
 	for call: Array in [["take_map", {"a": bad}], ["take_map", {"b": good, "a": bad}],
-			["take_nested_map", {"a": {"a": bad}}], ["take_struct", [{"a": bad}, 1]]]:
+			["take_nested_map", {"a": {"a": bad}}], ["take_struct", [{"a": bad}, 1]], ["take_badge", bad]]:
 		var answer = taker.callv(call[0], [call[1]])
 		_expect(answer == null, "%s took a Gradient: %s" % [call[0], answer])
 		var said := _log.take()
-		_expect(said.size() == 1 and said[0].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
-	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad]], "map": [{"a": good}, {"a": bad}],
+		_expect(said.size() == 2 and said[0].contains("got") and said[0].contains("a Gradient")
+				and said[1].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
+	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad], good, 7, {"a": good}, null], "map": [{"a": good}, {"a": bad}],
 		"struct": [[{"a": good}, 1], [{"a": bad}, 1]]}
 	for how: String in values:
 		_expect(taker.read_as(values[how][0], how) == "7 wide", "a right %s is %s" % [how, taker.read_as(values[how][0], how)])
@@ -808,11 +810,12 @@ func _check_wrong_objects_inside() -> void:
 	taker.loot_found.emit(1, {"a": bad})
 	_expect(taker.take_heard() == "nothing", "a wrong object in a signal")
 	var said := _log.take()
-	_expect(said.size() == 1 and said[0].contains("Cannot convert argument 2"), "a wrong object in a signal said %s" % [said])
+	_expect(said.size() == 2 and said[0].contains("expected Dictionary[String, Texture2D], got one with a Gradient")
+			and said[1].contains("Cannot convert argument 2"), "a wrong object in a signal said %s" % [said])
 
 	taker.icons = {"a": good}
 	taker.set("icons", {"a": bad})
-	_expect_errors(["expected a Texture2D, got a Gradient"], "a wrong object in an exported map")
+	_expect_errors(["expected Dictionary[String, Texture2D], got one with a Gradient"], "a wrong object in an exported map")
 	_expect(taker.icons == {"a": good}, "a wrong object was kept in an exported map: %s" % [taker.icons])
 
 	_expect(taker.read_unchecked(null) == "null", "null without a check")

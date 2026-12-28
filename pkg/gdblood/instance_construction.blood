@@ -49,6 +49,10 @@ pub fn Instance.downcast<T: Class + std.Storable + std.Portable>(object: Object)
 
 priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
     let class_name = Class.class_name<T>()
+    if gdblood_sys.GdExtensionDispatch.class_is_dormant(class_name) != 0 {
+        // Godot would make a placeholder, whose calls all fail.
+        stop("`$class_name` does not run in the editor. Mark it `/// @tool` to use it from another tool class.")
+    }
     let object = Object.from_id(construct_id(class_name))
     if object.is_null() && !class_inherits(class_name, "Object") {
         print_error(
@@ -62,7 +66,22 @@ priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
 }
 
 priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
-    let class_name = std.bytes.of_str(Class.class_name<T>())
-    let block = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
+    let block = gdblood_sys.GdExtensionDispatch.object_state(object.id, Class.class_name<T>())
     if block == 0 { Instance.none() } else { Instance { block, cell: gdblood_sys.GdExtensionDispatch.object_cell(), object } }
+}
+
+/// An object of a Blood class, as an exported property, a method argument or a signal argument. Godot knows
+/// the class, so the inspector and GDScript only offer objects that fit. Null is `Instance.none()`.
+impl<T: Class> GodotType for Instance<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn object_class() -> str { Class.class_name<T>() }
+    fn to_variant(move x: Instance<T>) -> Variant { .Object(x.object) }
+    fn from_variant(move value: Variant) -> Option<Instance<T>> { GodotType.from_godot<Instance<T>>(move value, cannot_check) }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Instance<T>> {
+        if is_nothing(value) { return .Some(Instance.none()) }
+        let .Object(object) = value else { return .None }
+        let block = find(object, Class.class_name<T>(), .Blood)
+        if block == 0 { return .None }
+        .Some(Instance { block, cell: find(object, Class.class_name<T>(), .Cell) - 1, object })
+    }
 }

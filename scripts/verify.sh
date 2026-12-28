@@ -62,7 +62,7 @@ echo "[5/7] Blood check, lint, and test"
 python3 scripts/compare_lists_with_blood_map.py . examples/*/
 
 echo "[6/7] Build the examples, and a new game outside the repository"
-examples=(hello_gdblood hello_ui callback_checks)
+examples=(hello_gdblood hello_ui callback_checks inspector)
 for example in "${examples[@]}"; do ./gdblood build "$example"; done
 # The C# example needs a .NET build of Godot. Its library is built here, where Blood still has its cache.
 IFS=: read -ra godot_binaries <<<"${GODOT:-}"
@@ -111,6 +111,7 @@ if [[ -n "${GODOT:-}" ]]; then
       grep -q GDBLOOD_TRAP_PASS "$work/storage_trap.log"
     done
     timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- release
+    GDBLOOD_INSPECTOR=1 timeout 300 "$godot" --headless --editor --path examples/inspector/godot_project
     (
       cd "$new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
