@@ -22,7 +22,3 @@ export BLOOD="${BLOOD:-blood}"
 )
 ./gdblood new "$work/space-race"
 (cd "$work/space-race" && gdblood/gdblood build --exports && gdblood/gdblood test)
-for option in "" --debug; do
-  mkdir "$work/reload$option"
-  scripts/live_reload_test.sh build "$work/reload$option" ${option:+"$option"}
-done

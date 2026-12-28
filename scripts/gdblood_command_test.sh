@@ -4,7 +4,7 @@
 #
 #   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
 #
-# The parts are build, docs, libraries, rename and watch. Each starts with a new game, so they can run beside each other.
+# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
 # What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
 wanted="${2:-}"
 case "$wanted" in
-  "" | build | docs | libraries | rename | watch) ;;
+  "" | build | docs | libraries | rename | values | watch) ;;
   *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
 esac
 is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
@@ -708,6 +708,15 @@ gdblood/gdblood build --release
 if is_debug "$debug_library"; then fail "\`--release\` made a debug build"; fi
 
 fi
+game_files() { cat "$source" godot/*.tscn godot/*.gd; }
+expect_no_rename() {
+  local before
+  before="$(game_files)"
+  if gdblood/gdblood rename "${@:2}" >"$work/log" 2>&1; then fail "renamed in spite of: $1"; fi
+  grep -qF -- "$1" "$work/log" || fail "did not say: $1"
+  [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
+  [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
+}
 if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
@@ -724,15 +733,6 @@ grep -A1 '^godot/skin.material:1: warning: this binary file has the name `Main`'
 rm godot/skin.material
 
 echo "\`rename\` changes the code, the scenes and the scripts together, or nothing"
-game_files() { cat "$source" godot/*.tscn godot/*.gd; }
-expect_no_rename() {
-  local before
-  before="$(game_files)"
-  if gdblood/gdblood rename "${@:2}" >"$work/log" 2>&1; then fail "renamed in spite of: $1"; fi
-  grep -qF -- "$1" "$work/log" || fail "did not say: $1"
-  [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
-  [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
-}
 printf 'extends Node\n# Not PressCounter\nvar counter := PressCounter.new()\n' > godot/counter.gd
 printf 'extends Node\nvar counter: Main\n' > godot/old.gd
 expect_no_rename "commit your files to git first" Main PressCounter
@@ -897,6 +897,16 @@ printf '%s\n' "$good" > "$source"
 git add -A
 git -c user.name=test -c user.email=test@example.com commit -qm "Back once more"
 
+fi
+if is_part values; then
+if [[ "$wanted" == values ]]; then
+  # What `rename` leaves here.
+  printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
+  printf 'extends Node\nvar counter: Main\n' > godot/old.gd
+  git init -q
+  git add -A
+  git -c user.name=test -c user.email=test@example.com commit -qm "Before"
+fi
 echo "A value that no field takes is a warning, also in a fresh clone"
 sed -i 's/    pub clicks: /    @gdblood.Class(export) pub clicks: /' "$source"
 printf 'clicks = "three"\nhealth = 3\nmetadata/health = 3\ntheme_override_colors/font_color = Color(1, 1, 1, 1)\n' >> godot/old.tscn
@@ -949,7 +959,7 @@ if grep -q warning "$work/log"; then fail "still warns: $(cat "$work/log")"; fi
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
 gdblood/gdblood build
-rm -r .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
+rm -rf .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
 
 fi
 if is_part watch; then

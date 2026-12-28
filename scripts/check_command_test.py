@@ -4,7 +4,7 @@
 Blood's own text always has to be there. What gdblood adds needs its words, which have no promise to stay. If a new
 Blood changes them, this fails and names the mistake. Then change `pkg/gdblood_cli/blood_errors.blood`.
 
-Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"] [--slice 2/6] [--only-make] [--list]
+Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"] [--slice 2/6] [--[no-]without-godot] [--only-make] [--list]
 
 CASES can name the mistakes too, and AT_ONCE says how many games are checked beside each other. With MAX_FPS the games run faster than they should beside somebody's work.
 """
@@ -342,6 +342,10 @@ CASES = {
 }
 
 
+# These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS)
+
+
 def make_game(work: Path) -> Path:
     game = work / "ball"
     work.mkdir(exist_ok=True)
@@ -362,11 +366,13 @@ def main() -> int:
     parser.add_argument("folder", nargs="?")
     parser.add_argument("names", nargs="?", default=os.environ.get("CASES", ""))
     parser.add_argument("--slice", default="1/1")
+    parser.add_argument("--without-godot", action=argparse.BooleanOptionalAction, help="only the mistakes that need no Godot, or only the others")
     parser.add_argument("--only-make", action="store_true")
     parser.add_argument("--list", action="store_true")
     options = parser.parse_args()
     number, count = map(int, options.slice.split("/"))
-    names = [name for name in CASES if any(part in name for part in options.names.split("|"))][number - 1::count]
+    names = [name for name in CASES if any(part in name for part in options.names.split("|")) and options.without_godot in (None, name in WITHOUT_GODOT)]
+    names = names[number - 1::count]
     if options.list:
         print("\n".join(names))
         return 0
@@ -375,13 +381,16 @@ def main() -> int:
     game = make_game(Path(options.folder).resolve())
     if options.only_make:
         return 0
-    status, answer = check(game)
-    if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
-        print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
-        return 1
-    if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
-        print(f"does not say that nobody pressed the button: {answer['not_checked']}")
-        return 1
+    if options.without_godot:
+        os.environ["GODOT"] = "/bin/false"
+    else:
+        status, answer = check(game)
+        if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
+            print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
+            return 1
+        if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
+            print(f"does not say that nobody pressed the button: {answer['not_checked']}")
+            return 1
     failures = []
     games = queue.SimpleQueue()
     games.put(game)

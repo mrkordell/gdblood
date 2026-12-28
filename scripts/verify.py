@@ -169,6 +169,10 @@ def command_test(part: str) -> str:
     return f'mkdir -p "$work/pkg/{part}" && scripts/gdblood_command_test.sh "$work/pkg/{part}" {part}'
 
 
+def mistakes(option: str) -> str:
+    return f'python3 scripts/check_command_test.py "$(mktemp -d "$work/mistakes.XXXXXX")" --slice "${{slice:-1/1}}" {option}'
+
+
 def build_reload(folder: str, option: str) -> Check:
     return Check(f"build of live_reload{' for the editor' if option else ''}",
                  f'mkdir -p "$work/{folder}" && scripts/live_reload_test.sh build "$work/{folder}" {option}', GAME, 600, makes=True)
@@ -225,8 +229,11 @@ PARTS = [
         Check("gdblood command, libraries", command_test("libraries"), timeout=900),
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
-    Part("rename", "The command: rename, and values in scenes", [
+    Part("rename", "The command: rename", [
         Check("gdblood command, renaming", command_test("rename"), ("cli", "runtime"), 900),
+    ]),
+    Part("values", "The command: values in scenes that no field takes", [
+        Check("gdblood command, values in scenes", command_test("values"), ("cli", "runtime"), 600),
     ]),
     Part("guide-files", "The guides' whole files build", [
         Check("gdblood command, files in the docs", command_test("docs"), ("docs", "bindings", "runtime", "cli"), 600),
@@ -317,8 +324,11 @@ PARTS = [
         watch("steady saves", "watch_steady_saves"),
         watch("endless restarts", "watch_endless_restarts"),
     ]),
-    Part("mistakes", "gdblood check explains mistakes", [
-        Check("mistakes", 'python3 scripts/check_command_test.py "$(mktemp -d "$work/mistakes.XXXXXX")" --slice "${slice:-1/1}"', ("cli", "bindings", "runtime"), 1500, godot="one"),
+    Part("mistakes", "gdblood check explains mistakes that end before Godot starts", [
+        Check("mistakes before Godot starts", mistakes("--without-godot"), ("cli", "bindings", "runtime"), 900),
+    ], is_divisible=True),
+    Part("mistakes-godot", "gdblood check explains mistakes that Godot or the running game finds", [
+        Check("mistakes in Godot", mistakes("--no-without-godot"), ("cli", "bindings", "runtime"), 1500, godot="one"),
     ], is_divisible=True),
     Part("play", "gdblood play", [
         Check("the game to play", 'folder="$(mktemp -d "$work/play.XXXXXX")"; echo "$folder" >"$work/played"; python3 scripts/check_command_test.py "$folder" --only-make', ("cli", "c"), 300, godot="one", makes=True),
@@ -341,20 +351,21 @@ PARTS = [
 # each other. GitHub gives us 20 runners at once, so the longest jobs come first.
 JOBS: list[tuple[str, str]] = [
     ("Repository rules and C layer", "repository c"),
-    ("gdblood check, mistakes", "mistakes /2 *2"),
-    ("Command: rename and scene values", "rename"),
-    ("Command: build, libraries, watch", "command libraries &2"),
-    ("Blood code: check, lint, tests", "bindings blood blood-command blood-examples"),
+    ("Command: build", "command"),
+    ("Command: rename", "rename"),
+    ("Command: libraries, watch", "libraries"),
+    ("gdblood check, mistakes in Godot", "mistakes-godot *2"),
+    ("gdblood check, mistakes in the code", "mistakes"),
     ("Live reload", "reload reload-release &2 *2"),
     ("Scenes in Godot", "scenes *2"),
-    ("Debug build in Godot", "debug"),
-    ("New game and exports", "game *2"),
-    ("gdblood watch and play", "watch play &2 *2"),
-    ("gdblood docs", "docs"),
+    ("Blood code, and values in scenes", "bindings blood blood-command blood-examples values"),
     ("Big game, and the guides' files", "big-game guide-files"),
-    ("Objects under stress, ThreadSanitizer", "stress-tsan"),
-    ("Objects under stress, AddressSanitizer", "stress-asan"),
+    ("New game and exports", "game *2"),
+    ("Objects under stress", "stress-tsan stress-asan"),
     ("Exported game, C#, and commands at once", "exported csharp at-once"),
+    ("Debug build in Godot", "debug"),
+    ("gdblood docs", "docs"),
+    ("gdblood watch and play", "watch play &2 *2"),
 ]
 
 
@@ -378,7 +389,9 @@ def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
             for piece in range(1, pieces + 1):
                 arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in parts if choose(part, areas)]
                 name = title + (f" {piece}/{pieces}" if pieces > 1 else "") + (f", Godot {some[0].split('-')[0]}" if len(some) == 1 and "*2" in words else "")
-                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments) + (f" --at-once {at_once}" if at_once != "1" else ""), "godot": " ".join(some)})
+                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments) + (f" --at-once {at_once}" if at_once != "1" else ""), "godot": " ".join(some),
+                             # Getting Blood's store takes longer than what these two build.
+                             "store": any(part.name not in ("repository", "c") for part in parts)})
     return jobs
 
 
