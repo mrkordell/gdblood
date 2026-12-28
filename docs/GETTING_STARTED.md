@@ -13,7 +13,8 @@ gdblood/gdblood watch       # a button that counts its clicks
 `watch` builds the game and starts it. When you save a file it builds again and restarts the game. If the
 build fails, you see the error and the running game stays. Ctrl-C ends both.
 
-`new` puts a copy of gdblood in your game, so you can delete the first one.
+`gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder in your game, so
+you can delete the first one.
 
 The Godot editor loads your library once, so restart it after a build. It can also
 [take each new build](PLATFORMS.md#reloading-in-the-editor) while it is open, on Linux. That is experimental and off by
@@ -58,8 +59,8 @@ printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
 gdblood/gdblood build
 ```
 
-You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and `ClickCounter` is in the list when you add a node. The name you
-give `new` becomes the name of the folder with your code, so choose one your game does not use yet.
+You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and `ClickCounter` is in the list
+when you add a node. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet.
 
 ## Giving functions to Godot
 
@@ -115,6 +116,8 @@ out a method called `name` and logs `already has member 'name'`. `gdblood` only 
 `blood check`, `blood test` and your editor use what the last build wrote. After a new marker or field, or
 in a fresh clone, run `gdblood/gdblood generate` first.
 
+A build skips functions that nothing uses yet, mistakes included. `blood check` looks at all of them.
+
 ## Finding the engine's methods
 
 Every class of a running game is bound, with Godot's own names. Blood prints them:
@@ -142,15 +145,74 @@ gdblood.print([.String("rolled "), .Int(roll)])
 
 [Code generation](CODEGEN.md#utility-functions) says which of them call Godot.
 
-Most methods of Godot's value types, such as `Vector2.length`, are not in gdblood yet. The types are plain structs with
-the fields that Godot documents, so a missing one is often a line: `std.f64.sqrt(x * x + y * y)`.
+### Vectors and other value types
+
+`Vector2`, `Color` and the others are plain structs with the fields that Godot documents. They have no operators, and
+most of their methods are missing. `Vector2` and `Vector3` have `add`, `Vector2` has `scale`, and the rest you write yourself:
+
+```blood
+pub fn distance(from: gdblood.Vector2, to: gdblood.Vector2) -> f32 {
+    let x = to.x - from.x
+    let y = to.y - from.y
+    std.f32.sqrt(x * x + y * y)
+}
+```
+
+| GDScript | Blood |
+|---|---|
+| `position + step` | `position.add(step)` |
+| `step * 2.0` | `step.scale(2.0)` |
+| `Vector2(3, 4)` | `gdblood.Vector2.new(3.0, 4.0)` |
+
+## Moving with input, and finding a node
+
+Each example from here on is a whole file. Put a new file in `my_game/`, next to `click_counter.blood`, and start it with
+`namespace my_game`. The next build finds it. If your game has another name, use that for both.
+
+This is `my_game/walker.blood`. It moves with the arrow keys and writes its place into a label:
+
+```blood
+namespace my_game
+
+@derive(gdblood.Class)
+pub struct Walker {
+    pub node: gdblood.Node2D
+    /// Pixels per second. `export` shows it in the Inspector.
+    @gdblood.Class(export) pub speed: f64 = 200.0
+    pub label: gdblood.Label = gdblood.Label.none()
+}
+
+/// @override
+pub fn Walker._ready(me: gdblood.Instance<Walker>) needs { gdblood.Godot } {
+    if me.node().get_node("Label") is .Some(found) {
+        if gdblood.Label.downcast(found.as_object()) is .Some(label) { me.set_label(label) }
+    }
+}
+
+/// @override
+pub fn Walker._process(me: gdblood.Instance<Walker>, delta: f64) needs { gdblood.Godot } {
+    let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    let step = input.scale((me.speed() * delta).to_f32())
+    let position = me.node().get_position().add(step)
+    me.node().set_position(position)
+    if me.label().is_alive() { me.label().set_text("${position.x}, ${position.y}") }
+}
+```
+
+After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
+
+- **`get_node` takes the same paths as in GDScript.** It gives an `Option`, because the node may not be there. `is .Some(found)`
+  asks whether it is.
+- **`downcast` turns the `Node` into a `Label`**, or gives `.None` if it is something else.
 
 ## Building a screen
 
-This screen has a search field, and a chart that is a Blood class of its own. The chart is only a button here, to
-keep it short:
+This is `my_game/team_screen.blood`: a screen with a search field, and a chart that is a Blood class of its own. The
+chart is only a button here, to keep it short:
 
 ```blood
+namespace my_game
+
 @derive(gdblood.Signal)
 pub struct RatingsChart.Picked { pub number: i64 }
 
@@ -163,32 +225,32 @@ pub fn RatingsChart._pressed(me: gdblood.Instance<RatingsChart>) needs { gdblood
 }
 
 @derive(gdblood.Class)
-pub struct Roster {
+pub struct TeamScreen {
     pub node: gdblood.VBoxContainer
     pub chart: gdblood.Instance<RatingsChart> = gdblood.Instance.none()
 }
 
 /// @override
-pub fn Roster._ready(me: gdblood.Instance<Roster>) needs { gdblood.Godot } {
+pub fn TeamScreen._ready(me: gdblood.Instance<TeamScreen>) needs { gdblood.Godot } {
     let screen = me.node()
     let search = gdblood.LineEdit.new()
     search.set_placeholder("Search")
-    search.on_text_changed(me, Roster.SEARCH_CHANGED)
+    search.on_text_changed(me, TeamScreen.SEARCH_CHANGED)
     screen.add_child(search)
 
     let chart = gdblood.Instance.new<RatingsChart>()
     screen.add_child(chart.node())
-    chart.on(me, Roster.PLAYER_PICKED)
+    chart.on(me, TeamScreen.PLAYER_PICKED)
     me.set_chart(chart)
 }
 
 /// @handler
-pub fn Roster.search_changed(me: gdblood.Instance<Roster>, text: str) needs { gdblood.Godot } {
+pub fn TeamScreen.search_changed(me: gdblood.Instance<TeamScreen>, text: str) needs { gdblood.Godot } {
     gdblood.print_godot("Searching for $text")
 }
 
 /// @handler
-pub fn Roster.player_picked(me: gdblood.Instance<Roster>, picked: RatingsChart.Picked) needs { gdblood.Godot } {
+pub fn TeamScreen.player_picked(me: gdblood.Instance<TeamScreen>, picked: RatingsChart.Picked) needs { gdblood.Godot } {
     gdblood.print_godot("Picked ${picked.number}")
 }
 ```
@@ -200,8 +262,9 @@ pub fn Roster.player_picked(me: gdblood.Instance<Roster>, picked: RatingsChart.P
   called as they are, without going through Godot: `RatingsChart.show(chart, ratings)`.
   `gdblood.Instance.downcast<RatingsChart>(object)` finds the Blood object behind an engine object.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
-- **Do not call the engine inside `edit`.** Copy the handles out first. Inside `read` it is fine. The
-  other rules are in [Rules and limits](RULES.md).
+- **Changing several fields at once** is done with `me.edit() { .. }`, which the
+  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces. The other rules are in
+  [Rules and limits](RULES.md).
 
 ## Reading and changing fields
 
@@ -242,9 +305,11 @@ Every field of a class has methods:
 ## Building a list
 
 A button in a row has to say which row it is in. Name that argument after `with`, and give the value
-where you connect the handler. It arrives after the signal's own arguments.
+where you connect the handler. It arrives after the signal's own arguments. This is `my_game/roster.blood`:
 
 ```blood
+namespace my_game
+
 pub struct Player { pub name: str, pub number: i64 }
 
 @derive(gdblood.Class)

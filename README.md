@@ -24,7 +24,8 @@ libraries, and support from Godot itself.
 
 You can also mix them. Blood can hold one part while GDScript or [C#](docs/CSHARP.md) does the rest.
 
-If you came for speed, we have no measurements we trust yet. Measure your own case before you move code.
+We have not measured gdblood against GDScript or C# in a whole game. If you came for speed, try your own case before you
+move code.
 
 ## What it looks like
 
@@ -88,6 +89,9 @@ cd my-game
 gdblood/gdblood watch
 ```
 
+`gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder into your game, so
+the last line runs the game's own copy.
+
 The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
 `my_game/click_counter.blood` and save: `watch` builds again and restarts the game. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
@@ -95,8 +99,8 @@ change does not compile, you see the error and the old game stays open. Ctrl-C e
 To run the test, use `gdblood/gdblood test`.
 
 **Next:** [Getting started](docs/GETTING_STARTED.md) explains the other commands, shows how to
-[add Blood to a game you already have](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have), and builds
-a screen with signals and lists.
+[add Blood to a game you already have](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have), and has examples
+to copy: movement with input, a screen with signals, and a list.
 
 ## What works today
 
@@ -116,11 +120,13 @@ a screen with signals and lists.
 mean changes to your code. `gdblood new` puts a copy of gdblood in your game, so it changes only when you
 replace it. Keep the Blood version that goes with it. We would not build a release on this yet.
 
-**Only Linux is tested.** We run it on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8. Nobody has run it on Windows or
-macOS. [Platforms](docs/PLATFORMS.md) says how far each one gets, and what a public Linux release needs to run on
-older systems and CPUs. Our
-automatic checks on GitHub build everything but do not open Godot. We run the example scenes, the check for memory
-leaks and the live reload test by hand.
+**Only Linux is tested.** We run it on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8. We have not run it on Windows or
+macOS; [Platforms](docs/PLATFORMS.md) says how far each one gets. Our automatic checks on GitHub build everything but do
+not open Godot. We run the example scenes, the check for memory leaks and the live reload test by hand.
+
+**A normal build is for your own PC.** It does not run in Steam's Linux runtime, nor on CPUs without AVX2, which
+most made before 2013 lack. Platforms shows how to build for [Steam](docs/PLATFORMS.md#glibc) and for
+[older CPUs](docs/PLATFORMS.md#cpu).
 
 **Live reload is off, and experimental.** `watch` restarts the game, which is the safe way. On Linux the Godot
 editor can also swap in a new build while your scenes stay open. During such a swap, scripts that called scene
@@ -131,15 +137,13 @@ These you may meet while you write code:
 
 | Limit | What to do |
 |---|---|
-| Most methods of Godot's value types, such as `Vector2.length`, are missing | Write the few you need: the types are plain structs. [More here](docs/GETTING_STARTED.md#godots-global-functions) |
-| Engine calls do not belong inside `me.edit() { .. }`, which changes several fields at once. The compiler does not notice | Copy what you need out first, then call the engine. If you forget, the log tells you where |
+| Vectors have no operators, so `position + step` does not compile. Most methods of Godot's value types, such as `Vector2.length`, are missing too | Write `position.add(step)` and `step.scale(2.0)`. For the rest, write the few you need. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
 | A Blood class cannot extend another Blood class | Share functions and plain structs. GDScript can extend a Blood class, C# cannot |
 | An extension can have 65,535 of its objects alive at once | Keep bullets and particles as plain data in one object |
-| A new field or function takes longer to build than a change inside a function | [Generate only the Godot classes you use](docs/CODEGEN.md#how-many-classes-to-generate) |
 | Endless recursion ends the whole game, not only the call | Give recursion a limit |
-| `godot --headless --import` can crash as it exits. This is Godot's bug, and does not affect playing | Run it again. [Details](docs/RULES.md#when-godots-import-crashes) |
 
-[Rules and limits](docs/RULES.md) has the rest, such as names that clash with Godot's, threads, and resources.
+[Rules and limits](docs/RULES.md) has the rest: where not to call the engine, slower builds after some changes, a crash in
+Godot's import, names that clash with Godot's, threads, and resources.
 
 ## Documentation
 

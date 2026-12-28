@@ -5,14 +5,17 @@ What to watch for when you write a class in Blood, and what happens when somethi
 
 ## Changing your object
 
+`me` is your object. `me.edit() { mut s => .. }` changes several of its fields in one step: inside the braces, `s`
+is the struct with all fields. `me.read() { s => .. }` only looks at them. For one field, `me.set_clicks(5)` is enough.
+
 - **Keep engine calls out of `edit`.** Copy what you need out of it, then call the engine:
   ```blood
   let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
   button.set_text("$clicks")
   ```
   Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
-  cannot see this, so gdblood logs an error with the class and method each time. The engine call still
-  runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
+  cannot see this, so gdblood logs an error each time. It names the class and method, but not the line. The engine
+  call still runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
   values it began with.
 - **Every field needs a default value**, because Godot creates objects without arguments. The compiler tells you
   when one is missing.
@@ -71,6 +74,8 @@ type. It calls this a trap.
   Blood class. [C# cannot](CSHARP.md#calling-blood).
 - **An extension can have 65,535 of its objects alive at once.** This is a limit of Blood's. One more logs an
   error and gives null. Keep bullets and particles as plain data inside one object.
+- **A new field or function takes longer to build** than a change inside a function, because Blood then loads all of
+  Godot's classes again. [Generate only the ones you use](CODEGEN.md#how-many-classes-to-generate) to shorten it.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
 
