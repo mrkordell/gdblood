@@ -231,8 +231,12 @@ mv "$work/tank_race.gdextension" tank_project/
 rm -r godot/tank
 printf '\n/// @method\npriv fn ClickCounter.hidden(me: ClickCounter) {}\n' >> tank_race/click_counter.blood
 gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
-grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not reported"
+grep -qxF "gdblood: tank_race has errors too. \`gdblood build tank_race\` shows them" "$work/log" || fail "the mistake was not reported"
+if grep -q "tank_race/click_counter.blood" "$work/log"; then fail "a build of one game shows the errors of the other"; fi
 if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
+grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not shown for its game"
+if gdblood/gdblood generate 2>"$work/log"; then fail "generated in spite of a mistake"; fi
+grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "\`generate\` does not show every mistake"
 [[ "$(written space; written tank)" == "$both" ]] || fail "a mistake in one game changed files"
 cp space_race/click_counter.blood tank_race/
 sed -i 's/space_race/tank_race/g' tank_race/click_counter.blood

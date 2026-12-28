@@ -37,11 +37,12 @@ priv fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endi
     files
 }
 
-/// Compares the fields that hold a node of the scene with the scenes of every game that uses their class.
-pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasses) -> Vec<Problem> needs { std.sys.Fs } fails { Stopped } {
+/// Compares the fields that hold a node of the scene with the scenes of every game in `needed` that uses their class.
+pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasses, needed: Vec<str>) -> Vec<Problem> needs { std.sys.Fs } fails { Stopped } {
     let problems: Vec<Problem> = []
     let seen: Set<str> = Set.new()
     for game in workspace.games {
+        if !needed.contains(game.package) { continue }
         let used = classes.of_packages(workspace.packages_of(game))
         if used.fields.is_empty() || !seen.insert(game.project_folder.clone()) { continue }
         for problem in workspace.read_project(game.project_folder, used)?.check(used) { problems.push(problem.clone()) }

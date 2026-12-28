@@ -41,8 +41,8 @@ priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails
 /// what they say. A file whose text stays the same is not touched, so an edit inside a function costs
 /// Blood nothing extra.
 ///
-/// Fails if one of the packages `needed` has an error. An error in any other, such as another game's,
-/// is reported, and that package keeps the files it had.
+/// Fails if one of the packages `needed` has an error, and only shows what is wrong in those. An error in any other, such
+/// as another game's, gets one line, and that package keeps the files it had.
 ///
 /// A field whose node a scene seems to lack is only a warning: code may add the node, and only the running game knows.
 ///
@@ -65,7 +65,7 @@ priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str
     let games: Vec<GamePackages> = []
     for game in workspace.games { games.push(GamePackages { packages: workspace.packages_of(game) }) }
     let plan = plan_generated(move files, read_bindings(gdblood)?, games)
-    for problem in plan.problems { said.push(problem.show()) }
+    for message in plan.messages(games, needed) { said.push(message.clone()) }
     for package in needed {
         if plan.has_errors_in(package) { fail Stopped { reason: "$package cannot be built until that is fixed" } }
     }
@@ -74,7 +74,7 @@ priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str
         _ => ?
     }
     if plan.scene_classes.fields.is_empty() { return plan }
-    for fault in workspace.check_scenes(plan.scene_classes)? { said.push(fault.show()) }
+    for fault in workspace.check_scenes(plan.scene_classes, needed)? { said.push(fault.show()) }
     plan
 }
 

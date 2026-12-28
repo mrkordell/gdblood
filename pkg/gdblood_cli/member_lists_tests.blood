@@ -623,3 +623,29 @@ test "a class whose name Godot has, or another class of the same game, is an err
     let row = "@derive(gdblood.Class)\npub struct Door.Box.State { pub node: gdblood.Node }"
     assert problems_of(plan_files([("shop/box.blood", "shop", "namespace shop\n$box\n$row")])).contains("such as this one to `DoorBox`")
 }
+
+test "a build shows what is wrong in its own packages, and one line for each other game with errors" {
+    let hidden = "pub fn Counter.hidden(me: Counter) {}"
+    let wrong = "$COUNTER\n/// @method\npriv fn Counter.hidden(me: Counter) {}"
+    let games: Vec<GamePackages> = [GamePackages { packages: ["shop", "till"] }, GamePackages { packages: ["bank", "till"] }]
+    let plan = plan_files([
+        ("shop/counter.blood", "shop", "$COUNTER\n$hidden")
+        ("till/drawer.blood", "till", wrong.replace("namespace shop", "namespace till").replace("Counter", "Drawer"))
+        ("bank/vault.blood", "bank", wrong.replace("namespace shop", "namespace bank").replace("Counter", "Vault"))
+        ("spare/box.blood", "spare", wrong.replace("namespace shop", "namespace spare").replace("Counter", "Crate"))
+    ])
+    let warning = "nothing calls `Counter.hidden`"
+    let bank = "gdblood: bank has errors too. `gdblood build bank` shows them"
+    let spare = "gdblood: spare, which no game uses, has errors too. `gdblood generate` shows them"
+
+    let shown = plan.messages(games, ["shop", "till"])
+    assert shown.len() == 4 && shown[0].contains(warning) && shown[1].starts_with("till/drawer.blood:")
+    assert shown[2] == bank && shown[3] == spare
+
+    // What both use is shown in full for the other game too, and a warning gets no line.
+    let shown = plan.messages(games, ["bank", "till"])
+    assert !std.text.join(shown, "\n").contains(warning) && shown.any({ line => line.starts_with("till/drawer.blood:") })
+    assert shown.any({ line => line.starts_with("bank/vault.blood:") }) && !shown.any({ line => line.contains("shop") })
+
+    assert plan.messages(games, ["shop", "till", "bank", "spare"]).len() == plan.problems.len()
+}
