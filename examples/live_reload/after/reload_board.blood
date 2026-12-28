@@ -1,6 +1,6 @@
 namespace live_reload
 
-/// Shows its state with the build that is loaded, without being asked.
+/// Writes down each time its state is shown, and by which build.
 ///
 /// @tool
 @derive(gdblood.Class)
@@ -14,5 +14,7 @@ pub fn ReloadBoard.State.add(mut s: ReloadBoard.State, points: i64) { s.score +=
 
 pub fn ReloadBoard.changed(me: ReloadBoard, s: ReloadBoard.State, was: Option<view ReloadBoard.State>) needs { gdblood.Godot } {
     let before = if was is .Some(old) { "${old.score}" } else { "nothing" }
-    me.as_object().set_meta("shown", .String("$BUILD $before to ${s.score}"))
+    let log = me.as_object().get_meta("shown", .String(""))
+    me.as_object().set_meta("shown", .String("${log.value.to<str>() ?? ""}$BUILD $before to ${s.score};"))
+    log.release()
 }

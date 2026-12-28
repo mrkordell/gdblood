@@ -399,28 +399,24 @@ exported or not. It uses the code that saves an object's state for a reload: C a
   The compiler refuses the engine in a rule because a rule has no `needs`. The command refuses `needs` there, and puts its own advice
   before Blood's `service_wiring` error, whose hint is to add them.
 - **C counts the changes and decides when to show them** ("Showing what changed" in `gdextension_dispatch.c`). Blood tells it of each
-  difference while the object's box is still open, which only counts and adds to a list. At the end of a call, if no other call of the same
-  object is running, nobody edits it and it is ready, C calls `changed` like any member. A class without `changed` pays for one
-  look at a byte.
-- **The outermost call goes through the list before it returns to Godot.** The list has the objects that were changed by others and
-  not by a call of their own. An object is in it once, so one that does not change costs nothing, however many there are. No frame
-  shows one object before a call and its neighbour after it.
-- **Another object is shown from the list and never inside a `changed`**, so a chain of thousands needs no stack. Only a node
-  that `changed` adds is shown at once. Each entry of the list knows the one whose `changed` caused it. An object that is among
-  its own causes eight times is in a circle. A total that every object of a long chain changes is not, though it is shown
-  often: after a hundred times it is left over.
-- **What is left over is shown once a frame, before Godot draws**: what a circle or an endless `changed` still has to show, what other
-  threads changed, and what changed outside of any call. C puts one call in Godot's queue of deferred calls, which Godot empties
-  last before it draws. `frame_pre_draw` is too late, since controls redraw from that queue too, and the callback after each
-  frame comes when it has been drawn. The call goes to an object of gdblood's own by its id, so one that is still in the queue
-  when the library is reloaded does nothing.
-- **What other threads change is counted apart**, so that a busy one cannot hold up a call or a frame. It is no reason for `changed` to
-  run again at once either, and is not mistaken for a `changed` that changes its own object.
-- **No change is given up.** A `changed` that does settle shows its last state, and one that never does cannot stop the game. The
-  error comes once, until it settles.
+  difference while the object's box is still open, which only counts and adds the object to a list. An object is in it once, so one that
+  does not change costs nothing, however many there are. A class without `changed` pays for one look at a byte.
+- **The list is shown from Godot's queue of deferred calls, and never inside a call.** Godot redraws and sorts its controls from
+  the same queue. `changed` is the author's code, and an earlier design that ran it at the end of the call ran it wherever Godot happened
+  to call: while a parent may not get a child, while the object is locked, and halfway through a reload. Now there is one
+  moment for all changes, whoever made them.
+- **Godot empties that queue several times a frame**: after a physics step, around `_process`, and after the timers and tweens, just
+  before it draws. So "once a frame" is not enough, and the first change after each time asks for another go. `frame_pre_draw` is
+  too late, since controls redraw from the queue, and the callback after each frame comes when it has been drawn.
+- **What `changed` changes is shown in the same go**, new objects included, so no frame has half of it. An object that was already shown
+  waits until all others have been. So a total that every object of a long chain changes is shown twice, and only what
+  goes in a circle is shown eight times. That is where it stops until the next frame. The error comes once, until a frame passes
+  without it. A `changed` that brings about the next go by a deferred call stops after a hundred in a frame.
+- **What other threads change is asked for once a frame**, or a busy one would keep Godot in its queue for ever.
+- **The call in the queue goes to an object of gdblood's own by its id**, so one that is still there when the library is reloaded does
+  nothing. If the queue is emptied while nothing can be shown, in a reload or in the frames of a modal dialog, the end of
+  the frame asks again.
 - **`was` is stored after `changed` returns.** Stored before, it would be a state that a trap kept off the screen.
-- **Not while an outer call runs.** Showing after each change would show states that a handler is not done with, and
-  would call the engine at places where the author does not expect it.
 
 **Whether a state differs** is found out by comparing (`state_comparing.blood`):
 

@@ -39,6 +39,7 @@ func _check_shops() -> void:
 	var rebuilt := RebuiltShop.new()
 	root.add_child(kept)
 	root.add_child(rebuilt)
+	await process_frame
 	_expect(_texts(kept) == _texts(rebuilt) and kept.get_child_count() == 3, "the shops differ: %s" % [_texts(kept)])
 	node_added.connect(func(_node: Node) -> void: made += 1)
 	node_removed.connect(func(_node: Node) -> void: freed += 1)
@@ -46,6 +47,7 @@ func _check_shops() -> void:
 	var lamp: Button = kept.get_child(1)
 	lamp.grab_focus()
 	lamp.pressed.emit()
+	await process_frame
 	_expect(made == 0 and freed == 0, "a purchase made %d rows and removed %d" % [made, freed])
 	_expect(lamp == kept.get_child(1) and lamp.has_focus() and lamp.text == "Buy Lamp for 5 (have 1)", "the pressed row became: " + lamp.text)
 	# The third item did not change, only the money did.
@@ -53,6 +55,7 @@ func _check_shops() -> void:
 
 	rebuilt.get_child(1).grab_focus()
 	rebuilt.get_child(1).pressed.emit()
+	await process_frame
 	print("one purchase, with all rows made again: %d made, %d removed; with rows kept: 0 and 0" % [made, freed])
 	_expect(made == 3 and freed == 3 and root.gui_get_focus_owner() == null, "the other shop kept something")
 	_expect(_texts(kept) == _texts(rebuilt), "after a purchase the shops differ")
@@ -84,6 +87,7 @@ func _check_teams() -> void:
 
 	# Moved, added and removed, in both lists.
 	list.set_all("green:Ed,Hal,Di blue:Cy,Ivy pink:Jo gold:Gus")
+	await process_frame
 	_expect(_teams(list) == [["Ed", "Hal", "Di"], ["Cy", "Ivy"], ["Jo"], ["Gus"]], "it showed %s" % [_teams(list)])
 	_expect(list.get_child(-1) == footer and list.get_child(0) == green and green.get_child(0) == ed, "a row was made again")
 	_expect(ed.has_focus() and ed.caret_column == 1 and green.modulate.a == 0.5, "a moved row lost its focus, caret or colour")
@@ -101,16 +105,22 @@ func _check_teams() -> void:
 
 	# Two items with one key both show, and the third time nothing is left over.
 	list.set_all("green:Ed,Ed gold:Gus")
+	await process_frame
 	_expect("two rows have the key `Ed`" in errors.take(), "a doubled key was not reported")
 	_expect(_teams(list) == [["Ed", "Ed"], ["Gus"]], "with a doubled key it showed %s" % [_teams(list)])
 	list.set_all("green:Ed")
+	await process_frame
 	_expect(_teams(list) == [["Ed"]], "after a doubled key it showed %s" % [_teams(list)])
 	list.set_all("")
+	await process_frame
 	_expect(_teams(list) == [], "an empty list showed %s" % [_teams(list)])
 	list.set_all("green:Ed")
+	await process_frame
 	list.set_all("pink:Jo gold:Gus")
+	await process_frame
 	_expect(_teams(list) == [["Jo"], ["Gus"]] and list.get_child(-1) == footer, "new rows came below the footer")
 	list.set_all("nobody:Al gold:Gus")
+	await process_frame
 	_expect("the row for `nobody` could not be made" in errors.take(), "a row that was not made was not reported")
 	_expect(_teams(list) == [["Gus"]], "without one row it showed %s" % [_teams(list)])
 	scroll.free()
@@ -123,6 +133,7 @@ func _check_tweens() -> void:
 	list.add_child(Label.new())
 	root.add_child(list)
 	list.set_all("red:Ann blue:Cy green:Di,Ed")
+	await process_frame
 	var green := list.get_child(2)
 	var ed := green.get_child(1)
 	var red := list.get_child(0)
@@ -142,9 +153,10 @@ func _check_tweens() -> void:
 
 	# Both rows move, and the red one goes.
 	list.set_all("green:Ed,Di blue:Cy")
+	await process_frame
 	_expect(list.get_child(0) == green and green.get_child(0) == ed and left.size() == 1, "a moved row left the tree")
 	_expect(tweens[0].is_running() and tweens[1].is_running(), "a moved row lost its tween")
-	_expect(tweens[0].get_total_elapsed_time() == elapsed and green.modulate.a == alpha, "a tween started again")
+	_expect(tweens[0].get_total_elapsed_time() > elapsed and green.modulate.a < alpha, "a tween started again")
 	var deadline := Time.get_ticks_msec() + 30000
 	while (tweens[0].is_valid() or tweens[1].is_valid()) and Time.get_ticks_msec() < deadline:
 		_expect(green.modulate.a <= alpha, "the colour went back")

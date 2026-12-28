@@ -1035,7 +1035,7 @@ enum {
     MEMBER_STAGE_AND_TRAP,  // Ends in the middle of a call.
     MEMBER_RETURN_FREED,
     MEMBER_RUN,             // Calls `g_in_call`.
-    MEMBER_CHANGED,         // Runs by itself after the others, and calls `g_in_changed`.
+    MEMBER_CHANGED,         // Runs by itself, and calls `g_in_changed`.
     MEMBER_COUNT,
 };
 static _Atomic int g_member_calls[MEMBER_COUNT];
@@ -2568,20 +2568,10 @@ static void run_member(int member) {
 static uint64_t g_shown_cell;
 static void change_it(void) { gdblood_sys_state_changed(g_shown_cell); }
 
-static void call_twice(void) {
+static void change_twice(void) {
     change_it();
     run_member(MEMBER_READY);
     change_it();
-    run_member(MEMBER_READY);
-    assert(g_member_calls[MEMBER_CHANGED] == 0);
-}
-
-static void hold_and_call(void) {
-    change_it();
-    gdblood_sys_state_hold(77, MOCK_NODE, 0);
-    run_member(MEMBER_READY);
-    assert(g_member_calls[MEMBER_CHANGED] == 0);
-    gdblood_sys_state_release();
 }
 
 static void change_once_more(void) {
@@ -2595,14 +2585,16 @@ static void call_what_changes(void) {
     run_member(MEMBER_RUN);
 }
 
-static void free_itself(void) { g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance); }
-
-static void *run_elsewhere(void *unused) {
-    (void)unused;
+static void show_while_held(void) {
     change_it();
-    run_member(MEMBER_READY);
-    return NULL;
+    gdblood_sys_state_hold(77, MOCK_NODE, 0);
+    assert(gdblood_sys_show_changes());
+    gdblood_sys_state_release();
 }
+
+static void show_within(void) { assert(!gdblood_sys_show_changes()); }
+
+static void free_itself(void) { g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance); }
 
 static void *only_change_it(void *unused) {
     (void)unused;
@@ -2618,124 +2610,125 @@ static void change_elsewhere(void) {
 
 uint8_t gdblood_test_wake(void);
 
-// Draws a frame, and then empties the queue of the next one, before that is drawn.
-static void draw_and_go_on(void) {
-    g_after_frame();
+static void call_and_draw(void (*in_call)(void)) {
+    g_in_call = in_call;
+    run_member(MEMBER_RUN);
     gdblood_test_wake();
+    g_after_frame();
 }
 
-// `changed` runs once, at the end of the outermost call.
+// A modal dialog draws frames in the middle of a call.
+static void draw_within(void) {
+    change_it();
+    assert(gdblood_test_wake());
+    g_after_frame();
+    assert(g_member_calls[MEMBER_CHANGED] == 0);
+}
+
+static int times_shown(void) {
+    const int times = g_member_calls[MEMBER_CHANGED];
+    g_member_calls[MEMBER_CHANGED] = 0;
+    return times;
+}
+
+// `changed` runs from Godot's queue, however often the object changed before.
 static void test_showing(void *class_tag) {
     const int free_events = g_free_events;
     gdblood_sys_listen_changes(1, MEMBER_CHANGED, 0);
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     g_shown_cell = last_cell();
+    assert(gdblood_test_wake() && times_shown() == 1);
+    g_in_call = change_twice;
+    run_member(MEMBER_RUN);
+    assert(times_shown() == 0);
+    assert(gdblood_test_wake() && times_shown() == 1);
+    // Godot empties its queue several times a frame.
+    run_member(MEMBER_RUN);
+    assert(gdblood_test_wake() && times_shown() == 1);
+    assert(!gdblood_test_wake());
+    g_after_frame();
+    run_member(MEMBER_READY);
+    assert(!gdblood_test_wake());
+
     const struct {
-        void (*in_call)(void);
         void (*in_changed)(void);
         int times;
-    } cases[] = {{call_twice, NULL, 1}, {hold_and_call, NULL, 1}, {change_it, change_once_more, 2}, {change_it, change_it, 8},
-                 {change_it, call_what_changes, 8}};
+        const char *error;  // The mock calls every member `add`.
+    } cases[] = {{change_once_more, 2, NULL}, {change_it, 8, "It changes the object itself"},
+                 {call_what_changes, 8, "Something it does runs `Adder.add`"}};
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         const int errors = g_error_reports;
-        g_member_calls[MEMBER_CHANGED] = 0;
-        g_in_call = cases[i].in_call;
         g_in_changed = cases[i].in_changed;
-        run_member(MEMBER_RUN);
-        assert(g_member_calls[MEMBER_CHANGED] == cases[i].times);
-        assert(g_error_reports == errors + (cases[i].times == 8));
-        if (cases[i].times == 8) {
-            // It goes on after the frame, and says nothing more until it has settled.
-            draw_and_go_on();
-            assert(g_member_calls[MEMBER_CHANGED] == 16 && g_error_reports == errors + 1);
+        call_and_draw(change_it);
+        assert(times_shown() == cases[i].times && g_error_reports == errors + (cases[i].error != NULL));
+        if (cases[i].error) {
+            assert(strstr(g_last_error, cases[i].error));
+            // It goes on in the next frame, and says nothing more until it has settled.
+            call_and_draw(change_it);
+            assert(times_shown() == 8 && g_error_reports == errors + 1);
             g_in_changed = NULL;
-            draw_and_go_on();
-            assert(g_member_calls[MEMBER_CHANGED] == 17);
+            call_and_draw(change_it);
+            assert(times_shown() == 1);
         }
-        draw_and_go_on();
-        assert(g_member_calls[MEMBER_CHANGED] == (cases[i].times == 8 ? 17 : cases[i].times));
+        g_in_changed = NULL;
+        assert(!gdblood_test_wake());
+        g_after_frame();
+        g_after_frame();
     }
-    // The mock calls every member `add`.
-    assert(strstr(g_last_error, "Something it does runs `Adder.add`"));
-    g_in_changed = NULL;
-    g_member_calls[MEMBER_CHANGED] = 0;
-
-    // A call that changes nothing is followed by nothing, and neither is a frame.
-    run_member(MEMBER_READY);
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 0);
-    // Changed by another object, it is shown before the outermost call ends. On another thread, or in no call, it waits for
-    // Godot's queue, which is asked once.
+    // One that asks for another go each time does not keep Godot from drawing.
+    const int errors = g_error_reports;
+    int shown = 0;
     change_it();
-    pthread_t thread;
-    assert(g_member_calls[MEMBER_CHANGED] == 0);
-    assert(gdblood_test_wake());
-    assert(g_member_calls[MEMBER_CHANGED] == 1);
-    assert(pthread_create(&thread, NULL, run_elsewhere, NULL) == 0);
-    assert(pthread_join(thread, NULL) == 0);
-    assert(g_member_calls[MEMBER_CHANGED] == 1);
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 2);
+    while (gdblood_test_wake()) {
+        shown += times_shown();
+        change_it();
+    }
+    assert(shown == 100 && g_error_reports == errors + 1);
+    g_after_frame();
+    assert(gdblood_test_wake() && times_shown() == 1);
+
+    // Asked for at once, but not inside another `changed`, on another thread or for an object that is being changed.
+    change_it();
+    g_in_changed = show_within;
+    assert(gdblood_sys_show_changes() && times_shown() == 1);
+    g_in_changed = NULL;
+    call_and_draw(show_while_held);
+    assert(times_shown() == 0);
+    assert(gdblood_test_wake() && times_shown() == 1);
+    g_in_call = draw_within;
+    run_member(MEMBER_RUN);
+    assert(gdblood_test_wake() && times_shown() == 1);
+    g_after_frame();
 
     // What another thread changes during `changed` is not another round. It waits for the next frame, each time.
+    change_elsewhere();
+    assert(times_shown() == 0);
     g_in_changed = change_elsewhere;
-    change_it();
-    for (int i = 3; i < 23; ++i) {
-        draw_and_go_on();
-        assert(g_member_calls[MEMBER_CHANGED] == i);
+    for (int i = 0; i < 20; ++i) {
+        assert(gdblood_test_wake() && times_shown() == 1);
+        g_after_frame();
     }
     g_in_changed = NULL;
-    draw_and_go_on();
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 23);
-    g_member_calls[MEMBER_CHANGED] = 2;
+    assert(gdblood_test_wake() && times_shown() == 1);
+    g_after_frame();
+    assert(!gdblood_test_wake());
 
-    // Freed by its own `changed`.
+    // Freed by its own `changed`, and before it.
     g_in_changed = free_itself;
-    g_in_call = change_it;
-    run_member(MEMBER_RUN);
-    assert(g_member_calls[MEMBER_CHANGED] == 3 && gdblood_sys_live_instances() == 0);
+    call_and_draw(change_it);
+    assert(times_shown() == 1 && gdblood_sys_live_instances() == 0);
     g_in_changed = NULL;
-
-    // A new object is shown by the next frame. What Godot calls while it deletes the object is not shown.
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
-    g_shown_cell = last_cell();
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 4);
-    change_it();
-    g_last_class_info.notification_func(g_last_instance, 1, 0);
-    assert(g_member_calls[MEMBER_CHANGED] == 4);
     free_itself();
+    gdblood_test_wake();
+    assert(times_shown() == 0);
 
-    // What a call changes in another object is shown before the outermost call returns. The frame that follows shows nothing.
-    // The mock only finds the object that was made last by its id.
-    g_next_object = 0x3000;
-    assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
-    g_next_object = MOCK_NODE;
-    draw_and_go_on();
-    void *caller = g_last_instance;
-    assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
-    void *neighbour = g_last_instance;
-    g_shown_cell = last_cell();
-    draw_and_go_on();
-    g_last_instance = caller;
-    g_member_calls[MEMBER_CHANGED] = 0;
-    g_in_call = change_it;
-    run_member(MEMBER_RUN);
-    assert(g_member_calls[MEMBER_CHANGED] == 1);
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 1);
-    free_itself();
-    g_last_instance = neighbour;
-    free_itself();
-    g_member_calls[MEMBER_CHANGED] = 4;
-
-    // A class without `changed` calls nothing more.
+    // A class without `changed` calls nothing.
     gdblood_sys_listen_changes(1, 0, 0);
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     run_member(MEMBER_READY);
-    draw_and_go_on();
-    assert(g_member_calls[MEMBER_CHANGED] == 4);
+    g_after_frame();
+    assert(!gdblood_test_wake() && times_shown() == 0);
     free_itself();
     g_free_events = free_events;
 }

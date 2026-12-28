@@ -1,8 +1,16 @@
 /// The function `changed` of a class, which shows its state after something changed it.
 ///
-/// The C layer runs it, as "Showing what changed" there says: at the end of a call from Godot that changed the object, or
-/// before a frame is drawn. It learns of each change from `OpenedCell.note_change`.
+/// The C layer runs it before the next frame is drawn, as "Showing what changed" there says. It learns of each change from
+/// `OpenedCell.note_change`.
 namespace gdblood
+
+/// Runs `changed` now for every object that has changed, and not only before the next frame is drawn. For a test that looks at
+/// the screen right after a call. A game does not need it, and `changed` itself cannot call it.
+pub fn show_changes() needs { Godot } {
+    if gdblood_sys.GdExtensionDispatch.show_changes() == 0 {
+        print_error("`gdblood.show_changes()` does nothing inside a `changed` or on another thread. Everything is shown before the next frame is drawn", "show_changes", "gdblood", 0)
+    }
+}
 
 /// Lists `changed(me, s)` of a class.
 @inline(always)
@@ -20,7 +28,7 @@ pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + 
 }
 
 /// Lists `changed(me, s, was)`, which also gets the state it showed last. To keep that costs no copy after an
-/// `edit`, which makes one anyway. A call that only uses `me.set_rows(..)` or `edit_in_place` copies the state once.
+/// `edit`, which makes one anyway. Otherwise the first change after each `changed` copies the state.
 @inline(always)
 pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut m: Members<H>,

@@ -16,8 +16,11 @@ pub struct ScoreBoard.State {
     pub names: Vec<str> = []
     @gdblood.Class(export) pub bonus: i64 = 0
     @gdblood.Class(export) pub weather: Weather = .Sunny
+    /// Godot's own enum, and a set of its flags.
+    @gdblood.Class(export) pub side: gdblood.Side = .LEFT
+    @gdblood.Class(export) pub fit: gdblood.Flags<gdblood.Control.SizeFlags> = gdblood.Flags.of([.FILL])
     /// What `changed` does besides: "trap", "free", "circle", "property", "note", "itself", "settle", "settle late",
-    /// "slow", "emit", "mutual", "pass on", "call on" or "row".
+    /// "defer", "slow", "emit", "mutual", "pass on", "call on", "row" or "show".
     pub trouble: str = ""
     pub frames: i64 = 0
     pub other: ScoreBoard = ScoreBoard.none()
@@ -55,6 +58,9 @@ pub fn ScoreBoard.State.set_half(mut s: ScoreBoard.State, half: i64) { s.score =
 
 /// @method
 pub fn ScoreBoard.State.begin_trouble(mut s: ScoreBoard.State, trouble: str) { s.trouble = trouble.clone() }
+
+/// @static
+pub fn ScoreBoard.show_now() needs { gdblood.Godot } { gdblood.show_changes() }
 
 /// @method
 pub fn ScoreBoard.end_trouble(me: ScoreBoard) needs { gdblood.Godot } { me.set_trouble("") }
@@ -161,6 +167,8 @@ pub fn ScoreBoard.changed(me: ScoreBoard, s: ScoreBoard.State) needs { gdblood.G
         "trap" => assert s.score < 0
         "free" => node.as_object().call("free", []).release()
         "circle" => node.as_object().call("slider_moved", []).release()
+        "defer" => node.as_object().call_deferred("slider_moved", []).release()
+        "show" => gdblood.show_changes()
         // A real one says nothing when it already has the value.
         "settle" => if s.score < 10 { node.as_object().call("slider_moved", []).release() }
         "settle late" => if s.score < 30 { node.as_object().call("slider_moved", []).release() }

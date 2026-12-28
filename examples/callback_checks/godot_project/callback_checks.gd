@@ -169,9 +169,11 @@ func _check_shared_behaviour() -> void:
 	add_child(barrel)
 	var gate := Gate.new()
 	barrel.hit(1)
+	await get_tree().process_frame
 	_expect(barrel.modulate.g == 0.5 and not barrel.is_queued_for_deletion(), "a hit shows")
 	barrel.hit(1)
-	_expect(barrel.is_queued_for_deletion(), "a barrel bursts")
+	await _frames(2)
+	_expect(not is_instance_valid(barrel), "a barrel bursts")
 	gate.hit(50)
 	_expect(gate.modulate.g == 0.5 and gate.name == "OpenGate", "a gate opens")
 	gate.free()
@@ -182,7 +184,6 @@ func _check_shared_behaviour() -> void:
 	_expect(near.all(bomb.touch) and not bomb.touch(bomb), "a bomb finds what can be hit")
 	near[2].free()
 	bomb.explode(50)
-	# The barrel shows it by the next frame, since the call was one of the bomb's.
 	await _frames(3)
 	_expect(not is_instance_valid(near[0]), "a bomb bursts a barrel")
 	_expect(near[1].name == "OpenGate", "a bomb hits different things")
