@@ -102,10 +102,10 @@ expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make
 rm space_race/door.blood
 
 echo "A constant of Godot's is reported under its name in Blood, and a missing value with all there are"
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
+sed -i 's/^    me.button().on_pressed(.*/&\n    me.button().set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
 expect_refusal "error: \`gdblood.Control.FOCUS_NONE\` is \`gdblood.Control.FocusMode.NONE\` in Blood, and \`.NONE\` is enough"
 printf '%s\n' "$good" > "$source"
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.NEVER)/' "$source"
+sed -i 's/^    me.button().on_pressed(.*/&\n    me.button().set_focus_mode(.NEVER)/' "$source"
 expect_refusal "error: \`gdblood.Control.FocusMode\` has NONE, CLICK, ALL, ACCESSIBILITY"
 printf '%s\n' "$good" > "$source"
 
@@ -116,15 +116,15 @@ printf '%s\n' "$good" > "$source"
 
 # expect_hint CODE ANSWER
 expect_hint() {
-  sed -i "s/^    button.set_text.*/&\n    $1/" "$source"
+  sed -i "s/^    me.button().on_pressed(.*/&\n    $1/" "$source"
   expect_refusal "$2"
   printf '%s\n' "$good" > "$source"
 }
-expect_hint 'button.set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
-expect_hint 'button.set_h_size_flags(button.get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
-expect_hint 'button.set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
-expect_hint 'button.set_focus_mode(gdblood.Control.FocusModes.ALL)' '`gdblood.Control` has no enum `FocusModes`. Did you mean `gdblood.Control.FocusMode`?'
-expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
+expect_hint 'me.button().set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
+expect_hint 'me.button().set_h_size_flags(me.button().get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
+expect_hint 'me.button().set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
+expect_hint 'me.button().set_focus_mode(gdblood.Control.FocusModes.ALL)' '`gdblood.Control` has no enum `FocusModes`. Did you mean `gdblood.Control.FocusMode`?'
+expect_hint 'me.button().set_focus_mode(.Other(2))' 'write `from_i64(number)`'
 
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
@@ -392,11 +392,11 @@ printf '%s\n' "$good" > "$source"
 echo "A rule that uses a method of the object, or \`me\`, is told how a rule does it"
 explain_in_rule() {
   sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"
-  expect_refusal "space_race/click_counter.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: $2"
+  expect_refusal "space_race/main.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: $2"
   printf '%s\n' "$good" > "$source"
 }
 explain_in_rule "s.set_clicks(3)" "\`s\` is the state, which has the fields themselves: write \`s.clicks = ..\`"
-explain_in_rule "me.set_clicks(3)" "\`ClickCounter.State.clicked\` is a rule and has no \`me\`"
+explain_in_rule "me.set_clicks(3)" "\`Main.State.clicked\` is a rule and has no \`me\`"
 
 printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_generated/gone_members.blood
 gdblood/gdblood build
