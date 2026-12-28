@@ -172,6 +172,8 @@ func _run_rounds(rounds: int) -> void:
 	_expect_messages([
 		"Reload: the new build has no class `ReloadOldPanel` that extends `Panel`, but an object of it is open",
 		"Reload: the new build has no class `ReloadQuietPanel` that extends `Panel`, but an object of it is open",
+		"Reload: the new build has no class `ReloadQuietNote` that extends `Resource`, but an object of it is open",
+		"Reload: the new build has no class `ReloadDeepNote` that extends `Resource`, but an object of it is open",
 		"The new build does not start, so the old one keeps running",
 		"Reload: `Branch.children` starts from its default",
 	], "reload without the class of an open object")
@@ -182,7 +184,9 @@ func _run_rounds(rounds: int) -> void:
 	EditorInterface.save_scene()
 	var panel_scene := FileAccess.get_file_as_string(OLD_PANEL_SCENE)
 	_expect(panel_scene.contains("ReloadOldPanel") and panel_scene.contains("written by the author")
-			and panel_scene.contains("ReloadQuietPanel") and panel_scene.contains("kept by the editor"),
+			and panel_scene.contains("ReloadQuietPanel") and panel_scene.contains("kept by the editor")
+			and panel_scene.contains("ReloadQuietNote") and panel_scene.contains("kept in a resource")
+			and panel_scene.contains("ReloadDeepNote") and panel_scene.contains("kept in a list of a resource"),
 			"the scene of the panel keeps its class and value: " + panel_scene)
 	EditorInterface.close_scene()
 	EditorInterface.open_scene_from_path(SCENE)

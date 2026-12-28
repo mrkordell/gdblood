@@ -100,7 +100,7 @@ Nothing is added to scene files.
 What to know before turning it on:
 
 - **A build that lacks the class of an open object does not start**, because saving that scene would lose the
-  class and its exported values. That is so after you remove or rename a class, or make it extend another
+  class and its exported values. A resource counts too, if an open scene or the Inspector uses it. That is so after you remove or rename a class, or make it extend another
   one. The old build keeps running, and an error names the class. Save and close the scene, then choose
   Project > Reload Current Project.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,

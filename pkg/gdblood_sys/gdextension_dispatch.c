@@ -31,6 +31,7 @@
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_ENGINE_IS_EDITOR_HINT 36873697LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
+#define GDBLOOD_PROPERTY_USAGE_STORAGE (1u << 1)
 
 // The generated bindings number their methods; there are 14,864 in Godot 4.7. A number past the end works too, by name.
 #define GDBLOOD_METHOD_SLOTS 16384
@@ -4685,44 +4686,139 @@ static void gdblood_save_entry(uint64_t object_id, const gdblood_class_t *cls, i
     gdblood_destroy_variant_safe(&entry);
 }
 
-// Notes `node` if it is a placeholder: an object of a class that does not run in the editor.
-static void gdblood_save_placeholder(const gdblood_variant_t *node) {
-    void *class_name = gdblood_sys_variant_call_box(node, (const uint8_t *)"get_class", 9);
+// Notes `object` if it is a placeholder: one of a class that does not run in the editor.
+static void gdblood_save_placeholder(const gdblood_variant_t *object) {
+    void *class_name = gdblood_sys_variant_call_box(object, (const uint8_t *)"get_class", 9);
     for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
         if (g_classes[i].is_dormant && gdblood_text_equals(class_name, g_classes[i].name)) {
             gdblood_sys_value_push_text(
                 GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)g_classes[i].name, g_classes[i].name_len);
             gdblood_sys_value_push_nil();
-            gdblood_save_entry(gdblood_sys_variant_to_object(node), &g_classes[i], 0);
+            gdblood_save_entry(gdblood_sys_variant_to_object(object), &g_classes[i], 0);
         }
     }
     gdblood_sys_variant_box_free(class_name);
 }
 
-// The nodes of the class below `root`, as an Array in a box.
-static gdblood_variant_t *gdblood_nodes_of_class(gdblood_variant_t *root, const gdblood_class_t *cls) {
-    gdblood_variant_t wanted[4];  // Pattern, class, recursive, only nodes with an owner.
-    gdblood_sys_string_set_variant(&wanted[0], (const uint8_t *)"*", 1);
-    gdblood_sys_string_set_variant(&wanted[1], (const uint8_t *)cls->name, cls->name_len);
-    gdblood_sys_variant_from_bool(&wanted[2], 1);
-    gdblood_sys_variant_from_bool(&wanted[3], 0);
-    GDExtensionConstVariantPtr args[4] = {&wanted[0], &wanted[1], &wanted[2], &wanted[3]};
+// Calls a method with `arg_count` arguments and returns its result in a box.
+static gdblood_variant_t *gdblood_call_with(
+    gdblood_variant_t *object, const char *name, const gdblood_variant_t *arguments, int arg_count) {
+    GDExtensionConstVariantPtr args[4] = {0};
+    for (int i = 0; i < arg_count && i < 4; ++i) {
+        args[i] = &arguments[i];
+    }
     gdblood_string_name_t method = {{0}};
-    g_rt.string_name_new_utf8(&method, "find_children", 13);
-    gdblood_variant_t *nodes = gdblood_box_new_nil();
+    g_rt.string_name_new_utf8(&method, name, (GDExtensionInt)strlen(name));
+    gdblood_variant_t *result = gdblood_box_new_nil();
     GDExtensionCallError err;
     memset(&err, 0, sizeof(err));
-    g_rt.variant_call(root, &method, args, 4, nodes, &err);
+    g_rt.variant_call(object, &method, args, arg_count, result, &err);
     gdblood_destroy_string_name_safe(&method);
-    for (int i = 0; i < 4; ++i) {
-        gdblood_destroy_variant_safe(&wanted[i]);
+    return result;
+}
+
+static int64_t gdblood_size_of(gdblood_variant_t *list) {
+    void *size = gdblood_sys_variant_call_box(list, (const uint8_t *)"size", 4);
+    const int64_t count = gdblood_sys_variant_to_i64(size);
+    gdblood_sys_variant_box_free(size);
+    return count;
+}
+
+// Adds every item of `list` to `found`, and frees `list`.
+static void gdblood_append_items(gdblood_variant_t *found, gdblood_variant_t *list) {
+    gdblood_sys_variant_box_free(gdblood_call_with(found, "append_array", list, 1));
+    gdblood_sys_variant_box_free(list);
+}
+
+// Whether a property is written to a file and may hold an object.
+static uint8_t gdblood_may_save_object(gdblood_variant_t *property) {
+    gdblood_variant_t key;
+    gdblood_sys_string_set_variant(&key, (const uint8_t *)"type", 4);
+    void *type_box = gdblood_sys_variant_key_box(property, &key);
+    const int64_t type = gdblood_sys_variant_to_i64(type_box);
+    gdblood_sys_variant_box_free(type_box);
+    gdblood_destroy_variant_safe(&key);
+    gdblood_sys_string_set_variant(&key, (const uint8_t *)"usage", 5);
+    void *usage_box = gdblood_sys_variant_key_box(property, &key);
+    const int64_t usage = gdblood_sys_variant_to_i64(usage_box);
+    gdblood_sys_variant_box_free(usage_box);
+    gdblood_destroy_variant_safe(&key);
+    const uint8_t holds_any = type == GDEXTENSION_VARIANT_TYPE_NIL || type == GDEXTENSION_VARIANT_TYPE_OBJECT ||
+        type == GDEXTENSION_VARIANT_TYPE_ARRAY || type == GDEXTENSION_VARIANT_TYPE_DICTIONARY;
+    return holds_any && (usage & GDBLOOD_PROPERTY_USAGE_STORAGE) != 0;
+}
+
+// Adds the objects in `value` to `found`, also from inside Arrays and Dictionaries. As everywhere, what is
+// over 100 deep is left out: a container can contain itself.
+static void gdblood_add_objects(gdblood_variant_t *found, gdblood_variant_t *value, int depth) {
+    const int32_t type = gdblood_sys_variant_get_type(value);
+    if (type == GDEXTENSION_VARIANT_TYPE_OBJECT) {
+        gdblood_sys_variant_box_free(gdblood_call_with(found, "append", value, 1));
+    } else if (type == GDEXTENSION_VARIANT_TYPE_ARRAY && depth <= 100) {
+        const int64_t count = gdblood_size_of(value);
+        for (int64_t i = 0; i < count; ++i) {
+            gdblood_variant_t *item = (gdblood_variant_t *)gdblood_sys_variant_index_box(value, i);
+            gdblood_add_objects(found, item, depth + 1);
+            gdblood_sys_variant_box_free(item);
+        }
+    } else if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && depth <= 100) {
+        const char *halves[2] = {"keys", "values"};
+        for (int i = 0; i < 2; ++i) {
+            gdblood_variant_t *half = gdblood_call_with(value, halves[i], NULL, 0);
+            gdblood_add_objects(found, half, depth + 1);
+            gdblood_sys_variant_box_free(half);
+        }
     }
-    return nodes;
+}
+
+// Notes the placeholders among the objects in `waiting`, an Array, and among all that would be saved with
+// them. A Resource is no node of the scene; only a property of something else leads to it.
+static void gdblood_save_placeholders_among(gdblood_variant_t *waiting) {
+    gdblood_sys_value_push_dictionary(0);
+    gdblood_variant_t seen = gdblood_value_pop();
+    for (int64_t w = 0; w < gdblood_size_of(waiting); ++w) {
+        gdblood_variant_t *value = (gdblood_variant_t *)gdblood_sys_variant_index_box(waiting, w);
+        const uint64_t object_id = gdblood_sys_variant_to_object(value);
+        gdblood_variant_t key;
+        gdblood_sys_variant_from_i64(&key, (int64_t)object_id);
+        void *known = gdblood_call_with(&seen, "has", &key, 1);
+        const uint8_t is_new = object_id && gdblood_find_object(object_id) && !gdblood_sys_variant_to_bool(known);
+        gdblood_sys_variant_box_free(known);
+        if (is_new) {
+            GDExtensionBool valid = 0;
+            g_rt.variant_set(&seen, &key, &key, &valid);
+            gdblood_save_placeholder(value);
+            gdblood_variant_t *properties = gdblood_call_with(value, "get_property_list", NULL, 0);
+            const int64_t property_count = gdblood_size_of(properties);
+            for (int64_t p = 0; p < property_count; ++p) {
+                gdblood_variant_t *property = (gdblood_variant_t *)gdblood_sys_variant_index_box(properties, p);
+                if (gdblood_may_save_object(property)) {
+                    gdblood_variant_t name_key;
+                    gdblood_sys_string_set_variant(&name_key, (const uint8_t *)"name", 4);
+                    gdblood_variant_t *name = (gdblood_variant_t *)gdblood_sys_variant_key_box(property, &name_key);
+                    gdblood_variant_t *held = gdblood_call_with(value, "get", name, 1);
+                    gdblood_add_objects(waiting, held, 0);
+                    gdblood_sys_variant_box_free(held);
+                    gdblood_sys_variant_box_free(name);
+                    gdblood_destroy_variant_safe(&name_key);
+                }
+                gdblood_sys_variant_box_free(property);
+            }
+            gdblood_sys_variant_box_free(properties);
+        }
+        gdblood_destroy_variant_safe(&key);
+        gdblood_sys_variant_box_free(value);
+    }
+    gdblood_destroy_variant_safe(&seen);
 }
 
 // Godot keeps the values of its placeholders through a reload by itself, and tells no extension about
 // them. The next build has to know their classes all the same, or it could start without one of them.
 static void gdblood_save_placeholders(void) {
+    uint8_t has_dormant = 0;
+    for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+        has_dormant |= g_classes[i].is_dormant;
+    }
     gdblood_variant_t engine;
     gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
     void *main_loop = gdblood_sys_variant_call_box(&engine, (const uint8_t *)"get_main_loop", 13);
@@ -4730,34 +4826,39 @@ static void gdblood_save_placeholders(void) {
     const uint8_t is_running = gdblood_sys_variant_to_object(main_loop) != 0;
     gdblood_sys_variant_box_free(main_loop);
     gdblood_destroy_variant_safe(&engine);
-    if (!is_running) {
+    if (!is_running || !has_dormant) {
         return;
     }
+    gdblood_sys_value_push_array(0);
+    gdblood_variant_t open = gdblood_value_pop();
     gdblood_variant_t editor;
     gdblood_variant_from_object(&editor, gdblood_find_singleton((const uint8_t *)"EditorInterface", 15));
-    void *roots = gdblood_sys_variant_call_box(&editor, (const uint8_t *)"get_open_scene_roots", 20);
-    void *root_count = gdblood_sys_variant_call_box(roots, (const uint8_t *)"size", 4);
-    for (int64_t r = 0; r < gdblood_sys_variant_to_i64(root_count); ++r) {
+    gdblood_variant_t *roots = gdblood_call_with(&editor, "get_open_scene_roots", NULL, 0);
+    const int64_t root_count = gdblood_size_of(roots);
+    for (int64_t r = 0; r < root_count; ++r) {
         gdblood_variant_t *root = (gdblood_variant_t *)gdblood_sys_variant_index_box(roots, r);
-        gdblood_save_placeholder(root);
-        for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
-            if (!g_classes[i].is_dormant) {
-                continue;
-            }
-            gdblood_variant_t *nodes = gdblood_nodes_of_class(root, &g_classes[i]);
-            void *node_count = gdblood_sys_variant_call_box(nodes, (const uint8_t *)"size", 4);
-            for (int64_t n = 0; n < gdblood_sys_variant_to_i64(node_count); ++n) {
-                gdblood_variant_t *node = (gdblood_variant_t *)gdblood_sys_variant_index_box(nodes, n);
-                gdblood_save_placeholder(node);
-                gdblood_sys_variant_box_free(node);
-            }
-            gdblood_sys_variant_box_free(node_count);
-            gdblood_sys_variant_box_free(nodes);
+        gdblood_variant_t wanted[4];  // Pattern, class, recursive, only nodes with an owner.
+        gdblood_sys_string_set_variant(&wanted[0], (const uint8_t *)"*", 1);
+        gdblood_sys_string_set_variant(&wanted[1], (const uint8_t *)"", 0);
+        gdblood_sys_variant_from_bool(&wanted[2], 1);
+        gdblood_sys_variant_from_bool(&wanted[3], 0);
+        gdblood_append_items(&open, gdblood_call_with(root, "find_children", wanted, 4));
+        for (int i = 0; i < 4; ++i) {
+            gdblood_destroy_variant_safe(&wanted[i]);
         }
         gdblood_sys_variant_box_free(root);
     }
-    gdblood_sys_variant_box_free(root_count);
-    gdblood_sys_variant_box_free(roots);
+    gdblood_append_items(&open, roots);
+    // A resource that is open on its own is only known to the inspector.
+    gdblood_variant_t *inspector = gdblood_call_with(&editor, "get_inspector", NULL, 0);
+    if (gdblood_sys_variant_to_object(inspector)) {
+        gdblood_variant_t *edited = gdblood_call_with(inspector, "get_edited_object", NULL, 0);
+        gdblood_sys_variant_box_free(gdblood_call_with(&open, "append", edited, 1));
+        gdblood_sys_variant_box_free(edited);
+    }
+    gdblood_sys_variant_box_free(inspector);
+    gdblood_save_placeholders_among(&open);
+    gdblood_destroy_variant_safe(&open);
     gdblood_destroy_variant_safe(&editor);
 }
 
