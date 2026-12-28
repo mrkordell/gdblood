@@ -42,7 +42,7 @@ priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, s
     scenes.files[1].path = "gauge.tscn"
     scenes.files[1].resource = "res://gauge.tscn"
     scenes.scripts.insert("res://main.gd", script)
-    let classes = SceneClasses {}
+    let classes = GameClasses {}
     for pair in [
         ("Object", ""), ("Node", "Object"), ("Node2D", "Node"), ("Sprite2D", "Node2D"), ("Panel", "Node"), ("Label", "Node"), ("Range", "Node")
         ("ProgressBar", "Range"), ("Screen", "Node"), ("Gauge", "Node2D")
@@ -66,17 +66,17 @@ test "a node that the scene has is no fault" {
 
 test "a typo in a path is a fault that names the line and what is there" {
     let text = faults("Screen", "Panel/Baar", "ProgressBar")
-    assert text.starts_with("shop/screen.blood:8: error: `it` needs a ProgressBar at `Panel/Baar`, but in main.tscn:9 `Panel` has no `Baar`, only `Bar`")
+    assert text.starts_with("shop/screen.blood:8: warning: `it` needs a ProgressBar at `Panel/Baar`, but at build time, in main.tscn:9, `Panel` has no `Baar`, only `Bar`")
     assert faults("Screen", "Pannel", "Panel").contains("the node has no `Pannel`, only `Panel`, `Left`")
     assert faults("Screen", "%Baar", "ProgressBar").contains("no node has the unique name `%Baar`")
     assert faults("Screen", "Left/Neddle", "Sprite2D").contains("`Left` has no `Neddle`, only `Needle`")
     assert faults("Screen", "Fake", "Label").contains("has no `Fake`")
-    assert faults("Gauge", "Neddle", "Sprite2D").contains("gauge.tscn:3 the node has no `Neddle`")
+    assert faults("Gauge", "Neddle", "Sprite2D").contains("gauge.tscn:3, the node has no `Neddle`")
     assert faults("Gauge", "../Pannel", "Panel").contains("main.tscn")
 }
 
 test "a node of another class is a fault" {
-    assert faults("Screen", "Panel/Bar", "Label").contains("main.tscn:9 that is a ProgressBar")
+    assert faults("Screen", "Panel/Bar", "Label").contains("main.tscn:9, that is a ProgressBar")
     assert faults("Screen", "Left", "Screen").contains("that is a Gauge")
     assert faults("Screen", "Panel/Bar", "Label", MAIN, .Never, true).contains("that is a ProgressBar")
 }
@@ -85,6 +85,7 @@ test "nothing is said where the scene does not tell for sure" {
     assert faults("Screen", "Rows", "Node", MAIN, .Never, true) == ""
     assert faults("Screen", "/root/Music", "Node") == ""
     assert faults("Screen", "../..", "Node") == ""
+    assert faults("Screen", "Panel/_v_scroll", "Node") == ""
     assert faults("Screen", "Rows", "Node", MAIN, .Early) == ""
     assert faults("Screen", "Rows", "Node", MAIN, .WhenReady) != ""
     assert faults("Screen", "Left/Rows", "Node", MAIN.replace("gauge.tscn", "gauge.scn")) == ""
@@ -100,4 +101,14 @@ test "a script that may add nodes is known by its words" {
     assert read_making("func _enter_tree():\n\tadd_child(x)", EARLY_IN_SCRIPTS) == .Early
     assert read_making("extends \"base.gd\"", EARLY_IN_SCRIPTS) == .Early
     assert extended_class("class_name A extends B\n") == "B" && extended_class("# extends X\nextends Node") == "Node"
+}
+
+test "two games may each have a class of the same name" {
+    let classes = SceneClasses {}
+    classes.own.push(SceneClass { package: "shop", name: "Player", parent: "Panel", making: .Never })
+    classes.own.push(SceneClass { package: "race", name: "Player", parent: "Node2D", making: .Early })
+    let shop = classes.of_packages(["shop"])
+    let race = classes.of_packages(["race"])
+    assert shop.parents.lookup("Player") == .Some("Panel") && shop.making.lookup("Player") == .Some(.Never)
+    assert race.parents.lookup("Player") == .Some("Node2D") && race.making.lookup("Player") == .Some(.Early)
 }

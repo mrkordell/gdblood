@@ -351,11 +351,13 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
         lines.members.push(ListLine { sort_key: " ", text: "m.scene_places(\"${std.text.join(places, "\\n")}\")", is_callable: false })
     }
     if found.fields.is_empty() { return }
-    found.parents = source.bindings.all_parents()
+    found.engine_parents = source.bindings.all_parents()
     for lines in classes {
         let class = source.declared.types[lines.class]
-        found.parents.insert(class.name.clone(), source.base_of(class))
-        found.making.insert(class.name.clone(), read_making(source.files[class.file].text, EARLY_IN_BLOOD))
+        let file = source.files[class.file]
+        found.own.push(SceneClass {
+            package: file.package.clone(), name: class.name.clone(), parent: source.base_of(class), making: read_making(file.text, EARLY_IN_BLOOD)
+        })
     }
     plan.scene_classes = found
 }
@@ -542,7 +544,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         // Godot's own methods need no marker. An author's helper may be `priv`, whatever its name.
         if engine is .Some(_) {
             marker = .Some(Marker { word: "override", rest: "", line: function.line })
-        } else if is_member && !function.is_private {
+        } else if !function.is_private {
             source.report_unknown_virtual(function, source.engine_base(classes[c]), mut plan)
             return
         }

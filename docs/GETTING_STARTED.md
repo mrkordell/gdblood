@@ -250,8 +250,9 @@ After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label
 - **The type says what has to be there:** an engine class, or `gdblood.Instance<Gauge>` for a class of yours. If the node is missing or
   of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
   is no node.
-- **`gdblood test` compares the paths with your `.tscn` files**, and `gdblood build` warns about the same. It says
-  nothing where a script may add the node.
+- **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
+  so a node that code adds or renames can be there all the same. The running game is what counts, and its log names the
+  line.
 - **For a node that you don't keep,** `get_node_or_null` gives an `Option<gdblood.Node>`, and `gdblood.Label.downcast(found.as_object())`
   turns it into a `Label`.
 

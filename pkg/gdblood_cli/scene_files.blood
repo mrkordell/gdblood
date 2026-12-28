@@ -42,17 +42,14 @@ pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasse
     let problems: Vec<Problem> = []
     let seen: Set<str> = Set.new()
     for game in workspace.games {
-        let packages = workspace.packages_of(game)
-        let used = classes.clone()
-        used.fields = []
-        for field in classes.fields { if packages.contains(field.package) { used.fields.push(field.clone()) } }
+        let used = classes.of_packages(workspace.packages_of(game))
         if used.fields.is_empty() || !seen.insert(game.project_folder.clone()) { continue }
-        for problem in workspace.read_project(game.project_folder, classes)?.check(used) { problems.push(problem.clone()) }
+        for problem in workspace.read_project(game.project_folder, used)?.check(used) { problems.push(problem.clone()) }
     }
     problems
 }
 
-priv fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: SceneClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
+priv fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: GameClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
     let project = SceneProject {}
     for path in workspace.project_files(folder, [".tscn", ".gd", ".cs"])? {
         let resource = "res://${if folder == "" { path.clone() } else { path[folder.len() + 1..path.len()].clone() }}"

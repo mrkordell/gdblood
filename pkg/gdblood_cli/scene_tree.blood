@@ -54,13 +54,40 @@ pub struct SceneFieldUse {
     pub is_optional: bool = false
 }
 
+/// A class of the author's.
+pub struct SceneClass {
+    pub package: str
+    pub name: str
+    pub parent: str
+    pub making: NodeMaking
+}
+
 /// What the source says about classes that a scene may have.
 pub struct SceneClasses {
     pub fields: Vec<SceneFieldUse> = []
-    /// The class that each one extends, of the engine and of the author.
+    /// Two games may each have a class of the same name.
+    pub own: Vec<SceneClass> = []
+    /// The class that each class of the engine extends.
+    pub engine_parents: Map<str, str> = Map.new()
+}
+
+/// The classes of one game, by name.
+pub struct GameClasses {
+    pub fields: Vec<SceneFieldUse> = []
+    /// Of the engine and of the game.
     pub parents: Map<str, str> = Map.new()
-    /// Of the author's classes.
     pub making: Map<str, NodeMaking> = Map.new()
+}
+
+pub fn SceneClasses.of_packages(classes: SceneClasses, packages: Vec<str>) -> GameClasses {
+    let game = GameClasses { parents: classes.engine_parents.clone() }
+    for field in classes.fields { if packages.contains(field.package) { game.fields.push(field.clone()) } }
+    for class in classes.own {
+        if !packages.contains(class.package) { continue }
+        game.parents.insert(class.name.clone(), class.parent.clone())
+        game.making.insert(class.name.clone(), class.making)
+    }
+    game
 }
 
 priv enum Lookup {
@@ -239,7 +266,8 @@ priv fn SceneProject.find_unique(project: SceneProject, scene: u64, name: str, d
 
 /// Follows a node path from the node at `start`, as `Node.get_node` does.
 priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_path: str) -> Walk {
-    if node_path.starts_with("/") { return .Unknown }
+    // The engine makes nodes such as `_v_scroll` itself.
+    if node_path.starts_with("/") || node_path.starts_with("_") || node_path.contains("/_") { return .Unknown }
     let current = start.clone()
     for name in node_path.split("/") {
         if name == "." || name == "" { continue }
@@ -278,7 +306,7 @@ priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_
 }
 
 /// Whether some code in the scene may add nodes before the one at `path` is ready.
-priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str, classes: SceneClasses, depth: u64) -> bool {
+priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str, classes: GameClasses, depth: u64) -> bool {
     if depth > DEEPEST_SCENE { return true }
     for node in project.files[scene].nodes {
         let made = std.num.max(project.making_of_script(node.script), making_rank(classes.making.lookup(node.type_name) ?? .Never))
@@ -332,7 +360,7 @@ pub fn extended_class(script: str) -> str {
 }
 
 /// Whether a class is `wanted` or extends it. Nothing if a class is not known.
-priv fn SceneClasses.is_a(classes: SceneClasses, class_name: str, wanted: str) -> Option<bool> {
+priv fn GameClasses.is_a(classes: GameClasses, class_name: str, wanted: str) -> Option<bool> {
     let current = class_name.clone()
     // An engine class has far fewer ancestors than this.
     for _step in 0..64 {
@@ -343,15 +371,16 @@ priv fn SceneClasses.is_a(classes: SceneClasses, class_name: str, wanted: str) -
     .None
 }
 
-/// Reports every field whose node a scene surely lacks, or has with another class.
-pub fn SceneProject.check(project: SceneProject, classes: SceneClasses) -> Vec<Problem> {
+/// Warns of every field whose node a scene seems to lack, or to have with another class. Only the running game knows
+/// for sure, since any code may add, rename or replace a node.
+pub fn SceneProject.check(project: SceneProject, classes: GameClasses) -> Vec<Problem> {
     let problems: Vec<Problem> = []
     for field in classes.fields {
         for scene in 0..project.files.len() {
             for node in project.files[scene].nodes {
                 if node.type_name != field.class_name { continue }
                 let text = project.fault_at(scene, node.path, field, classes, 0) ?? continue
-                problems.push(Problem { package: field.package.clone(), path: field.path.clone(), line: field.line, text })
+                problems.push(Problem { package: field.package.clone(), path: field.path.clone(), line: field.line, text, is_warning: true })
                 break
             }
         }
@@ -359,8 +388,8 @@ pub fn SceneProject.check(project: SceneProject, classes: SceneClasses) -> Vec<P
     problems
 }
 
-/// What is wrong with a field of the node at `start`, if the scenes tell for sure.
-priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, field: SceneFieldUse, classes: SceneClasses, depth: u64) -> Option<str> {
+/// What is wrong with a field of the node at `start`, as far as the scenes tell.
+priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, field: SceneFieldUse, classes: GameClasses, depth: u64) -> Option<str> {
     if depth > DEEPEST_SCENE { return .None }
     let file = project.files[scene]
     let line = if file.node_at(start) is .Some(node) { node.line } else { 1 }
@@ -369,7 +398,7 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
         .Found(path) => {
             let .Found(found) = project.look_up(scene, path, 0) else { return .None }
             if classes.is_a(found, field.wanted) != .Some(false) { return .None }
-            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but in ${file.path}:$line that is a $found")
+            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but at build time, in ${file.path}:$line, that is a $found")
         }
         .AboveRoot => {
             for (outer, place) in project.instances_of(scene) {
@@ -391,7 +420,7 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
                 let names = project.children_of(scene, reached, 0)
                 if names.is_empty() { "$place has no children" } else { "$place has no `$name`, only ${std.text.join(names, ", ")}" }
             }
-            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but in ${file.path}:$line $gap. Make the field an `Option` if code adds the node")
+            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but at build time, in ${file.path}:$line, $gap. If code adds the node, that has to be before `_ready` of the `${field.class_name}`; for one that comes later, make the field an `Option`")
         }
     }
 }
