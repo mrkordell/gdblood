@@ -84,6 +84,23 @@ watch_two_games() {
   echo "ok: gdblood watch with two games at once"
 }
 
+# Somebody saves more often than a build takes. They hear of it once, and see the last state when they pause.
+watch_steady_saves() {
+  make_watched_game
+  start_watching saves
+  wait_for "speed 5 "
+  for n in $(seq 101 130); do
+    sed "s/speed: i64 = [0-9]*/speed: i64 = $n/" "$class" >"$folder/saved"
+    mv "$folder/saved" "$class"
+    sleep 0.4
+  done
+  wait_for "speed 130 "
+  [[ "$(grep -ac "still saving" "$log")" == 1 ]] || { echo "watch did not say once that somebody keeps saving" >&2; exit 1; }
+  if grep -a "invalidated during build" "$log"; then exit 1; fi
+  stop_watching
+  echo "ok: gdblood watch under steady saves"
+}
+
 # Something keeps claiming that the game runs another library.
 watch_endless_restarts() {
   local claimer code=0
@@ -114,4 +131,5 @@ if grep -a "leaked at exit" "$game/resources.log"; then exit 1; fi
 watch_a_game
 watch_changed_code
 watch_two_games
+watch_steady_saves
 watch_endless_restarts

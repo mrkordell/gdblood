@@ -52,7 +52,12 @@ pub struct WantedGame {
     /// May be empty; see `choose_game`.
     pub name: str
     pub builds: WantedBuilds
+    /// Whether the caller looks for changes itself. Then a build that a change has overtaken ends with `OVERTAKEN`.
+    pub is_watched: bool = false
 }
+
+/// The reason why a build ended because the source changed meanwhile.
+pub const OVERTAKEN: str = "the source changed during the build"
 
 /// What `build_game` did.
 pub struct BuiltGame {
@@ -116,6 +121,7 @@ pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.
         let said: Vec<str> = []
         let tried = try compile_game(wanted, root, source, mut said)
         let is_outdated = hash_source(root)? != source
+        if is_outdated && wanted.is_watched { fail Stopped { reason: OVERTAKEN } }
         if is_outdated && tries < MAX_TRIES {
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue

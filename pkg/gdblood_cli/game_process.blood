@@ -126,6 +126,8 @@ pub struct GameState {
     pub expected: u64 = 0
     /// How often in a row it was started again because it ran a build of another command.
     pub foreign_starts: u64 = 0
+    /// How many builds in a row a change has overtaken.
+    pub overtaken: u64 = 0
     /// Whether the author has been told how to tune without a restart.
     pub knows_tuning: bool = false
 }
@@ -141,6 +143,16 @@ pub fn GameState.runs_other_build(mut game: GameState, said: Option<u64>) -> boo
     game.foreign_starts += 1
     game.needs_restart = .Some("it began with a build that another command made")
     true
+}
+
+/// Takes in that a change has overtaken a build. Returns what to say about it; a third time is nothing new.
+pub fn GameState.note_overtaken(mut game: GameState) -> Option<str> {
+    game.overtaken += 1
+    match game.overtaken {
+        1 => .Some("the source changed during the build, which starts over")
+        2 => .Some("still saving; the build is done when you pause")
+        _ => .None
+    }
 }
 
 /// Whether to say now how to tune without a restart: the first time that changed code is why the game starts again.
@@ -186,7 +198,7 @@ pub fn watch_game(wanted: WantedGame, runs_game: bool, godot_arguments: Vec<str>
     let shows_game = runs_game && !opens_editor(godot_arguments)
     loop {
         let found = source_state(root)
-        if found != seen {
+        if found != seen || game.overtaken > 0 {
             // An editor may write several files, or one file in several steps.
             while found != seen {
                 seen = found
@@ -243,6 +255,7 @@ priv fn rebuild(
     let said = ""
     let next: Option<std.sys.Command> = try {
         let built = build_and_say(wanted)?
+        game.overtaken = 0
         let answers = live_answer_path(built.root, built.game.package)
         forget_answer(answers)?
         if is_running && game.needs_restart is .Some(reason) { std.sys.Stdio.eprintln("gdblood: the game starts again: $reason") }
@@ -266,7 +279,12 @@ priv fn rebuild(
             .Some(command)
         } else { .None }
     } catch {
+        Stopped { reason } if reason == OVERTAKEN => {
+            if game.note_overtaken() is .Some(text) { std.sys.Stdio.eprintln("gdblood: $text") }
+            .None
+        }
         Stopped { reason } => {
+            game.overtaken = 0
             let rest = if is_running { " The game that is running is the last one that could be built." } else { "" }
             std.sys.Stdio.eprintln("gdblood: $reason.$rest Waiting for a change.")
             .None
