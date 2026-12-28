@@ -18,12 +18,13 @@ source="$game/at_once/main.blood"
 cd "$game"
 cp "$source" "$work/original"
 
+methods=(get_groups get_window can_process)
+new_methods=(get_tree_string_pretty is_processing_input get_process_thread_group is_physics_processing get_scene_file_path)
+
 # Three versions of one file. Each uses a class of Godot and an inherited method that the others do not. Every eighth edit
 # has a class that none had, and another eighth a method.
 edit() {
   local classes=(Timer HTTPRequest GPUParticles2D) new_classes=(AudioStreamPlayer Path3D RayCast2D GraphEdit Skeleton3D NavigationAgent2D)
-  local methods=(get_groups get_window can_process)
-  local new_methods=(get_tree_string_pretty is_processing_input get_process_thread_group is_physics_processing get_scene_file_path)
   local class="${classes[$1 % 3]}" method="${methods[$1 % 3]}"
   if (($1 % 8 == 7)); then class="${new_classes[$1 / 8 % 6]}"; fi
   if (($1 % 8 == 3)); then method="${new_methods[$1 / 8 % 5]}"; fi
@@ -35,11 +36,15 @@ edit() {
   mv "$work/next" "$source"
 }
 
-classes() { ls .gdblood/engine/gdblood/generated/classes | tr -d _; }
+# What the engine has of all that the edits name: `timer.blood` for a class, `Timer.get_groups` for a method.
+known() {
+  ls .gdblood/engine/gdblood/generated/classes | tr -d _
+  grep -hoE "^pub fn [A-Za-z0-9]+\.($(IFS='|'; echo "${methods[*]}|${new_methods[*]}"))\b" .gdblood/engine/gdblood/generated/classes/*.blood | cut -c8- || true
+}
 
 # is_expected LOG BEFORE: whether plain Blood may fail like that. It gives up when its source or its store changes, and does
-# not know a class that the code names for the first time, until a gdblood command has seen the edit. BEFORE lists the
-# classes that were there when it started. Those have to stay.
+# not know a class or an inherited method that the code names for the first time, until a gdblood command has seen the
+# edit. BEFORE lists those that were there when it started. They have to stay.
 is_expected() {
   local errors line name
   errors="$(grep -a "rejected\|refused request\|error:" "$1" | grep -v "definition(s) refused")" || return 1
@@ -47,6 +52,8 @@ is_expected() {
     if [[ "$line" =~ "unbound_name: gdblood."([A-Za-z0-9]+) ]]; then
       name="${BASH_REMATCH[1]}"
       if grep -qx "${name,,}.blood" "$2"; then return 1; fi
+    elif [[ "$line" =~ "no method \`."([a-z0-9_]+)"\` on \`gdblood."([A-Za-z0-9]+) ]]; then
+      if grep -qx "${BASH_REMATCH[2]}.${BASH_REMATCH[1]}" "$2"; then return 1; fi
     elif [[ ! "$line" =~ superseded|"compiler store could not be read"|"query engine is unavailable"|"K2 form unavailable" ]]; then
       return 1
     fi
@@ -59,7 +66,7 @@ repeat() {
   shift
   while [[ ! -e "$work/stop" ]]; do
     runs=$((runs + 1))
-    classes > "$work/$name.before"
+    known > "$work/$name.before"
     if ! "$@" > "$work/$name.log" 2>&1; then
       failed=$((failed + 1))
       { echo "--- $name, run $runs"; cat "$work/$name.log"; } >> "$work/$name.failures"
