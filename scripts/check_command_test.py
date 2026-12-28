@@ -170,8 +170,8 @@ UNSURE = {
 }
 
 
-def check(game: Path) -> tuple[int, dict]:
-    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, capture_output=True, text=True, timeout=1800)
+def check(game: Path, *options: str) -> tuple[int, dict]:
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *options, "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, capture_output=True, text=True, timeout=1800)
     try:
         return run.returncode, json.loads(run.stdout)
     except json.JSONDecodeError:
@@ -253,7 +253,8 @@ def append(game: Path, path: str, text: str) -> None:
 def try_mistake(game: Path, name: str) -> str:
     for path, old, new in MISTAKES[name][0]:
         replace(game, path, old, new)
-    status, answer = check(game)
+    # Nothing else is slow enough for the limit to matter, and these two only wait for it.
+    status, answer = check(game, *(["--patience", "3"] if name.startswith("loop without an end") else []))
     wrong = judge(game, MISTAKES[name], status, answer)
     if name == "value of a short enum" and answer["problems"][0]["fix"]:
         wrong = "Blood names every value, and gdblood repeats them"
