@@ -26,12 +26,17 @@ line_of() { grep -n "// $1\$" "$ROOT/examples/callback_checks/mishaps.blood" | c
 cd "$1"
 for where in main thread; do
   overflow "$where" --disable-crash-handler
-  # .NET ends the game itself when its main thread overflows, and asks nobody.
-  if [[ "$where" == main && "$("$godot" --version)" == *.mono.* ]]; then continue; fi
+  # .NET aborts the game itself when its main thread overflows, and does not say why to anybody.
+  if [[ "$where" == main && "$("$godot" --version)" == *.mono.* ]]; then
+    grep -q "^ERROR: The game crashed with signal 6, which is an abort, while code of .Mishaps. was running" "$log" || fail "$where: no report"
+    continue
+  fi
   [[ "$(grep -c "^ERROR: Stack overflow" "$log")" == 1 ]] || fail "$where: expected one report"
   grep -qF "fall (examples/callback_checks/mishaps.blood:$(line_of fall))" "$log" || fail "$where: the function is missing"
   grep -qF "Mishaps.make (examples/callback_checks/mishaps.blood:$(line_of endless))" "$log" || fail "$where: its caller is missing"
 done
+overflow abort --disable-crash-handler
+grep -q "^ERROR: The game crashed with signal 6, which is an abort" "$log" || fail "abort: the log does not say so"
 # Whoever handles crashes already keeps doing so, alone.
 overflow main
 if grep -q "^ERROR: Stack overflow" "$log" main.out; then fail "wrote a report beside Godot's crash handler"; fi

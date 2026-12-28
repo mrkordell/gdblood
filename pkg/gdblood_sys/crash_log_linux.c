@@ -131,9 +131,14 @@ static int gdblood_search_frames(const gdblood_watched_thread_t *thread, uintptr
 
 static void gdblood_report_signal(
     const gdblood_watched_thread_t *thread, int number, const siginfo_t *info, const ucontext_t *context) {
+    static const gdblood_watched_thread_t unknown;
+    const uint8_t is_known = thread != NULL;
+    if (!is_known) {
+        thread = &unknown;      // It never ran the author's code, so there is no line to look for.
+    }
     const uintptr_t address = info->si_code > 0 ? (uintptr_t)info->si_addr : 0;
     // One step may go over the page that guards the end.
-    const uint8_t is_overflow = address + (1u << 20) >= thread->low && address < thread->low + 65536;
+    const uint8_t is_overflow = is_known && address + (1u << 20) >= thread->low && address < thread->low + 65536;
     const uintptr_t code = (uintptr_t)context->uc_mcontext.gregs[REG_RIP];
     const uintptr_t top = (uintptr_t)context->uc_mcontext.gregs[REG_RSP];
     // What is below the end of the stack cannot be read.
@@ -147,13 +152,15 @@ static void gdblood_report_signal(
     }
 
     static gdblood_report_t report;     // Only the first to come here writes it.
-    const char *running = g_crash.running_class(thread->running);
+    const char *running = is_known ? g_crash.running_class(thread->running) : NULL;
     if (is_overflow) {
         gdblood_add_text(&report, "ERROR: Stack overflow: a function calls itself without an end");
     } else {
         gdblood_add_text(&report, "ERROR: The game crashed with signal ");
         gdblood_add_number(&report, (unsigned)number);
-        gdblood_add_text(&report, code >= g_crash.code && code < g_crash.code_end ? " in the extension" : " outside of the extension");
+        // An `abort` is always in the system's library, whoever asked for it.
+        gdblood_add_text(&report, number == SIGABRT ? ", which is an abort"
+            : code >= g_crash.code && code < g_crash.code_end ? " in the extension" : " outside of the extension");
     }
     if (running) {
         gdblood_add_text(&report, ", while code of `");
@@ -190,11 +197,11 @@ static void gdblood_on_fault(int number, siginfo_t *info, void *context) {
             thread = watched;
         }
     }
-    if (thread && atomic_exchange(&g_is_reported, 1)) {
+    if (atomic_exchange(&g_is_reported, 1)) {
         // Another thread is writing, and ends the game when it is done.
         const struct timespec second = {.tv_sec = 1};
         nanosleep(&second, NULL);
-    } else if (thread) {
+    } else {
         gdblood_report_signal(thread, number, info, (const ucontext_t *)context);
     }
     // The fault comes again and ends the game. A signal that somebody sent does not.
@@ -279,6 +286,10 @@ void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_cl
     ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
     for (int i = 0; i < 2; ++i) {
         sigaction(numbers[i], &ours, NULL);
+    }
+    struct sigaction before;
+    if (sigaction(SIGABRT, NULL, &before) == 0 && !(before.sa_flags & SA_SIGINFO) && before.sa_handler == SIG_DFL) {
+        sigaction(SIGABRT, &ours, NULL);
     }
 }
 

@@ -1,5 +1,5 @@
 // Says in the player's log what ended the game, when that is a signal: a function that calls itself without an end, or a
-// crash in native code. Godot's release builds end without a word then.
+// crash or an `abort` in native code. Godot's release builds end without a word then.
 //
 // Only release builds on Linux and x86_64 do this, in crash_log_linux.c. Elsewhere these functions do nothing.
 #ifndef GDBLOOD_CRASH_LOG_H
