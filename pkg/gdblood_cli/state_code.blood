@@ -1,0 +1,91 @@
+namespace gdblood_cli
+
+/// The struct that tells gdblood's deriver what a type is made of. See `state_parts.blood` in gdblood.
+pub const STATE_CODE: str = "GodotState"
+
+/// Writes the code for the state of each class, and a file for each struct and enum in one. In place, a type
+/// would be written out again for each way that leads to it, which Blood refuses for a few thousand of them.
+pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let parts: Vec<u64> = []
+    for i in source.order_classes(classes) { source.find_parts(source.declared.types[classes[i].class], mut parts) }
+    let next: u64 = 0
+    while next < parts.len() {
+        let part = source.declared.types[parts[next]]
+        next += 1
+        let file = begin_file(source.files[part.file].package, "${full_name(part.namespace_name, part.name)}_state.blood", part.namespace_name)
+        let own: Vec<u64> = []
+        source.find_parts(part, mut own)
+        for found in own { if !parts.contains(found) { parts.push(found) } }
+        source.write_state_type(part, "", own, mut file)
+        let name = part.name.clone()
+        let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
+        file.push_line("impl gdblood.StatePart for $name {")
+        file.push_line("    fn save(part: $name) -> gdblood.Variant { $name.$STATE_CODE.save(part) }")
+        file.push_line("    fn load(value: gdblood.Variant, $saved) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut objects) }")
+        file.push_line("    fn resources(part: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(part, mut out) }")
+        file.push_line("}")
+        plan.files.push(file)
+    }
+}
+
+pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file: GeneratedFile) {
+    let exported: Vec<str> = []
+    for field in class.fields { if field.is_exported { exported.push(plain_name(field.name)) } }
+    let parts: Vec<u64> = []
+    source.find_parts(class, mut parts)
+    source.write_state_type(class, "@gdblood.StateCode(class: true, exported: \"${std.text.join(exported, ",")}\") ", parts, mut file)
+    let name = class.name.clone()
+    file.push_line("impl gdblood.ClassState for $name {")
+    file.push_line("    fn save(state: $name, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out) }")
+    file.push_line("    fn load(mut state: $name, mut saved: gdblood.SavedFields, mut objects: gdblood.SavedObjects) { $name.$STATE_CODE.load(mut state, mut saved, mut objects) }")
+    file.push_line("    fn resources(state: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(state, mut out) }")
+    file.push_line("}")
+}
+
+priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, parts: Vec<u64>, mut file: GeneratedFile) {
+    let name = declared.name.clone()
+    for line in ["", "@derive(gdblood.StateCode)", "priv struct $name.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
+    file.sources.push(GeneratedLine {
+        number: file.line_count
+        path: source.files[declared.file].path.clone()
+        line: declared.line
+        meaning: "`$name`, which is in the state of a class: gdblood cannot save it when the editor reloads"
+    })
+    let names: Vec<str> = []
+    for found in parts { names.push(full_name(source.declared.types[found].namespace_name, source.declared.types[found].name)) }
+    names.sort_by() { a, b => std.text.cmp(a, b) }
+    for i in 0..names.len() { file.push_line("    part$i: ${names[i]}") }
+    file.push_line("}")
+    file.push_line("")
+}
+
+/// Adds the types with code of their own that a value of `declared` holds. It looks into the others.
+priv fn Source.find_parts(source: Source, declared: TypeDeclaration, mut parts: Vec<u64>) {
+    let seen: Set<u64> = Set.new()
+    let waiting: Vec<(str, str)> = type_texts(declared)
+    let next: u64 = 0
+    while next < waiting.len() {
+        let (namespace_name, type_text) = waiting[next].clone()
+        next += 1
+        for name in names_in_type(type_text) {
+            let .Some(found) = source.find_type(namespace_name, name) else { continue }
+            if !seen.insert(found) { continue }
+            let inner = source.declared.types[found]
+            // An object of a class is somewhere else, whatever refers to it.
+            if has_derive(inner, "Class") || source.files[inner.file].is_test() { continue }
+            if !inner.is_alias && !inner.is_special {
+                if !parts.contains(found) { parts.push(found) }
+                continue
+            }
+            for text in type_texts(inner) { waiting.push(text.clone()) }
+        }
+    }
+}
+
+/// The types of the fields, each with the namespace it is written in.
+priv fn type_texts(declared: TypeDeclaration) -> Vec<(str, str)> {
+    let texts: Vec<(str, str)> = []
+    for field in declared.fields { texts.push((declared.namespace_name.clone(), field.type_text.clone())) }
+    for mentioned in declared.mentions { texts.push((declared.namespace_name.clone(), mentioned.clone())) }
+    texts
+}

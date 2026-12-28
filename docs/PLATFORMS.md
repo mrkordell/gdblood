@@ -128,8 +128,8 @@ What crosses to the new build, by field name:
   short arrays, structs and enums of those. Resources stay alive.
 - Exported fields, which Godot restores itself. One that nobody changed takes the new default.
 - A new field starts from its default. A field that was removed or renamed, or has another type now, is
-  dropped with a warning in the log. So is a value that contains its own type, or a type from another
-  package with private fields.
+  dropped with a warning in the log. So is a value of a type that directly
+  contains itself, as in `children: Vec<Branch>` in a `Branch`.
 
 Nothing is added to scene files.
 

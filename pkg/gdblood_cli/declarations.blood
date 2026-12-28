@@ -48,6 +48,8 @@ pub struct TypeDeclaration {
     /// Another name, as in `type Percent = u64`.
     pub is_alias: bool
     pub is_private: bool
+    /// Whether it takes types, as `Pair<A>` does, or is `linear`.
+    pub is_special: bool
     pub derives: Vec<str> = []
     pub fields: Vec<FieldDeclaration> = []
     /// The names of an enum's variants.
@@ -562,6 +564,7 @@ priv fn Declarations.read_type(
         is_struct: file.token_is(keyword, "struct")
         is_alias: file.token_is(keyword, "type")
         is_private: above.is_private
+        is_special: at != next || (keyword > 0 && file.token_is(keyword - 1, "linear"))
         derives: above.derives.clone()
         doc: above.doc.trim()
         markers: above.markers.clone()

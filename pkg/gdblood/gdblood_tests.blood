@@ -66,6 +66,17 @@ priv struct TestDoor {
     pub visitors: Vec<str> = []
 }
 
+@derive(StateCode)
+priv struct TestDoor.GodotState {
+    @StateCode(class: true, exported: "width,material,label") pub whole: TestDoor
+}
+
+impl ClassState for TestDoor {
+    fn save(state: TestDoor, mut out: Vec<DictionaryEntry>) { TestDoor.GodotState.save(state, mut out) }
+    fn load(mut state: TestDoor, mut saved: SavedFields, mut objects: SavedObjects) { TestDoor.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestDoor, mut out: Vec<u64>) { TestDoor.GodotState.resources(state, mut out) }
+}
+
 test "a derived class knows its names, defaults and exported fields" {
     assert Class.class_name<TestDoor>() == "TestDoor"
     assert Class.base_name<TestDoor>() == "Node2D"
@@ -89,12 +100,33 @@ priv struct Shelf {
     pub icon: Option<Texture2D> = .None
 }
 
+@derive(StateCode)
+priv struct Shelf.GodotState { pub whole: Shelf }
+
+impl StatePart for Shelf {
+    fn save(part: Shelf) -> Variant { Shelf.GodotState.save(part) }
+    fn load(value: Variant, mut outer: SavedFields, mut objects: SavedObjects) -> Option<Shelf> { Shelf.GodotState.load(value, mut outer, mut objects) }
+    fn resources(part: Shelf, mut out: Vec<u64>) { Shelf.GodotState.resources(part, mut out) }
+}
+
 @derive(Class)
 priv struct TestShop {
     pub node: Node
     pub owner: Node = Node.none()
     pub shelves: Map<str, Shelf> = Map.new()
     pub anything: Variant = .Nil
+}
+
+@derive(StateCode)
+priv struct TestShop.GodotState {
+    @StateCode(class: true, exported: "") pub whole: TestShop
+    pub part0: Shelf
+}
+
+impl ClassState for TestShop {
+    fn save(state: TestShop, mut out: Vec<DictionaryEntry>) { TestShop.GodotState.save(state, mut out) }
+    fn load(mut state: TestShop, mut saved: SavedFields, mut objects: SavedObjects) { TestShop.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestShop, mut out: Vec<u64>) { TestShop.GodotState.resources(state, mut out) }
 }
 
 test "a derived class lists the resources in its state, but no nodes" {
@@ -135,10 +167,28 @@ priv struct TestStore {
     pub names: Pool<str> = Pool.new()
 }
 
+@derive(StateCode)
+priv struct TestStore.GodotState { @StateCode(class: true, exported: "") pub whole: TestStore }
+
+impl ClassState for TestStore {
+    fn save(state: TestStore, mut out: Vec<DictionaryEntry>) { TestStore.GodotState.save(state, mut out) }
+    fn load(mut state: TestStore, mut saved: SavedFields, mut objects: SavedObjects) { TestStore.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestStore, mut out: Vec<u64>) { TestStore.GodotState.resources(state, mut out) }
+}
+
 @derive(Class)
 priv struct TestRegister {
     pub node: Node
     pub names: Pool<Pool<str>> = Pool.new()
+}
+
+@derive(StateCode)
+priv struct TestRegister.GodotState { @StateCode(class: true, exported: "") pub whole: TestRegister }
+
+impl ClassState for TestRegister {
+    fn save(state: TestRegister, mut out: Vec<DictionaryEntry>) { TestRegister.GodotState.save(state, mut out) }
+    fn load(mut state: TestRegister, mut saved: SavedFields, mut objects: SavedObjects) { TestRegister.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestRegister, mut out: Vec<u64>) { TestRegister.GodotState.resources(state, mut out) }
 }
 
 test "a derived class lists the resources in generic types, also in one inside another" {
@@ -157,6 +207,15 @@ test "a derived class lists the resources in generic types, also in one inside a
 priv struct TestArchive {
     pub node: Node
     pub seasons: Pool<Frozen<i64>> = Pool.new()
+}
+
+@derive(StateCode)
+priv struct TestArchive.GodotState { @StateCode(class: true, exported: "") pub whole: TestArchive }
+
+impl ClassState for TestArchive {
+    fn save(state: TestArchive, mut out: Vec<DictionaryEntry>) { TestArchive.GodotState.save(state, mut out) }
+    fn load(mut state: TestArchive, mut saved: SavedFields, mut objects: SavedObjects) { TestArchive.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestArchive, mut out: Vec<u64>) { TestArchive.GodotState.resources(state, mut out) }
 }
 
 @derive(JobValues)
@@ -249,6 +308,18 @@ priv struct OldGate {
     pub tag: str = ""
 }
 
+@derive(StateCode)
+priv struct OldGate.GodotState {
+    @StateCode(class: true, exported: "width,height") pub whole: OldGate
+    pub part0: Shelf
+}
+
+impl ClassState for OldGate {
+    fn save(state: OldGate, mut out: Vec<DictionaryEntry>) { OldGate.GodotState.save(state, mut out) }
+    fn load(mut state: OldGate, mut saved: SavedFields, mut objects: SavedObjects) { OldGate.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: OldGate, mut out: Vec<u64>) { OldGate.GodotState.resources(state, mut out) }
+}
+
 @derive(Class)
 priv struct NewGate {
     pub node: Node2D
@@ -262,6 +333,17 @@ priv struct NewGate {
     pub height: f64 = 1.0
     @Class(export) pub width: f64 = 3.0
     pub name: i64 = 7
+}
+
+@derive(StateCode)
+priv struct NewGate.GodotState {
+    @StateCode(class: true, exported: "width") pub whole: NewGate
+}
+
+impl ClassState for NewGate {
+    fn save(state: NewGate, mut out: Vec<DictionaryEntry>) { NewGate.GodotState.save(state, mut out) }
+    fn load(mut state: NewGate, mut saved: SavedFields, mut objects: SavedObjects) { NewGate.GodotState.load(mut state, mut saved, mut objects) }
+    fn resources(state: NewGate, mut out: Vec<u64>) { NewGate.GodotState.resources(state, mut out) }
 }
 
 test "the next build takes the saved fields it still has a place for and notes the others" {

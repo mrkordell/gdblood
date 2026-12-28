@@ -170,3 +170,35 @@ test "a longer body leaves the methods alone" {
     let after = plan_fields("pub level: i64 = 0", "pub fn f() {\n    let _ = 1\n}")
     assert fields_of(before) == fields_of(after)
 }
+
+test "each type in a state gets code of its own, once" {
+    let plan = plan_source("""
+        namespace game
+        pub struct Item { pub name: str = "" }
+        pub enum Mood { Calm, Holding(Item) }
+        pub struct Pair<A> { pub one: Option<A> = .None }
+        pub type Things = Vec<Item>
+        pub struct Player { priv mood: Mood = .Calm, pub mentor: Vec<Player> = [] }
+        pub struct Unused { pub a: i64 = 0 }
+        @derive(gdblood.Class) pub struct Team {
+            pub node: gdblood.Node
+            @gdblood.Class(export) pub title: str = ""
+            pub captain: Pair<Player> = Pair {}
+            pub roster: Map<str, Vec<Player>> = Map.new()
+            pub things: Things = []
+            pub rival: gdblood.Instance<Team> = gdblood.Instance.none()
+        }
+        """)
+    assert problems_in(plan) == ""
+    let files: Vec<str> = []
+    for file in plan.files { if file.file_name.ends_with("_state.blood") { files.push(file.file_name.clone()) } }
+    files.sort_by() { a, b => std.text.cmp(a, b) }
+    assert files == ["game.Item_state.blood", "game.Mood_state.blood", "game.Player_state.blood"]
+    let text = ""
+    for file in plan.files { text.push(file.text) }
+    // What is in a generic type or behind another name belongs to the type around it.
+    assert text.contains("priv struct Team.GodotState {\n    @gdblood.StateCode(class: true, exported: \"title\") whole: Team\n    part0: game.Item\n    part1: game.Player\n}\n")
+    assert text.contains("priv struct Player.GodotState {\n    whole: Player\n    part0: game.Mood\n    part1: game.Player\n}\n")
+    assert text.contains("priv struct Mood.GodotState {\n    whole: Mood\n    part0: game.Item\n}\n")
+    assert text.contains("impl gdblood.ClassState for Team {") && text.contains("impl gdblood.StatePart for Mood {")
+}

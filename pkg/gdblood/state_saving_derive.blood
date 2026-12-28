@@ -14,7 +14,9 @@ priv enum SavedForm {
     Set(std.meta.Ty)
     /// Saved as a list with the value, or with nothing.
     Frozen(std.meta.Ty)
-    /// A struct or enum, field by field.
+    /// A struct or enum with a `StatePart` of its own.
+    Part
+    /// Any other struct or enum, field by field.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Such as a type that contains itself, or a struct whose fields only its own package may set.
     Unknown
@@ -39,7 +41,7 @@ priv fn saved_form(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> SavedForm {
     if engine_class(s, b, ty) is .Some(_) { return .Godot }
     match type_node(b, ty) {
@@ -62,7 +64,7 @@ priv fn saved_named_form(
     ty: std.meta.Ty,
     def: std.meta.Def,
     args: Vec<std.meta.Ty>,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> SavedForm {
     let info = std.meta.def_info(s, def)
     if is_godot_value(info.path) { return .Godot }
@@ -75,7 +77,8 @@ priv fn saved_named_form(
         _ => {}
     }
     if info.path.starts_with("std.") && info.path != "std.Option" { return .Unknown }
-    if is_endless(s, b, ty, within) { return .Unknown }
+    if within.is_endless(s, b, ty) { return .Unknown }
+    if within.has_part(def, args) { return .Part }
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
     let is_own = package_of(info.path) == package_of(std.meta.def_info(s, s.target).path)
     match shape {
@@ -115,9 +118,10 @@ priv fn is_godot_list(s: std.meta.Schema, b: std.meta.Builder, element: std.meta
 }
 
 /// Whether a value of type `ty` can be kept whole. A field with a default need not be: it is left out.
-priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: Vec<str>) -> bool {
+priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
     match saved_form(s, mut b, ty, within) {
-        .Godot | .Number | .Instance(_) => true
+        // A part that cannot be kept saves nothing, and says so when it is loaded.
+        .Godot | .Number | .Instance(_) | .Part => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -127,8 +131,8 @@ priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, w
             }
             true
         }
-        .Shape(_, _, shape) => {
-            let inner = inside(within, type_text(s, b, ty))
+        .Shape(def, args, shape) => {
+            let inner = within.inside(s, b, ty)
             match shape {
                 .Struct { fields, .. } => {
                     for f in fields {
@@ -209,9 +213,6 @@ priv fn list_for(
     std.meta.let_expr(mut b, name, list_type, empty, whole)
 }
 
-// Names bound at each level of nesting differ, so that an inner one never hides one still needed.
-priv fn deeper(within: Vec<str>) -> Vec<str> { inside(within, "") }
-
 /// The statements that save the fields of `value` into the list `out`.
 priv fn save_fields(
     s: std.meta.Schema,
@@ -219,14 +220,14 @@ priv fn save_fields(
     out: std.meta.Expr,
     value: std.meta.Expr,
     fields: Vec<std.meta.Field>,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
         // The next build has none of the jobs of this one, and there is nothing to say about that.
         if type_node(b, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run" { continue }
         let part = std.meta.field_expr(mut b, value, f.name)
-        if std.meta.attr_bool(f.attrs, "export")? {
+        if within.depth == 1 && within.exported.contains(f.name) {
             let copy = std.meta.copy_expr(mut b, part)
             let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
             let name = text(mut b, f.name)
@@ -256,9 +257,9 @@ priv fn save_expr(
     mut b: std.meta.Builder,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    let depth = within.len()
+    let depth = within.depth
     let read = std.meta.read_arg(value)
     match saved_form(s, mut b, ty, within) {
         .Godot => {
@@ -300,13 +301,17 @@ priv fn save_expr(
             let parts: Vec<std.meta.Expr> = []
             for item in items {
                 let part = std.meta.field_expr(mut b, value, "${parts.len()}")
-                parts.push(save_expr(s, mut b, part, item, deeper(within))?)
+                parts.push(save_expr(s, mut b, part, item, within.deeper())?)
             }
             let list = list_of(mut b, parts)
             call_fn(s, mut b, "save_list", [], [move_arg(list)])?
         }
-        .Shape(def, _, shape) => {
-            let inner = inside(within, type_text(s, b, ty))
+        .Part => {
+            let part = use_fn(s, "StatePart")?
+            std.meta.trait_call_typed(mut b, part, "save", [ty], [read])
+        }
+        .Shape(def, args, shape) => {
+            let inner = within.inside(s, b, ty)
             let entry_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "DictionaryEntry")?, args: [] })
             let list_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry_type] })
             let name = "saved$depth"
@@ -354,11 +359,11 @@ priv fn save_items(
     mut b: std.meta.Builder,
     items: std.meta.Expr,
     element: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    let name = "item${within.len()}"
+    let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)
-    let saved = save_expr(s, mut b, item, element, deeper(within))?
+    let saved = save_expr(s, mut b, item, element, within.deeper())?
     let made = variant_type_of(s, mut b)?
     let list = list_for(s, mut b, element, items, name, made, saved)?
     call_fn(s, mut b, "save_list", [], [move_arg(list)])?
@@ -371,7 +376,7 @@ priv fn load_fields(
     saved: std.meta.Expr,
     slot: std.meta.Expr,
     fields: Vec<std.meta.Field>,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
@@ -382,7 +387,7 @@ priv fn load_fields(
             steps.push(call_fn(s, mut b, "note_cannot_keep", [], [from, name])?)
             continue
         }
-        let is_exported = std.meta.attr_bool(f.attrs, "export")?
+        let is_exported = within.depth == 1 && within.exported.contains(f.name)
         if is_exported || saved_form(s, mut b, f.ty, within) is .Godot {
             let objects = std.meta.inout_arg(std.meta.param(mut b, 2))
             let load = if is_exported { "load_exported" } else { "load_godot_field" }
@@ -409,11 +414,11 @@ priv fn load_field(
     mut b: std.meta.Builder,
     saved: std.meta.Expr,
     f: std.meta.Field,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
     let field_name = text(mut b, f.name)
     let taken = try_fn(s, mut b, "take_saved", [], [std.meta.inout_arg(saved), field_name])?
-    let name = "field${within.len()}"
+    let name = "field${within.depth}"
     let value = std.meta.local(mut b, name)
     let loaded = load_expr(s, mut b, saved, value, f.ty, within)?
     std.meta.let_expr(mut b, name, variant_type_of(s, mut b)?, taken, loaded)
@@ -430,9 +435,9 @@ priv fn load_expr(
     outer: std.meta.Expr,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    let depth = within.len()
+    let depth = within.depth
     let read = std.meta.read_arg(value)
     let objects = std.meta.inout_arg(std.meta.param(mut b, 2))
     match saved_form(s, mut b, ty, within) {
@@ -461,7 +466,7 @@ priv fn load_expr(
         }
         .Map(key, element) => {
             let parts = "parts$depth"
-            let inner = deeper(within)
+            let inner = within.deeper()
             let first = part_of(mut b, parts, 0)
             let second = part_of(mut b, parts, 1)
             let keys = load_items(s, mut b, outer, first, key, inner)?
@@ -469,8 +474,13 @@ priv fn load_expr(
             let whole = try_fn(s, mut b, "load_map", [key, element], [move_arg(keys), move_arg(values)])?
             bind_parts(s, mut b, value, parts, 2, whole)?
         }
+        .Part => {
+            let part = use_fn(s, "StatePart")?
+            let loaded = std.meta.trait_call_typed(mut b, part, "load", [ty], [read, std.meta.inout_arg(outer), objects])
+            try_fn(s, mut b, "kept_part", [ty], [move_arg(loaded)])?
+        }
         .Shape(def, args, shape) => {
-            let inner = inside(within, type_text(s, b, ty))
+            let inner = within.inside(s, b, ty)
             let saved_name = "saved$depth"
             let saved = std.meta.local(mut b, saved_name)
             let saved_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedFields")?, args: [] })
@@ -531,11 +541,11 @@ priv fn load_items(
     outer: std.meta.Expr,
     value: std.meta.Expr,
     element: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    let name = "item${within.len()}"
+    let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)
-    let loaded = load_expr(s, mut b, outer, item, element, deeper(within))?
+    let loaded = load_expr(s, mut b, outer, item, element, within.deeper())?
     let items = try_fn(s, mut b, "load_list", [], [std.meta.read_arg(value)])?
     let variant = variant_type_of(s, mut b)?
     list_for(s, mut b, variant, items, name, element, loaded)?
@@ -553,13 +563,13 @@ priv fn load_parts_of(
     mut b: std.meta.Builder,
     outer: std.meta.Expr,
     types: Vec<std.meta.Ty>,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> (str, Vec<std.meta.Expr>) fails { std.meta.Refused } {
-    let parts = "parts${within.len()}"
+    let parts = "parts${within.depth}"
     let items: Vec<std.meta.Expr> = []
     for ty in types {
         let part = part_of(mut b, parts, items.len())
-        items.push(load_expr(s, mut b, outer, part, ty, deeper(within))?)
+        items.push(load_expr(s, mut b, outer, part, ty, within.deeper())?)
     }
     (parts, items)
 }

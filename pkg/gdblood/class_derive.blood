@@ -74,10 +74,12 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let shapes: Vec<std.meta.Expr> = []
     let foreign: Vec<std.meta.Expr> = []
     let swaps: Vec<std.meta.Expr> = []
-    let lists: Vec<std.meta.Expr> = []
     let node_fields: Vec<std.meta.Expr> = []
     let node_sets: Vec<std.meta.Expr> = []
     let blanks: Vec<std.meta.FieldInit> = []
+    let holds = false
+    let checked: Set<str> = Set.new()
+    let looked_into: Set<str> = Set.new()
     for f in fields {
         let path = std.meta.attr_str(f.attrs, "node", "")?
         if path != "" {
@@ -100,9 +102,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
             }
         }
         if f.name != "node" {
-            let kept = std.meta.param(mut b, 0)
-            let part = std.meta.field_expr(mut b, kept, f.name)
-            if list_resources(s, mut b, f.name, part, f.ty, [])? is .Some(list) { lists.push(list) }
+            check_resources(s, mut b, f.name, f.ty, StateWalk {}, mut checked)?
+            if holds_objects(s, mut b, f.ty, 0, mut looked_into)? { holds = true }
         }
         if f.name != "node" && path == "" && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
@@ -165,7 +166,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let scene_fields = std.meta.block_stmts(mut b, node_fields)
     let set_scene_field = choose(mut b, 1, node_sets, refused)
     let frozen: Vec<std.meta.Ty> = []
-    for f in fields { find_frozen_types(s, mut b, f.ty, [], mut frozen)? }
+    let searched: Set<str> = Set.new()
+    for f in fields { find_frozen_types(s, mut b, f.ty, 0, mut searched, mut frozen)? }
     let drops: Vec<std.meta.Expr> = []
     for ty in frozen {
         let drop_one = std.meta.declared_use(s, "gdblood.drop_frozen")?
@@ -174,24 +176,17 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         drops.push(generic_call(mut b, drop_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box)]))
     }
     let drop_frozen = std.meta.block_stmts(mut b, drops)
-    let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
-    let resources = std.meta.block_stmts(mut b, lists)
-
-    let kept: Vec<std.meta.Field> = []
-    for f in fields {
-        if f.name != "node" { kept.push(f.clone()) }
-    }
-    let state = std.meta.param(mut b, 0)
-    let saved = std.meta.param(mut b, 1)
-    let own: Vec<str> = [std.meta.def_info(s, s.target).path]
-    let saves = save_fields(s, mut b, saved, state, kept, own)?
-    let loads = load_fields(s, mut b, saved, state, kept, own)?
-    let save = std.meta.block_stmts(mut b, saves)
-    let load = std.meta.block_stmts(mut b, loads)
+    let holds_resources = std.meta.bool_lit(mut b, holds)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let box_key = generic_call(mut b, std.meta.declared_use(s, "gdblood.state_key")?, class_type, [])
+    let code = std.meta.declared_use(s, "gdblood.ClassState")?
     let whole = std.meta.param(mut b, 0)
+    let second = std.meta.inout_arg(std.meta.param(mut b, 1))
+    let third = std.meta.inout_arg(std.meta.param(mut b, 2))
+    let resources = std.meta.trait_call_typed(mut b, code, "resources", [class_type], [std.meta.read_arg(whole), second])
+    let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second])
+    let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
     let copy = std.meta.copy_expr(mut b, whole)
     std.meta.emit(b, [
         member("class_name", class_name)

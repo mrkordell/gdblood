@@ -42,7 +42,7 @@ priv enum ObjectHolder {
     /// A `Frozen` of this type, which the object keeps alive like a resource.
     Frozen(std.meta.Ty)
     /// A struct or enum, to look into.
-    Shape(std.meta.Def, std.meta.DefShape)
+    Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Not something the derived code can walk through.
     Opaque(Vec<std.meta.Ty>)
     /// A type that might hold an object without a way to tell.
@@ -127,42 +127,88 @@ priv fn object_holder(
         } else {
             match std.meta.instantiated_shape(mut b, s, def, args) {
                 .Refined { refined } => .Opaque([refined.base])
-                .Struct { linear, fields } => .Shape(def, .Struct { linear, fields })
-                .Enum { linear, variants } => .Shape(def, .Enum { linear, variants })
+                .Struct { linear, fields } => .Shape(def, args.clone(), .Struct { linear, fields })
+                .Enum { linear, variants } => .Shape(def, args.clone(), .Enum { linear, variants })
                 _ => .Unknown
             }
         }
     }
 }
 
-/// Whether a value of type `ty` can contain an object. `seen` holds the types being looked into.
+/// Whether a value of type `ty` can contain an object. `seen` holds the types looked into already: one that is
+/// used in many places is only looked at once. `depth` counts the types around `ty`.
 priv fn holds_objects(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
-    seen: Vec<str>,
+    depth: u64,
+    mut seen: Set<str>,
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
-        // `list_resources` refuses an unknown type.
+        // `check_resources` refuses an unknown type.
         .Handle | .Known(_) | .Frozen(_) | .Unknown => true
-        .Vec(element) => holds_objects(s, mut b, element, seen)?
-        .Map(_, key, value) => holds_objects(s, mut b, key, seen)? || holds_objects(s, mut b, value, seen)?
+        .Vec(element) => holds_objects(s, mut b, element, depth + 1, mut seen)?
+        .Map(_, key, value) => holds_objects(s, mut b, key, depth + 1, mut seen)? || holds_objects(s, mut b, value, depth + 1, mut seen)?
         .Opaque(inside) => {
             for part in inside {
-                if holds_objects(s, mut b, part, seen)? { return true }
+                if holds_objects(s, mut b, part, depth + 1, mut seen)? { return true }
             }
             false
         }
-        .Shape(_, shape) => {
-            let name = type_text(s, b, ty)
-            // What a type within itself holds is found one level up.
-            if seen.contains(name) { return false }
-            if seen.len() >= MAX_TYPE_DEPTH { return true }
-            let inner = inside(seen, name)
+        .Shape(_, _, shape) => {
+            if depth >= MAX_TYPE_DEPTH { return true }
+            if !seen.insert(type_text(s, b, ty)) { return false }
             for field in shape_fields(shape) {
-                if holds_objects(s, mut b, field.ty, inner)? { return true }
+                if holds_objects(s, mut b, field.ty, depth + 1, mut seen)? { return true }
             }
             false
+        }
+    }
+}
+
+priv fn can_hold_objects(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty) -> bool fails { std.meta.Refused } {
+    let seen: Set<str> = Set.new()
+    holds_objects(s, mut b, ty, 0, mut seen)?
+}
+
+/// Refuses a field whose objects would not be kept alive. `within` holds the types around `ty`, and `seen` those that
+/// were looked into already.
+priv fn check_resources(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    field: str,
+    ty: std.meta.Ty,
+    within: StateWalk,
+    mut seen: Set<str>,
+) fails { std.meta.Refused } {
+    if !can_hold_objects(s, mut b, ty)? { return }
+    match object_holder(s, mut b, ty)? {
+        .Handle | .Known(_) => {}
+        .Frozen(inner) => {
+            if can_hold_objects(s, mut b, inner)? {
+                fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
+            }
+        }
+        .Vec(element) => check_resources(s, mut b, field, element, within, mut seen)?
+        .Map(_, key, element) => {
+            if can_hold_objects(s, mut b, key)? {
+                fail refuse(field, "an object in the key of a Map would not be kept alive; keep it in the value")
+            }
+            check_resources(s, mut b, field, element, within, mut seen)?
+        }
+        .Opaque(_) => fail refuse(
+            field,
+            "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
+        )
+        // Blood does not say which enum a type such as `Prize.Named` belongs to.
+        .Unknown => fail refuse(
+            field,
+            "gdblood cannot tell whether this type holds objects, which it would have to keep alive. For one variant of an enum, use the enum itself",
+        )
+        .Shape(_, _, shape) => {
+            if within.is_endless(s, b, ty) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
+            if !seen.insert(type_text(s, b, ty)) { return }
+            for f in shape_fields(shape) { check_resources(s, mut b, field, f.ty, within.inside(s, b, ty), mut seen)? }
         }
     }
 }
@@ -181,19 +227,17 @@ priv fn shape_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
     }
 }
 
-/// The statement that lists the resources in `value`, or `.None` if its type cannot hold any.
-/// `within` names the types already being walked and numbers the names it binds.
+/// The statement that lists the resources in `value`, or `.None` if its type cannot hold any. `check_resources` has
+/// said what it refuses.
 priv fn list_resources(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
-    field: str,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> Option<std.meta.Expr> fails { std.meta.Refused } {
-    if !holds_objects(s, mut b, ty, [])? { return .None }
+    if !can_hold_objects(s, mut b, ty)? { return .None }
     let out = std.meta.param(mut b, 1)
-    let depth = within.len()
     match object_holder(s, mut b, ty)? {
         .Handle => {
             let push = std.meta.declared_use(s, "gdblood.push_resource")?
@@ -201,18 +245,12 @@ priv fn list_resources(
             .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(id)]))
         }
         .Known(push) => .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        .Vec(element) => .Some(for_each(s, mut b, value, element, within)?)
         .Frozen(inner) => {
-            if holds_objects(s, mut b, inner, [])? {
-                fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
-            }
             let push = std.meta.declared_use(s, "gdblood.push_frozen")?
             .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         }
-        .Vec(element) => .Some(for_each(s, mut b, field, value, element, within)?)
-        .Map(values_view, key, element) => {
-            if holds_objects(s, mut b, key, [])? {
-                fail refuse(field, "an object in the key of a Map would not be kept alive; keep it in the value")
-            }
+        .Map(values_view, _, element) => {
             let .Named { args, .. } = type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
                 callee: values_view
@@ -221,92 +259,95 @@ priv fn list_resources(
                 member: ""
                 args: [std.meta.read_arg(value)]
             })
-            .Some(for_each(s, mut b, field, values, element, within)?)
+            .Some(for_each(s, mut b, values, element, within)?)
         }
-        .Opaque(_) => fail refuse(
-            field,
-            "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
-        )
-        // Blood does not say which enum a type such as `Prize.Named` belongs to.
-        .Unknown => fail refuse(
-            field,
-            "gdblood cannot tell whether this type holds objects, which it would have to keep alive. For one variant of an enum, use the enum itself",
-        )
-        .Shape(def, shape) => {
-            if is_endless(s, b, ty, within) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
-            let inner = inside(within, type_text(s, b, ty))
-            match shape {
-                .Struct { fields, .. } => {
-                    let statements: Vec<std.meta.Expr> = []
-                    for f in fields {
-                        let part = std.meta.field_expr(mut b, value, f.name)
-                        if list_resources(s, mut b, field, part, f.ty, inner)? is .Some(x) { statements.push(x) }
-                    }
-                    .Some(std.meta.block_stmts(mut b, statements))
-                }
-                .Enum { variants, .. } => {
-                    let arms: Vec<std.meta.MatchArm> = []
-                    for v in variants {
-                        let statements: Vec<std.meta.Expr> = []
-                        let side = "held${depth}_"
-                        for f in v.fields {
-                            let part = std.meta.local(mut b, "$side${f.name}")
-                            if list_resources(s, mut b, field, part, f.ty, inner)? is .Some(x) { statements.push(x) }
-                        }
-                        if statements.is_empty() { continue }
-                        let pattern = std.meta.variant_bind_pat(mut b, def, v.name, side, v.fields)
-                        let body = std.meta.block_stmts(mut b, statements)
-                        arms.push(std.meta.arm(mut b, pattern, body))
-                    }
-                    let nothing = std.meta.unit(mut b)
-                    let rest = std.meta.wild_pat(mut b)
-                    if arms.len() < variants.len() { arms.push(std.meta.arm(mut b, rest, nothing)) }
-                    .Some(std.meta.match_expr(mut b, value, arms))
-                }
-                _ => .None
+        .Opaque(_) | .Unknown => .None
+        .Shape(def, args, shape) => {
+            if within.has_part(def, args) {
+                let part = std.meta.declared_use(s, "gdblood.StatePart")?
+                return .Some(std.meta.trait_call_typed(mut b, part, "resources", [ty], [std.meta.read_arg(value), std.meta.inout_arg(out)]))
             }
+            if within.is_endless(s, b, ty) { return .None }
+            .Some(list_shape_resources(s, mut b, value, def, shape, within.inside(s, b, ty))?)
         }
     }
 }
 
-/// Adds each `T` for which `ty` can contain a `Frozen<T>`.
+/// Adds each `T` for which `ty` can contain a `Frozen<T>`. `seen` and `depth` are as in `holds_objects`.
 priv fn find_frozen_types(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
-    within: Vec<str>,
+    depth: u64,
+    mut seen: Set<str>,
     mut found: Vec<std.meta.Ty>,
 ) fails { std.meta.Refused } {
-    let name = type_text(s, b, ty)
-    if within.contains(name) || within.len() > MAX_SEARCH_DEPTH { return }
-    let deeper = within.clone()
-    deeper.push(name)
+    if depth > MAX_SEARCH_DEPTH || !seen.insert(type_text(s, b, ty)) { return }
     match object_holder(s, mut b, ty)? {
         .Handle | .Known(_) | .Opaque(_) | .Unknown => {}
         .Frozen(inner) => {
             for other in found { if type_text(s, b, other) == type_text(s, b, inner) { return } }
             found.push(inner)
         }
-        .Vec(element) => find_frozen_types(s, mut b, element, deeper, mut found)?
-        .Map(_, _, value) => find_frozen_types(s, mut b, value, deeper, mut found)?
-        .Shape(_, shape) => for field in shape_fields(shape) { find_frozen_types(s, mut b, field.ty, deeper, mut found)? }
+        .Vec(element) => find_frozen_types(s, mut b, element, depth + 1, mut seen, mut found)?
+        .Map(_, _, value) => find_frozen_types(s, mut b, value, depth + 1, mut seen, mut found)?
+        .Shape(_, _, shape) => for field in shape_fields(shape) { find_frozen_types(s, mut b, field.ty, depth + 1, mut seen, mut found)? }
+    }
+}
+
+/// The statement that lists the resources in a struct or an enum. `within` holds that too.
+priv fn list_shape_resources(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    value: std.meta.Expr,
+    def: std.meta.Def,
+    shape: std.meta.DefShape,
+    within: StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let depth = within.depth
+    match shape {
+        .Struct { fields, .. } => {
+            let statements: Vec<std.meta.Expr> = []
+            for f in fields {
+                let part = std.meta.field_expr(mut b, value, f.name)
+                if list_resources(s, mut b, part, f.ty, within)? is .Some(x) { statements.push(x) }
+            }
+            std.meta.block_stmts(mut b, statements)
+        }
+        .Enum { variants, .. } => {
+            let arms: Vec<std.meta.MatchArm> = []
+            for v in variants {
+                let statements: Vec<std.meta.Expr> = []
+                let side = "held${depth}_"
+                for f in v.fields {
+                    let part = std.meta.local(mut b, "$side${f.name}")
+                    if list_resources(s, mut b, part, f.ty, within)? is .Some(x) { statements.push(x) }
+                }
+                if statements.is_empty() { continue }
+                let pattern = std.meta.variant_bind_pat(mut b, def, v.name, side, v.fields)
+                let body = std.meta.block_stmts(mut b, statements)
+                arms.push(std.meta.arm(mut b, pattern, body))
+            }
+            let nothing = std.meta.unit(mut b)
+            let rest = std.meta.wild_pat(mut b)
+            if arms.len() < variants.len() { arms.push(std.meta.arm(mut b, rest, nothing)) }
+            std.meta.match_expr(mut b, value, arms)
+        }
+        _ => std.meta.unit(mut b)
     }
 }
 
 priv fn for_each(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
-    field: str,
     items: std.meta.Expr,
     element: std.meta.Ty,
-    within: Vec<str>,
+    within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    // One more entry, so that names bound inside differ from the ones out here.
-    let inner = inside(within, "")
-    let name = "item${within.len()}"
+    let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)
     let nothing = std.meta.unit(mut b)
-    let body = list_resources(s, mut b, field, item, element, inner)? ?? nothing
+    let body = list_resources(s, mut b, item, element, within.deeper())? ?? nothing
     let binder = std.meta.bind_pat(mut b, name)
     std.meta.push_expr(mut b, .For { each: std.meta.ForExpr {
         ty: element

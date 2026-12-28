@@ -233,7 +233,8 @@ export having to name each one.
 - **What it writes.** It splits the source of every package a game uses into tokens and finds the marked
   functions and the fields of each class. In each package's `gdblood_generated/` it writes for each class
   `.._members.blood`, with the lists of members and the handler constants, and `.._fields.blood`, with the methods
-  for its fields. (In one file for all classes, a new method or field would move the lines of every class below it,
+  for its fields. `.._state.blood` stands for a struct or an enum in the state of a class. (In one file for all
+  classes, a new method or field would move the lines of every class below it,
   and Blood would compile those again.) A game also gets `library_entry.blood`, the entry point of its library, which names the classes of
   the packages it uses. Every game has its own, so building one leaves the others alone.
 - **Its own scanner.** `blood map` could have named the functions, but it is slow and refuses a file
@@ -305,8 +306,8 @@ its engine half and gets a new struct through `recreate_instance_func`.
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
   call on. The usual way, unloading, is not safe with Blood 0.0.25: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
-- The old build saves each struct as Godot frees it. `Class.save` and `Class.load` are written by the derive
-  (`state_saving_derive.blood`) and carry fields as engine values under their names, since the two builds share
+- The old build saves each struct as Godot frees it. The code for that is written by the derive
+  `gdblood.StateCode` (`state_saving_derive.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
   no types. Between the builds the values are in the metadata of the `Engine` singleton, which no scene saves.
 - The new build fills all structs before the first call that could see one, on the main thread. It waits until
   every object has its struct, because objects refer to each other.
@@ -374,6 +375,12 @@ outlive the call. Values given with `with` are a third type of the constant, and
 struct but not the functions written for it. Lists kept by hand went wrong without an error: a method left out
 compiled, and was missing in the game. The command can go when a derive can see functions. A derive cannot write the
 field methods either: what it adds may be named after the class, but not after the fields.
+
+**Each type in a state has code of its own.** The derive of a class can write functions only under names that are fixed
+in advance, so it cannot write one for each struct it finds. It used to write the code in place, again for each way
+that leads to a struct, and a career with four leagues of teams of players was more than Blood takes. So the command
+writes a struct such as `League.GodotState` for each of them, which has a derive of its own (`state_parts.blood`).
+Types with parameters, such as `Option<Player>`, are still written out in place.
 
 **The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
 could keep it in a constant. Older versions of Blood then loaded every package again after any edit to a file with a

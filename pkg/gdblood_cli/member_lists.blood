@@ -189,6 +189,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.write_members(classes, mut plan)
     source.write_jobs(jobs, mut plan)
     source.write_fields(classes, mut plan)
+    source.write_state_parts(classes, mut plan)
     for game in games {
         source.write_entry(classes, jobs, game, mut plan)
         plan.class_docs.push(source.class_docs(classes, game))
@@ -1158,7 +1159,7 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
     let needed: Map<str, str> = Map.new()
     for lines in classes {
         let class = source.declared.types[lines.class]
-        for name in [fields_trait(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
+        for name in [fields_trait(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$STATE_CODE", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
             needed.insert(full_name(class.namespace_name, name), "gdblood writes something of its own")
         }
         for constant in lines.constants {
