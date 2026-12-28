@@ -1,0 +1,149 @@
+namespace callback_checks
+
+/// For pkg/gdblood_sys/tests/storage_stress_test.c, which calls `op` on many threads and knows what each object
+/// must hold.
+///
+/// `tag` never changes after the first call. `a + b == 0` always, and `text` and `items` follow `a`.
+@derive(gdblood.Class)
+pub struct Tally {
+    pub node: gdblood.Node
+    pub tag: i64 = 0
+    pub a: i64 = 0
+    pub b: i64 = 0
+    pub count: i64 = 0
+    pub text: str = "0 is the number, in a text that is too long for the struct"
+    pub items: Vec<i64> = []
+    pub style: gdblood.StyleBoxFlat = gdblood.StyleBoxFlat.none()
+    pub partner: gdblood.Instance<Tally> = gdblood.Instance.none()
+}
+
+priv fn text_of(a: i64) -> str { "$a is the number, in a text that is too long for the struct" }
+
+/// The number, or a negative code for what is mixed up.
+priv fn Tally.verify(s: Tally) -> i64 {
+    if s.a + s.b != 0 { return -1001 }
+    if s.text != text_of(s.a) { return -1002 }
+    for x in s.items { if x != s.tag { return -1003 } }
+    s.a
+}
+
+priv fn object(id: i64) -> gdblood.Object { gdblood.Object { id: id.to_u64() } }
+
+priv fn Tally.put(mut s: Tally, a: i64) {
+    s.a = a
+    s.b = 0 - a
+    s.text = text_of(a)
+}
+
+/// @method
+pub fn Tally.op(me: gdblood.Instance<Tally>, kind: i64, value: i64, other: i64) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    match kind {
+        0 => {
+            me.edit() { mut s => s.tag = value }
+            value
+        }
+        1 => me.edit() { mut s =>
+            Tally.put(mut s, value)
+            s.items.push(s.tag)
+            if s.items.len() > 40 { s.items.clear() }
+            s.tag
+        }
+        2 => me.edit_in_place() { mut s =>
+            Tally.put(mut s, value)
+            s.tag
+        }
+        3 => {
+            me.add_count(value)
+            me.push_items(me.tag())
+            if me.items_len() > 40 { me.set_items([]) }
+            me.tag()
+        }
+        4 => me.read() { s => Tally.verify(s) }
+        5 => me.tag()
+        6 => me.count()
+        7 => {
+            // One object's edit inside another's.
+            let o = gdblood.Instance.downcast<Tally>(object(other)) ?? return -2001
+            me.edit() { mut s =>
+                Tally.put(mut s, value)
+                o.edit() { mut t => Tally.put(mut t, value) }
+                o.add_count(1)
+                s.count += 1
+            }
+            0
+        }
+        8 => {
+            me.edit() { mut s =>
+                Tally.put(mut s, value)
+                s.tag = none[0]
+            }
+            0
+        }
+        9 => {
+            me.edit_in_place() { mut s =>
+                Tally.put(mut s, value)
+                s.tag = none[0]
+            }
+            0
+        }
+        10 => {
+            let o = gdblood.Instance.downcast<Tally>(object(other)) ?? return -2002
+            me.set_partner(o)
+            0
+        }
+        // The partner may be gone, and another object may have its place.
+        11 => {
+            let p = me.partner()
+            p.read() { s => if Tally.verify(s) < 0 { Tally.verify(s) } else { s.tag } }
+        }
+        12 => {
+            me.partner().edit() { mut s => s.count += value }
+            0
+        }
+        13 => {
+            me.partner().add_count(value)
+            0
+        }
+        // A change while it is read, which takes the copy with the box closed.
+        14 => me.read() { s =>
+            let before = s.count
+            me.add_count(value)
+            me.push_items(s.tag)
+            if s.count == before { me.count() } else { -2003 }
+        }
+        // The hook can do anything to this object or make others, in the middle of an edit or a read.
+        15 => {
+            me.edit() { mut s =>
+                Tally.put(mut s, value)
+                me.object.call("hook", [.Int(other)]).release()
+            }
+            0
+        }
+        16 => {
+            me.read() { s =>
+                let before = Tally.verify(s)
+                me.object.call("hook", [.Int(other)]).release()
+                if Tally.verify(s) == before { 0 } else { -2004 }
+            }
+        }
+        17 => {
+            me.edit_in_place() { mut s =>
+                Tally.put(mut s, value)
+                me.object.call("hook", [.Int(other)]).release()
+            }
+            0
+        }
+        18 => {
+            let id = if value == 0 { 0 } else { 0x8000000000000000 + value.to_u64() }
+            Tally.keep_style(me, gdblood.StyleBoxFlat { id })
+            0
+        }
+        19 => {
+            let id = if value == 0 { 0 } else { 0x8000000000000000 + value.to_u64() }
+            me.edit() { mut s => s.style = gdblood.StyleBoxFlat { id } }
+            0
+        }
+        _ => -3000
+    }
+}

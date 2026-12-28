@@ -28,7 +28,7 @@ priv const ENTRY_START: str = """
     }
 
     @export("gdblood_dispatch")
-    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64) -> i64 needs { gdblood.Godot } {
+    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> i64 needs { gdblood.Godot } {
     """
 
 // Blood expands inlined functions that take a closure at most 256 times in one function, and each line of a list
@@ -895,15 +895,15 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
         ends.push(first)
     }
     if !has_calls(lines) { return }
-    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64) needs { gdblood.Godot } {")
-    for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object) }") }
+    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) needs { gdblood.Godot } {")
+    for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object, cell) }") }
     list.push_line("}")
 }
 
 /// Writes the function that goes straight to one of `members`, of which the first has the number after `before`.
 priv fn Source.write_calls(source: Source, members: Vec<ListLine>, before: i64, start: str, class_name: str, mut list: GeneratedFile) {
-    list.push_line("\n$start(member: i64, instance: u64, object: u64) needs { gdblood.Godot } {")
-    list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object)")
+    list.push_line("\n$start(member: i64, instance: u64, object: u64, cell: u64) needs { gdblood.Godot } {")
+    list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object, cell)")
     list.push_line("    match member {")
     let number = before
     for line in members {
@@ -947,10 +947,10 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, game: GameP
         let name = full_name(declared.namespace_name, declared.name)
         names.push(name.clone())
         if !has_calls(classes[i]) { continue }
-        list.push_line("            ${names.len()} => $name.$CALL_FUNCTION(member, instance, object)")
+        list.push_line("            ${names.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")
     }
     list.push_line("            _ => {}\n        }\n        return 0\n    }")
-    list.push_line("    let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object)")
+    list.push_line("    let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object, cell)")
     if names.len() <= MAX_LISTED {
         for name in names { list.push_line("    ext.class($name.$MEMBERS_FUNCTION)") }
         list.push_line("    ext.answer()\n}")

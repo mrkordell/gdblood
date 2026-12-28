@@ -398,7 +398,7 @@ class Checker:
         expect(right, f"takes {result or 'nothing'} as {blood_result}")
         arguments = "".join(f", _a{i}" for i in range(len(kinds)))
         wanted = [re.escape(line) for i, kind in enumerate(kinds) for line in self.frame_argument(kind, i)]
-        wanted += self.frame_result(result, f"body(running_instance(m.instance, m.object){arguments})")
+        wanted += self.frame_result(result, f"body(running_instance(m.instance, m.object, m.cell){arguments})")
         for want, got in zip(wanted, body):
             expect(re.fullmatch(want, got) is not None, f"has `{got}`")
         expect(len(wanted) == len(body), f"has {len(body)} lines, not {len(wanted)}")

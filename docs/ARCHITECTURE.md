@@ -92,16 +92,24 @@ them to the C stack before calling Godot.
 ### Instance state without `std.Unsafe`
 
 Blood forbids mutable globals and restricts `std.Unsafe` to `std`/compiler
-realms. A class is an ordinary struct kept in a `std.hot` box:
+realms. A class is an ordinary struct whose state is reached through a `std.hot` box:
 
-- On create, C constructs the engine object and asks Blood for a box handle. If
-  Blood refuses, C destroys the object again. The handle carries a generation
-  and type, so a stale or foreign one is rejected.
-- A method receives `Instance<T>`: the box handle and the object's id. The box holds a `Shared` of the
-  struct. `read` takes a second reference to it and `edit` works on a copy that replaces it at the end,
-  so the box is only open for a few instructions that cannot trap, and never while an author's code
-  runs. A trap with the box open would leave it closed for good, with its data in it.
-- The box also names the thread that is editing. That tells a call back into an open `edit` (an error)
+- Blood allows 65,535 boxes in a library, and only one thread at a time can have a box open. So an object has a box
+  to itself until a library has 32,768 of them. After that, new boxes are for a block of 8 objects of a class, and
+  later for up to 4,096, which leaves room for several times the 16.8 million objects Godot can have. Nothing is ever
+  moved. C chooses the cell (`gdblood_take_cell`), as it knows which are free, and gives objects that are made one after
+  the other cells in different boxes, because those are often worked on at the same time.
+- An empty block is freed, except one for each class.
+- On create, C constructs the engine object and asks Blood to fill its cell. If Blood refuses, C destroys the
+  object again.
+- A method receives `Instance<T>`: the handle of the box, the cell, and the object's id. The handle carries a
+  generation and type, so a stale or foreign one is rejected. The cell knows the id of its object, so an
+  `Instance` of a freed object does not fit the next one in that cell.
+- The cell holds a `Shared` of the struct. `read` takes a second reference to it and `edit` works on a copy
+  that replaces it at the end. A trap with the box open would leave it closed for good, with every object in it, and
+  other threads wait for it. So nothing allocates, copies, drops or runs an author's code while a box is open: it is
+  only open to move a state in or out, to count a reference, or to look at a number.
+- The cell also names the thread that is editing. That tells a call back into an open `edit` (an error)
   from another thread's turn (wait). A waiting thread looks 200 times, then sleeps 0.1 ms between looks,
   and traps after five seconds, since the two may be waiting for each other.
 - `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
@@ -114,22 +122,30 @@ realms. A class is an ordinary struct kept in a `std.hot` box:
   three effects. A field that may hold a resource gets a function of the class instead, so that C can take
   the reference. A mistake is a trap and not a logged error, also after the object was freed. And the
   text of that trap travels in a box, whose handle is the wrong index in the trap's message.
-- These methods open the box, take a step that cannot trap, and close it. They need no copy.
-- C also attaches its record to the object as an instance binding, which is how
-  `Instance.new` and `Instance.downcast` find the box of an object they were given.
+- A method that changes a field takes the state out, closes the box, makes the change, and puts the state back. It
+  needs no copy, unless a `read` is looking at the state. Running out of memory is a trap in the middle of that, and C
+  is not told, because these functions cannot use the engine. So the change runs under a `Mutex` of the cell, which
+  Blood marks as poisoned by a trap. Whoever wants the object next sees that and puts the class's defaults in the cell,
+  as after `edit_in_place`. After a trap for lack of memory, and only then, C asks each box which object that is, and
+  names it in the error.
+- A push to a full list does not get that far: it puts the state back, gets the memory, and tries again. Adding
+  to a map does not, so it can still cost the object its values.
+- C has a record for each object. It attaches that to the object as an
+  instance binding, which is how `Instance.new` and `Instance.downcast` find the cell of an object they were given.
+  Records are used again and never freed, because another thread may still be reading one.
 - On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
 - A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
 - An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
   freed one is reported instead of touched, and an id is never reused for another object.
 - After `edit`, Blood lists the ids of the `RefCounted` objects in the struct, and C compares them
-  with the references it holds for that object. C owns the references because Blood has no destructor
+  with the references in that object's record. C owns the references because Blood has no destructor
   and a trap skips cleanup. A class whose fields cannot hold an object skips this.
 - C counts live objects and warns at unload if any were never freed.
 
 ### One dispatch export
 
 `gdblood_sys_library_init` installs C forwarders that push a frame and call
-`gdblood_dispatch(event, class_id, member, instance, object)`. `gdblood.Extension` and
+`gdblood_dispatch(event, class_id, member, instance, object, cell)`. `gdblood.Extension` and
 `gdblood.Members` list classes and methods as functions, because Blood has no
 globals to keep a table in; a class or member's number is its place in the list.
 Property accessors use the negative numbers. Nearly every callback is Godot calling a
@@ -203,8 +219,8 @@ its engine half and gets a new struct through `recreate_instance_func`.
   start and the old build goes on, since Godot would make a plain engine object of it.
 - `free_instance` saves what the object's `StateCell` holds. An `edit` on another thread gets a second to end;
   after that the state from before it is saved, and what it still changes is lost, with a warning.
-- The replaced build refuses every call from then on. Its records of objects are kept, since another thread may
-  still be reading one.
+- The replaced build refuses every call from then on. Its boxes are freed, but its records of objects are kept,
+  since another thread may still be reading one.
 
 ### Why it works this way
 
@@ -218,7 +234,19 @@ decided against:
   need a wrapper, and whether a line without one is wrong depends on what a scene connects later.
 - **Queueing the call** until the method ends. It cannot answer calls that return a value, and it changes the
   order of events without saying so.
-- **A box for each field.** Boxes are limited to 65,535, so this runs out quickly.
+- **A box for each field.** Blood allows 65,535 of them in a library.
+
+**Objects share boxes only when there are very many.** With a box for each object, a game could have no more than
+65,535 of them. We decided against:
+
+- **Blocks from the start.** Threads that work on objects of their own would wait for each other, because Blood
+  opens a box for one thread at a time. A lock for each object inside the block does not help, since the box has to be
+  opened to reach the lock.
+- **One growing list for each class.** Every thread would wait for the same box, and the list is copied, with the box
+  open, each time it outgrows its memory.
+- **The state on the heap, with its address in C's record**, as `godot-cpp` and `godot-rust` do. Blood lets only
+  the program's `main`, a test or an `@export` open `std.Unsafe`, and the field methods cannot declare that they
+  need it. An address also cannot tell that its object is gone.
 
 **`edit` works on a copy.** A trap skips all cleanup, and the old bytes have been overwritten by then. Going
 back to the values from before the `edit` therefore needs a copy up front. The other choice, going back to the

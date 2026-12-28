@@ -228,9 +228,10 @@ func _check_traps() -> void:
 		"an object does not start again after a trap inside edit_in_place")
 
 	var other := StressNode.new()
+	other.name = "Other"
 	node.trap_in_nested_edits(other)
 	var messages := _log.take()
-	_expect(messages.size() == 1 and messages[0].contains("back to their defaults: StressNode#%d" % other.get_instance_id())
+	_expect(messages.size() == 1 and messages[0].contains("back to their defaults: StressNode#%d (\"Other\")" % other.get_instance_id())
 		and messages[0].contains("keeps the values from before it: StressNode#%d" % node.get_instance_id()),
 		"a trap in nested edits said %s" % messages)
 	_expect(node.bump() == 2 and other.bump() == 1, "a trap in nested edits left wrong values")

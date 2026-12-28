@@ -257,13 +257,14 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
     if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
         errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
-    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "OBJECT_IS_CLASS", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE"}:
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "OBJECT_IS_CLASS", "NODE_GET_NAME", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
     binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
     binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
     binds.add(("Object", "is_class", int(c_hashes["OBJECT_IS_CLASS"])))
+    binds.add(("Node", "get_name", int(c_hashes["NODE_GET_NAME"])))
     binds.add(("ClassDB", "class_exists", int(c_hashes["CLASSDB_CLASS_EXISTS"])))
     binds.add(("ClassDB", "is_parent_class", int(c_hashes["CLASSDB_IS_PARENT_CLASS"])))
     binds.add(("RefCounted", "unreference", int(c_hashes["REFCOUNTED_UNREFERENCE"])))

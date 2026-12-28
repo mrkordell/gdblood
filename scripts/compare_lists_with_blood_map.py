@@ -207,7 +207,7 @@ def main() -> int:
             in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
-            for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
+            for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
                 called.append(name)
                 place = in_library[int(number) - 1] if int(number) <= len(in_library) else "missing"
                 if place != name:

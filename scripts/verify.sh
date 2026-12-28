@@ -74,6 +74,9 @@ mkdir "$work/new_game" "$work/reload"
 scripts/gdblood_command_test.sh "$work/new_game"
 scripts/live_reload_test.sh build "$work/reload"
 
+mkdir "$work/stress"
+scripts/storage_stress_test.sh "$work/stress"
+
 if [[ -n "${GODOT:-}" ]]; then
   for godot in "${godot_binaries[@]}"; do
     echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
@@ -90,6 +93,18 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
+    "$godot" --headless --path examples/callback_checks/godot_project --script many_objects_test.gd
+    # Each kind of trap in a run of its own, with so little memory that a list cannot grow.
+    for change in push add_while_read edit_while_read add_page_to; do
+      (
+        ulimit -v 4000000
+        # In a .NET build of Godot, the runtime would otherwise reserve most of that for itself.
+        export DOTNET_GCHeapHardLimit=0x4000000
+        "$godot" --headless --path examples/callback_checks/godot_project --script storage_trap_test.gd -- "$change" 2>&1 |
+          tee "$work/storage_trap.log"
+      )
+      grep -q GDBLOOD_TRAP_PASS "$work/storage_trap.log"
+    done
     (
       cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |

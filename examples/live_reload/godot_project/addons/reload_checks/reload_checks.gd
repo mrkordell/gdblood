@@ -3,7 +3,8 @@ extends EditorPlugin
 
 # Runs inside the real editor. Set GDBLOOD_RELOADS to a number of rounds; without it this does
 # nothing. Each round puts the other build in place of the library, reloads it and checks the open
-# scene, while threads, a timer, a tween and the renderer go on calling its objects.
+# scene, while threads, a timer, a tween and the renderer go on calling its objects. GDBLOOD_RELOAD_OBJECTS
+# is the number of other objects that go along.
 
 const EXTENSION := "res://live_reload.gdextension"
 const LIBRARY := "res://bin/liblive_reload.so"
@@ -40,6 +41,8 @@ var _inside := 0
 var _interrupted := 0
 var _thread_calls := [0, 0, 0, 0]
 var _stage: Node
+var _recipes: Array[RefCounted] = []
+var _served := 0
 var _build := "before"
 var _is_finished := false
 
@@ -218,6 +221,7 @@ func _run_rounds(rounds: int) -> void:
 		var thread := Thread.new()
 		thread.start(_call_from_thread.bind(i))
 		_threads.append(thread)
+	_make_recipes()
 	for i in rounds:
 		var before: PackedInt64Array = _stage.call(&"counts")
 		_reload_under_threads("after" if _build == "before" else "before")
@@ -232,6 +236,8 @@ func _run_rounds(rounds: int) -> void:
 		_stage.call(&"queue_redraw")
 		for frame in 8:
 			await get_tree().process_frame
+		_check_recipes()
+	_recipes.clear()
 	_stop_all_threads()
 	var counts: PackedInt64Array = _stage.call(&"counts")
 	for i in counts.size():
@@ -274,6 +280,26 @@ func _check_state(changed: String, rest: String) -> void:
 		"hook tick 1 true",
 	]), "state in build `%s`" % _build)
 	_expect_equal(_stage.get(&"speed"), 2.5, "exported value in build `%s`" % _build)
+
+
+# Pairs, the first of which knows the second and keeps it alive.
+func _make_recipes() -> void:
+	var count := 1000
+	if OS.has_environment("GDBLOOD_RELOAD_OBJECTS"):
+		count = OS.get_environment("GDBLOOD_RELOAD_OBJECTS").to_int()
+	for i in count:
+		var second: RefCounted = ClassDB.instantiate(&"ReloadRecipe")
+		second.call(&"plan", i, null)
+		_recipes.append(ClassDB.instantiate(&"ReloadRecipe"))
+		_recipes[i].call(&"plan", 2 * i, second)
+
+
+func _check_recipes() -> void:
+	_served += 1
+	var wrong := 0
+	for i in _recipes.size():
+		wrong += int(_recipes[i].call(&"serve_both") != 3 * i + _served)
+	_expect_equal(wrong, 0, "pairs of objects that a reload mixed up")
 
 
 func _check_members(present: String, absent: String, panel_method: StringName,

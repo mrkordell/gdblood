@@ -33,7 +33,7 @@ pub fn Instance.new_counted<T: Class + std.Storable + std.Portable>() -> Ref<Ins
 }
 
 /// No object, for a field that is filled in later.
-pub fn Instance.none<T>() -> Instance<T> { Instance { handle: 0, object: Object.none() } }
+pub fn Instance.none<T>() -> Instance<T> { Instance { block: 0, cell: 0, object: Object.none() } }
 
 pub fn Instance.is_null<T>(me: Instance<T>) -> bool { me.object.is_null() }
 
@@ -63,6 +63,6 @@ priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
 
 priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
     let class_name = std.bytes.of_str(Class.class_name<T>())
-    let handle = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
-    if handle == 0 { Instance.none() } else { Instance { handle, object } }
+    let block = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
+    if block == 0 { Instance.none() } else { Instance { block, cell: gdblood_sys.GdExtensionDispatch.object_cell(), object } }
 }

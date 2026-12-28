@@ -26,6 +26,7 @@
 #define GDBLOOD_HASH_REFCOUNTED_UNREFERENCE 2240911060LL
 #define GDBLOOD_HASH_OBJECT_NOTIFICATION 4023243586LL
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
+#define GDBLOOD_HASH_NODE_GET_NAME 2002593661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
@@ -51,7 +52,10 @@ extern void (*g_test_race)(int step);
 #define GDBLOOD_MAX_STAGED_ARGS 16
 #define GDBLOOD_MAX_NAME_BYTES 128
 #define GDBLOOD_STRING_NAME_CACHE_CAP 64
-#define GDBLOOD_KEPT_BUCKETS 1024
+// Blocks of objects; see gdblood_block_t. Blood keeps at most 65,535 boxes in one library, and some are for
+// the texts of errors.
+#define GDBLOOD_MAX_BLOCKS 64000
+#define GDBLOOD_CELL_INDEX_BITS 16
 
 
 _Static_assert(sizeof(gdblood_string_t) == 8, "String size mismatch for float_64 ABI");
@@ -401,11 +405,17 @@ typedef struct {
 
 typedef struct gdblood_instance {
     int64_t class_id;
-    uint64_t handle;  // Generation-checked handle of the Blood struct.
+    uint64_t handle;  // Of the box with the Blood struct.
+    // Where it is: the number of a gdblood_block_t, and in the lower 16 bits the place in its box.
+    uint64_t cell;
     uint64_t object_id;
-    uint8_t gone;     // Another build took the object over.
+    // The resources the struct holds. Blood 0.0.25 has no destructors, so the references live here,
+    // where a trap cannot lose them.
+    gdblood_references_t kept;
+    _Atomic uint8_t gone;  // Another build took the object over.
     _Atomic uint8_t waiting;  // The struct is new, and what the last build saved is not in it yet.
-    struct gdblood_instance *next;  // In the list of waiting ones, of those that are gone, or of free records.
+    struct gdblood_instance *next;  // In the list of waiting ones, or of free records.
+    struct gdblood_instance *previous;  // In the list of waiting ones.
     // The object and its id while this build serves it, for calls it makes on itself. The id is 0 from the moment
     // Godot frees the struct, which is before it frees the object. See gdblood_find_callee.
     _Atomic uint64_t live_id;
@@ -418,7 +428,6 @@ typedef struct gdblood_frame {
     int32_t event;
     int64_t class_id;
     int64_t member;
-    void *object;
     uint64_t object_id;  // Taken at the start: the record may be another object's before the callback returns.
     const void *const *args;
     int64_t arg_count;
@@ -4035,19 +4044,37 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
 // Classes written in Blood
 //
 // Every Godot callback arrives here and is forwarded to one Blood export,
-// `gdblood_dispatch(event, class_id, member, instance, object)`, which the
+// `gdblood_dispatch(event, class_id, member, instance, object, cell)`, which the
 // `gdblood` command writes into each game. Its parameters are plain
-// integers; arguments, return values and the object being constructed are read
+// integers; arguments, return values and the object it is for are read
 // through the current frame, so no raw Godot pointer reaches extension code.
 // ---------------------------------------------------------------------------
 
 // Weak, because packages that only test or generate code link this file without an extension.
-extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object)
+extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell)
     __attribute__((weak));
 // Blood's runtime turns a trap (failed assert, bad index, overflow) inside an export into a zero
 // result plus this record, so one broken method does not take the engine down.
 extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
 extern const char *blood_last_trap_msg(void) __attribute__((weak));
+
+// Where the structs of some objects of one class are: a box in Blood, which has only so many of those. The
+// first objects of a game get one each; see gdblood_next_block_size.
+typedef struct gdblood_block {
+    uint64_t handle;  // Of the box. 0 until the first object is in it.
+    int64_t class_id;
+    uint32_t number;  // Its index in `g_blocks`.
+    uint32_t size;
+    uint32_t live;
+    uint32_t first_free;  // Index + 1 of a free cell, or 0.
+    struct gdblood_block *previous;  // Among the blocks of the class that have room.
+    struct gdblood_block *next;
+    // For each struct in the box the record of its object, or the next free cell the way `first_free` has it.
+    union {
+        gdblood_instance_t *record;
+        uintptr_t next_free;
+    } cells[];
+} gdblood_block_t;
 
 typedef struct {
     char *name;
@@ -4055,6 +4082,13 @@ typedef struct {
     char *parent;
     size_t parent_len;
     int64_t notification_member;  // 0 unless the class listens to `_notification`.
+    // Its blocks with a free cell. New objects take turns through them.
+    gdblood_block_t *with_room;
+    gdblood_block_t *last_with_room;
+    uint32_t with_room_count;
+    gdblood_block_t *empty;  // The one block without objects that is kept for the next one.
+    uint64_t live;  // Cells with an object.
+    uint64_t free;  // Cells without one.
     // Copies `edit` made of large states since `copies_since`, for a warning that comes once.
     uint64_t copies_since;
     uint64_t copies_ns;
@@ -4067,18 +4101,16 @@ static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];  // Memory that no class 
 static int64_t g_class_count;
 static atomic_int_fast64_t g_live_instances;
 
-// The resources each Blood object keeps in its state, by the object's handle. Blood 0.0.25 has no
-// destructors, so the references live here, where a trap cannot lose them.
-typedef struct gdblood_kept {
-    struct gdblood_kept *next;
-    uint64_t handle;
-    gdblood_references_t references;
-} gdblood_kept_t;
-
-static atomic_flag g_kept_lock = ATOMIC_FLAG_INIT;
-static gdblood_kept_t *g_kept[GDBLOOD_KEPT_BUCKETS];
-// References the state let go of, until the state is back and their objects may be freed.
-static _Thread_local gdblood_references_t g_dropped;
+// Every block, by its number. `g_blocks_lock` also guards the lists of blocks and of free cells. It is
+// held for a few instructions when an object is made or freed, and never while other code runs.
+static atomic_flag g_blocks_lock = ATOMIC_FLAG_INIT;
+static gdblood_block_t *g_blocks[GDBLOOD_MAX_BLOCKS];
+static uint32_t g_block_count;  // Numbers handed out so far.
+static uint16_t g_free_block_numbers[GDBLOOD_MAX_BLOCKS];
+static uint32_t g_free_block_number_count;
+// References on their way to an object, and then those it let go of, until its struct is back in the box and
+// they may be freed.
+static _Thread_local gdblood_references_t g_exchanged;
 
 static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
     if (list->count == list->capacity) {
@@ -4110,61 +4142,37 @@ static void gdblood_references_release(gdblood_references_t *list) {
     free(released.items);
 }
 
-// The entry of `handle`, made if `create`, or unlinked for the caller to free if `take`.
-static gdblood_kept_t *gdblood_kept_find(uint64_t handle, uint8_t create, uint8_t take) {
-    while (atomic_flag_test_and_set_explicit(&g_kept_lock, memory_order_acquire)) {
-        gdblood_yield();
-    }
-    gdblood_kept_t **link = &g_kept[(handle ^ (handle >> 16) ^ (handle >> 32)) % GDBLOOD_KEPT_BUCKETS];
-    while (*link && (*link)->handle != handle) {
-        link = &(*link)->next;
-    }
-    gdblood_kept_t *kept = *link;
-    if (kept && take) {
-        *link = kept->next;
-    } else if (!kept && create) {
-        kept = (gdblood_kept_t *)calloc(1, sizeof(*kept));
-        if (!kept) {
-            abort();
-        }
-        kept->handle = handle;
-        *link = kept;
-    }
-    atomic_flag_clear_explicit(&g_kept_lock, memory_order_release);
-    return kept;
+// Whose struct is in `cell`. Only for the thread that has its box open, so that the object cannot go.
+static gdblood_instance_t *gdblood_record_in(uint64_t cell) {
+    return g_blocks[cell >> GDBLOOD_CELL_INDEX_BITS]->cells[cell & ((1u << GDBLOOD_CELL_INDEX_BITS) - 1)].record;
 }
 
-// Makes the object `handle` keep exactly the RefCounted objects in `object_ids`. Only the thread
-// that has the state out calls this, so the entry is not shared. Returns 1 if references were
-// dropped, for gdblood_sys_state_release_dropped once the state is back.
-uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count) {
-    gdblood_kept_t *kept = gdblood_kept_find(handle, count > 0, 0);
-    if (!kept) {
-        return 0;
-    }
-    gdblood_references_t old = kept->references;
+// The next three make the object in `cell` keep exactly the RefCounted objects in `object_ids`. What takes
+// long happens in `prepare`, with the box closed; the object is marked as being changed meanwhile.
+uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_t count) {
+    const gdblood_references_t *kept = &gdblood_record_in(cell)->kept;
     size_t same = 0;
-    while (same < count && same < old.count && old.items[same].object_id == object_ids[same]) {
+    while (same < count && same < kept->count && kept->items[same].object_id == object_ids[same]) {
         ++same;
     }
-    if (same == count && same == old.count) {
-        return 0;
-    }
-    // Take the new references first: an object that only moved must not reach zero in between.
-    gdblood_references_t next = {0};
+    return same == count && same == kept->count;
+}
+
+void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count) {
     for (size_t i = 0; i < count; ++i) {
-        gdblood_references_add(&next, i < same ? old.items[i] : gdblood_reference_to(object_ids[i]));
+        gdblood_references_add(&g_exchanged, gdblood_reference_to(object_ids[i]));
     }
-    for (size_t i = same; i < old.count; ++i) {
-        gdblood_references_add(&g_dropped, old.items[i]);
-    }
-    free(old.items);
-    kept->references = next;
-    return g_dropped.count > 0;
+}
+
+void gdblood_sys_state_exchange(uint64_t cell) {
+    gdblood_instance_t *instance = gdblood_record_in(cell);
+    const gdblood_references_t old = instance->kept;
+    instance->kept = g_exchanged;
+    g_exchanged = old;
 }
 
 void gdblood_sys_state_release_dropped(void) {
-    gdblood_references_release(&g_dropped);
+    gdblood_references_release(&g_exchanged);
 }
 
 // Reports `message` against "Class.member", asking Blood for the member's name.
@@ -4184,7 +4192,7 @@ static void gdblood_print_in_frame(
     if (frame->event == GDBLOOD_EVENT_CALL) {
         asking.prev = g_frame;
         g_frame = &asking;
-        gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, frame->class_id, frame->member, 0, 0);
+        gdblood_dispatch(GDBLOOD_EVENT_DESCRIBE, frame->class_id, frame->member, 0, 0, 0);
         g_frame = asking.prev;
     }
     char function[2 * GDBLOOD_MAX_NAME_BYTES];
@@ -4225,7 +4233,7 @@ static char *gdblood_trap_message(const gdblood_frame_t *frame) {
         gdblood_frame_t asking = {0};
         asking.prev = g_frame;
         g_frame = &asking;
-        gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, 0, strtoull(index + 8, NULL, 10), 0);
+        gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, 0, strtoull(index + 8, NULL, 10), 0, 0);
         g_frame = asking.prev;
         if (asking.text) {
             free(message);
@@ -4243,6 +4251,60 @@ enum {
 };
 static atomic_int g_build_phase;
 
+static _Thread_local uint8_t g_is_main_thread;
+
+// "Enemy#1234", and the node's name after it if there is one. Only the main thread asks for that, because
+// it may be renaming the node.
+static void gdblood_object_label(uint64_t object_id, int64_t class_id, char *label, size_t size) {
+    const char *class_name = g_classes[class_id].name;
+    int used = snprintf(label, size, "%s#%lld", class_name ? class_name : "", (long long)object_id);
+    void *object = gdblood_find_object(object_id);
+    void *get_name = g_is_main_thread && gdblood_sys_object_is_class(object_id, (const uint8_t *)"Node", 4)
+        ? gdblood_sys_get_method_bind(
+            (const uint8_t *)"Node", 4, (const uint8_t *)"get_name", 8, GDBLOOD_HASH_NODE_GET_NAME) : NULL;
+    if (!object || !get_name || used < 0 || (size_t)used >= size) {
+        return;
+    }
+    gdblood_string_name_t name = {{0}};
+    g_rt.object_ptrcall(get_name, object, NULL, &name);
+    char text[128];
+    const int64_t length = gdblood_sys_string_name_to_utf8_len(&name);
+    if (length > 0 && length < (int64_t)sizeof(text)) {
+        gdblood_sys_string_name_to_utf8_copy(&name, (uint8_t *)text, (size_t)length);
+        snprintf(label + used, size - (size_t)used, " (\"%.*s\")", (int)length, text);
+    }
+    gdblood_destroy_string_name_safe(&name);
+}
+
+// Adds a line about an object to the message of a trap. Without memory for both, the line is logged alone.
+static char *gdblood_add_outcome(char *message, const char *outcome, uint64_t object_id, int64_t class_id) {
+    char label[256], line[512];
+    gdblood_object_label(object_id, class_id, label, sizeof(label));
+    snprintf(line, sizeof(line), "%s%s", outcome, label);
+    const char *before = message ? message : "trap";
+    const size_t size = strlen(before) + strlen(line) + 2;
+    char *longer = (char *)malloc(size);
+    if (!longer) {
+        gdblood_report_in_frame(line, g_frame);
+        return message;
+    }
+    snprintf(longer, size, "%s\n%s", before, line);
+    free(message);
+    return longer;
+}
+
+// Dispatches an event for a box and not for one object, without looking for a trap: one is being reported.
+static int64_t gdblood_ask_box(int32_t event, int64_t class_id, uint64_t handle) {
+    gdblood_frame_t frame = {0};
+    frame.event = event;
+    frame.class_id = class_id;
+    frame.prev = g_frame;
+    g_frame = &frame;
+    const int64_t answer = gdblood_dispatch(event, class_id, 0, handle, 0, 0);
+    g_frame = frame.prev;
+    return answer;
+}
+
 // Ends the edit that a trap cut off, so that the object can be used again, and adds to `message`
 // what became of its values. Nothing is left to do for an object that was freed meanwhile.
 static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
@@ -4250,7 +4312,7 @@ static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
     void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(held.object_id);
     gdblood_instance_t *instance = object
         ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
-    if (!instance || instance->handle != held.handle) {
+    if (!instance || instance->object_id != held.object_id) {
         return message;
     }
     gdblood_frame_t frame = {0};
@@ -4258,28 +4320,46 @@ static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
     frame.object_id = held.object_id;
     frame.prev = g_frame;
     g_frame = &frame;
-    gdblood_dispatch(GDBLOOD_EVENT_RECOVER, instance->class_id, 0, held.handle, held.object_id);
+    gdblood_dispatch(GDBLOOD_EVENT_RECOVER, instance->class_id, 0, held.handle, held.object_id, instance->cell);
     g_frame = frame.prev;
     const char *outcome = held.in_place
         ? "The trap ended an `edit_in_place`, so all values of this object are back to their defaults: "
         : "The trap ended an `edit`, so this object keeps the values from before it: ";
-    const char *name = g_classes[instance->class_id].name;
-    size_t size = (message ? strlen(message) : 0) + strlen(outcome) + strlen(name) + 32;
-    char *longer = (char *)malloc(size);
-    if (!longer) {
-        return message;
+    return gdblood_add_outcome(message, outcome, held.object_id, instance->class_id);
+}
+
+// The methods for single fields cannot tell C what they work on. So after one ran out of memory, this asks each
+// box whether the trap cost an object in it its values.
+static char *gdblood_name_lost_object(char *message) {
+    for (uint32_t i = 0; i < GDBLOOD_MAX_BLOCKS; ++i) {
+        gdblood_lock(&g_blocks_lock);
+        const uint8_t is_last = i >= g_block_count;
+        const gdblood_block_t *block = is_last ? NULL : g_blocks[i];
+        const uint64_t handle = block ? block->handle : 0;
+        const int64_t class_id = block ? block->class_id : 0;
+        gdblood_unlock(&g_blocks_lock);
+        if (is_last) {
+            break;
+        }
+        const uint64_t lost = handle ? (uint64_t)gdblood_ask_box(GDBLOOD_EVENT_FIND_LOST, class_id, handle) : 0;
+        if (lost) {
+            return gdblood_add_outcome(message,
+                "There was no memory for a change of a field, so all values of this object are back to their defaults: ",
+                lost, class_id);
+        }
     }
-    snprintf(longer, size, "%s\n%s%s#%lld", message ? message : "trap", outcome, name,
-        (long long)held.object_id);
-    free(message);
-    return longer;
+    return message;
 }
 
 // Reports the trap that ended the callback, after the edits it cut off were ended.
 GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_base, int64_t outer_values) {
     g_bad_value = NULL;
     // Before Blood runs again, which replaces the message.
+    const uint8_t had_no_memory = strstr(blood_last_trap_msg(), "out_of_memory") != NULL;
     char *message = gdblood_trap_message(frame);
+    if (had_no_memory) {
+        message = gdblood_name_lost_object(message);
+    }
     while (g_held_count > g_held_base) {
         message = gdblood_recover_edit(g_held[--g_held_count], message);
     }
@@ -4303,7 +4383,8 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
     uint64_t handle = frame->instance ? frame->instance->handle : 0;
-    frame->object_id = frame->instance ? frame->instance->object_id : frame->object ? gdblood_id_of(frame->object) : 0;
+    uint64_t cell = frame->instance ? frame->instance->cell : 0;
+    frame->object_id = frame->instance ? frame->instance->object_id : 0;
     size_t outer_base = g_held_base;
     const int64_t outer_values = g_values.count;
     frame->event = event;
@@ -4312,7 +4393,7 @@ static int64_t gdblood_run_frame(
     frame->prev = g_frame;
     g_frame = frame;
     g_held_base = g_held_count;
-    int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id);
+    int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id, cell);
     g_frame = frame->prev;
 
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
@@ -4350,14 +4431,12 @@ typedef struct {
     int64_t count;
 } gdblood_note_t;
 
-static _Thread_local uint8_t g_is_main_thread;
 // Object id -> [class name, fields, resources, class it extends]. Filled by the old build and read by the new one.
 static gdblood_variant_t g_saved;
 static uint8_t g_has_saved;
 static gdblood_references_t g_unloaded_references;
 static gdblood_instance_t *g_waiting;
-static gdblood_instance_t **g_waiting_end = &g_waiting;
-static gdblood_instance_t *g_gone;
+static gdblood_instance_t *g_last_waiting;
 static uint8_t g_restoring;
 static uint8_t g_only_names_classes;
 static int64_t g_moved_count;
@@ -4560,10 +4639,9 @@ void gdblood_sys_state_save(void) {
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
     *gdblood_value_slot() = fields;
     // The saved fields hold ids. These references keep the resources among them alive.
-    const gdblood_kept_t *kept = gdblood_kept_find(instance->handle, 0, 0);
-    const size_t count = kept ? kept->references.count : 0;
+    const size_t count = instance->kept.count;
     for (size_t i = 0; i < count; ++i) {
-        g_rt.variant_new_copy(gdblood_value_slot(), &kept->references.items[i].holder);
+        g_rt.variant_new_copy(gdblood_value_slot(), &instance->kept.items[i].holder);
     }
     gdblood_sys_value_push_array((int64_t)count);
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
@@ -4597,6 +4675,23 @@ void *gdblood_sys_state_saved_box(void) {
     return fields ? fields : gdblood_box_new_nil();
 }
 
+static void gdblood_start_waiting(gdblood_instance_t *instance) {
+    atomic_store(&instance->waiting, 1);
+    instance->previous = g_last_waiting;
+    instance->next = NULL;
+    *(g_last_waiting ? &g_last_waiting->next : &g_waiting) = instance;
+    g_last_waiting = instance;
+}
+
+static void gdblood_leave_waiting_list(gdblood_instance_t *instance) {
+    if (instance != g_waiting && !instance->previous) {
+        return;  // Its struct is being filled right now.
+    }
+    *(instance->previous ? &instance->previous->next : &g_waiting) = instance->next;
+    *(instance->next ? &instance->next->previous : &g_last_waiting) = instance->previous;
+    instance->previous = instance->next = NULL;
+}
+
 // Fills the new structs. It waits until every object has one, since they may refer to each other,
 // and runs before the first call that could look at one.
 static void gdblood_restore_waiting(void) {
@@ -4607,10 +4702,7 @@ static void gdblood_restore_waiting(void) {
     const int64_t before = g_moved_count;
     while (g_waiting) {
         gdblood_instance_t *instance = g_waiting;
-        g_waiting = instance->next;
-        if (!g_waiting) {
-            g_waiting_end = &g_waiting;
-        }
+        gdblood_leave_waiting_list(instance);
         gdblood_frame_t frame = {0};
         frame.instance = instance;
         gdblood_run_frame(&frame, GDBLOOD_EVENT_RESTORE, instance->class_id, 0);
@@ -4644,41 +4736,8 @@ GDBLOOD_COLD uint8_t gdblood_can_serve_slow(const gdblood_instance_t *instance) 
 // Whether a call for this object can run. False for a short time on other threads while the main
 // thread reloads the extension; the caller then gets the error Godot has for a missing instance.
 GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
-    return instance && !instance->gone && instance->class_id != 0 && (atomic_load_explicit(&g_build_phase, memory_order_acquire) == GDBLOOD_BUILD_RUNS ||
+    return instance && !atomic_load_explicit(&instance->gone, memory_order_relaxed) && instance->class_id != 0 && (atomic_load_explicit(&g_build_phase, memory_order_acquire) == GDBLOOD_BUILD_RUNS ||
         gdblood_can_serve_slow(instance));
-}
-
-static void gdblood_blood_init_level(int32_t level) {
-    if (level == GDEXTENSION_INITIALIZATION_SCENE) {
-        g_is_main_thread = 1;
-        gdblood_frame_t frame = {0};
-        gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
-        gdblood_take_saved_from_engine();
-    }
-}
-
-static void gdblood_blood_deinit_level(int32_t level) {
-    if (level != GDEXTENSION_INITIALIZATION_SCENE) {
-        return;
-    }
-    g_is_main_thread = 1;
-    gdblood_forget_saved();
-    atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
-    // In a reload, Godot frees the struct of every object of a class as the class goes.
-    gdblood_frame_t frame = {0};
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_UNLOAD, 0, 0);
-    if (g_has_saved) {
-        gdblood_leave_saved_with_engine();
-    }
-    gdblood_print_notes(0);
-    gdblood_references_release(&g_unloaded_references);
-    int64_t live = gdblood_sys_live_instances();
-    if (live > 0 && g_rt.print_warning) {
-        char text[96];
-        snprintf(text, sizeof(text), "%lld Blood object(s) were never freed", (long long)live);
-        g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
-    }
-    // The names stay: another thread may still be in a method that reports an error with them.
 }
 
 // Records of instances. Their memory is used again but never given back, so that a thread still running a method of
@@ -4717,8 +4776,9 @@ static gdblood_instance_t *gdblood_take_record(void) {
 static void gdblood_give_record(gdblood_instance_t *record) {
     record->class_id = 0;
     record->handle = 0;
+    record->cell = 0;
     record->object_id = 0;
-    record->gone = 0;
+    atomic_store(&record->gone, 0);
     atomic_store(&record->waiting, 0);
     gdblood_lock(&g_records_lock);
     record->next = g_free_records;
@@ -4726,24 +4786,257 @@ static void gdblood_give_record(gdblood_instance_t *record) {
     gdblood_unlock(&g_records_lock);
 }
 
+// Only with the lock, like the next two.
+static void gdblood_link_block(gdblood_class_t *cls, gdblood_block_t *block) {
+    block->next = NULL;
+    block->previous = cls->last_with_room;
+    *(block->previous ? &block->previous->next : &cls->with_room) = block;
+    cls->last_with_room = block;
+    cls->with_room_count++;
+}
+
+static void gdblood_unlink_block(gdblood_class_t *cls, gdblood_block_t *block) {
+    *(block->previous ? &block->previous->next : &cls->with_room) = block->next;
+    *(block->next ? &block->next->previous : &cls->last_with_room) = block->previous;
+    block->previous = block->next = NULL;
+    cls->with_room_count--;
+}
+
+// How many structs the next box is for. Only one thread at a time can have a box open, so threads that work on
+// different objects should meet in one as seldom as possible. So objects share none until a game has very
+// many, and then no more than it takes: all boxes together hold several times Godot's 16,777,216 objects.
+static uint32_t gdblood_next_block_size(void) {
+    static const struct { uint32_t boxes, size; } steps[] = {{32768, 1}, {42000, 8}, {50000, 64}, {54000, 512}};
+    const uint32_t boxes = g_block_count - g_free_block_number_count;
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        if (boxes < steps[i].boxes) {
+            return steps[i].size;
+        }
+    }
+    return 4096;
+}
+
+// A block for this thread alone, until gdblood_publish_block. NULL without memory or numbers.
+static gdblood_block_t *gdblood_new_block(int64_t class_id, uint32_t size) {
+    gdblood_block_t *block = (gdblood_block_t *)calloc(1, sizeof(*block) + size * sizeof(block->cells[0]));
+    if (!block) {
+        return NULL;
+    }
+    block->class_id = class_id;
+    block->size = size;
+    block->first_free = 1;
+    for (uint32_t i = 0; i + 1 < size; ++i) {
+        block->cells[i].next_free = i + 2;
+    }
+    gdblood_lock(&g_blocks_lock);
+    const uint8_t has_number = g_free_block_number_count > 0 || g_block_count < GDBLOOD_MAX_BLOCKS;
+    if (has_number) {
+        block->number = g_free_block_number_count > 0
+            ? g_free_block_numbers[--g_free_block_number_count] : g_block_count++;
+        g_blocks[block->number] = block;
+    }
+    gdblood_unlock(&g_blocks_lock);
+    if (!has_number) {
+        free(block);
+        return NULL;
+    }
+    return block;
+}
+
+static void gdblood_fill_free_cell(gdblood_block_t *block, gdblood_instance_t *record) {
+    const uint32_t index = block->first_free - 1;
+    block->first_free = (uint32_t)block->cells[index].next_free;
+    block->cells[index].record = record;
+    block->live++;
+    record->cell = ((uint64_t)block->number << GDBLOOD_CELL_INDEX_BITS) | index;
+    record->handle = block->handle;
+}
+
+// Only with the lock. The next object goes to another block, because objects made one after the other are often
+// worked on at the same time.
+static gdblood_block_t *gdblood_use_room(gdblood_class_t *cls, gdblood_instance_t *record) {
+    gdblood_block_t *block = cls->with_room;
+    if (block) {
+        gdblood_fill_free_cell(block, record);
+        cls->live++;
+        cls->free--;
+        cls->empty = cls->empty == block ? NULL : cls->empty;
+        gdblood_unlink_block(cls, block);
+        if (block->first_free) {
+            gdblood_link_block(cls, block);
+        }
+    }
+    return block;
+}
+
+// Finds a place for the struct of `record`: in a new block, which has no box yet, if the class has few free cells.
+static gdblood_block_t *gdblood_take_cell(int64_t class_id, gdblood_instance_t *record) {
+    gdblood_class_t *cls = &g_classes[class_id];
+    gdblood_lock(&g_blocks_lock);
+    const uint32_t size = gdblood_next_block_size();
+    const uint8_t has_few = size > 1 && cls->with_room_count < 64 && cls->free * 4 < cls->live;
+    gdblood_block_t *block = has_few ? NULL : gdblood_use_room(cls, record);
+    gdblood_unlock(&g_blocks_lock);
+    if (block) {
+        return block;
+    }
+    block = gdblood_new_block(class_id, size);
+    if (block) {
+        gdblood_fill_free_cell(block, record);
+        return block;
+    }
+    gdblood_lock(&g_blocks_lock);
+    block = gdblood_use_room(cls, record);
+    gdblood_unlock(&g_blocks_lock);
+    return block;
+}
+
+// Lets the class use a block whose box now exists.
+static void gdblood_publish_block(gdblood_block_t *block, uint64_t handle) {
+    gdblood_class_t *cls = &g_classes[block->class_id];
+    gdblood_lock(&g_blocks_lock);
+    block->handle = handle;
+    cls->live += block->live;
+    cls->free += block->size - block->live;
+    if (block->first_free) {
+        gdblood_link_block(cls, block);
+    }
+    gdblood_unlock(&g_blocks_lock);
+}
+
+// Only with the lock, for a block without objects. It is then in no list, and its number is free.
+static void gdblood_forget_block(gdblood_block_t *block) {
+    gdblood_class_t *cls = &g_classes[block->class_id];
+    if (block->handle) {
+        cls->free -= block->size;
+        cls->empty = cls->empty == block ? NULL : cls->empty;
+        gdblood_unlink_block(cls, block);
+    }
+    g_blocks[block->number] = NULL;
+    g_free_block_numbers[g_free_block_number_count++] = (uint16_t)block->number;
+}
+
+// Frees a forgotten block, and its box in Blood.
+static void gdblood_free_block(gdblood_block_t *block) {
+    if (block->handle) {
+        gdblood_instance_t nobody = {.handle = block->handle};
+        gdblood_frame_t frame = {0};
+        frame.instance = &nobody;
+        gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE_BLOCK, block->class_id, 0);
+    }
+    free(block);
+}
+
+// Gives back the place of a struct that is gone. A class keeps one empty block, or an object that comes and
+// goes would make and free one each time.
+static void gdblood_return_cell(gdblood_block_t *block, uint64_t cell) {
+    gdblood_class_t *cls = &g_classes[block->class_id];
+    const uint32_t index = (uint32_t)(cell & ((1u << GDBLOOD_CELL_INDEX_BITS) - 1));
+    gdblood_lock(&g_blocks_lock);
+    if (block->handle) {
+        cls->live--;
+        cls->free++;
+        if (!block->first_free) {
+            gdblood_link_block(cls, block);
+        }
+    }
+    block->cells[index].next_free = block->first_free;
+    block->first_free = index + 1;
+    const uint8_t is_surplus = --block->live == 0 && (!block->handle || cls->empty);
+    if (is_surplus) {
+        gdblood_forget_block(block);
+    } else if (block->live == 0) {
+        cls->empty = block;
+    }
+    gdblood_unlock(&g_blocks_lock);
+    if (is_surplus) {
+        gdblood_free_block(block);
+    }
+}
+
+// Gives back what this build needs no more, once another one has its objects.
+static void gdblood_free_unused_blocks(void) {
+    for (uint32_t i = 0; i < GDBLOOD_MAX_BLOCKS; ++i) {
+        gdblood_lock(&g_blocks_lock);
+        const uint8_t is_last = i >= g_block_count;
+        gdblood_block_t *block = is_last ? NULL : g_blocks[i];
+        if (block && block->live == 0) {
+            gdblood_forget_block(block);
+        } else {
+            block = NULL;
+        }
+        gdblood_unlock(&g_blocks_lock);
+        if (is_last) {
+            return;
+        }
+        if (block) {
+            gdblood_free_block(block);
+        }
+    }
+}
+
+static void gdblood_blood_init_level(int32_t level) {
+    if (level == GDEXTENSION_INITIALIZATION_SCENE) {
+        g_is_main_thread = 1;
+        gdblood_frame_t frame = {0};
+        gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
+        gdblood_take_saved_from_engine();
+    }
+}
+
+static void gdblood_blood_deinit_level(int32_t level) {
+    if (level != GDEXTENSION_INITIALIZATION_SCENE) {
+        return;
+    }
+    g_is_main_thread = 1;
+    gdblood_forget_saved();
+    atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
+    // In a reload, Godot frees the struct of every object of a class as the class goes.
+    gdblood_frame_t frame = {0};
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_UNLOAD, 0, 0);
+    if (g_has_saved) {
+        gdblood_leave_saved_with_engine();
+    }
+    gdblood_print_notes(0);
+    gdblood_references_release(&g_unloaded_references);
+    gdblood_free_unused_blocks();
+    int64_t live = gdblood_sys_live_instances();
+    if (live > 0 && g_rt.print_warning) {
+        char text[96];
+        snprintf(text, sizeof(text), "%lld Blood object(s) were never freed", (long long)live);
+        g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
+    }
+    // The names stay: another thread may still be in a method that reports an error with them.
+}
+
 // A struct of this class for `object`, or NULL after reporting why there is none.
 static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) {
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_TAKE);
     gdblood_instance_t *instance = gdblood_take_record();
+    gdblood_block_t *block = instance ? gdblood_take_cell(class_id, instance) : NULL;
+    if (instance && !block) {
+        gdblood_give_record(instance);
+        instance = NULL;
+    }
     if (!instance) {
+        gdblood_report_internal_error("no memory for another object of a Blood class", "gdblood");
         return NULL;
     }
+    instance->object_id = gdblood_id_of(object);
     gdblood_frame_t frame = {0};
-    frame.object = object;
+    frame.instance = instance;
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_INIT);
     int64_t handle = gdblood_run_frame(&frame, GDBLOOD_EVENT_CREATE, class_id, 0);
     if (handle == 0) {
+        gdblood_return_cell(block, instance->cell);
         gdblood_give_record(instance);
         return NULL;
     }
-    instance->class_id = class_id;
+    if (!block->handle) {
+        gdblood_publish_block(block, (uint64_t)handle);
+    }
     instance->handle = (uint64_t)handle;
-    instance->object_id = gdblood_id_of(object);
+    instance->class_id = class_id;
     // The address before the id; see gdblood_find_callee.
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_SET_ADDRESS);
     atomic_store_explicit(&instance->object, object, memory_order_release);
@@ -4804,23 +5097,9 @@ static GDExtensionClassInstancePtr gdblood_blood_recreate(void *class_userdata, 
         return NULL;
     }
     gdblood_bind_instance(object, instance);
-    atomic_store(&instance->waiting, 1);
-    *g_waiting_end = instance;
-    g_waiting_end = &instance->next;
+    gdblood_start_waiting(instance);
     atomic_store(&g_build_phase, GDBLOOD_BUILD_WAITS);
     return instance;
-}
-
-static void gdblood_stop_waiting(const gdblood_instance_t *instance) {
-    for (gdblood_instance_t **link = &g_waiting; *link; link = &(*link)->next) {
-        if (*link == instance) {
-            *link = instance->next;
-            if (!*link) {
-                g_waiting_end = link;
-            }
-            return;
-        }
-    }
 }
 
 static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
@@ -4829,41 +5108,36 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
         return;
     }
     if (atomic_load(&instance->waiting)) {
-        gdblood_stop_waiting(instance);
+        gdblood_leave_waiting_list(instance);
     }
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_CLEAR_ID);
     atomic_store(&instance->live_id, 0);
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
-    gdblood_kept_t *kept = gdblood_kept_find(instance->handle, 0, 1);
+    gdblood_references_t kept = instance->kept;
+    memset(&instance->kept, 0, sizeof(instance->kept));
     atomic_fetch_sub(&g_live_instances, 1);
     if (atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread) {
         // The object lives on. Another thread may be in one of its methods, which still needs the
         // record. And Godot is going through the objects of this class: a reference let go now
         // could free one of them under it.
-        for (size_t i = 0; kept && i < kept->references.count; ++i) {
-            gdblood_references_add(&g_unloaded_references, kept->references.items[i]);
+        for (size_t i = 0; i < kept.count; ++i) {
+            gdblood_references_add(&g_unloaded_references, kept.items[i]);
         }
-        if (kept) {
-            free(kept->references.items);
-            free(kept);
-        }
-        instance->gone = 1;
-        instance->next = g_gone;
-        g_gone = instance;
+        free(kept.items);
+        atomic_store(&instance->gone, 1);
+        gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
         return;
     }
-    if (kept) {
-        gdblood_references_release(&kept->references);
-        free(kept);
-    }
+    gdblood_references_release(&kept);
     // A method can free its own object; its frame must not touch the record afterwards.
     for (gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
         if (outer->instance == instance) {
             outer->instance = NULL;
         }
     }
+    gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_GIVE);
     gdblood_give_record(instance);
 }
@@ -5096,6 +5370,8 @@ uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_nam
     return belongs;
 }
 
+static _Thread_local uint64_t g_found_cell;
+
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len) {
     // Once another build has the object, its record belongs to that build.
     void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(object_id);
@@ -5105,8 +5381,14 @@ uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name,
         return 0;
     }
     const gdblood_class_t *cls = &g_classes[instance->class_id];
-    return cls->name_len == class_len && memcmp(cls->name, class_name, class_len) == 0 ? instance->handle : 0;
+    if (cls->name_len != class_len || memcmp(cls->name, class_name, class_len) != 0) {
+        return 0;
+    }
+    g_found_cell = instance->cell;
+    return instance->handle;
 }
+
+uint64_t gdblood_sys_object_cell(void) { return g_found_cell; }
 
 int64_t gdblood_sys_live_instances(void) {
     return (int64_t)atomic_load(&g_live_instances);
@@ -5114,6 +5396,10 @@ int64_t gdblood_sys_live_instances(void) {
 
 uint64_t gdblood_sys_frame_object(void) {
     return g_frame ? g_frame->object_id : 0;
+}
+
+uint32_t gdblood_sys_frame_block_size(void) {
+    return g_frame && g_frame->instance ? g_blocks[g_frame->instance->cell >> GDBLOOD_CELL_INDEX_BITS]->size : 0;
 }
 
 void gdblood_sys_frame_report(const uint8_t *utf8, size_t len) {

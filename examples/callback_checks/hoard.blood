@@ -1,0 +1,71 @@
+namespace callback_checks
+
+/// Dropping a long one takes a while.
+pub enum Chain {
+    End
+    Link(Box<Chain>)
+}
+
+/// Holds as much as storage_trap_test.gd wants, so that memory runs out while it changes.
+@derive(gdblood.Class)
+pub struct Hoard {
+    pub node: gdblood.RefCounted
+    pub numbers: Vec<i64> = []
+    pub pages: Map<i64, i64> = Map.new()
+    pub chain: Chain = .End
+    pub count: i64 = 0
+}
+
+/// @method
+pub fn Hoard.add(me: gdblood.Instance<Hoard>, n: i64) -> i64 needs { gdblood.Godot } {
+    me.add_count(n)
+    me.count()
+}
+
+/// @method
+pub fn Hoard.get_count(me: gdblood.Instance<Hoard>) -> i64 needs { gdblood.Godot } { me.count() }
+
+/// @method
+pub fn Hoard.get_size(me: gdblood.Instance<Hoard>) -> i64 needs { gdblood.Godot } { me.numbers_len().to_i64() }
+
+/// Fills the list exactly, so that the next push has to find room for it twice.
+/// @method
+pub fn Hoard.fill(me: gdblood.Instance<Hoard>, n: i64) needs { gdblood.Godot } { me.set_numbers(Vec.filled(n.to_u64(), 1)) }
+
+/// @method
+pub fn Hoard.push(me: gdblood.Instance<Hoard>) needs { gdblood.Godot } { me.push_numbers(1) }
+
+/// @method
+pub fn Hoard.add_pages(me: gdblood.Instance<Hoard>, n: i64) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s => for i in 0..n { s.pages.insert(i, i) } }
+}
+
+/// @method
+pub fn Hoard.count_pages(me: gdblood.Instance<Hoard>) -> i64 needs { gdblood.Godot } { me.pages_len().to_i64() }
+
+/// Changes another object in the middle of an edit. A map gets its memory during the change.
+/// @method
+pub fn Hoard.add_page_to(me: gdblood.Instance<Hoard>, object: gdblood.Object, page: i64) needs { gdblood.Godot } {
+    let other = gdblood.Instance.downcast<Hoard>(object) ?? return
+    me.edit() { mut s =>
+        s.count += 1
+        other.insert_pages(page, page)
+    }
+}
+
+/// Both make a copy, because the old state is being read.
+/// @method
+pub fn Hoard.add_while_read(me: gdblood.Instance<Hoard>) needs { gdblood.Godot } { me.read() { _s => me.add_count(1) } }
+
+/// @method
+pub fn Hoard.edit_while_read(me: gdblood.Instance<Hoard>) needs { gdblood.Godot } { me.read() { _s => me.edit() { mut s => s.count += 1 } } }
+
+/// @method
+pub fn Hoard.fill_chain(me: gdblood.Instance<Hoard>, times: i64) needs { gdblood.Godot } {
+    let c: Chain = .End
+    for _ in 0..times { c = .Link(Box.new(move c)) }
+    me.set_chain(move c)
+}
+
+/// @method
+pub fn Hoard.drop_chain(me: gdblood.Instance<Hoard>) needs { gdblood.Godot } { me.set_chain(.End) }

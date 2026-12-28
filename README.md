@@ -146,7 +146,6 @@ These you may meet while you write code:
 |---|---|
 | Vectors have no operators, so `position + step` does not compile | Write `position.add(step)` and `step.scale(2.0)`. Godot's methods and constants, such as `Vector2.length` and `Vector2.UP`, are all there. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
 | A Blood class cannot extend another Blood class | Share functions and plain structs. GDScript can extend a Blood class, C# cannot |
-| An extension can have 65,535 of its objects alive at once | Keep bullets and particles as plain data in one object |
 | Endless recursion ends the whole game, not only the call | Give recursion a limit |
 
 [Rules and limits](docs/RULES.md) has the rest: where not to call the engine, slower builds after some changes, a crash in

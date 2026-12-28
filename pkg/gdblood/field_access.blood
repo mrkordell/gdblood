@@ -9,92 +9,166 @@
 /// `field` is `ClickCounter.clicks`, for the message.
 namespace gdblood
 
-/// The state, still in its open box. Between opening and closing nothing may trap, so what can go on
-/// for long or trap uses `share_to_read` instead.
-pub linear struct OpenedState<T> {
-    pub state: Shared<T>
-    priv lease: std.hot.BoxLease<StateCell<T>>
-    priv editor: u64
-}
-
+/// Opens the box to look at a number. Between opening and closing nothing may trap or allocate, so all else uses
+/// `share_to_read`.
 pub fn open_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: Instance<T>,
-    key: std.hot.BoxKey<StateCell<T>>,
+    key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> OpenedState<T> {
-    let wait = ThreadWait {}
     loop {
-        match open_cell<T>(me.handle, key) {
+        match open_state<T>(me, key, field) {
+            .Some(opened) => return move opened
             .None => trap_with(gone_text(me.object, field))
-            .Some(opened) => {
-                let (lease, cell) = move opened
-                let StateCell { state, editor } = move cell
-                let is_own_edit = editor != 0 && editor == std.perf.thread_id()
-                match move state {
-                    .Some(shared) => {
-                        if !is_own_edit { return OpenedState { state: move shared, lease: move lease, editor } }
-                        std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move shared), editor })
-                    }
-                    .None => std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .None, editor })
-                }
-                if is_own_edit { trap_with(editing_text(field)) }
-                wait.pause(field)
-            }
         }
     }
 }
 
-pub fn close_unchanged<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) {
-    let OpenedState { state, lease, editor } = move opened
-    std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move state), editor })
-}
+pub fn close_unchanged<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) { close_state<T>(move opened) }
 
 /// A reference to the state, to read after its box is closed again.
 pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: Instance<T>,
-    key: std.hot.BoxKey<StateCell<T>>,
+    key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> Shared<T> {
-    let opened = open_to_read<T>(me, key, field)
-    let state = Shared.share(opened.state)
-    close_unchanged<T>(move opened)
-    state
+    share_opened<T>(open_to_read<T>(me, key, field))
 }
 
-/// The state itself, out of its box until `close_changed` or `close_kept`. Nothing in between may
-/// trap.
-pub fn open_to_change<T: Class + std.Storable + std.Portable + std.Shareable>(
+/// Changes a field, with a `value` to put in it. The state is out of its box meanwhile, so a trap in `change` costs only this object its
+/// values, and other objects do not wait for a long copy.
+pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
     me: Instance<T>,
-    key: std.hot.BoxKey<StateCell<T>>,
+    key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> (std.hot.BoxLease<StateCell<T>>, T) {
+    move value: V,
+    change: |mut T, move V| -> R,
+) -> R {
+    let (state, guard) = begin_change<T>(me, key, field)
+    let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
+    let old: Option<Shared<T>> = .Some(move changed)
+    match open_cell<T>(me, key) {
+        .Some(opened) => {
+            old = opened.swap_state(move old)
+            opened.set_editor(0)
+            opened.close()
+        }
+        .None => {}
+    }
+    release_state<T>(move old)
+    Shared.release_mutex(move guard)
+    result
+}
+
+/// `change_field` for a field that may hold a resource, which the object then keeps alive.
+pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable>(
+    me: Instance<T>,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    field: str,
+    move value: V,
+    change: |mut T, move V| -> (),
+) needs { Godot } {
+    let (state, guard) = begin_change<T>(me, key, field)
+    let (changed, _) = change_guarded<T, V, ()>(move state, guard, move value, change)
+    put_state<T>(me, key, move changed, false)
+    Shared.release_mutex(move guard)
+}
+
+/// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has
+/// to be copied anyway, and the old one is still there after a trap.
+priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: Instance<T>,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    field: str,
+) -> (Shared<T>, Shared<std.sync.Mutex<bool>>) {
     let wait = ThreadWait {}
     loop {
-        let OpenedState { state, lease, editor } = open_to_read<T>(me, key, field)
-        if editor == 0 { return (move lease, own_state<T>(move state)) }
+        let .Some(opened) = open_cell<T>(me, key) else {
+            trap_with(gone_text(me.object, field))
+            continue
+        }
         // Another thread's `edit` would undo this change when it ends.
-        std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(move state), editor })
-        wait.pause(field)
+        if opened.editor() == 0 {
+            if opened.share_guard() is .Some(guard) {
+                let taken = if opened.is_read() { opened.share_state() } else { opened.swap_state(.None) }
+                if move taken is .Some(state) {
+                    opened.set_editor(CHANGES_FIELD | std.perf.thread_id())
+                    opened.close()
+                    return (move state, move guard)
+                }
+                Shared.release_mutex(move guard)
+            }
+        }
+        close_and_wait<T>(me, key, move opened, mut wait, field)
     }
 }
 
-pub fn close_changed<T: Class + std.Storable + std.Portable + std.Shareable>(
-    move lease: std.hot.BoxLease<StateCell<T>>,
-    move state: T,
-) {
-    std.hot.box_restore<StateCell<T>>(move lease, StateCell { state: .Some(Shared.new(move state)) })
+/// An element on its way into a list, with memory for the list to grow into if it is full.
+pub struct NewElement<E> {
+    priv element: E
+    priv room: Vec<E>
 }
 
-/// `close_changed` for a field that may hold a resource, which the object then keeps alive.
-pub fn close_kept<T: Class + std.Storable + std.Portable + std.Shareable>(
+/// An element that found its list full, and how much room the list needs.
+pub struct RefusedElement<E> {
+    priv element: E
+    priv capacity: u64
+}
+
+/// Adds an element to a list. A full one gets the memory for more while the object still has its state, so
+/// running out of it changes nothing.
+pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: std.Storable>(
     me: Instance<T>,
-    move lease: std.hot.BoxLease<StateCell<T>>,
-    move state: T,
-) needs { Godot } {
-    close_cell<T>(me.handle, move lease, StateCell { state: .None }, move state, false)
+    key: std.hot.BoxKey<StateBlock<T>>,
+    field: str,
+    move element: E,
+    push: |mut T, move NewElement<E>| -> Option<RefusedElement<E>>,
+) {
+    let given = NewElement { element: move element, room: Vec.new() }
+    loop {
+        let .Some(refused) = change_field<T, NewElement<E>, Option<RefusedElement<E>>>(me, key, field, move given, push) else { return }
+        let RefusedElement { element, capacity } = move refused
+        given = NewElement { element: move element, room: Vec.with_capacity(capacity) }
+    }
 }
 
-priv fn editing_text(field: str) -> str { "`$field`: $EDIT_IS_RUNNING" }
+/// What `push_element` does with the list of the field. Never allocates.
+pub fn push_if_room<E: std.Storable>(mut list: Vec<E>, move given: NewElement<E>) -> Option<RefusedElement<E>> {
+    let NewElement { element, room } = move given
+    let length = list.len()
+    if length == list.cap() {
+        // Another thread may have filled what was enough before.
+        if room.cap() <= length { return .Some(RefusedElement { element: move element, capacity: if length < 2 { 4 } else { length * 2 } }) }
+        let full = std.mem.replace(mut list, move room)
+        for moved in move full { list.push(move moved) }
+    }
+    list.push(move element)
+    .None
+}
+
+/// Runs `change` on the state while `guard` tells other threads that somebody does.
+priv fn change_guarded<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
+    move state: Shared<T>,
+    guard: Shared<std.sync.Mutex<bool>>,
+    move value: V,
+    change: |mut T, move V| -> R,
+) -> (Shared<T>, R) {
+    // A closure can neither move what is outside it nor return what it made from that, so all of it goes through
+    // these.
+    let current: Option<Shared<T>> = .Some(move state)
+    let given: Option<V> = .Some(move value)
+    let outcome: Option<R> = .None
+    Shared.with_mutex(guard) { mut _held =>
+        if std.mem.replace(mut current, .None) is .Some(shared) {
+            let own = own_state<T>(move shared)
+            if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut own, move taken)) }
+            release_state<T>(std.mem.replace(mut current, .Some(Shared.new(move own))))
+        }
+    }
+    let .Some(changed) = move current else { assert false }
+    let .Some(result) = move outcome else { assert false }
+    (move changed, result)
+}
 
 /// The element at `index`, or a trap that says why there is none.
 pub fn element<E: std.Clone>(list: Vec<E>, index: u64, field: str) -> E {
@@ -112,6 +186,11 @@ pub fn change_element<E>(mut list: Vec<E>, index: u64, move value: E) -> Option<
     if index >= list.len() { return .Some(list.len()) }
     list[index] = move value
     .None
+}
+
+pub fn insert_pair<K: std.Eq + std.Hash, V>(mut map: Map<K, V>, move pair: (K, V)) {
+    let (key, value) = move pair
+    map.insert(move key, move value)
 }
 
 /// Changes a number, or returns false because the new value does not fit.

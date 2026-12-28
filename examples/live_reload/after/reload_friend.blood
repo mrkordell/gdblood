@@ -14,9 +14,22 @@ pub fn ReloadFriend.tick_stage(me: gdblood.Instance<ReloadFriend>) -> i64 needs 
     me.stage().ticks()
 }
 
-/// Kept alive only by the state of the stage.
+/// One is kept alive only by the state of the stage. The test makes many more.
 @derive(gdblood.Class)
 pub struct ReloadRecipe {
     pub node: gdblood.RefCounted
     pub servings: i64 = 4
+    pub goes_with: gdblood.Instance<ReloadRecipe> = gdblood.Instance.none()
+}
+
+/// @method
+pub fn ReloadRecipe.plan(me: gdblood.Instance<ReloadRecipe>, servings: i64, goes_with: gdblood.Object) needs { gdblood.Godot } {
+    me.set_servings(servings)
+    ReloadRecipe.keep_goes_with(me, gdblood.Instance.downcast<ReloadRecipe>(goes_with) ?? gdblood.Instance.none())
+}
+
+/// @method
+pub fn ReloadRecipe.serve_both(me: gdblood.Instance<ReloadRecipe>) -> i64 needs { gdblood.Godot } {
+    me.add_servings(1)
+    me.servings() + me.goes_with().servings()
 }

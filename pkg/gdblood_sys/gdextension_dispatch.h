@@ -389,7 +389,11 @@ void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_
 void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
 
 // Classes written in Blood. Every callback becomes one call of the extension's
-// `gdblood_dispatch(event, class_id, member, instance, object)` export.
+// `gdblood_dispatch(event, class_id, member, instance, object, cell)` export. `instance` is the box that
+// holds the struct, and the lower 16 bits of `cell` are its place there.
+//
+// For GDBLOOD_EVENT_CREATE it can be 0: then Blood makes a box for `gdblood_sys_frame_block_size` structs.
+// It returns the box, or 0 if there is no struct.
 #define GDBLOOD_MAX_CLASSES 65536
 
 enum {
@@ -403,6 +407,10 @@ enum {
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
     GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
+    GDBLOOD_EVENT_FREE_BLOCK = 10,  // Free the box `instance`, whose objects are all gone.
+    // A trap may have ended this thread's change of a field: return the id of the object in the box `instance`
+    // that lost its values to that, or 0.
+    GDBLOOD_EVENT_FIND_LOST = 11,
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -421,11 +429,14 @@ int64_t gdblood_sys_live_instances(void);
 // Whether a living object belongs to the class. Unlike a method call this may run while a struct is being
 // changed, since Godot answers it without asking the object.
 uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len);
-// Handle of the struct behind an object of the class `class_name`, or 0 if it is not one.
+// The box with the struct behind an object of the class `class_name`, or 0 if it is not one.
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len);
+// The cell of the object that gdblood_sys_object_state just found on this thread.
+uint64_t gdblood_sys_object_cell(void);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.
 uint64_t gdblood_sys_frame_object(void);
+uint32_t gdblood_sys_frame_block_size(void);
 // Replaces the message of the trap that is about to end this callback.
 void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
 // Logs an error against the running callback, which carries on.
@@ -442,9 +453,13 @@ uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_
 // Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
 void gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
-// Makes the object keep a reference to each of these RefCounted objects, and to no others, until
-// it is freed. Returns 1 when some were dropped; release those once the state is back.
-uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count);
+// Together these make the object keep a reference to each of these RefCounted objects, and to no others,
+// until it is freed. Call `keeps` with the box open, which says whether it does so already. If not, call
+// `prepare` with the box closed, `exchange` with it open again, and `release_dropped` at the very end, also
+// if the object was freed meanwhile.
+uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_t count);
+void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count);
+void gdblood_sys_state_exchange(uint64_t cell);
 void gdblood_sys_state_release_dropped(void);
 // Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
 // first: push one value that holds its fields and call state_save.

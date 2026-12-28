@@ -40,6 +40,8 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/verify.sh` — Full local verification gate script.
+- `scripts/storage_stress_test.sh` — Many threads change, trap, free and reload objects under TSan and
+  AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
 - `docs/GETTING_STARTED.md` and `docs/RULES.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.

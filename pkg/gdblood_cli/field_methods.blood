@@ -93,7 +93,7 @@ pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> 
 priv fn FieldMethods.write(m: FieldMethods, path: str, mut file: GeneratedFile) {
     let name = m.class.name.clone()
     file.push_line("")
-    file.push_line("priv const $name.$STATE_CONSTANT: std.hot.BoxKey<gdblood.StateCell<$name>> = gdblood.state_key<$name>()")
+    file.push_line("priv const $name.$STATE_CONSTANT: std.hot.BoxKey<gdblood.StateBlock<$name>> = gdblood.state_key<$name>()")
     file.push_line("")
     file.push_line("/// Reads and changes the fields of `$name`: `me.${m.signatures[0].field}()`.")
     file.push_line("pub trait ${fields_trait(name)} {")
@@ -181,7 +181,7 @@ priv fn opening(class: TypeDeclaration, field: FieldDeclaration, call: str) -> s
 
 priv fn label_of(class: TypeDeclaration, field: FieldDeclaration) -> str { "\"${class.name}.${plain_name(field.name)}\"" }
 
-/// The body of a method that returns `value`, worked out from the state `s`.
+/// The body of a method that returns `value`, a number or the like in the state `s`.
 priv fn reading(class: TypeDeclaration, field: FieldDeclaration, value: str) -> Vec<str> {
     [
         "let opened = ${opening(class, field, "open_to_read")}"
@@ -191,7 +191,7 @@ priv fn reading(class: TypeDeclaration, field: FieldDeclaration, value: str) -> 
     ]
 }
 
-/// `reading` for a value that takes long to copy, or that may not be there.
+/// `reading` for a value that has to be copied, or that may not be there.
 priv fn reading_shared(class: TypeDeclaration, field: FieldDeclaration, value: str) -> Vec<str> {
     [
         "let state = ${opening(class, field, "share_to_read")}"
@@ -201,21 +201,44 @@ priv fn reading_shared(class: TypeDeclaration, field: FieldDeclaration, value: s
     ]
 }
 
-/// The body of a method that changes the state `s` with `steps`, which must not trap. It has no result:
-/// Blood refuses a function without one that ends in `me.add_clicks(1)` if that has one.
-priv fn changing(class: TypeDeclaration, field: FieldDeclaration, steps: Vec<str>, check: str) -> Vec<str> {
-    let lines: Vec<str> = ["let (lease, s) = ${opening(class, field, "open_to_change")}"]
-    for step in steps { lines.push(step.clone()) }
-    lines.push("gdblood.close_changed(move lease, move s)")
+/// The body of a method that changes the state `s` with `step`, in which `taken` is what the method was given
+/// to keep. Copies of arguments come first: running out of memory for one must not cost the state.
+///
+/// The method has no result: Blood refuses a function without one that ends in `me.add_clicks(1)` if that has
+/// one.
+priv fn changing(class: TypeDeclaration, field: FieldDeclaration, given: TakenValue, step: str, check: str) -> Vec<str> {
+    let lines: Vec<str> = given.copies.clone()
+    let result = if check == "" { "" } else { "let outcome = " }
+    lines.push("$result${changing_call(class, field, "change_field", given, step)}")
     if check != "" { lines.push(check.clone()) }
     lines
 }
 
-/// A parameter called `name`, and what to write to keep its value.
-pub fn Source.taken_value(source: Source, namespace_name: str, name: str, type_text: str) -> (str, str) {
-    if type_text == "str" { return ("$name: str", "$name.clone()") }
-    if source.is_copied(namespace_name, type_text) { return ("$name: $type_text", name.clone()) }
-    ("move $name: $type_text", "move $name")
+priv fn changing_call(class: TypeDeclaration, field: FieldDeclaration, call: str, given: TakenValue, step: str) -> str {
+    "gdblood.$call(me, ${class.name}.$STATE_CONSTANT, ${label_of(class, field)}, ${given.value}) { mut s, move taken => $step }"
+}
+
+/// Arguments whose values become part of the state.
+pub struct TakenValue {
+    pub parameter: str = ""
+    /// Lines that make the method's own copies.
+    pub copies: Vec<str> = []
+    pub value: str
+}
+
+pub fn Source.taken_value(source: Source, namespace_name: str, name: str, type_text: str) -> TakenValue {
+    if type_text == "str" {
+        return TakenValue { parameter: "$name: str", copies: ["let own_$name = $name.clone()"], value: "move own_$name" }
+    }
+    if source.is_copied(namespace_name, type_text) { return TakenValue { parameter: "$name: $type_text", value: name.clone() } }
+    TakenValue { parameter: "move $name: $type_text", value: "move $name" }
+}
+
+/// Both a key and a value.
+priv fn taken_pair(key: TakenValue, value: TakenValue) -> TakenValue {
+    let copies = key.copies.clone()
+    for copy in value.copies { copies.push(copy.clone()) }
+    TakenValue { parameter: "${key.parameter}, ${value.parameter}", copies: move copies, value: "(${key.value}, ${value.value})" }
 }
 
 pub fn Source.reading_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration) -> Vec<FieldMethod> {
@@ -225,8 +248,12 @@ pub fn Source.reading_methods(source: Source, class: TypeDeclaration, field: Fie
     let kind = field.type_text.clone()
     let methods: Vec<FieldMethod> = []
     if source.is_small(class.namespace_name, kind) {
-        let value = if source.is_copied(class.namespace_name, kind) { "s.$name" } else { "s.$name.clone()" }
-        methods.push(FieldMethod { name: name.clone(), result: " -> $kind", body: reading(class, field, value) })
+        let body = if source.is_copied(class.namespace_name, kind) {
+            reading(class, field, "s.$name")
+        } else {
+            reading_shared(class, field, "s.$name.clone()")
+        }
+        methods.push(FieldMethod { name: name.clone(), result: " -> $kind", body })
     } else {
         methods.push(FieldMethod { name: "${plain}_copy", result: " -> $kind", body: reading_shared(class, field, "s.$name.clone()") })
     }
@@ -253,42 +280,41 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
     let home = class.namespace_name.clone()
     // An object cannot change which engine object it is.
     if name == "node" { return [] }
-    let (parameter, value) = source.taken_value(home, "value", kind)
+    let taken = source.taken_value(home, "value", kind)
+    let set = "s.$name = move taken"
     if source.may_hold_resource(home, kind) {
-        let body: Vec<str> = [
-            "let (lease, s) = ${opening(class, field, "open_to_change")}"
-            "s.$name = $value"
-            "gdblood.close_kept(me, move lease, move s)"
-        ]
-        return [FieldMethod { name: "keep_$plain", parameters: ", $parameter", body, is_function: true }]
+        let body: Vec<str> = [changing_call(class, field, "change_kept", taken, set)]
+        return [FieldMethod { name: "keep_$plain", parameters: ", ${taken.parameter}", body, is_function: true }]
     }
     let methods: Vec<FieldMethod> = [
-        FieldMethod { name: "set_$plain", parameters: ", $parameter", body: changing(class, field, ["s.$name = $value"], "") }
+        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: changing(class, field, taken, set, "") }
     ]
     if is_number(kind) {
-        let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, value)" } else { ".Ok(s.$name + value)" }
+        let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, taken)" } else { ".Ok(s.$name + taken)" }
         let types = if is_integer(kind) { "" } else { "<$kind, std.Overflow>" }
-        let body = changing(class, field, ["let fits = gdblood.store_sum$types(mut s.$name, $sum)"], "gdblood.check_sum(fits, ${label_of(class, field)})")
-        methods.push(FieldMethod { name: "add_$plain", parameters: ", value: $kind", body })
+        let check = "gdblood.check_sum(outcome, ${label_of(class, field)})"
+        let body = changing(class, field, taken, "gdblood.store_sum$types(mut s.$name, $sum)", check)
+        methods.push(FieldMethod { name: "add_$plain", parameters: ", ${taken.parameter}", body })
     }
     if kind == "bool" {
-        let body = changing(class, field, ["s.$name = !s.$name"], "")
+        let body = changing(class, field, TakenValue { value: "true" }, "s.$name = s.$name != taken", "")
         methods.push(FieldMethod { name: "toggle_$plain", body })
     }
     if type_arguments(kind, "Vec") is .Some(inner) {
-        let (parameter, value) = source.taken_value(home, "value", inner[0])
-        methods.push(FieldMethod { name: "push_$plain", parameters: ", $parameter", body: changing(class, field, ["s.$name.push($value)"], "") })
-        let step = "let outside = gdblood.change_element(mut s.$name, index, $value)"
-        let body = changing(class, field, [step], "gdblood.check_element(outside, index, ${label_of(class, field)})")
-        methods.push(FieldMethod { name: "set_${plain}_at", parameters: ", index: u64, $parameter", body })
+        let item = source.taken_value(home, "value", inner[0])
+        let push = item.copies.clone()
+        push.push(changing_call(class, field, "push_element", item, "gdblood.push_if_room(mut s.$name, move taken)"))
+        methods.push(FieldMethod { name: "push_$plain", parameters: ", ${item.parameter}", body: push })
+        let check = "gdblood.check_element(outcome, index, ${label_of(class, field)})"
+        let body = changing(class, field, item, "gdblood.change_element(mut s.$name, index, move taken)", check)
+        methods.push(FieldMethod { name: "set_${plain}_at", parameters: ", index: u64, ${item.parameter}", body })
     }
     if type_arguments(kind, "Map") is .Some(inner) {
-        // An author's own `Hash` could trap while the state is open.
+        // A trap in an author's own `Hash` would cost the object all its values.
         if !source.is_hashed_by_author(home, inner[0]) {
-            let (key_parameter, key) = source.taken_value(home, "key", inner[0])
-            let (parameter, value) = source.taken_value(home, "value", inner[1])
-            let body = changing(class, field, ["s.$name.insert($key, $value)"], "")
-            methods.push(FieldMethod { name: "insert_$plain", parameters: ", $key_parameter, $parameter", body })
+            let pair = taken_pair(source.taken_value(home, "key", inner[0]), source.taken_value(home, "value", inner[1]))
+            let body = changing(class, field, pair, "gdblood.insert_pair(mut s.$name, move taken)", "")
+            methods.push(FieldMethod { name: "insert_$plain", parameters: ", ${pair.parameter}", body })
         }
     }
     methods

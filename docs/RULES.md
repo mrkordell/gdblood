@@ -64,6 +64,9 @@ type. It calls this a trap.
 - **After a trap inside `edit`**, the object has the values from before that `edit`. Inside `edit_in_place`, all its
   values go back to their defaults, engine objects too. The log says which happened. The memory that the
   `edit` was using is lost.
+- **When there is no memory** for a change of a field, the object keeps its values if the change was a `push` to a
+  list or happened while the object was read. After others, such as adding to a map, all its values go back to their
+  defaults. The log names the object that lost them. Other objects keep theirs.
 - **A trap ends everything up to the call from Godot.** If one Blood object calls another and an `assert`
   fails in the second, both stop.
 - **Endless recursion does end the game.** Running out of stack is not a trap.
@@ -72,8 +75,11 @@ type. It calls this a trap.
 
 - **A Blood class cannot extend another Blood class.** Share plain structs and functions instead. GDScript can extend a
   Blood class. [C# cannot](CSHARP.md#calling-blood).
-- **An extension can have 65,535 of its objects alive at once.** This is a limit of Blood's. One more logs an
-  error and gives null. Keep bullets and particles as plain data inside one object.
+- **Godot ends the game at 16,777,216 objects**, counting its own nodes and resources too. gdblood has no lower
+  limit for yours. A small one that extends `RefCounted` takes 650 to 850 bytes, 430 of which are Godot's in any language. So
+  hundreds of thousands of bullets or particles still fit better as plain data inside one object. Freed ones
+  leave their memory to later objects, so the game does not shrink when they are gone.
+- **An extension can have 65,535 classes.** Hundreds of them take minutes to build.
 - **A new field or function takes longer to build** than a change inside a function, because Blood then reads every
   file again.
 - **The editor's own classes are left out** by default, so editor plugins need

@@ -63,7 +63,7 @@ namespace gdblood
 pub trait Class {
     fn class_name() -> str
     fn base_name() -> str
-    fn box_key() -> std.hot.BoxKey<StateCell<Self>>
+    fn box_key() -> std.hot.BoxKey<StateBlock<Self>>
     /// The state again, sharing nothing with the first.
     fn duplicate(state: Self) -> Self from {}
     fn create(object: Object) -> Self
@@ -160,12 +160,13 @@ pub struct Extension {
     priv member: i64
     priv instance: u64
     priv object: u64
+    priv cell: u64
     priv turn: i64 = 0
     priv answer: i64 = 0
 }
 
-pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64, object: u64) -> Extension {
-    Extension { event: gdblood_sys.CallbackEvent.from_raw_tag(event), class_id, member, instance, object }
+pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> Extension {
+    Extension { event: gdblood_sys.CallbackEvent.from_raw_tag(event), class_id, member, instance, object, cell }
 }
 
 /// Whether Godot is calling a listed member, which it does far more often than anything else. The
@@ -177,8 +178,8 @@ pub fn is_member_call(event: i32, member: i64) -> bool {
 
 /// What the line numbered `member` of a class's list needs to run its function.
 @inline(always)
-pub fn member_call<T>(member: i64, instance: u64, object: u64) -> Members<T> {
-    Members { pass: .Call, turn: member - 1, member, instance, object }
+pub fn member_call<T>(member: i64, instance: u64, object: u64, cell: u64) -> Members<T> {
+    Members { pass: .Call, turn: member - 1, member, instance, object, cell }
 }
 
 pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
@@ -223,19 +224,27 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             .None
         }
         .Create => {
-            ext.answer = create_instance<T>()
+            ext.answer = create_instance<T>(running_instance(ext.instance, ext.object, ext.cell))
             .None
         }
         .Free => {
-            free_instance<T>(ext.instance)
+            free_instance<T>(running_instance(ext.instance, ext.object, ext.cell))
+            .None
+        }
+        .FreeBlock => {
+            free_block<T>(ext.instance)
+            .None
+        }
+        .FindLost => {
+            ext.answer = find_lost<T>(ext.instance)
             .None
         }
         .Recover => {
-            recover_state<T>(running_instance(ext.instance, ext.object))
+            recover_state<T>(running_instance(ext.instance, ext.object, ext.cell))
             .None
         }
         .Restore => {
-            restore_state<T>(running_instance(ext.instance, ext.object))
+            restore_state<T>(running_instance(ext.instance, ext.object, ext.cell))
             .None
         }
         .Explain => {
@@ -244,7 +253,7 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
         .Describe | .Call if ext.member < 0 => {
-            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object) } else { explain("property accessor") }
+            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object, ext.cell) } else { explain("property accessor") }
             .None
         }
         .Describe => .Some(Members { pass: .Describe, member: ext.member })
@@ -263,8 +272,8 @@ pub fn Instance.emit<T: Class + std.Storable + std.Portable, S: Signal>(me: Inst
 }
 
 /// The object whose callback is being served.
-priv fn running_instance<T>(handle: u64, object: u64) -> Instance<T> {
-    Instance { handle, object: Object.from_id(object) }
+priv fn running_instance<T>(block: u64, object: u64, cell: u64) -> Instance<T> {
+    Instance { block, cell, object: Object.from_id(object) }
 }
 
 /// Ends the callback the way a trap does, with `reason` as the error Godot logs.
@@ -328,7 +337,7 @@ priv fn report_wrong_class<T: Class>(object: Object, wanted: str) needs { Godot 
     print_error("expected a $wanted, got $found", Class.class_name<T>(), "gdblood", 0)
 }
 
-priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, handle: u64, object: u64) needs { Godot } {
+priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, block: u64, object: u64, cell: u64) needs { Godot } {
     let number = (- member - 1).to_u64()
     let index = number / 2
     let variant_type = Class.property_type<T>(index)
@@ -336,7 +345,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         if !is_wanted_class<T>(value, Class.property_class<T>(index)) { return }
-        let me: Instance<T> = running_instance(handle, object)
+        let me: Instance<T> = running_instance(block, object, cell)
         let key = Class.box_key<T>()
         let (state, found) = take_state<T>(me, key, true)
         let wrong: Option<(Object, str)> = .None
@@ -351,7 +360,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         refuse_argument(0, variant_type)
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
-        let me: Instance<T> = running_instance(handle, object)
+        let me: Instance<T> = running_instance(block, object, cell)
         write_declared_result(me.read() { state => Class.get_property<T>(state, index) }, variant_type)
     }
 }
@@ -374,6 +383,7 @@ pub struct Members<T> {
     priv member: i64 = 0
     priv instance: u64 = 0
     priv object: u64 = 0
+    priv cell: u64 = 0
 }
 
 /// Moves to the next member and says whether this is the one being called.
@@ -428,7 +438,7 @@ pub fn Members.signal_handler<T: Class + std.Storable + std.Portable, S: Signal,
 ) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(0) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object), signal))
+        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -447,7 +457,7 @@ pub fn Members.signal_handler_with<
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(1) else { return }
         let .Some(value) = read_argument<X>(signal_argument_count<S>()) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object), signal, value))
+        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, value))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -470,7 +480,7 @@ pub fn Members.signal_handler_with2<
         let count = signal_argument_count<S>()
         let .Some(first) = read_argument<X>(count) else { return }
         let .Some(second) = read_argument<Y>(count + 1) else { return }
-        write_result<R>(body(running_instance(m.instance, m.object), signal, first, second))
+        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second))
     }
     if starts_method<T, R>(m, handler.name) {
         add_signal_arguments<S>()
@@ -537,7 +547,7 @@ pub fn Members.notification<T: Class + std.Storable + std.Portable + std.Shareab
     mut m: Members<T>,
     body: |Instance<T>, i64| -> (),
 ) needs { Godot } {
-    if take_turn(mut m) { body(running_instance(m.instance, m.object), gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
+    if take_turn(mut m) { body(running_instance(m.instance, m.object, m.cell), gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
     if !(m.pass is .Call) { m.listen_notifications() }
 }
 
