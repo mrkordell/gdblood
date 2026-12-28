@@ -7,10 +7,15 @@
 // game loaded it, each read into a resource of its own, and the game's resource gets the differences. Where one
 // cannot be given to a resource that the game already holds, such as another class, the game has to start again.
 //
-// Godot reads a file that somebody is still writing without a word: `size = 25` cut after the 2 is a 2, and stays
-// one when the file is whole. So what a file says now does not tell what the game has. This looks several times a
-// second which resources Godot holds, and keeps the text of each file from when it was loaded. If the file changed
-// between two looks, nobody can tell, and the game has to start again once the file changes.
+// Two things make that unsafe, and then the game starts again as well:
+//
+// - Godot reads a file that somebody is still writing without a word: `size = 25` cut after the 2 is a 2, and stays
+//   one when the file is whole. So the text of a file is kept from when it was loaded.
+// - The game can have copies: a scene makes one of a resource that is local to it, and code can duplicate one. So a
+//   file only counts as unused if Godot never loaded it.
+//
+// Both need every load, also one whose resource is gone before the next frame. Godot asks its loaders in turn who
+// takes a file, on whatever thread it loads. The one here comes first, takes none, and notes what it was asked for.
 
 #ifdef __linux__
 #define _GNU_SOURCE
@@ -21,6 +26,7 @@
 
 #ifdef __linux__
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +36,9 @@
 #define GDBLOOD_LOAD_SHARED 1 // ResourceLoader.CACHE_MODE_REUSE
 #define GDBLOOD_IS_STORED 2   // PROPERTY_USAGE_STORAGE
 #define GDBLOOD_MAX_DEPTH 32
-#define GDBLOOD_LOOK_INTERVAL_NS 100000000u
+#define GDBLOOD_LOOKS_PER_FRAME 32
+#define GDBLOOD_FILE_BUCKETS 4096
+#define GDBLOOD_LOADER_CLASS "GdbloodLoads"
 
 typedef struct {
     const char *path;
@@ -246,7 +254,7 @@ static uint8_t merge_object(update_t *update, const char *name, void *before, vo
     }
     void *is_local = property_of(after, "resource_local_to_scene");
     if (gdblood_sys_variant_to_bool(is_local)) {
-        refuse(update, name, "is local to the scene, which has a copy");
+        refuse(update, name, "is local to its scene, and each scene has a copy");
     }
     gdblood_sys_variant_box_free(is_local);
     uint8_t changed = merge_properties(update, after, before, after, live, depth + 1);
@@ -334,23 +342,45 @@ static change_t merge_value(update_t *update, const char *name, void *before, vo
     return merge_items(update, name, before, after, live, depth);
 }
 
-typedef struct watched {
-    struct watched *next;
-    uint64_t id;          // The resource Godot has for the path, or 0.
-    char *text;           // The file as it was when Godot loaded that; NULL if nobody can tell.
+// One time that Godot loaded a file, or was about to.
+typedef struct load {
+    struct load *next;
+    struct stat state;
+    char *text;  // The file just before; NULL if it changed at that moment.
     size_t len;
-    uint64_t missing_ns;  // When Godot was last seen without that resource.
     char path[];
-} watched_t;
+} load_t;
+
+// A file that the game has loaded at least once. Only the main thread has these.
+typedef struct used {
+    struct used *next;            // In its bucket,
+    struct used *next_unsettled;  // and among those that may have a `last`.
+    uint64_t id;       // The resource that `text` is about,
+    char *text;        // and what the file said when Godot loaded that. NULL if nobody can tell.
+    size_t len;
+    load_t *last;      // A load whose resource has not been seen yet.
+    uint8_t is_queued;  // Whether it is among the unsettled.
+    uint8_t is_mixed;  // There were several of those, and the file changed between them.
+    uint8_t is_local;  // Some version was local to its scene, so scenes have copies.
+    char path[];
+} used_t;
 
 static struct {
-    void *loader;
-    watched_t *files;
-    uint64_t begin_ns;
-    uint64_t next_look_ns;
-    struct stat list;     // Every resource file of the project,
-    struct stat changes;  // and those that changed last.
+    void *loader;   // ResourceLoader.
+    void *hook;     // The loader that takes no file. ResourceLoader keeps it alive.
+    char root[4096];  // The folder that is `res://`.
+    used_t *files[GDBLOOD_FILE_BUCKETS];
+    used_t *unsettled;
+    used_t **unsettled_end;
+    struct stat changes;  // The files that changed last.
+    uint8_t is_on;
 } g_resources;
+
+// Loads that the main thread has not dealt with. Godot loads on any thread.
+static pthread_mutex_t g_loads_lock = PTHREAD_MUTEX_INITIALIZER;
+static load_t *g_loads;
+static load_t **g_loads_end = &g_loads;
+static _Thread_local const char *g_own_path;  // Loaded by this file, for itself.
 
 // The clock that files are stamped with. It moves on with the kernel's tick.
 static uint64_t file_clock_ns(void) {
@@ -390,15 +420,8 @@ static uint8_t write_text(const char *path, const char *text, size_t len) {
     return fclose(out) == 0 && is_whole;
 }
 
-static void file_path(const char *path, char *out, size_t capacity) {
-    push_text(path);
-    void *settings = NULL;
-    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ProjectSettings", 15));
-    settings = gdblood_value_take_box();
-    void *found = gdblood_call_box(settings, "globalize_path", 1);
-    copy_text(found, out, capacity);
-    gdblood_sys_variant_box_free(found);
-    gdblood_sys_variant_box_free(settings);
+static uint8_t file_path(const char *path, char *out, size_t capacity) {
+    return (size_t)snprintf(out, capacity, "%s%s", g_resources.root, path + strlen("res://")) < capacity;
 }
 
 static uint64_t loaded_id(const char *path) {
@@ -414,88 +437,191 @@ static uint64_t loaded_id(const char *path) {
     return id;
 }
 
-static void look_at(watched_t *file) {
-    const uint64_t now = file_clock_ns();
-    const uint64_t id = loaded_id(file->path);
-    if (id == file->id) {
-        file->missing_ns = id ? file->missing_ns : now;
-        return;
-    }
-    // It was loaded after `missing_ns`. A file that has not changed since then says what Godot read.
-    free(file->text);
-    file->text = NULL;
-    file->id = id;
-    if (id) {
-        char path[4096];
-        struct stat state;
-        file_path(file->path, path, sizeof(path));
-        file->text = read_text(path, &state, &file->len);
-        if (file->text && change_ns(&state) >= file->missing_ns) {
-            free(file->text);
-            file->text = NULL;
-        }
-    }
-    // Whatever takes its place comes after this look.
-    file->missing_ns = now;
-}
+static uint8_t is_local_to_scene(const char *text) { return text && strstr(text, "resource_local_to_scene = true"); }
 
-static watched_t *find_file(const char *path) {
-    watched_t *file = g_resources.files;
+static used_t *find_file(const char *path, uint8_t adds) {
+    uint32_t hash = 2166136261u;
+    for (const char *c = path; *c; ++c) {
+        hash = (hash ^ (uint8_t)*c) * 16777619u;
+    }
+    used_t **bucket = &g_resources.files[hash % GDBLOOD_FILE_BUCKETS];
+    used_t *file = *bucket;
     while (file && strcmp(file->path, path) != 0) {
         file = file->next;
+    }
+    if (!file && adds) {
+        file = calloc(1, sizeof(*file) + strlen(path) + 1);
+        if (!file) {
+            abort();
+        }
+        strcpy(file->path, path);
+        file->next = *bucket;
+        *bucket = file;
     }
     return file;
 }
 
-static void read_list(void) {
-    char path[4200];
-    struct stat state;
-    if (!gdblood_live_file("-files", path, sizeof(path), &state) || gdblood_is_same_state(&state, &g_resources.list)) {
-        return;
-    }
-    FILE *list = fopen(path, "r");
-    if (!list) {
-        return;
-    }
-    g_resources.list = state;
-    char line[4200];
-    while (fgets(line, sizeof(line), list)) {
-        line[strcspn(line, "\n")] = 0;
-        if (!line[0] || find_file(line)) {
-            continue;
-        }
-        watched_t *file = calloc(1, sizeof(*file) + strlen(line) + 1);
-        if (!file) {
-            break;
-        }
-        strcpy(file->path, line);
-        file->missing_ns = g_resources.begin_ns;
-        file->next = g_resources.files;
-        g_resources.files = file;
-    }
-    fclose(list);
+static void free_load(load_t *load) {
+    free(load->text);
+    free(load);
 }
 
-// 1 if the resource has its new values, 0 if the game has not loaded it, -1 if Godot cannot read the file.
-static int update_resource(update_t *update, watched_t *file) {
-    look_at(file);
-    if (!file->id) {
-        return 0;
+static uint8_t is_same_text(const char *a, size_t a_len, const char *b, size_t b_len) {
+    return a && b && a_len == b_len && memcmp(a, b, a_len) == 0;
+}
+
+// Godot asks this before it opens the file.
+static void note_load(const char *path) {
+    const size_t len = strlen(path);
+    if (len < 5 || strcmp(path + len - 5, ".tres") != 0 || strncmp(path, "res://", 6) != 0 ||
+        (g_own_path && strcmp(g_own_path, path) == 0)) {
+        return;
     }
-    if (!file->text) {
-        refuse(update, NULL, "changed while the game loaded it");
-        return 1;
+    load_t *load = calloc(1, sizeof(*load) + len + 1);
+    char file[4096];
+    if (!load) {
+        abort();
     }
+    strcpy(load->path, path);
+    const uint64_t now = file_clock_ns();
+    if (file_path(path, file, sizeof(file))) {
+        load->text = read_text(file, &load->state, &load->len);
+    }
+    if (load->text && change_ns(&load->state) >= now) {
+        // Another change in the same tick would leave the same stamp.
+        free(load->text);
+        load->text = NULL;
+    }
+    pthread_mutex_lock(&g_loads_lock);
+    *g_loads_end = load;
+    g_loads_end = &load->next;
+    pthread_mutex_unlock(&g_loads_lock);
+}
+
+static void queue_unsettled(used_t *file) {
+    file->next_unsettled = NULL;
+    *g_resources.unsettled_end = file;
+    g_resources.unsettled_end = &file->next_unsettled;
+}
+
+static void take_loads(void) {
+    pthread_mutex_lock(&g_loads_lock);
+    load_t *load = g_loads;
+    g_loads = NULL;
+    g_loads_end = &g_loads;
+    pthread_mutex_unlock(&g_loads_lock);
+    while (load) {
+        load_t *next = load->next;
+        used_t *file = find_file(load->path, 1);
+        file->is_local |= is_local_to_scene(load->text);
+        if (file->last) {
+            file->is_mixed |= !is_same_text(file->last->text, file->last->len, load->text, load->len);
+            free_load(file->last);
+        }
+        file->last = load;
+        if (!file->is_queued) {
+            file->is_queued = 1;
+            queue_unsettled(file);
+        }
+        load = next;
+    }
+}
+
+// Finds out which resource the last load made. Returns 0 while there is none: it may still be loading, or gone.
+static uint8_t settle(used_t *file) {
+    const uint64_t id = loaded_id(file->path);
+    load_t *load = file->last;
+    if (!load || !id) {
+        return !load;
+    }
+    char path[4096];
+    struct stat now;
+    const uint8_t is_known = load->text && !file->is_mixed && file_path(file->path, path, sizeof(path)) &&
+        stat(path, &now) == 0 && gdblood_is_same_state(&load->state, &now) &&
+        // A second load beside a resource that is there can have gone into that one or into another.
+        (id != file->id || is_same_text(file->text, file->len, load->text, load->len));
+    free(file->text);
+    file->text = is_known ? load->text : NULL;
+    file->len = load->len;
+    file->id = id;
+    if (is_known) {
+        load->text = NULL;
+    }
+    free_load(load);
+    file->last = NULL;
+    file->is_mixed = 0;
+    return 1;
+}
+
+// The next few in a round, since a game can drop thousands of resources that it has loaded.
+static void settle_some(void) {
+    const used_t *first_again = NULL;
+    for (int i = 0; i < GDBLOOD_LOOKS_PER_FRAME; ++i) {
+        used_t *file = g_resources.unsettled;
+        if (!file || file == first_again) {
+            return;
+        }
+        g_resources.unsettled = file->next_unsettled;
+        if (!g_resources.unsettled) {
+            g_resources.unsettled_end = &g_resources.unsettled;
+        }
+        file->is_queued = 0;
+        if (!settle(file)) {
+            file->is_queued = 1;
+            queue_unsettled(file);
+            first_again = first_again ? first_again : file;
+        }
+    }
+}
+
+// Godot reads this one before there is a loader to ask.
+static uint8_t is_bus_layout(const char *path) {
+    char named[4200];
+    push_text("audio/buses/default_bus_layout");
+    push_text("");
+    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ProjectSettings", 15));
+    void *settings = gdblood_value_take_box();
+    void *found = gdblood_call_box(settings, "get_setting", 2);
+    copy_text(found, named, sizeof(named));
+    gdblood_sys_variant_box_free(found);
+    gdblood_sys_variant_box_free(settings);
+    return strcmp(named, path) == 0;
+}
+
+// 1 if the resource has its new values or cannot get them, 0 if the game never loaded it, -1 if Godot cannot read the
+// file.
+static int update_resource(update_t *update) {
+    used_t *file = find_file(update->path, 0);
+    const uint64_t id = loaded_id(update->path);
+    if (!file) {
+        if (id || is_bus_layout(update->path)) {
+            refuse(update, NULL, "was loaded before the game could note what it said");
+        }
+        return update->problem[0] ? 1 : 0;
+    }
+    settle(file);
     char path[4096];
     char old_path[4200];
     struct stat state;
     struct stat after_load;
     size_t len = 0;
-    file_path(update->path, path, sizeof(path));
-    char *text = read_text(path, &state, &len);
+    char *text = file_path(update->path, path, sizeof(path)) ? read_text(path, &state, &len) : NULL;
     if (!text) {
         return -1;
     }
+    file->is_local |= is_local_to_scene(text);
+    if (file->is_local) {
+        refuse(update, NULL, "is local to its scene, and each scene has a copy");
+    } else if (!id) {
+        refuse(update, NULL, "is one that the game has let go of, and there can be copies");
+    } else if (!file->text || id != file->id) {
+        refuse(update, NULL, "changed while the game loaded it");
+    }
+    if (update->problem[0]) {
+        free(text);
+        return 1;
+    }
+    g_own_path = update->path;
     void *after = load(g_resources.loader, update->path, GDBLOOD_LOAD_APART);
     const uint8_t is_read = is_object(after) && stat(path, &after_load) == 0 && gdblood_is_same_state(&state, &after_load);
     if (is_read) {
@@ -520,6 +646,7 @@ static int update_resource(update_t *update, watched_t *file) {
         free(text);
     }
     gdblood_sys_variant_box_free(after);
+    g_own_path = NULL;
     return is_read ? 1 : -1;
 }
 
@@ -535,8 +662,7 @@ static void update_resources(const char *list_path, const struct stat *changes) 
     while (!problem[0] && fgets(line, sizeof(line), list)) {
         line[strcspn(line, "\n")] = 0;
         update_t update = {line, problem, sizeof(problem)};
-        watched_t *file = find_file(line);
-        const int result = file ? update_resource(&update, file) : 0;
+        const int result = line[0] ? update_resource(&update) : 0;
         if (result > 0) {
             count++;
         } else if (result < 0) {
@@ -554,28 +680,64 @@ static void update_resources(const char *list_path, const struct stat *changes) 
     }
 }
 
+static void recognize_path(GDExtensionClassInstancePtr instance, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    (void)instance;
+    char path[4096];
+    const int64_t len = gdblood_read_string(args[0], path, sizeof(path));
+    if (len < (int64_t)sizeof(path)) {
+        note_load(path);
+    }
+    *(GDExtensionBool *)ret = 0;
+}
+
 void gdblood_resources_begin(void) {
     char path[4200];
-    g_resources.begin_ns = file_clock_ns();
     if (!gdblood_live_file("-resources", path, sizeof(path), &g_resources.changes)) {
         memset(&g_resources.changes, 0, sizeof(g_resources.changes));
     }
+    g_resources.unsettled_end = &g_resources.unsettled;
+    g_resources.is_on = 1;
+}
+
+void gdblood_resources_add_loader(void) {
+    if (!g_resources.is_on || g_resources.hook) {
+        return;
+    }
+    push_text("res://");
+    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ProjectSettings", 15));
+    void *settings = gdblood_value_take_box();
+    void *root = gdblood_call_box(settings, "globalize_path", 1);
+    copy_text(root, g_resources.root, sizeof(g_resources.root));
+    gdblood_sys_variant_box_free(root);
+    gdblood_sys_variant_box_free(settings);
+    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ResourceLoader", 14));
+    g_resources.loader = gdblood_value_take_box();
+    g_resources.hook = gdblood_make_own_object(GDBLOOD_LOADER_CLASS, "ResourceFormatLoader", "_recognize_path", recognize_path);
+    gdblood_value_push_copy(g_resources.hook);
+    gdblood_sys_value_push_bool(1);
+    gdblood_sys_variant_box_free(gdblood_call_box(g_resources.loader, "add_resource_format_loader", 2));
+}
+
+void gdblood_resources_remove_loader(void) {
+    if (!g_resources.hook) {
+        return;
+    }
+    gdblood_value_push_copy(g_resources.hook);
+    gdblood_sys_variant_box_free(gdblood_call_box(g_resources.loader, "remove_resource_format_loader", 1));
+    gdblood_sys_variant_box_free(g_resources.hook);
+    gdblood_sys_variant_box_free(g_resources.loader);
+    g_resources.hook = NULL;
+    g_resources.is_on = 0;
+    gdblood_sys_unregister_class((const uint8_t *)GDBLOOD_LOADER_CLASS, strlen(GDBLOOD_LOADER_CLASS));
 }
 
 void gdblood_look_at_resources(void) {
     // A method that runs frames of its own may be in the middle of using them.
-    if (gdblood_is_in_callback() || file_clock_ns() < g_resources.next_look_ns) {
+    if (!g_resources.hook || gdblood_is_in_callback()) {
         return;
     }
-    g_resources.next_look_ns = file_clock_ns() + GDBLOOD_LOOK_INTERVAL_NS;
-    if (!g_resources.loader) {
-        gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ResourceLoader", 14));
-        g_resources.loader = gdblood_value_take_box();
-    }
-    read_list();
-    for (watched_t *file = g_resources.files; file; file = file->next) {
-        look_at(file);
-    }
+    take_loads();
+    settle_some();
     char path[4200];
     struct stat changes;
     if (gdblood_live_file("-resources", path, sizeof(path), &changes) && !gdblood_is_same_state(&changes, &g_resources.changes)) {
@@ -583,5 +745,10 @@ void gdblood_look_at_resources(void) {
         update_resources(path, &changes);
     }
 }
+
+#else
+
+void gdblood_resources_add_loader(void) {}
+void gdblood_resources_remove_loader(void) {}
 
 #endif

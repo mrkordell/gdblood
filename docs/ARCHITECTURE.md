@@ -317,12 +317,15 @@ In a game that `gdblood watch` started, the library looks for changed `.tres` fi
 both, so that a game started by the game does not answer too.
 
 - The command and the game talk through files in `.gdblood`: `live` with the answer, which names the file it is about
-  by its inode, and `live-files` and `live-resources` with all `.tres` files and those that changed (`live_answers.c`).
+  by its inode, and `live-resources` with the `.tres` files that changed (`live_answers.c`).
 - Godot can load a file into the resource it has, but leaves what the file does not mention, though a default is never
   written, and undoes what the game has set. `live_resources.c` loads the old and the new file apart and gives the
   game's resource only the differences. The old one is the file as it was when Godot loaded it, which can be half of
-  one: Godot takes `25` cut after the 2 for a 2. So the game looks ten times a second for new resources and keeps their
-  text.
+  one: Godot takes `25` cut after the 2 for a 2.
+- **So the library has to know of every load.** Looking at Godot's cache missed resources that were gone by the next
+  frame, though a scene had its own copy of them. Godot asks each `ResourceFormatLoader` whether it takes a path before
+  it opens the file. The library adds one in front that takes nothing, and keeps the text of each `.tres` file it is asked for.
+  It does this only in a game that `watch` started, and looks at no file that the game does not load.
 
 ### Why it works this way
 

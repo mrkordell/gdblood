@@ -57,9 +57,9 @@ func _run() -> void:
 
 func _check_all() -> void:
 	_expect(not OS.has_environment("GDBLOOD_LIVE"), "a second game that this one starts leaves its answers alone")
-	_write(OS.get_environment("GDBLOOD_ANSWERS") + "-files", TUNING + "\n" + BOX + "\n")
 	await _check_resources()
 	await _check_unfinished_files()
+	await _check_copies()
 	_is_finished = true
 
 
@@ -171,13 +171,68 @@ func _check_unfinished_files() -> void:
 	_expect_equal(await _change({BOX: whole}), "restart the resource in res://box.tres changed while the game loaded it", "a file that was loaded at once")
 	box = null
 
-	await _wait_for_looks()
-	var local := whole.replace("[resource]", "[resource]\nresource_local_to_scene = true")
-	_write(BOX, local)
+	# The game can load a file into the resource that it has, also while the file is half written.
+	_write(BOX, whole)
 	await _wait_for_looks()
 	box = load(BOX)
 	await _wait_for_looks()
-	_expect_equal(await _change({BOX: local.replace("25", "26")}), "restart the resource in res://box.tres is local to the scene, which has a copy", "a resource that scenes copy")
+	_write(BOX, whole.left(whole.find("5.0")))
+	await _wait_for_looks()
+	ResourceLoader.load(BOX, "", ResourceLoader.CACHE_MODE_REPLACE)
+	_expect_equal(box.expand_margin_left, 2.0, "half a file in the same resource")
+	_expect_equal(await _change({BOX: whole}), "restart the resource in res://box.tres changed while the game loaded it", "the whole file after that")
+	box = null
+
+	await _wait_for_looks()
+	ResourceLoader.load_threaded_request(BOX)
+	box = ResourceLoader.load_threaded_get(BOX)
+	await _wait_for_looks()
+	_expect_equal(await _change({BOX: whole.replace("25", "26")}), "live 1", "a file that another thread loaded")
+	_expect_equal(box.expand_margin_left, 26.0, "the value for a resource from another thread")
+	_log.take()
+
+
+# A resource that is gone can have left copies behind. Only a file that nobody ever loaded has none.
+func _check_copies() -> void:
+	var box := "[gd_resource type=\"StyleBoxFlat\" format=3]\n[resource]\nresource_local_to_scene = true\nexpand_margin_left = 3.0\n"
+	var shared := box.replace("resource_local_to_scene = true\n", "")
+	var scene := """[gd_scene load_steps=2 format=3]
+[ext_resource type="StyleBox" path="%s" id="box"]
+[node name="Panel" type="Panel"]
+theme_override_styles/panel = ExtResource("box")
+"""
+	for name: String in ["local", "freed", "shared"]:
+		_write("res://%s.tres" % name, shared if name == "shared" else box)
+		_write("res://%s.tscn" % name, scene % ("res://%s.tres" % name))
+	await _wait_for_looks()
+	_expect_equal(await _change({"res://local.tres": box.replace("3.0", "4.0")}), "live 0", "a local resource that nobody has loaded")
+	await _wait_for_looks()
+	var panels: Array[Node] = []
+	for name: String in ["local", "freed", "shared"]:
+		panels.append((load("res://%s.tscn" % name) as PackedScene).instantiate())
+	await _wait_for_looks()
+	_expect(not ResourceLoader.has_cached("res://local.tres"), "Godot has let go of the original")
+	var is_local := "restart the resource in res://%s.tres is local to its scene, and each scene has a copy"
+	_expect_equal(await _change({"res://local.tres": box.replace("3.0", "7.0")}), is_local % "local", "a resource that each scene copies")
+	_expect_equal(await _change({"res://freed.tres": shared.replace("3.0", "7.0")}), is_local % "freed", "one that is not local any more")
+	_expect_equal(await _change({"res://shared.tres": shared.replace("3.0", "7.0")}), "live 1", "one that scenes share")
+	_expect_equal((panels[2] as Panel).get_theme_stylebox(&"panel").expand_margin_left, 7.0, "the value in the scene")
+	_expect_equal(await _change({"res://shared.tres": box}), is_local % "shared", "one that becomes local")
+
+	# Many that the game has let go of, and one that it holds.
+	for i in 100:
+		_write("res://many_%d.tres" % i, shared)
+	await _wait_for_looks()
+	for i in 100:
+		load("res://many_%d.tres" % i)
+	var held: StyleBoxFlat = load("res://many_7.tres")
+	await _wait_for_looks()
+	_expect_equal(await _change({"res://many_7.tres": shared.replace("3.0", "8.0")}), "live 1", "one of many")
+	_expect_equal(held.expand_margin_left, 8.0, "the value of one of many")
+	_expect_equal(await _change({"res://many_8.tres": shared.replace("3.0", "8.0")}),
+			"restart the resource in res://many_8.tres is one that the game has let go of, and there can be copies", "one that is gone")
+	for panel in panels:
+		panel.free()
 	_log.take()
 
 

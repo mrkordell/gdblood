@@ -76,17 +76,6 @@ priv fn wait_for_answer(root: str, path: str) -> Option<LiveAnswer> needs { std.
     .None
 }
 
-/// Tells the running game which resource files there are. It looks when each is loaded.
-priv fn list_resources(root: str, resources: WatchedResources) needs { std.sys.Fs } fails { Stopped } {
-    let path = "${live_answer_path(root)}-files"
-    let list = resources.list()
-    if exists(path) && read_file(path)? == list { return }
-    try {
-        std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
-        std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
-    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
-}
-
 /// Gives the running game what changed in resource files, and says what became of it. Returns why the game has to
 /// start again, or nothing.
 priv fn update_resources(root: str, mut resources: WatchedResources) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
@@ -98,7 +87,6 @@ priv fn update_resources(root: str, mut resources: WatchedResources) -> Option<s
             std.sys.Stdio.eprintln("gdblood: $path does not end with a line break, so it may be half written. The running game takes it when it does")
         }
     }
-    list_resources(root, resources)?
     if changed.is_empty() { return .None }
     let names = std.text.join(changed, ", ")
     let list = "${live_answer_path(root)}-resources"
@@ -111,9 +99,9 @@ priv fn update_resources(root: str, mut resources: WatchedResources) -> Option<s
     std.sys.Stdio.eprintln(if answer.word == "unread" {
         "gdblood: the game keeps the old values of ${answer.rest}, which Godot cannot read"
     } else if answer.rest == "0" {
-        "gdblood: $names changed. The game does not hold that now"
+        "gdblood: $names changed. The game has not loaded it yet"
     } else {
-        "gdblood: the running game took $names"
+        "gdblood: the running game took $names. What code has copied out of it stays old until it reads it again"
     })
     .None
 }
@@ -207,7 +195,6 @@ priv fn rebuild(
         if is_running && game.needs_restart is .Some(reason) { std.sys.Stdio.eprintln("gdblood: the game starts again: $reason") }
         if runs_game && (built.is_new || !is_running || game.needs_restart is .Some(_)) {
             game = GameState { resources: WatchedResources.read(project) }
-            list_resources(built.root, game.resources)?
             let command = godot_command(built, godot_arguments)?
             if !opens_editor(godot_arguments) { listen_for_changes(mut command, built) }
             .Some(command)

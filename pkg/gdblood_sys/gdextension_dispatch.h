@@ -659,6 +659,11 @@ void gdblood_value_push_copy(const void *var_ptr);
 void *gdblood_call_box(void *box, const char *method, int64_t arg_count);
 // By value, also in lists and dictionaries. Objects are equal if they are the same one.
 uint8_t gdblood_boxes_equal(const void *a, const void *b);
+// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has one virtual method.
+typedef void (*gdblood_virtual_fn)(void *instance, const void *const *args, void *ret);
+void *gdblood_make_own_object(const char *class_name, const char *parent, const char *method, gdblood_virtual_fn body);
+// Returns the length of the whole text. `out` ends with a zero.
+int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity);
 // Whether this thread is in Blood code, which can run frames of its own.
 uint8_t gdblood_is_in_callback(void);
 
@@ -677,6 +682,8 @@ void gdblood_answer(const struct stat *file, const char *verdict, const char *de
 
 // live_resources.c.
 void gdblood_resources_begin(void);
+void gdblood_resources_add_loader(void);
+void gdblood_resources_remove_loader(void);
 void gdblood_look_at_resources(void);
 
 

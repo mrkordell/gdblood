@@ -18,7 +18,7 @@ watch_a_game() {
   start_watching resources
   wait_for "group-a StyleBoxFlat 3"
   change "$box" "= 3" "= 4" "group-a StyleBoxFlat 4"
-  expect "the running game took res://box.tres"
+  expect "the running game took res://box.tres. What code has copied out of it stays old"
   # Half a file, which Godot would take: 1 for 12.
   printf '[gd_resource type="StyleBoxFlat" format=3]\n[resource]\ncorner_detail = 1' >"$box"
   wait_for "res://box.tres does not end with a line break"
@@ -42,4 +42,5 @@ if ! GDBLOOD_LIVE="$game/live" GDBLOOD_LIVE_LIBRARY="$library" GDBLOOD_ANSWERS="
   exit 1
 fi
 grep -a GDBLOOD_RESOURCES_OK "$game/resources.log"
+if grep -a "leaked at exit" "$game/resources.log"; then exit 1; fi
 watch_a_game

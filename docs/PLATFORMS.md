@@ -155,13 +155,17 @@ the game takes changed `.tres` files while it runs, if `gdblood watch` started i
 ship, contain the code for it but never use it.
 
 When a `.tres` file changes, a resource that the game has loaded from it gets the values that differ from what the file
-said before, in place, and sends `changed`. So do the resources written inside the file. Whatever holds them sees the
-change, and values that the game has set itself stay unless the file has a new one. A value that your code has copied
-out of a resource stays as it was, so listen to `changed` or read the resource when you need it. The game starts again
-if the file, or a resource inside it, has another class or script now, or if a resource inside it is gone or new in a
-list. The same goes for one that is local to its scene, because each scene has a copy.
+said when it was loaded, in place, and sends `changed`. So do the resources written inside the file. Whatever holds them
+sees the change, and values that the game has set itself stay unless the file has a new one. The game starts again if
+
+- the file, or a resource inside it, has another class or script now, or a resource inside it is gone or new in a list;
+- the resource is, or was, local to its scene, because each scene has a copy;
+- the game has loaded the file and let go of the resource, because code can have made copies.
+
+**Nobody can know what code has copied out of a resource**, with `duplicate()` or by reading a value once. That stays as
+it was, and `watch` says so each time. Listen to `changed`, or read the resource when you need it.
 
 A file has to stay the same for a moment and end with a line break, as Godot writes it. Until then, and while Godot
 cannot read it, `watch` says that the game does not take it. If the game loads a file while it is half written, it
-gets the rest once the file is whole, or starts again if the file changed within the tenth of a second in which the game
-loaded it. Scenes and scripts are not read again.
+gets the rest once the file is whole, or starts again if the file changed just as the game loaded it. Scenes and
+scripts are not read again.

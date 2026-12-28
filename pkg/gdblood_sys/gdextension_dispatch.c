@@ -4233,6 +4233,59 @@ void *gdblood_value_take_box(void) {
     return box;
 }
 
+int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity) {
+    const int64_t len = g_rt.string_to_utf8(string_ptr, out, (GDExtensionInt)capacity - 1);
+    out[len < (int64_t)capacity ? len : (int64_t)capacity - 1] = 0;
+    return len;
+}
+
+typedef struct {
+    const char *method;
+    gdblood_virtual_fn body;
+} gdblood_own_method_t;
+
+static GDExtensionClassCallVirtual gdblood_find_own_method(
+    void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
+    (void)hash;
+    const gdblood_own_method_t *own = (const gdblood_own_method_t *)class_userdata;
+    return gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)own->method, strlen(own->method)) ? own->body : NULL;
+}
+
+static void gdblood_free_own_object(void *class_userdata, GDExtensionClassInstancePtr instance) {
+    (void)class_userdata, (void)instance;
+}
+
+void *gdblood_make_own_object(const char *class_name, const char *parent, const char *method, gdblood_virtual_fn body) {
+    // Godot has a pointer to it for as long as the library is open.
+    gdblood_own_method_t *own = (gdblood_own_method_t *)malloc(sizeof(*own));
+    if (!own) {
+        abort();
+    }
+    *own = (gdblood_own_method_t){method, body};
+    gdblood_string_name_t name = {{0}};
+    gdblood_string_name_t parent_name = {{0}};
+    g_rt.string_name_new_utf8(&name, class_name, (GDExtensionInt)strlen(class_name));
+    g_rt.string_name_new_utf8(&parent_name, parent, (GDExtensionInt)strlen(parent));
+    GDExtensionClassCreationInfo6 info;
+    memset(&info, 0, sizeof(info));
+    info.class_userdata = own;
+    info.get_virtual_func = gdblood_find_own_method;
+    info.free_instance_func = gdblood_free_own_object;
+    g_rt.classdb_register_class6(g_rt.library, &name, &parent_name, &info);
+    void *object = gdblood_construct_object((const uint8_t *)parent, strlen(parent));
+    gdblood_destroy_string_name_safe(&parent_name);
+    gdblood_destroy_string_name_safe(&name);
+    gdblood_variant_t *box = gdblood_box_new_nil();
+    if (object) {
+        gdblood_sys_object_set_instance(object, (const uint8_t *)class_name, strlen(class_name), own);
+        gdblood_variant_from_object(box, object);
+        // A new RefCounted comes with one reference. The box has its own, so this is not the last.
+        GDExtensionBool last = 0;
+        g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, object, NULL, &last);
+    }
+    return box;
+}
+
 uint8_t gdblood_is_in_callback(void) { return g_frame != NULL; }
 
 uint8_t gdblood_boxes_equal(const void *a, const void *b) {
@@ -6825,6 +6878,7 @@ static void gdblood_blood_init_level(int32_t level) {
     }
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
+        gdblood_resources_add_loader();
         gdblood_add_language();
         // A property may hold a class that comes later in the list.
         gdblood_name_classes();
@@ -6866,6 +6920,7 @@ static void gdblood_blood_deinit_level(int32_t level) {
         g_rt.print_warning(text, "gdblood", "gdextension_dispatch.c", 0, 0);
     }
     gdblood_remove_language();
+    gdblood_resources_remove_loader();
     // The names stay: another thread may still be in a method that reports an error with them.
 }
 

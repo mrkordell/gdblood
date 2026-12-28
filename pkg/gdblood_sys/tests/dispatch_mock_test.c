@@ -950,6 +950,8 @@ uint8_t gdblood_can_reload(void) { return 1; }
 
 // In place of live_answers.c, which stays out of the way unless `gdblood watch` started the game.
 uint8_t gdblood_answers_begin(void) { return 0; }
+void gdblood_resources_add_loader(void) {}
+void gdblood_resources_remove_loader(void) {}
 void gdblood_answers_started(void *get_proc_address, void *library) {
     (void)get_proc_address;
     (void)library;
