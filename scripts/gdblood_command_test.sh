@@ -110,6 +110,28 @@ gdblood/gdblood generate 2>"$work/log"
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
 
+echo "Each whole file in the docs builds by itself"
+python3 - "$ROOT" "$work/docs" <<'EOF'
+import pathlib, re, sys
+root, out = map(pathlib.Path, sys.argv[1:])
+out.mkdir()
+for page in [root / "README.md", *(root / "docs").glob("*.md")]:
+    text = page.read_text()
+    for block in re.finditer(r"^```blood\n(namespace my_game\n.*?)^```$", text, re.M | re.S):
+        line = text.count("\n", 0, block.start()) + 2
+        (out / f"{page.stem}_{line}.blood").write_text(block[1].replace("my_game", "space_race"))
+EOF
+[[ "$(find "$work/docs" -name '*.blood' | wc -l)" -ge 5 ]] || fail "found too few examples in the docs"
+for example in "$work"/docs/*.blood; do
+  cp "$example" "$source"
+  # Without the classes that other examples have brought.
+  gdblood/gdblood generate --clean
+  gdblood/gdblood build --debug >"$work/log" 2>&1 || fail "the example in the docs does not build: $(basename "$example" .blood)"
+  if grep -q "^space_race/.*: warning:" "$work/log"; then fail "the example in the docs has a warning: $(basename "$example" .blood)"; fi
+done
+printf '%s\n' "$good" > "$source"
+gdblood/gdblood build
+
 echo "Another copy of the game gets answers about its own code, whatever store is named"
 mkdir "$work/other"
 cp -r godot space_race space_race_rules workspace.blood "$work/other/"
