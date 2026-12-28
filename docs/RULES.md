@@ -22,6 +22,26 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
 - **Threads take turns on one object.** Do not open one object's `edit` inside another's if two threads might do
   it in opposite order. One of them then gives up with an error after five seconds.
 
+## Background jobs
+
+[Heavy work on other threads](GETTING_STARTED.md#heavy-work-on-other-threads) shows how to write one. The compiler
+makes sure that:
+
+- no engine call can be reached from a `@background` function, nor from a `par_map` closure anywhere;
+- several threads do not write to one variable;
+- the handler is one of the class, and takes what the job returns.
+
+It does not see everything. This is up to you:
+
+- **Ask `Progress` now and then** in a long job. One that never asks cannot be stopped. When the game quits, it is left
+  behind with a warning after five seconds, and what it was writing to a file may be cut off.
+- **Give the job values, not objects.** A field method of a Blood object inside the input works: it takes turns with the
+  main thread. But the object may be freed meanwhile, and the job then fails.
+- **C functions of your own** and an `@export` that provides the engine itself go around all of this.
+
+An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and
+their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job must have ended before something else.
+
 ## Names
 
 - **A class needs a name that is free in Godot.** One named like an engine class, or like a class of another
@@ -41,7 +61,8 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   with an error. `read` and `edit` log one and go on with the default values.
 - **Nothing protects a call from another thread that frees the object at that moment.** Godot can crash, as it
   can with GDScript.
-- **A resource in a field stays alive**, also inside an `Option`, `Vec`, `Map` value, `Variant`, or a struct or enum
+- **A resource in a field stays alive**, and so does a lambda. Taken out of the field, it is gone at once: call it or use
+  it first, then clear the field. This also holds inside an `Option`, `Vec`, `Map` value, `Variant`, or a struct or enum
   of your own. It is let go when the field changes or the object is freed. A type gdblood cannot look into,
   such as a tuple with a resource in it, does not compile.
 - **Two objects that keep each other are never freed.** On one side, keep `get_instance_id()` instead.
@@ -78,6 +99,11 @@ type. It calls this a trap.
   Godot's classes again. [Generate only the ones you use](CODEGEN.md#how-many-classes-to-generate) to shorten it.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
+
+- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.25 has fibers, but in a built library
+  one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
+- **A trait's method cannot call the engine**, because Blood does not let it declare `needs`.
+  [This pattern](GETTING_STARTED.md#sharing-behaviour-between-classes) works.
 
 ## When Godot's import crashes
 

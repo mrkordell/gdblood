@@ -25,7 +25,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `examples/hello_ui/` — UI built from Blood, plus the ownership and `Variant`
   checks for the generated bindings (`binding_checks.blood`).
 - `examples/callback_checks/` — Test scene for callbacks: calls that come back,
-  traps, notifications, typed overrides, missing objects, and threads. An engine error it
+  traps, notifications, typed overrides, missing objects, threads, background jobs, waiting and callables. An engine error it
   does not expect fails it.
 - `examples/csharp_interop/` — Godot .NET project that uses a Blood class from C# (not in `verify.sh`;
   see `docs/CSHARP.md`).
