@@ -41,9 +41,8 @@ To follow gdblood with git instead of keeping a copy, delete the folder and run
 `git submodule add https://github.com/mrkordell/gdblood.git gdblood`. It has to be a real folder: Blood
 refuses a symbolic link, or a package outside the workspace.
 
-An edit inside a function builds fastest. A new function or field takes longer, because
-Blood then loads all of Godot's classes again.
-[Generating only the classes you use](CODEGEN.md#how-many-classes-to-generate) shortens that.
+Of Godot's 954 classes, a build only compiles those your code names, and finds them itself. When you use another one, the
+next build has it.
 
 ## Adding Blood to a game you already have
 
@@ -115,6 +114,9 @@ out a method called `name` and logs `already has member 'name'`. `gdblood` only 
 
 `blood check`, `blood test` and your editor use what the last build wrote. After a new marker or field, or
 in a fresh clone, run `gdblood/gdblood generate` first.
+
+Your workspace holds every class of Godot, so the first `blood check` there takes a long time. `gdblood/gdblood test` is
+faster: like a build, it uses `.gdblood/workspace`, a copy with only the classes you use. Edit nothing in that copy.
 
 A build skips functions that nothing uses yet, mistakes included. `gdblood/gdblood test` finds those too: it checks all
 of your code before it runs the tests. With arguments after `--`, such as `-- -k score`, it only runs the tests you picked.

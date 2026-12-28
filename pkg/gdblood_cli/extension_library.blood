@@ -67,13 +67,14 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
     let blood = blood_program()?
     let unread = ""
     let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
+    let folder = update_build_workspace(workspace)?
 
     // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
     let library = std.path.join(root, ".gdblood/${file_name(libraries.paths[0])}")
     try {
         std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
-        let command = command_in(root, blood, ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()])
+        let command = command_in(folder, blood, ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()])
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !output.stderr.contains(SUPERSEDED) { break }

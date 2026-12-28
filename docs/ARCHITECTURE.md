@@ -160,6 +160,11 @@ A notification is an event of its own. C asks for it only when the class listed
   types and the methods of `Instance` it reads gdblood's source, so there is no second list of them.
 - **Unchanged files are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
+- **Blood does not work in the author's workspace, but in a copy**, `.gdblood/workspace`, whose gdblood has only the engine
+  classes, methods and constants that the source names, and what those need themselves. The starter uses 22 of 954 classes.
+  Blood reads every file again whenever a definition is added, so this is most of the time a build takes. The choice goes
+  by names alone: too much may be kept, but nothing the source names is missing. `generated/class_names.tsv` says which
+  file has a name. The author's workspace keeps all classes, for editors and for looking things up.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

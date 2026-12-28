@@ -74,8 +74,8 @@ type. It calls this a trap.
   Blood class. [C# cannot](CSHARP.md#calling-blood).
 - **An extension can have 65,535 of its objects alive at once.** This is a limit of Blood's. One more logs an
   error and gives null. Keep bullets and particles as plain data inside one object.
-- **A new field or function takes longer to build** than a change inside a function, because Blood then loads all of
-  Godot's classes again. [Generate only the ones you use](CODEGEN.md#how-many-classes-to-generate) to shorten it.
+- **A new field or function takes longer to build** than a change inside a function, because Blood then reads every
+  file again.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
 

@@ -80,6 +80,7 @@ aborts if any mismatch is found.
 | `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` |
 | `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. The `gdblood` command reads it to check `/// @override` |
+| `pkg/gdblood/generated/class_names.tsv` | Every class with its file and that file's constants and traits. The `gdblood` command finds the classes a game uses with it |
 | `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
 
 ## How Godot types map to Blood
@@ -171,28 +172,10 @@ A game pays only for the functions it calls: the others are not in its library.
 
 ## How many classes to generate
 
-Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. Unused
-bindings don't reach the library, but they do cost build time:
-
-- An edit inside a function costs little, however many classes there are.
-- After a new field, function or constant, Blood 0.0.25 loads every package again, generated ones included. Fewer
-  classes make that faster.
-- The first build and the first `blood check` take longest, and the check needs a few gigabytes of memory.
-
-If that is too slow for your project, generate only the classes it names. This needs a gdblood
-from git, such as a submodule. In your project:
-
-```sh
-classes=$(grep -rhoE 'gdblood\.[A-Z][A-Za-z0-9]+' my_game --include='*.blood' | cut -d. -f2 | sort -u | paste -sd,)
-cd gdblood
-git checkout -- pkg/gdblood/generated     # the generator needs a gdblood that compiles
-./gdblood generate
-blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
-```
-
-Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
-`PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
-missing, and the generator lists those. A screen with a table needs about 36 classes.
+Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. The `gdblood` command gives
+Blood only the ones a game names (see [the command](ARCHITECTURE.md#the-gdblood-command)), so the others cost a build
+nothing. The first `blood check` in a workspace of your own reads them all, which takes long and needs a few
+gigabytes of memory.
 
 ## Supported Godot versions
 

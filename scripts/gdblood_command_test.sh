@@ -50,6 +50,13 @@ printf '@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }\n' > 
 expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make its first line \`namespace space_race\`."
 rm space_race/door.blood
 
+echo "A build has the engine classes the source names, and takes up another by itself"
+used=.gdblood/workspace/gdblood/pkg/gdblood/generated/classes
+[[ -e "$used/button.blood" && ! -e "$used/audio_stream_player2d.blood" ]] || fail "wrong classes: $(ls "$used")"
+printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO.to_f64())\n    player.play()\n}\n' >> "$source"
+gdblood/gdblood test
+printf '%s\n' "$good" > "$source"
+
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
 before="$(sha256sum "$library")"
 manifest="$(cat space_race/package.blood)"

@@ -1,0 +1,57 @@
+namespace gdblood_cli
+
+priv const CLASS_FILE: str = """
+    // Generated
+    namespace gdblood
+
+    /// A button.
+    @derive(Copy)
+    pub struct Button {
+        pub id: u64
+    }
+
+    pub const BUTTON_LEFT: i64 = 1
+    /// Upcast.
+    pub fn Button.as_node(obj: Button) -> Node { Node { id: obj.id } }
+    pub trait IsButton { fn to_button(x: Self) -> Button }
+    impl IsNode for Button { fn to_node(x: Button) -> Node { Button.as_node(x) } }
+
+    pub fn Button.on_pressed<C: Class>(
+        obj: Button,
+    ) needs { Godot } {
+        obj.connect()
+    }
+    """
+
+test "a class file is split where a line starts, with the comments above" {
+    let names: Vec<str> = []
+    let whole = ""
+    for part in split_class_file(CLASS_FILE) {
+        names.push(part.name.clone())
+        whole.push(part.text)
+    }
+    assert names == ["", "", "BUTTON_LEFT", "as_node", "", "", "on_pressed"]
+    assert whole.trim() == CLASS_FILE.trim()
+}
+
+test "a class is kept with what its own code needs, and with the methods the source names" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/c")?
+        std.sys.write_text("/c/button.blood", CLASS_FILE)?
+        std.sys.write_text("/c/node.blood", "namespace gdblood\npub struct Node { pub id: u64 }\npub fn Node.free(obj: Node) {}\npub fn Node.connect(obj: Node) {}\n")?
+        std.sys.write_text("/c/door.blood", "namespace gdblood\npub struct Door { pub id: u64 }\n")?
+        let list = "Button\tbutton.blood\tBUTTON_LEFT IsButton\nNode\tnode.blood\t\nDoor\tdoor.blood\tDOOR_OPEN\n"
+        let words: Set<str> = Set.new()
+        add_words(mut words, "fn f(b: gdblood.Button) {\n    // Door\n    b.on_pressed(1)\n}")
+        let used = UsedBindings.new(list, move words)
+        let kept = used.collect("/c")?
+        assert kept.len() == 2
+        for file in kept {
+            if file.0 == "button.blood" {
+                assert file.1.contains("fn Button.as_node(") && file.1.contains("fn Button.on_pressed<") && !file.1.contains("BUTTON_LEFT")
+            } else {
+                assert file.0 == "node.blood" && file.1.contains("Node.connect") && !file.1.contains("Node.free")
+            }
+        }
+    }
+}
