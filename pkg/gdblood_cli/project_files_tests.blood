@@ -21,8 +21,12 @@ test "the editor gets a debug build, and an exported game a release build" {
     assert every[1].kind is .Release && every[1].paths == ["b.so"]
     let debug = planned(two, .Debug)?
     assert debug.len() == 1 && debug[0].kind is .Debug && debug[0].paths == ["a.so"]
-    let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", .Every)?
-    assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
+    let editor = planned(two, .Editor)?
+    assert editor.len() == 1 && editor[0].kind is .Debug && editor[0].paths == ["a.so"]
+    for wanted in [WantedBuilds.Every, WantedBuilds.Editor] {
+        let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", wanted)?
+        assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
+    }
 }
 
 test "a build writes the editor's library, then those of exported games for the same machine" {

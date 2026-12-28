@@ -11,6 +11,8 @@ pub enum BuildKind { Debug, Release }
 pub enum WantedBuilds {
     /// The editor's as a debug build, and nothing for exports.
     Debug
+    /// The same, but a release build if exported games load the editor's library too.
+    Editor
     /// All as release builds.
     Release
     /// Each as it is needed: the editor's as a debug build, and those of exported games as release builds. One
@@ -31,6 +33,8 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
     let exports = libraries.for_exports.clone()
     match wanted {
         .Debug => [PlannedBuild { kind: .Debug, paths: editor }]
+        .Editor if libraries.shared is .None => [PlannedBuild { kind: .Debug, paths: editor }]
+        .Editor => [PlannedBuild { kind: .Release, paths: editor }]
         .Every if !exports.is_empty() && libraries.shared is .None => [
             PlannedBuild { kind: .Debug, paths: editor }
             PlannedBuild { kind: .Release, paths: exports }

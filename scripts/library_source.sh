@@ -69,7 +69,7 @@ check() {
     return 0
   fi
   if [[ -n "$compiler" && -z "$wanted_compiler" ]]; then
-    echo "$library is outdated, and was built with BLOOD_CC=$compiler, which is not set now. Run \`gdblood build\` as you did then, and export again."
+    echo "$library is outdated, and was built with BLOOD_CC=$compiler, which is not set now. Run \`gdblood build --exports\` as you did then, and export again."
     return "$OTHER_COMPILER"
   fi
   echo "$library was made from other source than what is there now."

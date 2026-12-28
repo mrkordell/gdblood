@@ -275,6 +275,8 @@ one trait.
 - **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
+  So a plain `gdblood build` makes the editor's library only, not both. A project where the plugin is off
+  still gets both, or it would ship an old library without a word.
 - **An export uses a library of its own**, in `.gdblood/export`, because any other command may replace the one in the
   project between the check and Godot's copy, even with a debug build. Godot's plugin for extensions always names the one in
   the project, and nothing can take that back. But Godot copies in the order in which files are named, and asks its own

@@ -40,6 +40,8 @@ expect_refusal() {
 cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
+[[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
+gdblood/gdblood build --exports
 gdblood/gdblood test
 # The classes in AGENTS.md are the first ones that many games will copy.
 awk '/^```blood$/ { n++; inside = 1; next } /^```$/ { inside = 0 } inside { print > "space_race/example" n ".blood" }' AGENTS.md
@@ -298,15 +300,15 @@ for name in space tank; do
 done
 written() { stat -c '%n %y %i' "$1"_race/gdblood_generated/* "$library" tank_project/bin/*; }
 exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
-gdblood/gdblood build space_race
-gdblood/gdblood build tank_race
+gdblood/gdblood build --exports space_race
+gdblood/gdblood build --exports tank_race
 [[ "$(exports "$library")" == "gdblood_background gdblood_dispatch gdblood_library_init space_score " ]] ||
   fail "space_race exports $(exports "$library")"
 [[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_background gdblood_dispatch gdblood_library_init tank_score " ]] ||
   fail "tank_race exports $(exports tank_project/bin/libtank_race.so)"
 both="$(written space; written tank)"
-gdblood/gdblood build space_race
-gdblood/gdblood build tank_race
+gdblood/gdblood build --exports space_race
+gdblood/gdblood build --exports tank_race
 [[ "$(written space; written tank)" == "$both" ]] || fail "building one game wrote files of the other"
 mkdir godot/tank
 sed 's|/libspace_race|/tank/libspace_race|' godot/space_race.gdextension >godot/tank/tank_race.gdextension
@@ -429,13 +431,13 @@ expect_answer() {
   [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
 }
 library_name="${library#"$game/"}"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 expect_answer 0 ""
 built="$(stat -c '%i' "$library")"
 before_change="$(cat "$rules")"
 (cd / && export_build) || fail "an export cannot build"
 cmp "$for_export" "$library" || fail "an export gets another library than a build makes"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 [[ "$(stat -c '%i' "$library")" == "$built" ]] || fail "built a library again that was not outdated"
 for changed in "$rules" gdblood/pkg/gdblood_sys/gdextension_dispatch.c gdblood/pkg/gdblood/class_derive.blood gdblood/pkg/gdblood_cli/class_docs.blood; do
   cp -p "$changed" "$work/unchanged"
@@ -468,7 +470,7 @@ expect_answer 0 ""
 (BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
 (unset BLOOD; expect_answer 0 "")
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
-gdblood/gdblood build
+gdblood/gdblood build --exports
 expect_answer 0 ""
 
 cp "$library" "$library.made-from" "$work/"
@@ -481,7 +483,7 @@ expect_answer 4 "libspace_race.so.made-from"
 rm "$library"
 export_build || fail "an export cannot build a library that is missing"
 [[ ! -e "$library" ]] || fail "an export wrote into the project"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 before_export="$(in_project)"
 sed -i 's/Clicked one time/Clicked for an export/' "$rules"
 export_build || fail "an export cannot build after a change"
@@ -490,12 +492,12 @@ if is_debug "$for_export"; then fail "an export gets a debug build"; fi
 gdblood/scripts/library_source.sh check . "$for_export" release || fail "nothing says what the library of an export was made from"
 export_build --debug && is_debug "$for_export" || fail "a debug export gets no debug build"
 [[ "$(in_project)" == "$before_export" ]] || fail "an export changed the project"
-BLOOD_CC="$(command -v clang)" gdblood/gdblood build
+BLOOD_CC="$(command -v clang)" gdblood/gdblood build --exports
 expect_answer 0 ""
 printf '\n// A change.\n' >> "$rules"
 expect_answer 5 "built with BLOOD_CC=clang"
 printf '%s\n' "$before_change" > "$rules"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 expect_answer 0 ""
 
 echo "Blood is found again without the PATH and the variable that named it"
@@ -504,8 +506,10 @@ env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail
 touch godot/export_presets.cfg
 sed -i.on '/^enabled=/d' godot/project.godot
 rm godot/addons/gdblood/export_plugin.gd
-gdblood/gdblood build --debug 2>&1 | tee "$work/log"
+rm "$library"
+gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "turn on the plugin" "$work/log" || fail "did not say that the plugin is off"
+[[ -f "$library" ]] || fail "without the plugin nothing makes the library of exports"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
 rm godot/export_presets.cfg
 mv godot/project.godot.on godot/project.godot
@@ -527,7 +531,7 @@ linux.release.$cpu.double = "res://bin/double.so"
 windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
-gdblood/gdblood build 2>&1 | tee "$work/log"
+gdblood/gdblood build --exports 2>&1 | tee "$work/log"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi
