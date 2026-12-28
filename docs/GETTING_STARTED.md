@@ -97,7 +97,10 @@ pub enum ClickCounter.Mode { Up, CountDown }
 pub fn ClickCounter.add(me: gdblood.Instance<ClickCounter>, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
 ```
 
+Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build.
+
 GDScript finds `ClickCounter.MOST` and `ClickCounter.Mode.COUNT_DOWN`, and may call `counter.add()`.
+Godot keeps the names of all constants and enum values of a class together, so two enums of a class cannot both have a `None`.
 
 A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { count })` sends it:
 

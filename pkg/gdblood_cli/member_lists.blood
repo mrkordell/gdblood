@@ -275,6 +275,12 @@ priv fn looks_like_marker(word: str) -> bool {
 /// Godot may start a line with `@`.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
     let file = source.files[index]
+    if marker.meant != "" {
+        if file.text.contains("gdblood") {
+            plan.report(file, marker.line, "`${marker.word}` marks nothing as it is written here. Give the marker a line of its own: `/// @${marker.meant}`")
+        }
+        return
+    }
     let text = match marker.word {
         "handler" | "method" | "override" | "property" => "`@${marker.word}` belongs above a function"
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
@@ -330,17 +336,82 @@ priv fn Source.list_constants(source: Source, mut classes: Vec<ClassLines>, mut 
             })
         }
     }
+    // Godot keeps the constants of a class and the values of all its enums under one set of names.
+    let taken: Map<str, str> = Map.new()
+    for constant in source.declared.constants {
+        if !constant.markers.is_empty() && constant.markers[0].word == "constant" { taken.insert("${constant.namespace_name}.${constant.name}", constant.name.clone()) }
+    }
     for declared in source.declared.types {
         if declared.is_struct || declared.is_alias || declared.is_private || !has_derive(declared, "GodotType") { continue }
         let (owner, name) = split_owner(declared.name)
         let c = source.class_named(declared.namespace_name, owner, classes) ?? continue
         let file = source.files[declared.file]
+        for variant in declared.variants {
+            let constant = constant_name_of(variant)
+            let key = "${declared.namespace_name}.$owner.$constant"
+            if taken.lookup(key) is .Some(other) {
+                plan.report(file, declared.line, "Godot would call both `$other` and `${declared.name}.$variant` `$owner.$constant`. Give one of them another name, or move the enum out of `$owner`.")
+            } else {
+                taken.insert(key, "${declared.name}.$variant")
+            }
+        }
         classes[c].members.push(ListLine {
             sort_key: " $name"
             text: "m.enum_constants<$owner, ${declared.name}>(\"$name\") // ${file_name(file.path)}"
             is_callable: false
         })
     }
+}
+
+/// `VERY_RARE` for the variant `VeryRare`, as gdblood writes it for Godot.
+priv fn constant_name_of(variant: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..variant.len() {
+        let c = variant.byte(i)
+        if c >= 'A' && c <= 'Z' && i > 0 && variant.byte(i - 1) >= 'a' { out.push_byte('_') }
+        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.into_str_lossy()
+}
+
+/// The first class in a type that does not run in the editor: `Item` in `Vec<gdblood.Instance<Item>>`.
+///
+/// The editor only has a placeholder of such a class, with no Blood state that an `Instance` could name. A
+/// field of a `@tool` class would lose it, and saving the scene would then delete it from the file.
+priv fn Source.game_class_in(source: Source, namespace_name: str, type_text: str, mut seen: Vec<u64>) -> Option<str> {
+    for part in names_in_type(type_text) {
+        let index = source.find_type(namespace_name, part) ?? continue
+        if seen.contains(index) { continue }
+        seen.push(index)
+        let declared = source.declared.types[index]
+        if has_derive(declared, "Class") {
+            if !is_tool(declared) { return .Some(declared.name.clone()) }
+            continue
+        }
+        for field in declared.fields {
+            if source.game_class_in(declared.namespace_name, field.type_text, mut seen) is .Some(found) { return .Some(found) }
+        }
+        for mention in declared.mentions {
+            if source.game_class_in(declared.namespace_name, mention, mut seen) is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}
+
+/// Reports a property of a `@tool` class that the editor could not hold.
+priv fn Source.check_tool_property(
+    source: Source,
+    class: TypeDeclaration,
+    name: str,
+    type_text: str,
+    file: SourceFile,
+    line: u64,
+    mut plan: GeneratedPlan,
+) {
+    if !is_tool(class) { return }
+    let seen: Vec<u64> = []
+    let .Some(found) = source.game_class_in(class.namespace_name, type_text, mut seen) else { return }
+    plan.report(file, line, "`${class.name}` runs in the editor, but `$found` does not, so the editor could not keep `$name` and would save the scene without it. Mark `$found` `/// @tool` too, or give `$name` the engine class that `$found` extends.")
 }
 
 priv fn Source.class_named(source: Source, namespace_name: str, name: str, classes: Vec<ClassLines>) -> Option<u64> {
@@ -749,6 +820,7 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
     }
     if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
     if source.refuses_types(getter, name, 1, 1, mut plan) { return }
+    source.check_tool_property(source.declared.types[lines.class], property, getter.result, file, getter.line, mut plan)
     source.push_method(index, mut lines, mut plan)
     let has_own_marker = false
     for other in setter.markers { if is_marker_word(other.word) { has_own_marker = true } }
@@ -784,6 +856,7 @@ priv fn Source.check_shared_names(source: Source, classes: Vec<ClassLines>, mut 
         let class = source.declared.types[lines.class]
         for field in class.fields {
             if !field.is_exported { continue }
+            source.check_tool_property(class, field.name, field.type_text, source.files[class.file], field.line, mut plan)
             let name = plain_name(field.name)
             for member in [name.clone(), "get_$name", "set_$name"] {
                 if !taken.insert(member.clone()) { plan.report(source.files[class.file], field.line, shared_name_text(class.name, member)) }

@@ -95,7 +95,7 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: gdblood.Instance<Counter>) {}"), "use `gdblood.Object`")
     assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "give the enum `Side` `@derive(gdblood.GodotType)`")
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
-    assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("no marker `@hander`")
+    assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("`/// @hander` marks nothing")
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
 }
 
@@ -303,4 +303,43 @@ priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till",
 priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
     for list in plan.files { if list.file_name == file_name { return list.text.clone() } }
     ""
+}
+
+test "a line that looks like a marker but marks nothing is an error" {
+    let tool = "@derive(gdblood.Class)\npub struct Knob { pub node: gdblood.Node }"
+    for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo", "/// Turns. @tool"] {
+        assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
+        assert problems_of(plan_with("$line\n$tool")).contains("`/// @tool`")
+    }
+    let method = "pub fn Counter.show(me: gdblood.Instance<Counter>) {}\nfn f() { Counter.show(me) }"
+    for line in ["// @method", "/// @Method", "/// @method.", "/// @metod"] {
+        assert only_says(plan_with("$line\n$method"), "a line of its own: `/// @method`")
+    }
+    assert only_says(plan_with("// @handler with row\n$method"), "`// @handler` marks nothing")
+    assert only_says(plan_with("/// @Constant\npub const Counter.MOST: i64 = 9"), "`/// @constant`")
+    for line in ["// a @tool class", "/// Like `@tool`.", "// @todo", "// /// @tool", "/// @derive(gdblood.Class)"] {
+        assert problems_of(plan_with("$line\n$tool")) == ""
+    }
+    assert problems_of(plan_with("fn h() {} // @method\n$tool")) == ""
+    assert problems_of(plan_with("fn g() {\n    // @method would not do here\n}")) == ""
+}
+
+test "a class that runs in the editor cannot keep one that does not" {
+    let item = "@derive(gdblood.Class)\npub struct Item { pub node: gdblood.Resource }"
+    let rack = "/// @tool\n@derive(gdblood.Class)\npub struct Rack {\n    pub node: gdblood.Node\n"
+    for kind in ["gdblood.Instance<Item>", "Option<gdblood.Instance<Item>>", "Vec<gdblood.Instance<Item>>", "Map<str, gdblood.Instance<Item>>", "Chest"] {
+        let chest = "@derive(gdblood.GodotType)\npub struct Chest { pub item: gdblood.Instance<Item> }"
+        let field = "    @gdblood.Class(export) pub held: $kind\n}"
+        assert only_says(plan_with("$item\n$chest\n$rack$field"), "would save the scene without it")
+        assert problems_of(plan_with("/// @tool\n$item\n$chest\n$rack$field")) == ""
+        assert problems_of(plan_with("$item\n$chest\n$rack    pub held: $kind\n}")) == ""
+    }
+}
+
+test "two constants of a class cannot share a name" {
+    let first = "@derive(gdblood.GodotType)\npub enum Counter.Side { None, VeryLeft }"
+    let second = "@derive(gdblood.GodotType)\npub enum Counter.Mood { Glad, None }"
+    assert only_says(plan_with("$first\n$second"), "Godot would call both `Counter.Side.None` and `Counter.Mood.None` `Counter.NONE`")
+    assert problems_of(plan_with(first)) == ""
+    assert only_says(plan_with("$first\n/// @constant\npub const Counter.VERY_LEFT: i64 = 4"), "`Counter.VERY_LEFT`")
 }

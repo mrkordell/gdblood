@@ -41,6 +41,9 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
 - **An exported enum is saved as a number**, counted from 0. Add new variants at the end, or old scenes change their
   meaning.
 - **An object of another Blood class needs `/// @tool` on both**, if a `@tool` class is to use it in the editor.
+  The build refuses a `@tool` class that exports a `gdblood.Instance` of a class without it: the editor could not
+  keep the object, and saving the scene would delete it. Or export the engine class it extends, such as
+  `gdblood.Resource`.
 
 ## Freed objects and resources
 

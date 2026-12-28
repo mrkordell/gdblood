@@ -6,6 +6,8 @@ pub struct Marker {
     /// What follows the word, without the space between.
     pub rest: str
     pub line: u64
+    /// The marker that this line looks like, for one that is written wrongly and marks nothing.
+    pub meant: str = ""
 }
 
 pub struct Parameter {
@@ -46,6 +48,8 @@ pub struct TypeDeclaration {
     pub is_private: bool
     pub derives: Vec<str> = []
     pub fields: Vec<FieldDeclaration> = []
+    /// The names of an enum's variants.
+    pub variants: Vec<str> = []
     /// The types named in an enum's variants, or the one that `type Percent = u64` stands for.
     pub mentions: Vec<str> = []
     pub markers: Vec<Marker> = []
@@ -209,14 +213,65 @@ priv fn Declarations.report_stray(mut d: Declarations, file: u64, above: Preambl
     for marker in above.markers { d.stray_markers.push(StrayMarker { file, marker: marker.clone() }) }
 }
 
-/// Reads `@handler with number` from a `///` line. Other documentation has no marker.
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "override", "property", "tool", "constant"]
+
+/// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and other documentation
+/// has none, but a line that was meant as one must not pass for a comment.
 priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     let token = file.tokens[at]
-    let text = file.text[token.start + 3..token.end].trim()
-    if !text.starts_with("@") { return .None }
+    let line = file.text[token.start..token.end]
+    let text = comment_text(line)
+    if !text.starts_with("@") {
+        for word in MARKER_WORDS {
+            if text.ends_with(" @$word") { return .Some(Marker { word: "@$word", rest: "", line: token.line, meant: word.clone() }) }
+        }
+        return .None
+    }
     let end: u64 = 1
-    while end < text.len() && text.byte(end) != ' ' { end += 1 }
-    .Some(Marker { word: text[1..end].clone(), rest: text[end..text.len()].trim(), line: token.line })
+    while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\t' { end += 1 }
+    let word = text[1..end].clone()
+    let rest = text[end..text.len()].trim()
+    let is_doc = line.starts_with("///") && !line.starts_with("////") && line.byte(std.num.min(3, line.len() - 1)) != '!'
+    if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
+    // `@ tool` has its word after the space.
+    let meant = meant_marker(if word == "" { rest } else { word })
+    if meant != "" {
+        let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
+        return .Some(Marker { word: shown, rest, line: token.line, meant })
+    }
+    if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }
+}
+
+/// The marker a word was meant to be: `tool` for `Tool`, `tool.`, `tool:`, `tool()` and `tol`. Nothing for another
+/// word, such as `derive(gdblood.Class)`.
+priv fn meant_marker(word: str) -> str {
+    let letters = std.bytes.Bytes.new()
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        let is_upper = c >= 'A' && c <= 'Z'
+        if !is_upper && !(c >= 'a' && c <= 'z') && c != '_' {
+            // `@@tool`, but not what follows the word.
+            if letters.is_empty() { continue }
+            break
+        }
+        letters.push_byte(if is_upper { c + 32 } else { c })
+    }
+    let written = letters.into_str_lossy()
+    for known in MARKER_WORDS { if is_one_letter_off(written, known) { return known.clone() } }
+    ""
+}
+
+/// Whether two words are the same but for one letter that is missing, wrong or too much, or for two next to
+/// each other that changed places.
+priv fn is_one_letter_off(a: str, b: str) -> bool {
+    let start: u64 = 0
+    while start < a.len() && start < b.len() && a.byte(start) == b.byte(start) { start += 1 }
+    let end: u64 = 0
+    while end < a.len() - start && end < b.len() - start && a.byte(a.len() - 1 - end) == b.byte(b.len() - 1 - end) { end += 1 }
+    let left = a.len() - start - end
+    let right = b.len() - start - end
+    if left <= 1 && right <= 1 { return true }
+    left == 2 && right == 2 && a.byte(start) == b.byte(start + 1) && a.byte(start + 1) == b.byte(start)
 }
 
 /// Reads an attribute after its `@` and returns the place after it.
@@ -401,7 +456,7 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
     }
 }
 
-/// Notes the types in the payloads of an enum's variants: `Striped(gdblood.StyleBox)`.
+/// Notes an enum's variants, and the types in their payloads: `Striped(gdblood.StyleBox)`.
 priv fn TypeDeclaration.read_variants(mut t: TypeDeclaration, file: SourceFile, first: u64, end: u64) {
     let depth: u64 = 0
     let at = first
@@ -413,6 +468,12 @@ priv fn TypeDeclaration.read_variants(mut t: TypeDeclaration, file: SourceFile, 
             if !file.token_is(next, ":") { t.mentions.push(name) }
             at = next
         } else {
+            if file.token_is(at, "@") {
+                let (_, next) = read_path(file, at + 1)
+                at = if file.token_is(next, "(") { after_brackets(file, next) } else { next }
+                continue
+            }
+            if depth == 0 && file.kind_at(at) is .Some(.Name) && !file.token_is(at - 1, "=") { t.variants.push(file.token_text(at)) }
             at += 1
         }
     }
@@ -479,8 +540,8 @@ priv fn Declarations.read_body(
     let end = after_brackets(file, opening)
     let at = opening + 1
     while at < end {
-        // Above a field, or in an `impl`, where it does nothing.
-        if file.kind_at(at) is .Some(.DocLine) && marker_on_line(file, at) is .Some(marker) {
+        // Above a field, or in an `impl`, where it does nothing. A plain comment there is about the code.
+        if file.kind_at(at) is .Some(.DocLine) && file.token_starts_with(at, "///") && marker_on_line(file, at) is .Some(marker) {
             d.stray_markers.push(StrayMarker { file: index, marker })
         }
         if !(file.kind_at(at) is .Some(.Name)) || !file.token_is(at + 1, ".") {
