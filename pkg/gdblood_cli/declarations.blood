@@ -215,18 +215,20 @@ priv fn Declarations.report_stray(mut d: Declarations, file: u64, above: Preambl
 
 priv const MARKER_WORDS: Vec<str> = ["handler", "method", "override", "property", "static", "tool", "constant"]
 
-/// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and other documentation
-/// has none, but a line that was meant as one must not pass for a comment.
+// Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
+priv const DOCUMENTATION_TAGS: Vec<str> = [
+    "deprecated", "experimental", "todo", "fixme", "note", "see", "param", "return", "returns", "example", "internal"
+    "since", "version", "author", "throws", "inheritdoc", "tutorial", "warning"
+]
+
+/// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and it begins with it.
+/// One that was meant as a marker must not pass for a comment, but only a line with nothing else on it was:
+/// `/// @tool, like GDScript` is a sentence.
 priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     let token = file.tokens[at]
     let line = file.text[token.start..token.end]
     let text = comment_text(line)
-    if !text.starts_with("@") {
-        for word in MARKER_WORDS {
-            if text.ends_with(" @$word") { return .Some(Marker { word: "@$word", rest: "", line: token.line, meant: word.clone() }) }
-        }
-        return .None
-    }
+    if !text.starts_with("@") || is_in_example(file, at) { return .None }
     let end: u64 = 1
     while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\t' { end += 1 }
     let word = text[1..end].clone()
@@ -235,11 +237,29 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
     // `@ tool` has its word after the space.
     let meant = meant_marker(if word == "" { rest } else { word })
+    let is_alone = rest == "" || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
+    if !is_alone || DOCUMENTATION_TAGS.contains(word) { return .None }
     if meant != "" {
         let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
         return .Some(Marker { word: shown, rest, line: token.line, meant })
     }
     if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }
+}
+
+/// Whether the comment line `at` is inside a fenced block, which shows code and is none.
+priv fn is_in_example(file: SourceFile, at: u64) -> bool {
+    let first = at
+    while first > 0 && file.kind_at(first - 1) is .Some(.DocLine) && file.tokens[first - 1].line + 1 == file.tokens[first].line { first -= 1 }
+    let fence = ""
+    for i in first..at {
+        let text = comment_text(file.text[file.tokens[i].start..file.tokens[i].end])
+        if fence == "" {
+            if text.starts_with("```") { fence = "```" } else if text.starts_with("~~~") { fence = "~~~" }
+        } else if text.starts_with(fence) {
+            fence = ""
+        }
+    }
+    fence != ""
 }
 
 /// The marker a word was meant to be: `tool` for `Tool`, `tool.`, `tool:`, `tool()` and `tol`. Nothing for another

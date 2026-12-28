@@ -323,7 +323,7 @@ priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
 
 test "a line that looks like a marker but marks nothing is an error" {
     let tool = "@derive(gdblood.Class)\npub struct Knob { pub node: gdblood.Node }"
-    for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo", "/// Turns. @tool"] {
+    for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
         assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
         assert problems_of(plan_with("$line\n$tool")).contains("`/// @tool`")
     }
@@ -333,7 +333,7 @@ test "a line that looks like a marker but marks nothing is an error" {
     }
     assert only_says(plan_with("// @handler with row\n$method"), "`// @handler` marks nothing")
     assert only_says(plan_with("/// @Constant\npub const Counter.MOST: i64 = 9"), "`/// @constant`")
-    for line in ["// a @tool class", "/// Like `@tool`.", "// @todo", "// /// @tool", "/// @derive(gdblood.Class)"] {
+    for line in ["/// Turns. @tool", "/// Unlike GDScript, this needs no @tool", "/// @tool, like GDScript", "// @methods below", "/// @param size", "/// @see", "/// @deprecated", "/// @experimental", "// a @tool class", "/// Like `@tool`.", "// @todo", "// /// @tool", "/// @derive(gdblood.Class)"] {
         assert problems_of(plan_with("$line\n$tool")) == ""
     }
     assert problems_of(plan_with("fn h() {} // @method\n$tool")) == ""
@@ -369,4 +369,14 @@ test "the methods that an object answers for itself with are overrides" {
     assert plan.files[0].text.contains("m.dynamic_get(Counter._get)") && plan.files[0].text.contains("m.to_string(Counter._to_string)")
     assert only_says(plan_with("/// @override\npub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: gdblood.Instance<Counter>, property: str, value: gdblood.Variant) -> bool`")
     assert only_says(plan_with("/// @override\npub fn Counter.get_property_list($me) -> Vec<gdblood.PropertyInfo> { [] }"), "Godot's name is `_get_property_list`")
+}
+
+test "a marker in a fenced example marks nothing" {
+    let example = "/// Write it so:\n/// ```blood\n/// @tool\n/// @Tool\n/// @onready\n/// ```\n"
+    let class = "@derive(gdblood.Class)\npub struct Knob { pub node: gdblood.Node }"
+    let plain = plan_with(class)
+    assert problems_of(plan_with("$example$class")) == "" && entry_of(plan_with("$example$class"), "shop") == entry_of(plain, "shop")
+    assert entry_of(plan_with("$example/// @tool\n$class"), "shop") != entry_of(plain, "shop")
+    assert only_says(plan_with("$example/// @Tool\n$class"), "`/// @tool`")
+    assert problems_of(plan_with("/// ~~~\n/// @method\n/// ~~~\nfn helper() {}")) == ""
 }
