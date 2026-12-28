@@ -390,7 +390,7 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
 
 // Classes written in Blood. Every callback becomes one call of the extension's
 // `gdblood_dispatch(event, class_id, member, instance, object)` export.
-#define GDBLOOD_MAX_CLASSES 1024
+#define GDBLOOD_MAX_CLASSES 65536
 
 enum {
     GDBLOOD_EVENT_LOAD = 0,

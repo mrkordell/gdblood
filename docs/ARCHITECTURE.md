@@ -138,6 +138,11 @@ member, so the `gdblood` command writes a second function for that, `godot_call`
 number of classes or members. Errors and traps go to Godot's log under the name of the
 class and member, and the failed call returns a zero of its declared type.
 
+Blood refuses a function in which it has to expand more than 256 inlined functions that
+take a closure, and each line of these lists is one. So the command writes a list of more
+than 200 classes or members as several functions, `classes0`, `classes1` and so on, which
+count on from each other.
+
 A notification is an event of its own. C asks for it only when the class listed
 `m.notification`, since Godot sends many that no one needs.
 

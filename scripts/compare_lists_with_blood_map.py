@@ -45,6 +45,29 @@ def split_top_level(text: str) -> list[str]:
     return [part.strip() for part in [*parts, current] if part.strip()]
 
 
+def join_parts(text: str, problems: list[str]) -> str:
+    """Puts the parts of a long list back where they are called, where they count on from each other."""
+    functions = dict(re.findall(r"^priv fn (.+\.godot_(?:members|call)\d+)\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
+    used = set()
+
+    def members(match: re.Match) -> str:
+        used.add(match[1])
+        return functions[match[1]]
+
+    def calls(match: re.Match) -> str:
+        used.add(match[2])
+        body = functions[match[2]]
+        numbers = [int(n) for n in re.findall(r"^        (\d+) => ", body, re.M)]
+        if numbers and numbers[-1] != int(match[1]):
+            problems.append(f"{match[2]} is called up to {match[1]}, but goes to {numbers[-1]}")
+        return body
+
+    text = re.sub(r"^    (.+\.godot_members\d+)\(mut m\)\n", members, text, flags=re.M)
+    text = re.sub(r"^    if member <= (\d+) \{ return (.+\.godot_call\d+)\(.*\n", calls, text, flags=re.M)
+    problems.extend(f"never called: {name}" for name in functions.keys() - used)
+    return text
+
+
 def parameters_of(signature: str) -> list[tuple[str, str]]:
     start = signature.index("(")
     depth = 0
@@ -176,10 +199,11 @@ def main() -> int:
             actual[owner, squeeze(symbol["sig"])] += 1
     for folder in folders:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
-            text = path.read_text(encoding="utf-8")
+            text = join_parts(path.read_text(encoding="utf-8"), misnumbered)
             namespace = namespace_of(path)
             in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
+            misnumbered += [f"never called: {name}" for name in re.findall(r"^priv fn (classes\d+)\(", text, re.M) if f"\n    {name}(mut ext)\n" not in text]
             for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
                 called.append(name)
                 if in_library[int(number) - 1] != name:

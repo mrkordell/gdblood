@@ -4063,7 +4063,8 @@ typedef struct {
     uint8_t registered;
 } gdblood_class_t;
 
-static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
+static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];  // Memory that no class uses is never touched.
+static int64_t g_class_count;
 static atomic_int_fast64_t g_live_instances;
 
 // The resources each Blood object keeps in its state, by the object's handle. Blood 0.0.25 has no
@@ -4453,7 +4454,7 @@ static const gdblood_class_t *gdblood_class_of_saved(const void *entry) {
     void *name = gdblood_sys_variant_index_box(entry, 0);
     void *parent = gdblood_sys_variant_index_box(entry, 3);
     const gdblood_class_t *found = NULL;
-    for (int i = 1; i < GDBLOOD_MAX_CLASSES && !found; ++i) {
+    for (int64_t i = 1; i <= g_class_count && !found; ++i) {
         if (g_classes[i].name && gdblood_text_equals(name, g_classes[i].name) &&
             gdblood_text_equals(parent, g_classes[i].parent)) {
             found = &g_classes[i];
@@ -5034,6 +5035,9 @@ uint8_t gdblood_sys_register_blood_class(
         return 0;
     }
     gdblood_class_t *cls = &g_classes[class_id];
+    if (class_id > g_class_count) {
+        g_class_count = class_id;
+    }
     // Known already if the build starts again, or was asked for its classes before it started.
     if (!cls->name) {
         cls->name = gdblood_dup_cstr(class_name, class_len);
@@ -5181,7 +5185,7 @@ void gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns) {
     static atomic_flag lock = ATOMIC_FLAG_INIT;
     gdblood_class_t *cls = NULL;
-    for (int i = 1; i < GDBLOOD_MAX_CLASSES && !cls; ++i) {
+    for (int64_t i = 1; i <= g_class_count && !cls; ++i) {
         if (g_classes[i].name && g_classes[i].name_len == class_len &&
             memcmp(g_classes[i].name, class_name, class_len) == 0) {
             cls = &g_classes[i];

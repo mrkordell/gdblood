@@ -259,3 +259,45 @@ priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
     for list in plan.files { if list.file_name == file_name { return list.text.clone() } }
     ""
 }
+
+/// The numbers and lines of the `match` in `godot_call`, with those of its parts.
+priv fn numbered_calls(text: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for line in text.lines() { if line.contains(" => m.") { found.push(line.trim().clone()) } }
+    found
+}
+
+test "a class with more members than Blood takes in one function has its list in parts" {
+    let source: Vec<str> = ["/// @property\npub fn Counter.get_count(me: gdblood.Instance<Counter>) -> i64 needs { gdblood.Godot } { 0 }"]
+    source.push("pub fn Counter.set_count(me: gdblood.Instance<Counter>, count: i64) needs { gdblood.Godot } {}")
+    for i in 0..500 { source.push("/// @method\npub fn Counter.m$i(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}") }
+    let plan = plan_with(std.text.join(source, "\n"))
+    assert problems_of(plan) == ""
+    let text = list_named(plan, "shop_members.blood")
+    let calls = numbered_calls(text)
+    let listed: Vec<str> = []
+    for line in text.lines() { if line.starts_with("    m.") && !line.contains("m.property") && !line.contains("m.signals") { listed.push(line.trim().clone()) } }
+    assert calls.len() == 502 && listed.len() == 502
+    // Each part goes on with the number after the last, and a property has none.
+    for i in 0..calls.len() { assert calls[i] == "${i + 1} => ${listed[i]}" }
+    for function in text.split("\n}") {
+        assert function.lines().filter() { line => line.starts_with("    m.") }.len() <= MAX_LISTED
+    }
+}
+
+test "a game with more classes than Blood takes in one function has its library in parts" {
+    let source: Vec<str> = ["namespace shop"]
+    for i in 0..450 { source.push("@derive(gdblood.Class)\npub struct Item$i { pub node: gdblood.Node }\n/// @method\npub fn Item$i.go(me: gdblood.Instance<Item$i>) {}") }
+    let entry = entry_of(plan_files([("shop/items.blood", "shop", std.text.join(source, "\n"))]), "shop")
+    let parts = entry.split("priv fn classes")
+    assert parts.len() == 4 && !parts[0].contains("ext.class(")
+    let listed: Vec<str> = []
+    for part in parts[1..4] {
+        let lines = part.split("    ext.class(")
+        assert lines.len() <= MAX_LISTED + 1
+        for line in lines[1..lines.len()] { listed.push(line.split(".godot_members")[0].clone()) }
+    }
+    assert listed.len() == 450
+    // Every class has the number of its place in the whole list.
+    for i in 0..listed.len() { assert entry.contains("\n            ${i + 1} => ${listed[i]}.godot_call(") }
+}

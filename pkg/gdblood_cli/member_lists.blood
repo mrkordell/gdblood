@@ -31,6 +31,10 @@ priv const ENTRY_START: str = """
     pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64) -> i64 needs { gdblood.Godot } {
     """
 
+// Blood expands inlined functions that take a closure at most 256 times in one function, and each line of a list
+// is one. So a longer list is written in parts, which count on from each other.
+priv const MAX_LISTED: u64 = 200
+
 /// Something wrong with the author's code, at a place in it.
 pub struct Problem {
     /// The package the file belongs to.
@@ -865,15 +869,43 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     signals.sort()
     let receiver = if members.is_empty() && signals.is_empty() { "mut _m" } else { "mut m" }
     list.push_line("pub fn $class_name.$MEMBERS_FUNCTION($receiver: gdblood.Members<$class_name>) needs { gdblood.Godot } {")
-    for line in members { source.write_line(line, "    ", mut list) }
+    let is_split = members.len() > MAX_LISTED
+    let parts = part_count(members.len())
+    if is_split {
+        for part in 0..parts { list.push_line("    $class_name.$MEMBERS_FUNCTION$part(mut m)") }
+    } else {
+        for line in members { source.write_line(line, "    ", mut list) }
+    }
     for signal in signals { list.push_line("    m.signals.add<$signal>()") }
     list.push_line("}")
+    if !is_split {
+        if has_calls(lines) { source.write_calls(members, 0, "pub fn $class_name.$CALL_FUNCTION", class_name, mut list) }
+        return
+    }
 
+    let first: i64 = 0
+    let ends: Vec<i64> = []
+    for part in 0..parts {
+        let listed = members.slice(part * MAX_LISTED, std.num.min((part + 1) * MAX_LISTED, members.len()))
+        list.push_line("\npriv fn $class_name.$MEMBERS_FUNCTION$part(mut m: gdblood.Members<$class_name>) needs { gdblood.Godot } {")
+        for line in listed { source.write_line(line, "    ", mut list) }
+        list.push_line("}")
+        source.write_calls(listed, first, "priv fn $class_name.$CALL_FUNCTION$part", class_name, mut list)
+        for line in listed { if !line.is_property { first += 1 } }
+        ends.push(first)
+    }
     if !has_calls(lines) { return }
     list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64) needs { gdblood.Godot } {")
+    for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object) }") }
+    list.push_line("}")
+}
+
+/// Writes the function that goes straight to one of `members`, of which the first has the number after `before`.
+priv fn Source.write_calls(source: Source, members: Vec<ListLine>, before: i64, start: str, class_name: str, mut list: GeneratedFile) {
+    list.push_line("\n$start(member: i64, instance: u64, object: u64) needs { gdblood.Godot } {")
     list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object)")
     list.push_line("    match member {")
-    let number: i64 = 0
+    let number = before
     for line in members {
         if line.is_property { continue }
         number += 1
@@ -919,7 +951,22 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, game: GameP
     }
     list.push_line("            _ => {}\n        }\n        return 0\n    }")
     list.push_line("    let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object)")
-    for name in names { list.push_line("    ext.class($name.$MEMBERS_FUNCTION)") }
+    if names.len() <= MAX_LISTED {
+        for name in names { list.push_line("    ext.class($name.$MEMBERS_FUNCTION)") }
+        list.push_line("    ext.answer()\n}")
+        plan.files.push(list)
+        return
+    }
+    let parts = part_count(names.len())
+    for part in 0..parts { list.push_line("    classes$part(mut ext)") }
     list.push_line("    ext.answer()\n}")
+    for part in 0..parts {
+        let first = part * MAX_LISTED
+        list.push_line("\npriv fn classes$part(mut ext: gdblood.Extension) needs { gdblood.Godot } {")
+        for i in first..std.num.min(first + MAX_LISTED, names.len()) { list.push_line("    ext.class(${names[i]}.$MEMBERS_FUNCTION)") }
+        list.push_line("}")
+    }
     plan.files.push(list)
 }
+
+priv fn part_count(length: u64) -> u64 { (length + MAX_LISTED - 1) / MAX_LISTED }
