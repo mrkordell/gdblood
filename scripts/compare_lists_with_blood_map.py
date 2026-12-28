@@ -277,7 +277,7 @@ def main() -> int:
             in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class<.+>\((.+)\.godot_members\)(?:; .+)?$", text, re.M)
             entered.update(in_library)
             for name, rest in re.findall(r"\((.+)\.godot_members\); (.+)$", text, re.M):
-                entered_parts.update((name, part) for part in re.findall(r"ext\.(\w+)<", rest))
+                entered_parts.update((name, part) for part in re.findall(r"ext\.(?:shown_)?(\w+)<", rest))
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^                (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
                 called.append(name)

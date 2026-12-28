@@ -390,8 +390,11 @@ exported or not. It uses the code that saves an object's state for a reload: C a
   The compiler refuses the engine in a rule because a rule has no `needs`. The command refuses `needs` there, and puts its own advice
   before Blood's `service_wiring` error, whose hint is to add them.
 - **C counts the changes and decides when to show them** ("Showing what changed" in `gdextension_dispatch.c`). Blood tells it of each
-  difference while the object's box is still open, which only counts and adds the object to a list. An object is in it once, so one that
-  does not change costs nothing, however many there are. A class without `changed` pays for one look at a byte.
+  difference with the object's box open, so that no other thread can free the object meanwhile. That only counts and adds the object
+  to a list. An object is in it once, so one that does not change costs nothing, however many there are.
+- **A class without a `changed` has no code for all this.** What compares and tells is in functions that the command calls
+  only for a class with one (`state_showing.blood`), after the same change that every class has. Questions like "does this class show?"
+  inside the change itself are code for each class and field, which made the library of a big game 7% larger.
 - **The list is shown from Godot's queue of deferred calls, and never inside a call.** Godot redraws and sorts its controls from
   the same queue. `changed` is the author's code, and an earlier design that ran it at the end of the call ran it wherever Godot happened
   to call: while a parent may not get a child, while the object is locked, and halfway through a reload. Now there is one

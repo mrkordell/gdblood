@@ -96,12 +96,12 @@ test "only a class with a `changed` compares its state" {
     let fields = "pub fill: f64 = 0.0\npub rows: Vec<Row> = []\npub other: Vec<Row> = []"
     let row = "pub struct Row { pub name: str }"
     let plain = plan_fields(fields, row)
-    assert fields_of(plain).contains("fn same(_a: Panel.State") && !fields_of(plain).contains("compared") && !fields_of(plain).contains("note_difference")
+    assert !fields_of(plain).contains("fn same(") && !fields_of(plain).contains("note_change") && !fields_of(plain).contains("shown_edit") && !fields_of(plain).contains("note_difference")
     let shown = plan_fields(fields, "$row\npub fn Panel.changed(me: Panel, s: Panel.State) needs { gdblood.Godot } {}")
     assert problems_in(shown) == ""
     let text = fields_of(shown)
-    assert text.contains("change_compared_field(") && text.contains("gdblood.note_difference(me.place, Panel.GODOT_STATE, 2, move old) { mut s, move old => s.rows = move old }")
-    assert text.contains("fn same(a: Panel.State") && text.contains("@derive(gdblood.StateCode, gdblood.StateComparison)")
+    assert text.contains("if differs { gdblood.note_change(me.place, Panel.GODOT_STATE) }") && text.contains("gdblood.note_difference(me.place, Panel.GODOT_STATE, 2, move old) { mut s, move old => s.rows = move old }")
+    assert text.contains("impl gdblood.ComparedState for game.Panel.State") && text.contains("@derive(gdblood.StateCode, gdblood.StateComparison)")
     let compared: Vec<bool> = []
     for plan in [plain, shown] { for file in plan.files { if file.file_name == "game.Row_state.blood" { compared.push(file.text.contains("impl gdblood.ComparedPart for game.Row")) } } }
     assert compared == [false, true]
