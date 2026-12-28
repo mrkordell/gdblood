@@ -94,19 +94,24 @@ class RunningObject:
 
 
 def state_of(instance, class_name):
-    """The struct of the object, or None if its box is empty."""
-    handle = int(instance["handle"])
+    """The struct of the object, or None if its cell is empty or belongs to another object by now."""
+    handle = int(instance["block"])
     root = int(gdb.parse_and_eval("(unsigned long) &__blood_rt_root"))
     (table,), (length,) = words(root + TABLE_ADDRESS, 1), words(root + TABLE_LENGTH, 1)
     slot = handle & 0xFFFF
     if slot == 0 or slot >= length:
         return None
     state, address, size, _, _, _, _, mark = ENTRY.unpack(read(table + slot * ENTRY.size, ENTRY.size))
-    cell = gdb.lookup_type(f"struct StateCell_{class_name}")
-    if state >> 16 != handle >> 16 or mark != SHARED_BOX or size != cell.sizeof:
+    block = gdb.lookup_type(f"struct StateBlock_{class_name}")
+    if state >> 16 != handle >> 16 or mark != SHARED_BOX or size != block.sizeof:
         return None
-    is_there, shared = words(address + BOX_HEADER, 2)
-    if is_there != 1:
+    cells = gdb.Value(address + BOX_HEADER).cast(block.pointer())["cells"]["items"]
+    index = int(instance["cell"]) & 0xFFFF
+    if index >= int(cells["len"]):
+        return None
+    cell = (cells["ptr"] + index).dereference()
+    is_there, shared = words(int(cell["state"].address), 2)
+    if is_there != 1 or int(cell["owner"]) != int(instance["object"]["id"]):
         return None
     kept = gdb.lookup_type(f"struct SharedWrap_{class_name}")
     return gdb.Value(shared + max(8, kept.alignof)).cast(kept.pointer()).dereference()["inner"]
