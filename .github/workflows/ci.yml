@@ -20,8 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Check repository invariants
@@ -36,7 +38,9 @@ jobs:
       matrix:
         godot: ["4.7-stable", "4.8-stable"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Clang
         run: sudo apt-get update && sudo apt-get install -y clang
       - name: Compile the C layer with -Werror
@@ -60,14 +64,27 @@ jobs:
           /tmp/gdblood_dispatch_mock_test
 
   blood:
-    name: Blood Checks, Tests and Builds
+    name: Verification Gate (Godot ${{ matrix.godot }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # The sums are those in SHA512-SUMS.txt of Godot's own release.
+      matrix:
+        include:
+          - godot: "4.7.2-stable"
+            sha512: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+          - godot: "4.8-stable"
+            sha512: "3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b"
     env:
+      GODOT_VERSION: ${{ matrix.godot }}
+      GODOT_SHA512: ${{ matrix.sha512 }}
       BLOOD_VERSION: "0.0.25"
       BLOOD_SHA256: "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Clang
         run: sudo apt-get update && sudo apt-get install -y clang
       - name: Install Blood
@@ -78,7 +95,17 @@ jobs:
           mkdir "${RUNNER_TEMP}/blood"
           tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/blood"
           echo "${RUNNER_TEMP}/blood" >> "${GITHUB_PATH}"
-      # Without Godot it does not run the example scenes, the leak test, the new game or the reload test; it
-      # only builds them.
+      - name: Install Godot
+        run: |
+          program="Godot_v${GODOT_VERSION}_linux.x86_64"
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${program}.zip" -o "${RUNNER_TEMP}/godot.zip"
+          echo "${GODOT_SHA512}  ${RUNNER_TEMP}/godot.zip" | sha512sum -c -
+          unzip -q "${RUNNER_TEMP}/godot.zip" -d "${RUNNER_TEMP}/godot"
+          echo "GODOT=${RUNNER_TEMP}/godot/${program}" >> "${GITHUB_ENV}"
+      # Blood's build is not kept between runs. It holds the results of tests too, so a run that found it
+      # would report tests as passed without running them.
       - name: Run the verification gate
+        env:
+          # The gate gives Godot an empty XDG_CACHE_HOME, where Blood would build everything again.
+          BLOOD_CACHE_DIR: ${{ runner.temp }}/blood-cache
         run: scripts/verify.sh

@@ -72,8 +72,8 @@ XDG_CACHE_HOME="$(mktemp -d)" "$GODOT" --headless --import --path examples/hello
 ```
 
 `GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh` runs all of
-this, plus the C and codegen checks against both Godot versions. CI has no Godot, so it does not run the example
-scenes, the leak test (`create_free_test.gd`) or the 100 live reloads. Run them yourself before a pull request.
+this, plus the C and codegen checks against both Godot versions. CI runs the same script on Godot 4.7.2 and
+4.8, scenes, leak test and 100 live reloads included. It does not run `examples/csharp_interop`.
 
 ## Project boundaries to protect
 
