@@ -14,10 +14,9 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   button.set_text("$clicks")
   ```
   Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
-  cannot see this. So Godot's log gets an error each time, which names the class and method, and in a debug build the
-  line. Every `gdblood` command also warns of the plainest cases before the game runs. The engine
-  call still runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
-  values it began with.
+  cannot see this. So Godot's log gets an error each time, which names the class, method and line.
+  Every `gdblood` command also warns of the plainest cases before the game runs. The engine call still runs, but a call
+  back into the object fails. Engine calls inside `read` are fine: it keeps the values it began with.
 - **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and
   reaches itself". Change several fields in one `edit`, or use a loop.
 - **Every field needs a default value**, because Godot creates objects without arguments. Only a field with

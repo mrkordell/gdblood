@@ -290,7 +290,7 @@ pub fn step_to(from: gdblood.Vector2, target: gdblood.Vector2, speed: f32) -> gd
 | `Basis(Vector3.UP, 0.5)` | `gdblood.Basis.from_axis_angle(gdblood.Vector3.UP, 0.5)` |
 
 The numbers are `f32`, as in the fields, and `i32` in whole vectors. Dividing a whole vector by 0 ends the call with an
-error, as it does for a plain whole number. Godot's log then names your method and `Vector2i.div`, and in a debug build the line in your code.
+error, as it does for a plain whole number. Godot's log then names your method, `Vector2i.div` and the line in your code.
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
