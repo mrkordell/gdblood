@@ -2,9 +2,13 @@ namespace gdblood_cli
 
 /// The struct that tells gdblood's deriver what a type is made of. See `state_parts.blood` in gdblood.
 ///
+/// A package without gdblood gets the code of gdblood_state instead, which has no engine in it either.
+///
 /// An `impl` for it names the type in full. Blood 0.0.26 puts one for `Hero.State` in the first namespace that has a
 /// `Hero.State`, so those of two games in one workspace would be in each other's way.
 pub const STATE_CODE: str = "GdbloodStateCode"
+
+pub const STATE_PACKAGE: str = "gdblood_state"
 
 /// Writes the code for the state of each class, and a file for each struct and enum in one. In place, a type
 /// would be written out again for each way that leads to it, which Blood refuses for a few thousand of them.
@@ -12,6 +16,7 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
     let parts: Vec<u64> = []
     for i in source.order_classes(classes) { source.find_parts(source.declared.types[classes[i].class], mut parts) }
     let next: u64 = 0
+    let told: Set<str> = Set.new()
     while next < parts.len() {
         let part = source.declared.types[parts[next]]
         next += 1
@@ -19,11 +24,32 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         let own: Vec<u64> = []
         source.find_parts(part, mut own)
         for found in own { if !parts.contains(found) { parts.push(found) } }
+        let plain = source.plain_package(part)
+        if plain is .Some(package) {
+            if !package.can_save && told.insert(package.name.clone()) {
+                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it when the editor reloads. Add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n")
+            }
+            for found in own {
+                let inner = source.declared.types[found]
+                if source.plain_package(inner) is .Some(_) { continue }
+                plan.report(source.files[part.file], part.line, "`${part.name}` holds a `${inner.name}`, whose package uses gdblood, so ${package.manifest} has to list gdblood too. Or move `${inner.name}` to a package without it")
+            }
+        }
         source.write_state_type(part, "", own, mut file)
         let name = part.name.clone()
-        let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
         // Blood takes the whole name of a `priv` type only in the file that declares it.
         let whole = if part.is_private { name.clone() } else { full_name(part.namespace_name, name) }
+        if plain is .Some(_) {
+            file.push_line("impl gdblood_state.StatePart for $whole {")
+            file.push_line("    fn save(part: $name, depth: u64) -> gdblood_state.SavedValue {")
+            file.push_line("        if depth > gdblood_state.DEEPEST_NESTING { gdblood_state.save_too_deep() } else { $name.$STATE_CODE.save(part, depth + 1) }")
+            file.push_line("    }")
+            file.push_line("    fn load(value: gdblood_state.SavedValue, mut outer: gdblood_state.SavedFields, mut limits: gdblood_state.SavedLimits) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut limits) }")
+            file.push_line("}")
+            plan.files.push(file)
+            continue
+        }
+        let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
         file.push_line("impl gdblood.StatePart for $whole {")
         file.push_line("    fn save(part: $name, depth: u64) -> gdblood.Variant {")
         file.push_line("        if depth > gdblood.DEEPEST_NESTING { gdblood.save_too_deep() } else { $name.$STATE_CODE.save(part, depth + 1) }")
@@ -33,6 +59,13 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         file.push_line("}")
         plan.files.push(file)
     }
+}
+
+/// The package of the type, if that does without the engine.
+priv fn Source.plain_package(source: Source, declared: TypeDeclaration) -> Option<PlainPackage> {
+    let name = source.files[declared.file].package.clone()
+    for package in source.plain { if package.name == name { return .Some(package.clone()) } }
+    .None
 }
 
 pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file: GeneratedFile) {
@@ -52,7 +85,8 @@ pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file
 
 priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, parts: Vec<u64>, mut file: GeneratedFile) {
     let name = if declared.is_state { state_type(declared.name) } else { declared.name.clone() }
-    for line in ["", "@derive(gdblood.StateCode)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
+    let is_plain = source.plain_package(declared) is .Some(_)
+    for line in ["", "@derive(${if is_plain { STATE_PACKAGE } else { "gdblood" }}.StateCode)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
     file.sources.push(GeneratedLine {
         number: file.line_count
         path: source.files[declared.file].path.clone()
@@ -60,13 +94,16 @@ priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attri
         meaning: "`$name`, which is in the state of a class: gdblood cannot save it when the editor reloads"
     })
     let names: Vec<str> = []
+    let plain: Set<str> = Set.new()
     for found in parts {
         let part = source.declared.types[found]
         // Blood takes the whole name of a `priv` type only in the file that declares it.
-        names.push(if part.namespace_name == declared.namespace_name { part.name.clone() } else { full_name(part.namespace_name, part.name) })
+        let name = if part.namespace_name == declared.namespace_name { part.name.clone() } else { full_name(part.namespace_name, part.name) }
+        if !is_plain && source.plain_package(part) is .Some(_) { plain.insert(name.clone()) }
+        names.push(name)
     }
     names.sort_by() { a, b => std.text.cmp(a, b) }
-    for i in 0..names.len() { file.push_line("    part$i: ${names[i]}") }
+    for i in 0..names.len() { file.push_line("    ${if plain.contains(names[i]) { "@gdblood.StateCode(plain: true) " } else { "" }}part$i: ${names[i]}") }
     file.push_line("}")
     file.push_line("")
 }

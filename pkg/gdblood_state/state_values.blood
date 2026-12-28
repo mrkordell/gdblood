@@ -1,0 +1,83 @@
+/// What both kinds of saved state have in common: gdblood's own, and that of rules without the engine.
+namespace gdblood_state
+
+/// Godot takes no value that is nested deeper.
+pub const DEEPEST_NESTING: u64 = 100
+
+/// A saved value that does not fit the type its field has now.
+@derive(Copy)
+pub struct NotKept {}
+
+/// The numbers Godot has no type of its own for.
+pub trait SavedNumber {
+    fn save(x: Self) -> i64
+    fn load(value: i64) -> Option<Self>
+}
+
+impl SavedNumber for u8 {
+    fn save(x: u8) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<u8> { if value >= 0 && value <= 255 { .Some(value.to_u8()) } else { .None } }
+}
+
+impl SavedNumber for u16 {
+    fn save(x: u16) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<u16> { if value >= 0 && value <= 65535 { .Some(value.to_u16()) } else { .None } }
+}
+
+impl SavedNumber for u32 {
+    fn save(x: u32) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<u32> { if value >= 0 && value <= 4294967295 { .Some(value.to_u32()) } else { .None } }
+}
+
+/// Bit for bit: the upper half is negative in Godot.
+impl SavedNumber for u64 {
+    fn save(x: u64) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<u64> { .Some(value.to_u64()) }
+}
+
+impl SavedNumber for i8 {
+    fn save(x: i8) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<i8> { if value >= -128 && value <= 127 { .Some(value.to_i8()) } else { .None } }
+}
+
+impl SavedNumber for i16 {
+    fn save(x: i16) -> i64 { x.to_i64() }
+    fn load(value: i64) -> Option<i16> { if value >= -32768 && value <= 32767 { .Some(value.to_i16()) } else { .None } }
+}
+
+// What derived code of both kinds calls.
+
+@cold
+pub fn add_to_list<T>(mut list: Vec<T>, move item: T) { list.push(move item) }
+
+@cold
+pub fn empty_map<K: std.Eq + std.Hash, V>() -> Map<K, V> { Map.new() }
+
+@cold
+pub fn empty_set<T: std.Eq + std.Hash>() -> Set<T> { Set.new() }
+
+@cold
+pub fn load_map<K: std.Eq + std.Hash, V>(move keys: Vec<K>, move values: Vec<V>) -> Map<K, V> fails { NotKept } {
+    if keys.len() != values.len() { fail NotKept {} }
+    let out: Map<K, V> = Map.new()
+    let waiting: std.VecDeque<V> = std.VecDeque.new()
+    for value in move values { waiting.push_back(move value) }
+    for key in move keys {
+        let .Some(value) = waiting.pop_front() else { fail NotKept {} }
+        out.insert(move key, move value)
+    }
+    out
+}
+
+@cold
+pub fn load_set<T: std.Eq + std.Hash>(move items: Vec<T>) -> Set<T> {
+    let out: Set<T> = Set.new()
+    for item in move items { out.insert(move item) }
+    out
+}
+
+pub fn no_such_variant<T>() -> T fails { NotKept } { fail NotKept {} }
+
+/// What `StatePart.load` returned, for derived code.
+@cold
+pub fn kept_part<T>(move part: Option<T>) -> T fails { NotKept } { part ?? fail NotKept {} }

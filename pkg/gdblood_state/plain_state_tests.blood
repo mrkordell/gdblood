@@ -1,0 +1,51 @@
+namespace gdblood_state
+
+@derive(Copy)
+priv enum Weather { Dry, Wet { hours: i64 } }
+
+priv struct Pitch {
+    priv name: str = ""
+    priv size: (u32, f32) = no_size()
+    priv weather: Weather = .Dry
+    priv scores: Map<str, Vec<i64>> = Map.new()
+}
+
+priv fn no_size() -> (u32, f32) { (0, 0.0) }
+
+@derive(StateCode)
+priv struct Pitch.GdbloodStateCode { whole: Pitch }
+
+/// The next build's.
+priv struct NewPitch {
+    priv name: str = ""
+    priv size: str = "small"
+    priv weather: Weather = .Dry
+    priv seats: i64 = 5
+}
+
+@derive(StateCode)
+priv struct NewPitch.GdbloodStateCode { whole: NewPitch }
+
+priv fn full_pitch() -> Pitch {
+    let pitch = Pitch { name: "North", size: (4000000000, 0.5), weather: .Wet { hours: 3 } }
+    pitch.scores.insert("home", [2, 1])
+    pitch
+}
+
+test "a struct comes back from what it was saved as" {
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(back) = Pitch.GdbloodStateCode.load(Pitch.GdbloodStateCode.save(full_pitch(), 1), mut outer, mut limits) else { assert false; return }
+    assert back.name == "North" && back.size == (4000000000, 0.5) && back.weather is .Wet { hours: 3 }
+    assert (back.scores.lookup("home") ?? []) == [2, 1]
+    assert outer.notes.is_empty()
+}
+
+test "a struct that changed takes what it still has a place for, and notes the rest" {
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(back) = NewPitch.GdbloodStateCode.load(Pitch.GdbloodStateCode.save(full_pitch(), 1), mut outer, mut limits) else { assert false; return }
+    assert back.name == "North" && back.size == "small" && back.seats == 5 && back.weather is .Wet { .. }
+    assert outer.notes.len() == 2
+    assert NewPitch.GdbloodStateCode.load(.Int(3), mut outer, mut limits) is .None
+}

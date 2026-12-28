@@ -308,3 +308,21 @@ test "a flag and a set of flags are explained where the other is needed" {
     let shown = problems_in(plan_source("namespace game\nfn f() {\n    a(gdblood.MODE_STOPPED)\n    b(gdblood.Button.PART_MAX)\n}"))
     assert shown.contains("a.blood:3: error: `gdblood.MODE_STOPPED` is `gdblood.Node.Mode.STOPPED`") && shown.contains("a.blood:4: error: `gdblood.Button.PART_MAX` is `gdblood.Button.Part.MAX` in Blood")
 }
+
+test "a type of rules without the engine is saved without it, once their package can" {
+    let sources: Vec<str> = [
+        "namespace game\n\n@derive(gdblood.Class)\npub struct Hud.State { node: gdblood.Node, pub rows: Vec<rules.Row> = [] }\n",
+        "namespace rules\n\npub struct Row { priv cells: Vec<Cell> = [] }\npriv struct Cell { count: i64 }\n",
+    ]
+    for can_save in [true, false] {
+        let files: Vec<SourceFile> = [SourceFile.read("game/hud.blood", "game", sources[0]), SourceFile.read("rules/row.blood", "rules", sources[1])]
+        let plain: Vec<PlainPackage> = [PlainPackage { name: "rules", manifest: "rules/package.blood", can_save }]
+        let plan = plan_generated(move files, Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)]), [GamePackages { packages: ["game", "rules"] }], plain)
+        assert plan.problems.len() == if can_save { 0 } else { 1 }
+        for problem in plan.problems { assert problem.file == "rules/row.blood" && problem.line == 3 && problem.message.contains("rules/package.blood") }
+        for file in plan.files {
+            if file.package == "rules" { assert file.text.contains("@derive(gdblood_state.StateCode)") && !file.text.contains("gdblood.StatePart") }
+        }
+        assert plan.files.any({ file => file.text.contains("@gdblood.StateCode(plain: true) part0: rules.Row") })
+    }
+}

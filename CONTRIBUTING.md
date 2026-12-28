@@ -57,7 +57,7 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
   -o /tmp/gdextension_dispatch.o
 
 blood check
-blood lint pkg/gdblood{,_sys,_codegen}/*.blood
+blood lint pkg/gdblood{,_state,_sys,_codegen}/*.blood
 blood test
 (cd examples && ../gdblood generate && blood check && blood lint ./*/*.blood && blood test && ../gdblood build hello_gdblood)
 (cd pkg/gdblood_cli && blood check && blood lint && blood test)

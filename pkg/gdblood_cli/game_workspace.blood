@@ -169,6 +169,20 @@ pub fn GameWorkspace.find_package(workspace: GameWorkspace, name: str) -> Option
 /// Whether the author writes the package, and it can have Blood classes.
 pub fn Package.is_extension_code(package: Package) -> bool { package.dependencies.contains("gdblood") }
 
+/// The author's packages that do without the engine.
+pub fn GameWorkspace.plain_packages(workspace: GameWorkspace) -> Vec<PlainPackage> {
+    let plain: Vec<PlainPackage> = []
+    for package in workspace.packages {
+        if package.is_extension_code() { continue }
+        plain.push(PlainPackage {
+            name: package.name.clone()
+            manifest: std.path.join(package.folder, "package.blood")
+            can_save: package.dependencies.contains(STATE_PACKAGE)
+        })
+    }
+    plain
+}
+
 /// Fills in `games`: each package that uses gdblood and has a `.gdextension` file with its name.
 priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
     let folders: Vec<str> = [""]

@@ -254,7 +254,7 @@ rm -r package.lock "$work/dice"
 echo "A workspace that lists the copy of gdblood itself is refused, and says what to list"
 members="$(cat workspace.blood)"
 sed -i 's|".gdblood/engine/|"gdblood/pkg/|' workspace.blood
-expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood"'
+expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood_state" and "gdblood/pkg/gdblood"'
 expect_refusal '".gdblood/engine/gdblood_sys"'
 printf '%s\n' "$members" > workspace.blood
 
@@ -530,6 +530,17 @@ printf '// Written by gdblood. A note about it.\n' > "$written_rules/notes.txt"
 printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
 sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
 expect_rules space_race_rules.Row_state.blood
+rules_manifest="$(cat space_race_rules/package.blood)"
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+expect_refusal "Add this to the \`deps\` of space_race_rules/package.blood"
+printf '%s\n' "$rules_manifest" > space_race_rules/package.blood
+cp "$rules" "$work/rules"
+printf '\npub fn add_row(parent: gdblood.Node) needs { gdblood.Godot } { parent.add_child(gdblood.Node.new()) }\n' >> "$rules"
+# A build only looks at what the game uses, and a test at everything.
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "the rules can call Godot"; fi
+grep -qF "[check] rejected undeclared_dep: \`gdblood.Node\`" "$work/log" || fail "Blood gave another reason to refuse Godot in the rules"
+grep -qF "fix: this package does without Godot" "$work/log" || fail "did not say how rules get by without Godot"
+mv "$work/rules" "$rules"
 sed -i 's/struct Row /struct Line /' "$rules"
 sed -i 's/space_race_rules\.Row/space_race_rules.Line/' "$source"
 expect_rules space_race_rules.Line_state.blood

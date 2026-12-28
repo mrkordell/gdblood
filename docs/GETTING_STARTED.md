@@ -42,10 +42,10 @@ a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` 
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
 | `AGENTS.md` | What an AI agent has to know before it writes Blood here: whole examples, and the mistakes it would make |
-| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes |
+| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes, and because it cannot call Godot by accident. `gdblood_state` in its `deps` only saves its types when the editor reloads your code |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
-| `workspace.blood` | Lists your packages, and gdblood's two in `.gdblood/engine`, which every build writes. Do not edit or commit those |
+| `workspace.blood` | Lists your packages, and gdblood's three in `.gdblood/engine`, which every build writes. Do not edit or commit those |
 | `gdblood/` | A copy of gdblood |
 
 To follow gdblood with git instead of keeping a copy, delete the folder and run

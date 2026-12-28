@@ -54,77 +54,14 @@ priv enum ObjectHolder {
     Unknown
 }
 
-/// What `ty` is. The fields of a generic type get types that only the builder has, for which
-/// `std.meta.ty_node` answers `Other`, so nothing here asks that.
-priv fn type_node(b: std.meta.Builder, ty: std.meta.Ty) -> std.meta.TyNode { b.types[ty.id].clone() }
-
-/// `ty` as an author writes it, to name it and to know it again: a type within itself is `Tree` in `Tree`, but
-/// `Option<str>` in `Option<Tree>` is another one. Equal types can have different ids.
-priv fn type_text(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> str {
-    match type_node(b, ty) {
-        .Named { def, args } => {
-            let text = std.meta.def_info(s, def).path.clone()
-            if args.is_empty() { text } else { "$text<${std.text.join([type_text(s, b, arg) for arg in args], ", ")}>" }
-        }
-        .Tuple { items } => "(${std.text.join([type_text(s, b, item) for item in items], ", ")})"
-        .Array { len, elem } => "[$len]${type_text(s, b, elem)}"
-        .Buf { elem } => "[${type_text(s, b, elem)}]"
-        .Str => "str"
-        .Bool => "bool"
-        // Taking two equal ones for different is harmless, since every search has a greatest depth.
-        _ => "type${ty.id}"
-    }
-}
-
-// A type may hold ever larger ones, as in `struct Nest<T> { pub inner: Vec<Nest<Vec<T>>> }`.
-priv const MAX_TYPE_DEPTH: u64 = 16
-
-/// Whether `ty` is within itself, or too deep to look into. `within` has the names of the types around it.
-priv fn is_endless(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty, within: Vec<str>) -> bool {
-    within.len() >= MAX_TYPE_DEPTH || within.contains(type_text(s, b, ty))
-}
-
-/// `within` and one more type, `name`.
-priv fn inside(within: Vec<str>, name: str) -> Vec<str> {
-    let inner = within.clone()
-    inner.push(name.clone())
-    inner
-}
-
-/// Whether `ty` is the handle of an engine class, such as `gdblood.Node2D`.
-priv fn engine_class(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> Option<std.meta.Def> {
-    let .Named { def, .. } = type_node(b, ty) else { return .None }
-    let info = std.meta.def_info(s, def)
-    let .Struct { fields, .. } = info.shape else { return .None }
-    if info.path.starts_with("gdblood.") && fields.len() == 1 && fields[0].name == "id"
-        && std.meta.is_u64(s, fields[0].ty) {
-        .Some(def)
-    } else {
-        .None
-    }
-}
-
-/// Whether `ty` is a type that `gdblood` writes for the objects of a Blood class.
-priv fn is_blood_object(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
-    let .Named { def, .. } = type_node(b, ty) else { return false }
-    let .Struct { fields, .. } = std.meta.def_info(s, def).shape else { return false }
-    holds_only_place(s, fields)
-}
-
-priv fn holds_only_place(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> bool {
-    if fields.len() != 1 { return false }
-    let .Named { def: held, .. } = std.meta.ty_node(s, fields[0].ty) else { return false }
-    std.meta.def_info(s, held).path == "gdblood.ObjectPlace"
-}
-
 priv fn object_holder(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
 ) -> ObjectHolder fails { std.meta.Refused } {
-    if engine_class(s, b, ty) is .Some(_) { return .Handle }
-    if is_blood_object(s, b, ty) { return .BloodObject }
-    let (def, args) = match type_node(b, ty) {
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) { return .Handle }
+    if gdblood_state.is_blood_object(s, b, ty) { return .BloodObject }
+    let (def, args) = match gdblood_state.type_node(b, ty) {
         .Named { def, args } => (def, args)
         .Tuple { items } => { return .Opaque(items) }
         .Array { elem, .. } | .Slice { elem } | .Buf { elem } | .View { elem } | .Mut { elem } => { return .Opaque([elem]) }
@@ -175,9 +112,9 @@ priv fn holds_objects(
             false
         }
         .Shape(_, _, shape) => {
-            if depth >= MAX_TYPE_DEPTH { return true }
-            if !seen.insert(type_text(s, b, ty)) { return false }
-            for field in shape_fields(shape) {
+            if depth >= gdblood_state.MAX_TYPE_DEPTH { return true }
+            if !seen.insert(gdblood_state.type_text(s, b, ty)) { return false }
+            for field in gdblood_state.shape_fields(shape) {
                 if holds_objects(s, mut b, field.ty, depth + 1, mut seen)? { return true }
             }
             false
@@ -197,7 +134,7 @@ priv fn check_resources(
     mut b: std.meta.Builder,
     field: str,
     ty: std.meta.Ty,
-    within: StateWalk,
+    within: gdblood_state.StateWalk,
     mut seen: Set<str>,
 ) fails { std.meta.Refused } {
     if !can_hold_objects(s, mut b, ty)? { return }
@@ -226,23 +163,9 @@ priv fn check_resources(
         )
         .Shape(_, _, shape) => {
             if within.is_endless(s, b, ty) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
-            if !seen.insert(type_text(s, b, ty)) { return }
-            for f in shape_fields(shape) { check_resources(s, mut b, field, f.ty, within.inside(s, b, ty), mut seen)? }
+            if !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
+            for f in gdblood_state.shape_fields(shape) { check_resources(s, mut b, field, f.ty, within.inside(s, b, ty), mut seen)? }
         }
-    }
-}
-
-priv fn shape_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
-    match shape {
-        .Struct { fields, .. } => fields.clone()
-        .Enum { variants, .. } => {
-            let all: Vec<std.meta.Field> = []
-            for variant in variants {
-                for field in variant.fields { all.push(field.clone()) }
-            }
-            all
-        }
-        _ => []
     }
 }
 
@@ -253,7 +176,7 @@ priv fn list_resources(
     mut b: std.meta.Builder,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: StateWalk,
+    within: gdblood_state.StateWalk,
 ) -> Option<std.meta.Expr> fails { std.meta.Refused } {
     if !can_hold_objects(s, mut b, ty)? { return .None }
     let out = std.meta.param(mut b, 1)
@@ -274,7 +197,7 @@ priv fn list_resources(
             .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         }
         .Map(values_view, _, element) => {
-            let .Named { args, .. } = type_node(b, ty) else { return .None }
+            let .Named { args, .. } = gdblood_state.type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
                 callee: values_view
                 type_args: args
@@ -305,16 +228,16 @@ priv fn find_frozen_types(
     mut seen: Set<str>,
     mut found: Vec<std.meta.Ty>,
 ) fails { std.meta.Refused } {
-    if depth > MAX_SEARCH_DEPTH || !seen.insert(type_text(s, b, ty)) { return }
+    if depth > MAX_SEARCH_DEPTH || !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
     match object_holder(s, mut b, ty)? {
         .Handle | .BloodObject | .Known(_) | .Opaque(_) | .Unknown => {}
         .Frozen(inner) => {
-            for other in found { if type_text(s, b, other) == type_text(s, b, inner) { return } }
+            for other in found { if gdblood_state.type_text(s, b, other) == gdblood_state.type_text(s, b, inner) { return } }
             found.push(inner)
         }
         .Vec(element) => find_frozen_types(s, mut b, element, depth + 1, mut seen, mut found)?
         .Map(_, _, value) => find_frozen_types(s, mut b, value, depth + 1, mut seen, mut found)?
-        .Shape(_, _, shape) => for field in shape_fields(shape) { find_frozen_types(s, mut b, field.ty, depth + 1, mut seen, mut found)? }
+        .Shape(_, _, shape) => for field in gdblood_state.shape_fields(shape) { find_frozen_types(s, mut b, field.ty, depth + 1, mut seen, mut found)? }
     }
 }
 
@@ -325,7 +248,7 @@ priv fn list_shape_resources(
     value: std.meta.Expr,
     def: std.meta.Def,
     shape: std.meta.DefShape,
-    within: StateWalk,
+    within: gdblood_state.StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
     let depth = within.depth
     match shape {
@@ -365,7 +288,7 @@ priv fn for_each(
     mut b: std.meta.Builder,
     items: std.meta.Expr,
     element: std.meta.Ty,
-    within: StateWalk,
+    within: gdblood_state.StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
     let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)

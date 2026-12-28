@@ -164,6 +164,8 @@ pub struct Source {
     /// Place in `declared.types` by full name.
     types: Map<str, u64>
     bindings: Bindings
+    /// Those of the author without the engine.
+    plain: Vec<PlainPackage> = []
 }
 
 /// One line of a list, before the lines are put in order.
@@ -203,6 +205,14 @@ priv struct JobLine {
 /// A game's own package, and then every package it uses.
 pub struct GamePackages { pub packages: Vec<str> }
 
+/// A package that does without the engine, as the rules of a game should. Its types are saved with `gdblood_state` alone.
+pub struct PlainPackage {
+    pub name: str
+    pub manifest: str
+    /// Whether it lists that package.
+    pub can_save: bool
+}
+
 /// What the files declare. A class goes by its own name from here on, which is also the type of its objects.
 pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
     let declared = Declarations {}
@@ -217,7 +227,7 @@ pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
 }
 
 /// Plans the generated files of every package in `files`, and the entry file of each game.
-pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>) -> GeneratedPlan {
+pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>, plain: Vec<PlainPackage> = []) -> GeneratedPlan {
     let declared = read_declarations(files)
     let types: Map<str, u64> = Map.new()
     for i in 0..declared.types.len() {
@@ -225,7 +235,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
         if found.is_state { types.insert(full_name(found.namespace_name, state_type(found.name)), i) }
         types.insert(full_name(found.namespace_name, found.name), i)
     }
-    let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings }
+    let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings, plain: plain.clone() }
 
     let plan = GeneratedPlan {}
     for written in source.declared.traits {

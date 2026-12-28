@@ -342,13 +342,13 @@ func _init() -> void:
 """
 
 
-def write_package(game: pathlib.Path, name: str, uses: list[str], files: dict[str, str]) -> None:
+def write_package(game: pathlib.Path, name: str, uses: list[str], files: dict[str, str], binding: str = 'name: "gdblood", allow_ffi: true') -> None:
     folder = game / name
     folder.mkdir(exist_ok=True)
     deps = "".join(f'        Dep {{ name: "{used}" }}\n' for used in uses)
     if not (folder / "package.blood").exists():
         (folder / "package.blood").write_text(
-            f'Package {{\n    name: "{name}"\n    deps: [\n        Dep {{ name: "gdblood", allow_ffi: true }}\n{deps}    ]\n}}\n'
+            f'Package {{\n    name: "{name}"\n    deps: [\n        Dep {{ {binding} }}\n{deps}    ]\n}}\n'
         )
     for file_name, text in files.items():
         (folder / file_name).write_text(text)
@@ -377,7 +377,8 @@ def main() -> None:
             old.unlink()
 
     packages = [f"units{p}" for p in range(options.unit_packages)]
-    write_package(game, "model", [], {"model.blood": model()})
+    # As the rules of a game should be: without the engine.
+    write_package(game, "model", [], {"model.blood": model()}, 'name: "gdblood_state"')
     home = {i: packages[i % len(packages)] for i in range(options.units)}
     for package in packages:
         files = {f"unit{i}.blood": unit(package, i, options.acts) for i in home if home[i] == package}

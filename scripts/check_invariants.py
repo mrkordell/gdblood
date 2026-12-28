@@ -48,6 +48,7 @@ REQUIRED_FILES = [
     "workspace.blood",
     "pkg/gdblood_sys/package.blood",
     "pkg/gdblood_codegen/package.blood",
+    "pkg/gdblood_state/package.blood",
     "pkg/gdblood/package.blood",
     "pkg/gdblood_cli/package.blood",
     "gdblood",
@@ -102,7 +103,7 @@ def check_vendored_header(errors: list[str]) -> None:
 
 
 def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
-    for folder in ("pkg/gdblood", "examples", "starter"):
+    for folder in ("pkg/gdblood", "pkg/gdblood_state", "examples", "starter"):
         for blood_file in sorted((ROOT / folder).rglob("*.blood")):
             text = blood_file.read_text(encoding="utf-8")
             if "std.Unsafe" in text:

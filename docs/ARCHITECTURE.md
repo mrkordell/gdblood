@@ -21,6 +21,30 @@ gdblood_sys (extern service GdExtensionDispatch + gdextension_dispatch.c)
 Godot 4.7+ C ABI (gdextension_interface.h / GDExtensionClassCreationInfo6)
 ```
 
+A game lists `gdblood` and not `gdblood_sys`. What its generated entry point has to provide has names in `gdblood` for that,
+`gdblood.Godot` and `gdblood.JobThreads`, and so has `gdblood.VariantType` for a `GodotType` written by hand.
+
+### Rules without the engine
+
+```text
+my_game (classes) ──► gdblood ──► gdblood_state
+     │                                 ▲
+     └──► my_game_rules (no Godot) ────┘
+```
+
+A package that does not list `gdblood` cannot call Godot: Blood refuses a name from a package that is not in `deps`. So the
+rules of a game stay code that a test runs in a moment. But their types are in the state of classes, and have to outlast a
+live reload.
+
+Only a type's own package can save it: Blood lets no other read its `priv` fields, refuses an `impl` of gdblood's trait
+for a type of the rules in the package of the game, and two games with the same rules would both write that one. So the
+command writes the code there, against `gdblood_state`: a trait, a derive and a `SavedValue`, which knows numbers, text, lists
+and fields and nothing of Godot. In the state of a class, `save_plain_part` and `load_plain_part` turn it into Godot's values and
+back (`plain_parts.blood`), so a type is saved the same way in either kind of package.
+
+Both derives write the same code, from `state_deriver.blood` in `gdblood_state`. It calls functions by name, and each derive
+lists its own.
+
 ### Why `gdblood_sys` keeps a small C11 dispatch file
 
 Godot exposes its GDExtension API as 179 runtime function pointers returned by
@@ -310,7 +334,7 @@ one trait.
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
   `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
-- **gdblood is trimmed, and the game is not copied.** The command writes gdblood's two packages into the game's
+- **gdblood is trimmed, and the game is not copied.** The command writes gdblood's three packages into the game's
   workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 102 of 954.
   Each has all methods of its own. An enum has a file of its own: `RenderingDevice.DataFormat`
   is in the methods of textures, and would bring all of `RenderingDevice`. They are members like the author's own packages, so a build, `blood check`,
@@ -420,7 +444,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
   call on. The usual way, unloading, is not safe with Blood 0.0.26: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. The code for that is written by the derive
-  `gdblood.StateCode` (`state_saving_derive.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
+  `gdblood.StateCode` (`state_parts.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
   no types. Between the builds the values are in the metadata of the `Engine` singleton, which no scene saves.
 - The new build fills all structs before the first call that could see one, on the main thread. It waits until
   every object has its struct, because objects refer to each other.

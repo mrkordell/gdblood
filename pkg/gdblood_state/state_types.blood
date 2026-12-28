@@ -1,0 +1,118 @@
+/// What the derivers of gdblood ask about the types in a state.
+namespace gdblood_state
+
+/// What `ty` is. The fields of a generic type get types that only the builder has, for which
+/// `std.meta.ty_node` answers `Other`, so nothing here asks that.
+pub fn type_node(b: std.meta.Builder, ty: std.meta.Ty) -> std.meta.TyNode { b.types[ty.id].clone() }
+
+/// `ty` as an author writes it, to name it and to know it again: a type within itself is `Tree` in `Tree`, but
+/// `Option<str>` in `Option<Tree>` is another one. Equal types can have different ids.
+pub fn type_text(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> str {
+    match type_node(b, ty) {
+        .Named { def, args } => {
+            let text = std.meta.def_info(s, def).path.clone()
+            if args.is_empty() { text } else { "$text<${std.text.join([type_text(s, b, arg) for arg in args], ", ")}>" }
+        }
+        .Tuple { items } => "(${std.text.join([type_text(s, b, item) for item in items], ", ")})"
+        .Array { len, elem } => "[$len]${type_text(s, b, elem)}"
+        .Buf { elem } => "[${type_text(s, b, elem)}]"
+        .Str => "str"
+        .Bool => "bool"
+        // Taking two equal ones for different is harmless, since every search has a greatest depth.
+        _ => "type${ty.id}"
+    }
+}
+
+// A type may hold ever larger ones, as in `struct Nest<T> { pub inner: Vec<Nest<Vec<T>>> }`.
+pub const MAX_TYPE_DEPTH: u64 = 16
+
+/// Whether `ty` is within itself, or too deep to look into. `within` has the names of the types around it.
+pub fn is_endless(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty, within: Vec<str>) -> bool {
+    within.len() >= MAX_TYPE_DEPTH || within.contains(type_text(s, b, ty))
+}
+
+/// `within` and one more type, `name`.
+pub fn inside(within: Vec<str>, name: str) -> Vec<str> {
+    let inner = within.clone()
+    inner.push(name.clone())
+    inner
+}
+
+/// Whether `ty` is the handle of an engine class, such as `gdblood.Node2D`.
+pub fn engine_class(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> Option<std.meta.Def> {
+    let .Named { def, .. } = type_node(b, ty) else { return .None }
+    let info = std.meta.def_info(s, def)
+    let .Struct { fields, .. } = info.shape else { return .None }
+    if info.path.starts_with("gdblood.") && fields.len() == 1 && fields[0].name == "id"
+        && std.meta.is_u64(s, fields[0].ty) {
+        .Some(def)
+    } else {
+        .None
+    }
+}
+
+/// Whether `ty` is a type that `gdblood` writes for the objects of a Blood class.
+pub fn is_blood_object(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    let .Named { def, .. } = type_node(b, ty) else { return false }
+    let .Struct { fields, .. } = std.meta.def_info(s, def).shape else { return false }
+    holds_only_place(s, fields)
+}
+
+pub fn holds_only_place(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> bool {
+    if fields.len() != 1 { return false }
+    let .Named { def: held, .. } = std.meta.ty_node(s, fields[0].ty) else { return false }
+    std.meta.def_info(s, held).path == "gdblood.ObjectPlace"
+}
+
+pub fn shape_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
+    match shape {
+        .Struct { fields, .. } => fields.clone()
+        .Enum { variants, .. } => {
+            let all: Vec<std.meta.Field> = []
+            for variant in variants {
+                for field in variant.fields { all.push(field.clone()) }
+            }
+            all
+        }
+        _ => []
+    }
+}
+
+/// Where a deriver is in the state of a class.
+pub struct StateWalk {
+    /// The types around this place.
+    pub types: Vec<str> = []
+    /// Grows with each step, so that a name bound at one level never hides one from another.
+    pub depth: u64 = 0
+    /// The types that have a `StatePart`.
+    pub parts: Vec<u64> = []
+    /// Those that have the one of this package, where the deriver is gdblood's.
+    pub plain_parts: Vec<u64> = []
+    /// The class's exported fields.
+    pub exported: Vec<str> = []
+    /// The place of `depth` among the parameters of the function that saves.
+    pub depth_param: u32 = 1
+}
+
+/// Whether `ty` is within itself, or too deep to look into.
+pub fn StateWalk.is_endless(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool { is_endless(s, b, ty, walk.types) }
+
+/// Whether the code of a `StatePart` takes care of the type. Not for the outermost one, which is what this code is for:
+/// it would call itself for ever.
+pub fn StateWalk.has_part(walk: StateWalk, def: std.meta.Def, args: Vec<std.meta.Ty>) -> bool {
+    !walk.types.is_empty() && args.is_empty() && walk.parts.contains(def.id)
+}
+
+pub fn StateWalk.has_plain_part(walk: StateWalk, def: std.meta.Def, args: Vec<std.meta.Ty>) -> bool { args.is_empty() && walk.plain_parts.contains(def.id) }
+
+pub fn StateWalk.inside(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> StateWalk {
+    let inner = walk.deeper()
+    inner.types.push(type_text(s, b, ty))
+    inner
+}
+
+pub fn StateWalk.deeper(walk: StateWalk) -> StateWalk {
+    let inner = walk.clone()
+    inner.depth += 1
+    inner
+}

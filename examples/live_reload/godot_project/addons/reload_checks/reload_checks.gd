@@ -172,7 +172,7 @@ func _run_rounds(rounds: int) -> void:
 	_stage.connect(&"stage_moved", _on_stage_moved)
 	_log.take()
 
-	_check_state("Sam", "false 42 'gone'")
+	_check_state("Sam", "false 42 'gone'", "1998")
 	_check_refused_build(old_panel)
 	_check_fields_of_renamed_class()
 	var loose := await _edit_plain_objects()
@@ -185,6 +185,8 @@ func _run_rounds(rounds: int) -> void:
 		"Reload: the saved value of `ReloadStage.retyped` does not fit the field",
 		"Reload: `Pick` has no field `scout` any more, and its value is dropped (2 times)",
 		"Reload: `ReloadStage` has no field `removed` any more",
+		"Reload: `Row` has no field `coach` any more, and its value is dropped (2 times)",
+		"Reload: the saved value of `Table.season` does not fit the field",
 		"Reload: `ReloadStage` has no field `title` any more",
 		"Reload: `Nest.inner` starts from its default: a value of its type cannot be saved",
 		GONE % ["ReloadOldPanel", "ReloadOldPanel"], GONE % ["ReloadQuietPanel", "ReloadQuietPanel"],
@@ -192,7 +194,7 @@ func _run_rounds(rounds: int) -> void:
 		"Reload: `ReloadPlain.mana` has another type now",
 		GONE % ["ReloadQuietNote", "ReloadQuietNote"], GONE % ["ReloadDeepNote", "ReloadDeepNote"],
 	], "first reload")
-	_check_state("new unknown", "true default")
+	_check_state("new unknown", "true default", "none")
 	_check_members("after", "before", "new_answer", "ReloadNewPanel", "ReloadOldPanel")
 	_expect_equal(_stage.get(&"lives"), 5, "an exported field nobody set has the new default")
 	_expect_equal(_stage.call(&"changed", 1.5, 2), 3.0, "a method with new arguments")
@@ -207,7 +209,7 @@ func _run_rounds(rounds: int) -> void:
 	_check_returned_classes(old_panel, tool_panel)
 	_expect_equal([loose.get(&"hp"), (loose.get(&"boxes") as Array).size(), loose.get(&"kept")], [9, 1, 5], "fields that are back")
 	loose.free()
-	_check_state("", "true 0 ''")
+	_check_state("", "true 0 ''", "0")
 	_check_members("before", "after", "old_answer", "ReloadOldPanel", "ReloadNewPanel")
 	_expect_equal(_stage.call(&"changed", 4), 4, "a method with its old arguments")
 	EditorInterface.save_scene()
@@ -227,7 +229,7 @@ func _run_rounds(rounds: int) -> void:
 		_reload_under_threads("after" if _build == "before" else "before")
 		_expect_equal(_stage.get_class(), "ReloadStage", "class after a reload")
 		_expect_equal(_stage.call(&"build"), _build, "build after a reload")
-		_check_state("" if _build == "before" else "new unknown", "true 0 ''" if _build == "before" else "true default")
+		_check_state("" if _build == "before" else "new unknown", "true 0 ''" if _build == "before" else "true default", "0" if _build == "before" else "none")
 		var kept: PackedInt64Array = _stage.call(&"counts")
 		_expect(kept[0] >= before[0] and kept[3] >= before[3], "counters go on: %s, %s" % [before, kept])
 		_expect_equal(kept[5], before[5] + 1, "notifications that the extension was reloaded")
@@ -303,7 +305,7 @@ func _on_stage_moved(_x: int) -> void:
 
 
 # Everything `fill` put in the state that both builds have a place for.
-func _check_state(changed: String, rest: String) -> void:
+func _check_state(changed: String, rest: String, season: String) -> void:
 	var lines: PackedStringArray = _stage.call(&"describe")
 	_expect_equal(lines, PackedStringArray([
 		"picks 2 first 0.5 second 1.5",
@@ -319,6 +321,7 @@ func _check_state(changed: String, rest: String) -> void:
 		"friend Fran",
 		"recipe 12",
 		"league Lee true",
+		"table United 61 [won,lost 3,drawn 2 late] 1.75 4000000000 (Rovers 2 [] 0.0 0 ()) place 1 true 250 0.5 season " + season,
 		"hook tick 1 true",
 	]), "state in build `%s`" % _build)
 	_expect_equal(_stage.get(&"speed"), 2.5, "exported value in build `%s`" % _build)
@@ -365,14 +368,14 @@ func _check_members(present: String, absent: String, panel_method: StringName,
 func _check_bad_libraries() -> void:
 	_expect_equal(GDExtensionManager.reload_extension(EXTENSION), GDExtensionManager.LOAD_STATUS_OK, "reload of the same file")
 	_log.take()
-	_check_state("", "true 0 ''")
+	_check_state("", "true 0 ''", "0")
 	var file := FileAccess.open(LIBRARY + ".next", FileAccess.WRITE)
 	file.store_string("not a library")
 	file.close()
 	DirAccess.rename_absolute(LIBRARY + ".next", LIBRARY)
 	_expect_equal(GDExtensionManager.reload_extension(EXTENSION), GDExtensionManager.LOAD_STATUS_OK, "reload of a broken file")
 	_expect(_log.take()[0].contains("The new build does not load, so the old one keeps running"), "report of a broken file")
-	_check_state("", "true 0 ''")
+	_check_state("", "true 0 ''", "0")
 	await get_tree().process_frame
 
 
@@ -439,7 +442,7 @@ func _check_refused_build(old_panel: Node) -> void:
 		"The new build does not start, so the old one keeps running",
 		"Reload: `Nest.inner` starts from its default",
 	], "reload that cannot keep every value")
-	_check_state("Sam", "false 42 'gone'")
+	_check_state("Sam", "false 42 'gone'", "1998")
 	_expect_equal(old_panel.call(&"old_answer"), "before", "a method of the class that stays")
 
 
@@ -463,7 +466,7 @@ func _check_fields_of_renamed_class() -> void:
 	_expect_messages(lost, "reload that would empty the fields of a class")
 	_expect_equal([shelf.get(&"books"), shelf.get(&"by_title"), shelf.get(&"best"), shelf.call(&"count_hidden")],
 			[[book], {"kept": book}, book, 1], "the fields that hold the class with the old name")
-	_check_state("Sam", "false 42 'gone'")
+	_check_state("Sam", "false 42 'gone'", "1998")
 	shelf.free()
 
 

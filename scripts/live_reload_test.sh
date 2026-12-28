@@ -23,6 +23,7 @@ case "$1" in
       source=before
       if [ "$build" = after ]; then source=after; fi
       cp "$ROOT/examples/live_reload/$source"/*.blood "$game/live_reload/"
+      cp "$ROOT/examples/live_reload/rules/$source.blood" "$game/live_reload_rules/table.blood"
       if [ "$build" = after ]; then
         cp "$ROOT"/examples/live_reload/before/reload_{listed_panel,shelf}.blood "$game/live_reload/"
       elif [ "$build" = refused ]; then

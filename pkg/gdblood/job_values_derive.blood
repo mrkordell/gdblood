@@ -37,14 +37,14 @@ priv fn refuse_objects(
     within: Vec<str>,
 ) fails { std.meta.Refused } {
     let inside: Vec<(str, std.meta.Ty)> = []
-    let name = type_text(s, b, ty)
-    match type_node(b, ty) {
+    let name = gdblood_state.type_text(s, b, ty)
+    match gdblood_state.type_node(b, ty) {
         .Unit | .Bool | .Scalar { .. } | .Str | .Simd { .. } => { return }
         .Array { elem, .. } | .Buf { elem } => inside.push((within_place(place), elem))
         .Tuple { items } => for item in items { inside.push((within_place(place), item)) }
         .Named { def, args } => {
             let info = std.meta.def_info(s, def)
-            if engine_class(s, b, ty) is .Some(_) || is_blood_object(s, b, ty) {
+            if gdblood_state.engine_class(s, b, ty) is .Some(_) || gdblood_state.is_blood_object(s, b, ty) {
                 fail refuse(field, "$place is a `$name`, and a job cannot have objects: the scene may free them at any moment. Give it the values it needs, and use the object in the handler")
             }
             if info.path == "gdblood.Frozen" || info.generic_path == "gdblood.Frozen" {
