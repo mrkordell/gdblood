@@ -798,8 +798,31 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-Write a trait for the states. It has no engine in it, so you can test it without Godot. One function for all the classes
-uses it and does what needs the engine:
+**When different things can be hit**, list them in an enum. Each class keeps its own method, and the compiler tells you
+when one is missing. Blood has no type for "whatever is `Hittable`".
+
+```blood
+@derive(Copy, gdblood.OneOf)
+pub enum Target {
+    Barrel(Barrel)
+    Gate(Gate)
+}
+
+pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
+    match target {
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
+    }
+}
+```
+
+`gdblood.OneOf` writes `Target.of(object)`, which is the object as a `Target` or `.None`, and `target.as_object()`. The
+first variant that fits counts, so a narrower class has to stand above a wider one. A variant can also hold an engine
+class, such as `Wall(gdblood.StaticBody2D)`.
+
+**When the classes would repeat the same work**, write it once. A trait for the states says what differs. It has no engine
+in it, so you can test it without Godot. One function for all the classes uses it and does what needs the engine:
 
 ```blood
 pub trait Hittable {
@@ -837,29 +860,9 @@ test "a barrel breaks" {
 ```
 
 `H` is the object, such as a `Barrel`, and `S` its state. `gdblood.edit(target)` is `target.edit()` for any class. It needs
-the `S` in `mut s: S`. A method of a trait cannot use the engine, nor the fields of an object.
-[Rules and limits](RULES.md#traits) says what else to know.
-
-**A list of different things that can be hit** is a list of an enum. Blood has none for "whatever is `Hittable`":
-
-```blood
-@derive(Copy, gdblood.OneOf)
-pub enum Target {
-    Barrel(Barrel)
-    Gate(Gate)
-}
-
-pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
-    if !target.as_object().is_alive() { return }
-    match target {
-        .Barrel(barrel) => barrel.hit(power)
-        .Gate(gate) => gate.hit(power)
-    }
-}
-```
-
-`gdblood.OneOf` writes `Target.of(object)`, which is the object as a `Target` or `.None`, and `target.as_object()`. The
-first variant that fits counts. A variant can also hold an engine class, such as `Wall(gdblood.StaticBody2D)`.
+the `S` in `mut s: S`. A `return` inside leaves only the block, not `strike`, and keeps what the block has changed so far.
+`strike` takes an object of one class: with a `Target`, `match` first. A method of a trait cannot use the engine, nor the
+fields of an object. [Rules and limits](RULES.md#traits) says what else to know.
 
 For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothing checks before the game runs:
 `if object.has_method("hit") { object.call("hit", [.Int(power)]).release() }`.

@@ -1,0 +1,175 @@
+namespace gdblood_cli
+
+// Functions for several classes, `fn strike<S: Hittable, H: gdblood.HandleOf<S>>(target: H)`, and enums that derive
+// `gdblood.OneOf`. Blood explains a mistake with them in words that do not lead to the cure.
+
+/// What is known about the author's functions with a `gdblood.HandleOf`.
+pub struct SharedFunctions {
+    pub functions: Vec<SharedFunction> = []
+    pub untyped_edits: Vec<UntypedEdit> = []
+}
+
+pub struct SharedFunction {
+    /// `shop.strike`
+    pub name: str
+    /// Each parameter that takes an object, as `target: H`, with the type of its state.
+    pub handles: Vec<HandleParameter>
+}
+
+pub struct HandleParameter {
+    pub name: str
+    pub type_name: str
+    pub state: str
+}
+
+/// `gdblood.edit(target) { mut s => .. }`, without the type of `s`.
+pub struct UntypedEdit {
+    pub path: str
+    pub line: u64
+    pub last_line: u64
+    pub target: str
+    pub state: str
+}
+
+pub fn Source.find_shared_functions(source: Source) -> SharedFunctions {
+    let found = SharedFunctions {}
+    // A name that also belongs to another function says too little about a call.
+    let others: Set<str> = Set.new()
+    for function in source.declared.functions {
+        let handles: Vec<HandleParameter> = []
+        for bound in function.bounds {
+            let state = text_between("${bound.type_text}\n", "gdblood.HandleOf<", ">") ?? continue
+            for p in function.parameters {
+                if p.type_text == bound.name { handles.push(HandleParameter { name: p.name.clone(), type_name: bound.name.clone(), state: state.trim() }) }
+            }
+        }
+        let owned = if function.owner == "" { function.name.clone() } else { "${function.owner}.${function.name}" }
+        if handles.is_empty() {
+            others.insert(function.name.clone())
+        } else {
+            found.functions.push(SharedFunction { name: full_name(function.namespace_name, owned), handles })
+        }
+    }
+    found.functions = [f.clone() for f in found.functions if !others.contains(name_without_path(f.name))]
+    for file in source.files {
+        for i in 0..file.tokens.len() {
+            if !file.token_is(i, "gdblood") || !file.token_is(i + 1, ".") || !file.token_is(i + 2, "edit") || !file.token_is(i + 3, "(") { continue }
+            let block = after_brackets(file, i + 3)
+            if !file.token_is(block, "{") || !file.token_is(block + 1, "mut") || !file.token_is(block + 3, "=>") { continue }
+            found.untyped_edits.push(UntypedEdit {
+                path: file.path.clone()
+                line: file.tokens[i].line
+                last_line: file.tokens[after_brackets(file, block) - 1].line
+                target: source_of(file, i + 4, block - 1)
+                state: file.token_text(block + 2)
+            })
+        }
+    }
+    found
+}
+
+/// What to change about an error of Blood's in or around such a function. `code` is the line it points at.
+pub fn SharedFunctions.advise(shared: SharedFunctions, line: str, code: str) -> Option<str> {
+    if line.contains("no method `.edit` on `") {
+        let type_name = text_between(line, "on `", "`") ?? return .None
+        for function in shared.functions {
+            if !line.contains(" (${function.name}) at ") { continue }
+            for handle in function.handles {
+                if handle.type_name != type_name { continue }
+                return .Some("write `gdblood.edit(${handle.name}) { mut s: ${handle.state} => .. }`: only an object whose class is known has an `.edit`")
+            }
+        }
+        return .None
+    }
+    let (path, number, column) = place_after(line, ") at ") ?? return .None
+    if line.contains("settles only after the closure is checked") || line.contains("this expression's type is still open") {
+        for edit in shared.untyped_edits {
+            if edit.path != path || number < edit.line || number > edit.last_line || !code.contains("${edit.state}.") { continue }
+            // Without a parameter of the function, the class of the object is known.
+            let state = shared.state_of(line, edit.target) ?? return .Some("write `${edit.target}.edit() { mut ${edit.state} => .. }`: `gdblood.edit` is for functions that take several classes, and needs the type of the state")
+            return .Some("`gdblood.edit` needs the type of the state: `gdblood.edit(${edit.target}) { mut ${edit.state}: $state => .. }`")
+        }
+        return .None
+    }
+    let called = name_at(code, column)
+    for function in shared.functions {
+        // Blood knows neither the object nor its state.
+        if called == "" || name_without_path(function.name) != name_without_path(called) || !line.contains("takes ${function.handles.len() * 2} type arguments") { continue }
+        return .Some("`$called` takes an object of a class of yours that fits, and this is none. An engine class has no state to change. With an enum such as `Target`, `match` first, and call `$called` with the object in each variant")
+    }
+    .None
+}
+
+/// The type of the state of `target`, if that is a parameter of the function that Blood's error is in.
+priv fn SharedFunctions.state_of(shared: SharedFunctions, line: str, target: str) -> Option<str> {
+    for function in shared.functions {
+        if !line.contains(" (${function.name}) at ") { continue }
+        for handle in function.handles { if handle.name == target { return .Some(handle.state.clone()) } }
+    }
+    .None
+}
+
+/// `shop.strike` where a line has it at a column, which counts from 1.
+priv fn name_at(code: str, column: u64) -> str {
+    if column == 0 || column > code.len() { return "" }
+    let end = column - 1
+    while end < code.len() && (is_letter_or_digit(code.byte(end)) || code.byte(end) == '.') { end += 1 }
+    code[column - 1..end].clone()
+}
+
+priv fn is_letter_or_digit(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+priv fn name_without_path(path: str) -> str {
+    let names = path.split(".")
+    names[names.len() - 1].clone()
+}
+
+/// Reports each variant of a `gdblood.OneOf` that `of` never gives, because one above it takes its objects.
+pub fn Source.check_one_ofs(source: Source, mut plan: GeneratedPlan) {
+    for declared in source.declared.types {
+        // With more or fewer types than variants, the derive itself says what is wrong.
+        if !has_derive(declared, "OneOf") || declared.mentions.len() != declared.variants.len() { continue }
+        let above: Map<str, u64> = Map.new()
+        for i in 0..declared.variants.len() {
+            let classes = source.class_and_parents(declared.namespace_name, declared.mentions[i])
+            for j in 0..classes.len() {
+                let first = above.get_cloned(classes[j]) ?? continue
+                let (variant, wider) = (declared.variants[i].clone(), declared.variants[first].clone())
+                let text = if j == 0 {
+                    "`$variant` never gets an object: `$wider` above it has the same class. Remove one of the two."
+                } else {
+                    "`$variant` never gets an object: every `${declared.mentions[i]}` is also a `${declared.mentions[first]}`, which `$wider` above it takes. Put the narrower class first."
+                }
+                plan.report(source.files[declared.file], declared.variant_lines[i], text)
+                break
+            }
+            if !classes.is_empty() && above.get_cloned(classes[0]) is .None { above.insert(classes[0].clone(), i) }
+        }
+    }
+}
+
+/// The class and those it inherits from, up to `gdblood.Object`. Nothing if it is no class.
+priv fn Source.class_and_parents(source: Source, namespace_name: str, type_text: str) -> Vec<str> {
+    let classes: Vec<str> = []
+    let current = type_text.clone()
+    let place = namespace_name.clone()
+    for _step in 0..64 {
+        if current.starts_with("gdblood.") {
+            let name: str = current["gdblood.".len()..current.len()].clone()
+            if !source.bindings.has_class(name) { return classes }
+            classes.push(current)
+            let parent = source.bindings.parent_of(name) ?? return classes
+            current = "gdblood.$parent"
+            continue
+        }
+        let declared = source.declared.types[source.find_type(place, current) ?? return classes]
+        if declared.is_alias && !declared.mentions.is_empty() {
+            current = declared.mentions[0].clone()
+        } else if has_derive(declared, "Class") && !declared.fields.is_empty() {
+            classes.push(full_name(declared.namespace_name, declared.name))
+            current = declared.fields[0].type_text.clone()
+        } else { return classes }
+        place = declared.namespace_name.clone()
+    }
+    classes
+}

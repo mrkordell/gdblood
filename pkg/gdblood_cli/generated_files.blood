@@ -144,8 +144,12 @@ priv fn class_of_fields_file(file_name: str) -> str {
 /// Says what has to be read before Blood's own errors, because they advise the wrong thing.
 pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
     let explained: Set<str> = Set.new()
-    for line in output.lines() {
-        let text = plan.explain_engine_in_trait(line) ?? explain_many_edits(line) ?? continue
+    let lines = output.lines()
+    for i in 0..lines.len() {
+        // The line of code is the third after the error, as in "14 |     strike(wall, 1)".
+        let shown = if i + 3 < lines.len() { lines[i + 3].clone() } else { "" }
+        let code = text_between("$shown\n", " | ", "\n") ?? ""
+        let text = plan.explain_engine_in_trait(lines[i]) ?? explain_many_edits(lines[i]) ?? plan.explain_shared(lines[i], code) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -168,6 +172,11 @@ pub fn explain_many_edits(line: str) -> Option<str> {
     if !line.contains("edit takes a block and reaches itself") && !line.contains("edit_in_place takes a block and reaches itself") { return .None }
     let (path, number) = error_place(line) ?? return .None
     .Some("$path:$number: error: this function calls `edit` too often: Blood takes at most 256 calls of it in one function, and says something else about that below. Change several fields in one `edit`, use a loop, or split the function.")
+}
+
+/// What to say before Blood does about a function for several classes.
+priv fn GeneratedPlan.explain_shared(plan: GeneratedPlan, line: str, code: str) -> Option<str> {
+    .Some("${at_place_of(line, plan.shared.advise(line, code) ?? return .None)}.")
 }
 
 /// The file and the line that an error of Blood ends with.

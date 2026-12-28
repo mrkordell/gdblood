@@ -102,6 +102,7 @@ pub struct GeneratedPlan {
     pub scene_classes: SceneClasses = SceneClasses {}
     /// Where the author's traits and `impl`s are, to explain Blood's errors in them.
     pub traits: Vec<TraitPlace> = []
+    pub shared: SharedFunctions = SharedFunctions {}
     /// To explain Blood's errors about Godot's constants.
     pub enums: EngineEnums = EngineEnums {}
     /// The package of each file that has a problem.
@@ -223,11 +224,13 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     for written in source.declared.traits {
         plan.traits.push(TraitPlace { path: source.files[written.file].path.clone(), line: written.line, last_line: written.last_line, name: written.name.clone() })
     }
+    plan.shared = source.find_shared_functions()
     let jobs = source.find_jobs(mut plan)
     let classes = source.find_classes(mut plan)
     source.check_class_names(classes, games, mut plan)
     source.report_old_names(mut plan)
     source.check_signals(mut plan)
+    source.check_one_ofs(mut plan)
     source.check_exports(games, mut plan)
     source.check_stray_markers(mut plan)
     source.check_engine_constants(mut plan)

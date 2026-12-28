@@ -43,7 +43,7 @@ pub fn Rejection.read(text: str) -> Option<Rejection> {
 }
 
 /// Reads `game/a.blood:3:5` after the first `before`.
-priv fn place_after(text: str, before: str) -> Option<(str, u64, u64)> {
+pub fn place_after(text: str, before: str) -> Option<(str, u64, u64)> {
     let start = ((try text.find(before)).ok() ?? return .None) + before.len()
     let end = start
     while end < text.len() && text.byte(end) > ' ' && text.byte(end) != ')' { end += 1 }
@@ -102,6 +102,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     let source = k.source.line(r.path, r.line)
     if k.plan.explain_engine_in_trait(r.first_line) is .Some(text) { return text_between("$text\n", "error: ", "\n") ?? text }
     if k.plan.enums.advise(after_code(r.first_line), source) is .Some(text) { return text }
+    if k.plan.shared.advise(r.first_line, source) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
         "trait_impl" if r.message.contains("gdblood.GodotType") && r.message.contains("`u64`") =>
@@ -300,7 +301,8 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
         if k.source.find_file(r.path) is .None { continue }
         // `explain_first` and `explain_errors` have said it.
         let is_said = !(plan.explain_engine_in_trait(r.first_line) is .None) || !(explain_missing_method(plan, r.first_line) is .None) ||
-            !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
+            !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None) ||
+            !(plan.shared.advise(r.first_line, k.source.line(r.path, r.line)) is .None)
         if is_said { continue }
         let advice = k.advise(r)?
         if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }

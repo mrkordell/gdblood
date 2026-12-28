@@ -23,6 +23,14 @@ COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
 FIND_LABEL = '    if me.node().get_node("Label")'
 
+# Functions for several classes, after which each mistake stands.
+SHARED = """
+pub trait Counts { fn count(mut s: Self) }
+impl Counts for ClickCounter.State { fn count(mut s: ClickCounter.State) { s.clicks += 1 } }
+pub fn count_up<S: Counts, H: gdblood.HandleOf<S>>(target: H) needs { gdblood.Godot } { gdblood.edit(target) { mut s: S => s.count() } }
+"""
+CLICKED = 'test "one'
+
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
 # contain. An empty part means that no line is known.
 MISTAKES = {
@@ -80,6 +88,14 @@ MISTAKES = {
         "types", COUNTER, "file.get()", "`.object`"),
     "handler with u64": ([(COUNTER, "/// @handler\n", "/// @method\npub fn ClickCounter.pick(me: ClickCounter, at: u64) needs { gdblood.Godot } { me.set_clicks(at.to_i64()) }\n\n/// @handler\n")],
         "types", COUNTER, "", "`i64`"),
+    "edit on an object of any class": ([(COUNTER, CLICKED, SHARED.replace("gdblood.edit(target)", "target.edit()") + CLICKED)],
+        "types", COUNTER, "target.edit()", "write `gdblood.edit(target) { mut s: S => .. }`"),
+    "edit without the type of the state": ([(COUNTER, CLICKED, SHARED.replace("mut s: S =>", "mut s =>") + CLICKED)],
+        "types", COUNTER, "mut s =>", "needs the type of the state"),
+    "engine class for a class with a state": ([(COUNTER, CLICKED, SHARED + "pub fn wrong(it: gdblood.Button) needs { gdblood.Godot } { count_up(it) }\n\n" + CLICKED)],
+        "types", COUNTER, "count_up(it)", "`match` first"),
+    "wider class first": ([(COUNTER, CLICKED, "@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\n" + CLICKED)],
+        "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
     "test without an end": ([(COUNTER, 'test "one', 'pub fn deeper(n: i64) -> i64 { deeper(n + 1) + 1 }\n\ntest "goes too deep" { assert deeper(1) == 0 }\n\ntest "one')],
         "tests", COUNTER, 'test "goes too deep"', "stack overflow"),
     "loop without an end": ([(COUNTER, "    me.set_button(button)\n", "    me.set_button(button)\n    while me.clicks() == 0 { me.set_clicks(0) }\n")],
