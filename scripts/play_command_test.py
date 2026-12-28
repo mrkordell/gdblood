@@ -19,9 +19,9 @@ WALKER = GAME / "ball/walker.blood"
 STEP = "    me.add_steps(1)\n"
 
 
-def play(*words: str) -> tuple[int, list[dict], str]:
+def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
     """Returns the exit status, the answers and what else was said."""
-    run = subprocess.run([GAME / "gdblood/gdblood", "play", "--json", *words], cwd=GAME, capture_output=True, text=True, timeout=1500)
+    run = subprocess.run([game / "gdblood/gdblood", "play", "--json", *words], cwd=game, capture_output=True, text=True, timeout=1500)
     return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
 
 
@@ -36,8 +36,8 @@ def node_in(tree: dict, name: str) -> dict:
     return next(node for node in tree["value"]["children"][-1]["children"] if node["name"] == name)
 
 
-def folder() -> Path:
-    return Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
+def folder(game: Path = GAME) -> Path:
+    return Path(json.loads((game / ".gdblood/play/session.json").read_text())["folder"])
 
 
 def games() -> list[str]:
@@ -90,6 +90,20 @@ def main() -> int:
         frame = answers[0]["frame"]
         time.sleep(0.3)
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
+        # Whoever copies the game's folder gets a game of their own.
+        copy = GAME.parent / "ball copied"
+        shutil.copytree(GAME, copy, symlinks=True)
+        original = folder()
+        status, _, said = play("stop", game=copy)
+        expect(status == 0 and "no game is running here" in said and original.exists(), "`stop` in a copy ends the original's game", said)
+        expect(play("log", game=copy)[0] == 1 and play("again", game=copy)[0] == 1, "a copy goes on with the original's session", "")
+        status, answers, said = play("start", "--headless", "step 5", game=copy)
+        expect(status == 0 and folder(copy) != original and folder(copy).exists(), "a copy has no game of its own", said)
+        play("step 5", game=copy)
+        expect(play("status")[1][0]["frame"] == frame, "a copy steers the original's game", "")
+        play("stop", game=copy)
+        expect(play("status")[1][0]["frame"] == frame and folder() == original, "a copy ended the original's game", "")
+        shutil.rmtree(copy)
         if has_screen:
             status, answers, _ = play("shot seen.png")
             expect(status == 0 and (GAME / "seen.png").read_bytes().startswith(b"\x89PNG"), "takes no picture", answers)
