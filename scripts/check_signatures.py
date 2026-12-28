@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compares each generated method with Godot's own description of it.
 
-Godot trusts the bytes that a call hands it. A float sent as an integer, two arguments in the
-wrong order or a result read as another type does not fail: it gives a wrong value. So this
+Godot trusts the bytes that a call hands it, and hands over the arguments of a virtual method
+without their types. A float sent as an integer, two arguments in the wrong order or a result
+read as another type does not fail: it gives a wrong value. So this
 works out from extension_api.json what each binding has to say, without the generator's code.
 
     scripts/check_signatures.py [folder with the generated bindings]
@@ -50,8 +51,19 @@ VALUES = {
     "PackedVector4Array": (38, "Vec<Vector4>", "packed_vector4_array"),
 }
 TEXT = {"String", "StringName", "NodePath"}
+# Godot's numbers for the types that Blood has as structs.
+MATH_TAGS = {
+    "Vector2": 5, "Vector2i": 6, "Rect2": 7, "Rect2i": 8, "Vector3": 9, "Vector3i": 10, "Transform2D": 11,
+    "Vector4": 12, "Vector4i": 13, "Plane": 14, "Quaternion": 15, "AABB": 16, "Basis": 17,
+    "Transform3D": 18, "Projection": 19, "Color": 20,
+}
 DISPATCH = "gdblood_sys.GdExtensionDispatch."
 FUNCTION = re.compile(r"^pub fn (\w+)\.((?:r#)?\w+)(<.*?>)?\((.*)\)(?: -> (.*?))? needs \{ Godot \} \{$")
+OVERRIDE = re.compile(
+    r"^pub fn Members\.\S+<T: Class \+ std\.Storable \+ std\.Portable>\(\n    mut m: Members<T>,\n"
+    r"    body: \|Instance<T>([^\n]*)\| -> ([^\n]*),\n\) needs \{ Godot \} \{\n    if take_turn\(mut m\) \{\n(.*?)\n    \}\n"
+    r'    match_virtual\(mut m, "(\w+)", "(\w+)", (VIRTUAL_HASH_\w+)\)\n\}$', re.S | re.M,
+)
 CALL = re.compile(r'GodotCalls\.(find|begin|call\w+)\((\d+), "(\w+)\.(\w+)", (\d+)')
 
 
@@ -108,6 +120,10 @@ class Checker:
         self.methods = {
             (cls["name"], method["name"]): method
             for cls in api["classes"] for method in cls.get("methods", []) if not method["is_virtual"]
+        }
+        self.virtuals = {
+            (cls["name"], method["name"]): method
+            for cls in api["classes"] for method in cls.get("methods", []) if method["is_virtual"]
         }
         self.sizes = {
             entry["name"]: entry["size"]
@@ -210,8 +226,43 @@ class Checker:
             right = blood == self.blood_type(kind)
         expect(right, f"returns {kind or 'nothing'} as {blood or 'nothing'}")
 
-    def check_object_result(self, kind: str, body: str) -> None:
-        expect(("adopt_ref(" in body) == self.classes[kind]["is_refcounted"], "takes over a reference, or not, wrongly")
+    def object_result(self, kind: str) -> str:
+        made = f"{kind}.from_id(_id)"
+        # Godot hands over a reference with a RefCounted object.
+        return f"if _id == 0 {{ .None }} else {{ .Some({f'adopt_ref({made}, _id)' if self.classes[kind]['is_refcounted'] else made}) }}"
+
+    def staged_result(self, kind: str) -> list[str]:
+        """The lines that end a staged call and read what it returned."""
+        def commit(what: str) -> str:
+            return f"{DISPATCH}ptrcall_commit_{what}"
+
+        if not kind:
+            return [f"let _ = {commit('void()')}"]
+        if is_integer(kind):
+            return [commit("i64()")]
+        if kind == "float":
+            return [commit("f64()")]
+        if kind == "bool":
+            return [commit("bool() != 0")]
+        if kind == "RID":
+            return [f"RID {{ id: {commit('i64()')} }}"]
+        if kind in ("String", "StringName"):
+            return [f"let _len = {commit('string_last()' if kind == 'String' else 'string_name_last()')}", "take_last_utf8(_len)"]
+        if kind in MATH:
+            return [commit("pod_last()"), f"last_{snake(kind)}()"]
+        if kind in self.classes:
+            return [f"let _id = {commit('obj()')}", self.object_result(kind)]
+        tag, reader = self.reader(kind)
+        return [f"let _box = {commit(f'value({tag})')}", *self.unboxed(kind, reader)]
+
+    def unboxed(self, kind: str, reader: str) -> list[str]:
+        element = kind.rpartition(":")[2]
+        holds_objects = element in ("Variant", "Array", "Dictionary", "Callable", "Signal") or (
+            element in self.classes and (element == "Object" or self.classes[element]["is_refcounted"])
+        )
+        if holds_objects:
+            return [f"hold_value({reader}, _box)"]
+        return [f"let _value = {reader}", f"{DISPATCH}variant_box_free(_box)", "_value"]
 
     def check_numbered(self, method: dict, form: str, extra: list[str], tail: str, line: str, body: str, values: list) -> None:
         """A call that is one C function: `call<cells>_<result>`, or `call1_<argument>` without a result."""
@@ -244,8 +295,8 @@ class Checker:
                 expected = [str(layout), *cells, *["0"] * (int(room) - len(cells))]
             expect(extra[1:] == expected and (room != "0" or not arguments), f"cells {extra[1:]}, not {expected}")
         if result in self.classes:
-            expect(line.startswith("let _id = ") and f"{result}.from_id(_id)" in body, "makes another object of the result")
-            self.check_object_result(result, body)
+            expect(line.startswith("let _id = GodotCalls."), "reads no object")
+            expect(self.object_result(result) in body, "makes another object of the result")
         elif result == "bool":
             expect(line.startswith("GodotCalls.") and tail == "!= 0", "reads no bool")
         elif result == "RID":
@@ -267,26 +318,90 @@ class Checker:
             expect(re.fullmatch(want, got) is not None, f"sends `{got}`")
         expect(len(pushed) == len(wanted) and "ptrcall_push" not in "\n".join(rest), "another number of arguments")
 
-        result, body = method.get("return_value", {}).get("type", ""), "\n".join(rest)
-        commits = re.findall(r"ptrcall_commit_(\w+)\((.*?)\)", body)
-        plain = {
-            "": "void", "RID": "i64", "bool": "bool", "float": "f64", "String": "string_last", "StringName": "string_name_last",
-        }
-        if is_integer(result):
-            wanted_commit = ("i64", "")
-        elif result in plain:
-            wanted_commit = (plain[result], "")
-        elif result in MATH:
-            wanted_commit = ("pod_last", "")
-            expect(f"last_{snake(result)}()" in body, "reads another value type")
-        elif result in self.classes:
-            wanted_commit = ("obj", "")
-            self.check_object_result(result, body)
+        wanted = self.staged_result(method.get("return_value", {}).get("type", ""))
+        expect(rest == wanted, f"ends with {rest}, not {wanted}")
+
+    def frame_argument(self, kind: str, i: int) -> list[str]:
+        """The lines that read argument `i` of a virtual method into `_a<i>`."""
+        def read(how: str) -> list[str]:
+            return [f"let _a{i} = {how}"]
+
+        def take(what: str) -> str:
+            return f"{DISPATCH}frame_arg_{what}({i})"
+
+        if is_integer(kind):
+            return read(take("i64"))
+        if kind == "float":
+            return read(take("f64"))
+        if kind == "bool":
+            return read(f"{take('bool')} != 0")
+        if kind == "RID":
+            return read(f"RID {{ id: {take('i64')} }}")
+        if kind == "String":
+            return read(f"take_last_utf8({take('utf8')})")
+        if kind in MATH:
+            return [f"{DISPATCH}frame_arg_pod({i}, {self.sizes[kind]})", *read(f"last_{snake(kind)}()")]
+        if kind in self.classes:
+            return read(f"{kind}.from_id({take('object')})")
+        tag, reader = (21, "read_variant_str(std.ffi.Ptr.as_const(_box))") if kind == "StringName" else self.reader(kind)
+        return [
+            f"let _box{i} = {DISPATCH}frame_arg_box({i}, {tag})", *read(reader.replace("(_box)", f"(_box{i})")),
+            f"{DISPATCH}variant_box_free(_box{i})",
+        ]
+
+    def frame_result(self, kind: str, call: str) -> list[str]:
+        """The lines that run the author's function and hand its result to Godot, as patterns."""
+        def give(what: str) -> str:
+            return f"{DISPATCH}frame_return_{what}"
+
+        if not kind:
+            lines = [call]
+        elif is_integer(kind):
+            lines = [give(f"i64({call})")]
+        elif kind == "float":
+            lines = [give(f"f64({call})")]
+        elif kind == "bool":
+            lines = [give(f"bool(if {call} {{ 1 }} else {{ 0 }})")]
+        elif kind == "String":
+            lines = [f"let _result = {call}", give("utf8(_result)")]
+        elif kind in self.classes and self.classes[kind]["is_refcounted"]:
+            lines = [f"if {call} is .Some(_result) {{", give("ref(_result.object.id)"), "_result.release()", "}"]
+        elif kind in self.classes:
+            lines = [f"let _result = {call}", give("object(_result.id)")]
         else:
-            tag, reader = self.reader(result)
-            wanted_commit = ("value", str(tag))
-            expect(reader in body, f"reads no {result}")
-        expect(commits == [wanted_commit], f"reads {result or 'nothing'} with {commits}")
+            push = None
+            if kind in MATH or kind in ("RID", "StringName"):
+                tag, name = {"RID": (23, "rid"), "StringName": (21, "string_name")}.get(kind) or (MATH_TAGS[kind], snake(kind))
+            elif is_typed_container(kind):
+                tag, push = 28 if kind.startswith("typedarray") else 27, r"push_value_\w+\(_result\).*"
+            else:
+                tag, _, name = VALUES[kind]
+            push = push or re.escape(f"push_value_{name}(_result)")
+            return [re.escape(f"let _result = {call}"), push, re.escape(give(f"value({tag})"))]
+        return [re.escape(line) for line in lines]
+
+    def check_override(self, taken: str, blood_result: str, body: list[str], name: tuple[str, str], value: str, constants: dict) -> None:
+        method = self.virtuals.get(name)
+        expect(method is not None, "Godot has no such virtual method")
+        expect(constants.get(value) == method["hash"], "another hash")
+        kinds = [argument["type"] for argument in method.get("arguments", [])]
+        types = split(taken.removeprefix(","))
+        expect(len(types) == len(kinds), f"passes {len(types)} arguments, not {len(kinds)}")
+        for kind, blood in zip(kinds, types):
+            expect(blood.startswith("Vec<") if is_typed_container(kind) else blood == (kind if kind in self.classes else self.blood_type(kind)),
+                   f"passes {kind} as {blood}")
+        result = method.get("return_value", {}).get("type", "")
+        if result in self.classes:
+            right = blood_result == (f"Option<Ref<{result}>>" if self.classes[result]["is_refcounted"] else result)
+        else:
+            right = blood_result.startswith("Vec<") if is_typed_container(result) else blood_result == (self.blood_type(result) if result else "()")
+        expect(right, f"takes {result or 'nothing'} as {blood_result}")
+        arguments = "".join(f", _a{i}" for i in range(len(kinds)))
+        wanted = [re.escape(line) for i, kind in enumerate(kinds) for line in self.frame_argument(kind, i)]
+        wanted += self.frame_result(result, f"body(running_instance(m.instance, m.object){arguments})")
+        for want, got in zip(wanted, body):
+            expect(re.fullmatch(want, got) is not None, f"has `{got}`")
+        expect(len(wanted) == len(body), f"has {len(body)} lines, not {len(wanted)}")
 
     def check_vararg(self, method: dict, form: str, parameters: str, after: list[str], values: list) -> None:
         body = "\n".join(after)
@@ -363,6 +478,7 @@ def main() -> int:
     generated = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "pkg/gdblood/generated"
     checker = Checker(json.loads(API.read_text(encoding="utf-8")))
     problems, seen, sites = [], collections.Counter(), 0
+    overrides, override_sites = collections.Counter(), 0
     for path in sorted(generated.rglob("*.blood")):
         source = path.read_text(encoding="utf-8")
         sites += len(re.findall(r"GodotCalls\.(?:find|begin|call)", source))
@@ -374,16 +490,26 @@ def main() -> int:
                 checker.check(name, head[1], head[4], head[5] or "", body)
             except Wrong as wrong:
                 problems.append(f"{'.'.join(name)}: {wrong}")
+        constants = {key: int(value) for key, value in re.findall(r"const (VIRTUAL_HASH_\w+): u32 = (\d+)", source)}
+        override_sites += source.count("match_virtual(mut m, ")
+        for taken, result, body, cls, method, value in OVERRIDE.findall(source):
+            overrides[cls, method] += 1
+            try:
+                checker.check_override(taken, result, [line.strip() for line in body.split("\n")], (cls, method), value, constants)
+            except Wrong as wrong:
+                problems.append(f"override of {cls}.{method}: {wrong}")
     # Whatever is not recognized is not checked, and must not pass for right.
     if not seen or sites != sum(seen.values()):
         problems.append(f"{sites} calls of methods, but only {sum(seen.values())} are recognized")
-    problems += [f"{'.'.join(name)}: bound {count} times" for name, count in seen.items() if count > 1]
+    if not overrides or override_sites != sum(overrides.values()):
+        problems.append(f"{override_sites} overrides, but only {sum(overrides.values())} are recognized")
+    problems += [f"{'.'.join(name)}: bound {count} times" for name, count in [*seen.items(), *overrides.items()] if count > 1]
     for problem in problems[:40]:
         print(f"signature error: {problem}", file=sys.stderr)
     if problems:
-        print(f"{len(problems)} problems in {len(seen)} methods", file=sys.stderr)
+        print(f"{len(problems)} problems in {len(seen)} methods and {len(overrides)} overrides", file=sys.stderr)
         return 1
-    print(f"ok: {len(seen)} generated methods agree with Godot's description")
+    print(f"ok: {len(seen)} generated methods and {len(overrides)} overrides agree with Godot's description")
     return 0
 
 

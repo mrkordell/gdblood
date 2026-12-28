@@ -921,6 +921,36 @@ uint8_t gdblood_can_reload(void) { return 1; }
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
 const char *blood_last_trap_msg(void) { return g_trap_message; }
 
+// The members of the mocked class, by their number.
+enum {
+    MEMBER_ADD = 1,
+    MEMBER_READY,
+    MEMBER_NOTIFIED,
+    MEMBER_ECHO,            // Returns an argument of any type.
+    MEMBER_MAKE,            // Makes a resource and returns it, giving up its own reference.
+    MEMBER_STAGE_AND_TRAP,  // Ends in the middle of a call.
+    MEMBER_RETURN_FREED,
+    MEMBER_RUN,             // Calls `g_in_call`.
+    MEMBER_COUNT,
+};
+static _Atomic int g_member_calls[MEMBER_COUNT];
+
+// Calls through Godot, and proves that it was this member that ran, so many times. A test whose callback
+// never runs would pass without testing anything.
+#define EXPECT_RUNS(member, times, call) do { \
+        int before = g_member_calls[member], all_before = all_member_calls(); \
+        call; \
+        assert(g_member_calls[member] == before + (times) && all_member_calls() == all_before + (times)); \
+    } while (0)
+
+static int all_member_calls(void) {
+    int all = 0;
+    for (int i = 0; i < MEMBER_COUNT; ++i) {
+        all += g_member_calls[i];
+    }
+    return all;
+}
+
 static void (*g_in_call)(void);
 
 #ifndef GDBLOOD_MOCK_TEST
@@ -987,29 +1017,30 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 gdblood_sys_frame_virtual_hash() == 42 ? 2 : 0;
         case GDBLOOD_EVENT_CALL:
             g_seen_handle = instance;
-            if (member == 2) {
+            assert(member > 0 && member < MEMBER_COUNT);
+            g_member_calls[member]++;
+            if (member == MEMBER_READY) {
                 return 0;
             }
-            if (member == 8) {
+            if (member == MEMBER_RUN) {
                 g_in_call();
                 return 0;
             }
-            if (member == 3) {
+            if (member == MEMBER_NOTIFIED) {
                 g_last_notification = gdblood_sys_frame_arg_i64(0);
                 return 0;
             }
-            if (member == 4) {
-                // Echoes an argument of any type.
+            if (member == MEMBER_ECHO) {
                 void *box = gdblood_sys_frame_arg_box(0, GDEXTENSION_VARIANT_TYPE_NIL);
                 gdblood_sys_value_push_i64(gdblood_sys_variant_to_i64(box));
                 gdblood_sys_variant_box_free(box);
                 gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
                 return 0;
             }
-            if (member == 6 || member == 7) {
-                // Ends in the middle of a call, or returns a freed object. The id is of no object.
+            if (member == MEMBER_STAGE_AND_TRAP || member == MEMBER_RETURN_FREED) {
+                // The id is of no object.
                 gdblood_sys_value_push_object(MOCK_RESOURCE + 0x10);
-                if (member == 7) {
+                if (member == MEMBER_RETURN_FREED) {
                     gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
                     return 0;
                 }
@@ -1020,8 +1051,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 g_trapped = 1;
                 return 0;
             }
-            if (member == 5) {
-                // Makes a resource and returns it, giving up its own reference.
+            if (member == MEMBER_MAKE) {
                 g_resource_references[0] = 1;
                 gdblood_sys_frame_take_reference(MOCK_RESOURCE);
                 assert(g_resource_references[0] == 1);
@@ -1031,7 +1061,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 }
                 return 0;
             }
-            assert(member == 1);
+            assert(member == MEMBER_ADD);
             if (!gdblood_sys_frame_begin_call(2, GDEXTENSION_VARIANT_TYPE_INT)) {
                 return 0;
             }
@@ -1302,7 +1332,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(g_resource_references[0] == 2);  // The saved state holds the resource now.
     // A call that another thread still makes finds the code, and nothing to run it on.
     g_seen_handle = 0;
-    g_last_method_ptrcall_fn((void *)(intptr_t)1, old_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
     assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
 
     memset(init, 0, sizeof(*init));
@@ -1313,11 +1343,11 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(instance && instance != old_instance && g_restored == 0);
     // The state is back before the first call.
     int warnings = g_warnings;
-    g_last_method_ptrcall_fn((void *)(intptr_t)1, instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, instance, typed, &sum));
     assert(g_restored == 1234 && g_seen_handle == 77 && sum == 42);
     assert(g_warnings == warnings + 1);
     assert(gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 77);
-    g_last_method_ptrcall_fn((void *)(intptr_t)1, old_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
     assert(g_resource_references[0] == 1);  // This build kept none.
     g_last_class_info.free_instance_func(class_tag, instance);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
@@ -1419,7 +1449,7 @@ static void call_while_destroying(void) {
 static void test_calls_while_a_trap_is_cleaned_up(void) {
     int variants = g_live_variants, strings = g_live_strings;
     g_on_variant_destroy = call_while_destroying;
-    g_last_method_ptrcall_fn((void *)(intptr_t)6, g_last_instance, NULL, NULL);
+    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_STAGE_AND_TRAP, g_last_instance, NULL, NULL));
     // Again for what is left in a stage, which holds the value itself.
     for (int stage = 0; stage < 2; ++stage) {
         if (stage == 0) {
@@ -1718,6 +1748,7 @@ static void *replace_instance(void *instance) {
 }
 
 static uint64_t g_wanted;
+static int g_orders_run;
 
 // A call reaches the object it names, or none. 0x1000 can only be reached while it still has its record: Godot does
 // not find it any more, as if it had been freed right after its struct.
@@ -1731,6 +1762,7 @@ static void call_in_race(void) {
     g_test_race = stop_at_step;
     assert(pthread_create(&thread, NULL, replace_instance, g_last_instance) == 0);
     gdblood_sys_call0_void(NUMBERED(5, "Node2D.set_y", 0x71), g_wanted);
+    g_orders_run++;
     if (g_wanted == MOCK_NODE) {
         int is_still_there = g_replaced_before[2] <= GDBLOOD_RACE_CLEAR_ID;
         assert(g_ptrcalls == calls + is_still_there);
@@ -1759,9 +1791,8 @@ static void call_in_race(void) {
 }
 
 static void test_calls_in_every_order(void *class_tag) {
-    void *member = (void *)(intptr_t)6;
+    void *member = (void *)(intptr_t)MEMBER_RUN;
     const uint64_t wanted[] = {MOCK_NODE, 0x3000};
-    int orders = 0;
     g_in_call = call_in_race;
     for (int w = 0; w < 2; ++w)
     for (int id = 0; id <= GDBLOOD_RACE_DONE; ++id)
@@ -1774,21 +1805,20 @@ static void test_calls_in_every_order(void *class_tag) {
         g_next_object = MOCK_NODE;
         g_node_freed = 0;
         assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
-        g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+        EXPECT_RUNS(MEMBER_RUN, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
         g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance);
-        orders++;
     }
-    assert(orders == 2 * 84);
+    assert(g_orders_run == 2 * 84);
 }
 
 static void test_calls_on_itself(void *class_tag) {
     int free_events = g_free_events;
-    void *member = (void *)(intptr_t)8;
+    void *member = (void *)(intptr_t)MEMBER_RUN;
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     g_in_call = call_self;
-    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    EXPECT_RUNS(MEMBER_RUN, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
     g_free_during_call = 1;
-    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    EXPECT_RUNS(MEMBER_RUN, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
     g_free_during_call = 0;
 
     // The next object may get the same record.
@@ -1797,7 +1827,7 @@ static void test_calls_on_itself(void *class_tag) {
     pthread_t thread;
     assert(pthread_barrier_init(&g_other_thread, NULL, 2) == 0);
     assert(pthread_create(&thread, NULL, free_elsewhere, g_last_instance) == 0);
-    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    EXPECT_RUNS(MEMBER_RUN, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
     assert(pthread_join(thread, NULL) == 0);
     g_node_freed = 0;
 
@@ -1814,7 +1844,7 @@ static void test_blood_classes(void) {
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, &init) == 1);
     init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     void *class_tag = g_last_class_info.class_userdata;
-    void *method_tag = (void *)(intptr_t)1;
+    void *method_tag = (void *)(intptr_t)MEMBER_ADD;
 
     // A struct that cannot be created takes its engine object with it.
     g_create_fails = 1;
@@ -1836,13 +1866,13 @@ static void test_blood_classes(void) {
     gdblood_sys_string_name_new_utf8(&ready, (const uint8_t *)"_ready", 6);
     assert(g_last_class_info.get_virtual_call_data_func(class_tag, &ready, 7) == NULL);
     void *member = g_last_class_info.get_virtual_call_data_func(class_tag, &ready, 42);
-    assert(member == (void *)(intptr_t)2);
-    g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, member, NULL, NULL);
+    assert(member == (void *)(intptr_t)MEMBER_READY);
+    EXPECT_RUNS(MEMBER_READY, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, member, NULL, NULL));
     assert(g_seen_handle == 77);
     gdblood_sys_string_name_destroy(&ready);
 
     // A notification reaches the member that listens for it.
-    g_last_class_info.notification_func(g_last_instance, 13, 0);
+    EXPECT_RUNS(MEMBER_NOTIFIED, 1, g_last_class_info.notification_func(g_last_instance, 13, 0));
     assert(g_last_notification == 13);
 
     // An untyped argument and result cross as Variants.
@@ -1851,7 +1881,7 @@ static void test_blood_classes(void) {
     GDExtensionCallError any_error;
     gdblood_sys_variant_from_i64(&any, 9);
     mock_variant_new_nil(&echoed);
-    g_last_method_call_fn((void *)(intptr_t)4, g_last_instance, (const GDExtensionConstVariantPtr *)any_args, 1, &echoed, &any_error);
+    EXPECT_RUNS(MEMBER_ECHO, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_ECHO, g_last_instance, (const GDExtensionConstVariantPtr *)any_args, 1, &echoed, &any_error));
     assert(gdblood_sys_variant_to_i64(&echoed) == 9 && gdblood_sys_live_variant_boxes() == 0);
     mock_variant_destroy(&echoed);
     mock_variant_destroy(&any);
@@ -1860,7 +1890,7 @@ static void test_blood_classes(void) {
     int64_t a = 40, b = 2, sum = 0;
     const void *typed[2] = {&a, &b};
     int signals = g_signals_sent;
-    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum));
     assert(sum == 42 && g_signals_sent == signals + 1);
 
     // Variant calls convert numbers and name the argument that does not fit.
@@ -1869,15 +1899,15 @@ static void test_blood_classes(void) {
     GDExtensionCallError error;
     gdblood_sys_variant_from_f64(&args[0], 3.0);
     gdblood_sys_variant_from_i64(&args[1], 4);
-    g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 2, &result, &error);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 2, &result, &error));
     assert(error.error == GDEXTENSION_CALL_OK && gdblood_sys_variant_to_i64(&result) == 7);
     mock_variant_destroy(&result);
-    g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 1, &result, &error);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 1, &result, &error));
     assert(error.error == GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS && error.expected == 2);
     mock_variant_destroy(&result);
     mock_variant_destroy(&args[1]);
     gdblood_sys_string_set_variant(&args[1], (const uint8_t *)"four", 4);
-    g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 2, &result, &error);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_call_fn(method_tag, g_last_instance, (const GDExtensionConstVariantPtr *)variants, 2, &result, &error));
     assert(error.error == GDEXTENSION_CALL_ERROR_INVALID_ARGUMENT && error.argument == 1);
     assert(error.expected == GDEXTENSION_VARIANT_TYPE_INT);
     // Typed GDScript trusts the declared type even when the call failed.
@@ -1891,7 +1921,7 @@ static void test_blood_classes(void) {
     g_free_during_call = 1;
     g_hold_during_call = 1;
     int errors = g_error_reports;
-    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum));
     assert(sum == 42 && g_free_events == 1);
     assert(g_error_reports == errors + 1 && strcmp(g_last_error_function, "Adder.add") == 0);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0);
@@ -1902,24 +1932,24 @@ static void test_blood_classes(void) {
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     errors = g_error_reports;
     g_trap_next_call = 1;
-    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum));
     assert(sum == 0 && g_error_reports == errors + 1 && g_recover_events == 1);
     assert(strstr(g_last_error, "trap: mock\n") == g_last_error);
     assert(strstr(g_last_error, "keeps the values from before it: Adder#"));
     g_edit_in_place = 1;
     g_trap_message = "trap: bounds_check in 0a1b (expr 1): index 18446744073709551615 out of bounds for len 0";
-    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum));
     assert(g_recover_events == 2 && strstr(g_last_error, "too far\n") == g_last_error);
     assert(strstr(g_last_error, "back to their defaults: Adder#"));
     // The author's own wrong index stays as it is.
     g_trap_message = "trap: bounds_check in a.b at a.blood:1: index 3 out of bounds for len 0";
-    g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum);
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(method_tag, g_last_instance, typed, &sum));
     assert(g_recover_events == 3 && strstr(g_last_error, g_trap_message) == g_last_error);
     g_trap_message = "trap: mock";
     g_hold_during_call = 0;
     g_trap_next_call = 0;
     g_seen_handle = 0;
-    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    EXPECT_RUNS(MEMBER_READY, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
     assert(g_seen_handle == 77);
     // Long copies are reported once, when 20 of them take 10 ms of one second.
     const uint8_t *adder = (const uint8_t *)"Adder";
@@ -1950,12 +1980,12 @@ static void test_blood_classes(void) {
     // A resource made by a method lives until its result is Godot's, and not past a trap.
     gdblood_variant_t made;
     GDExtensionCallError made_error;
-    g_last_method_call_fn((void *)(intptr_t)5, g_last_instance, NULL, 0, &made, &made_error);
+    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_MAKE, g_last_instance, NULL, 0, &made, &made_error));
     assert(gdblood_sys_variant_to_object(&made) == MOCK_RESOURCE && g_resource_references[0] == 1);
     mock_variant_destroy(&made);
     assert(g_resource_references[0] == 0);
     g_trap_next_call = 1;
-    g_last_method_call_fn((void *)(intptr_t)5, g_last_instance, NULL, 0, &made, &made_error);
+    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_MAKE, g_last_instance, NULL, 0, &made, &made_error));
     mock_variant_destroy(&made);
     assert(g_resource_references[0] == 0);
     g_trap_next_call = 0;
@@ -1963,7 +1993,7 @@ static void test_blood_classes(void) {
     // A trap leaves nothing staged, and the values of a call further out are still there.
     int variants_before = g_live_variants;
     gdblood_sys_value_push_i64(5);
-    g_last_method_ptrcall_fn((void *)(intptr_t)6, g_last_instance, NULL, NULL);
+    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_STAGE_AND_TRAP, g_last_instance, NULL, NULL));
     assert(g_live_variants == variants_before + 1 && g_live_strings == 0);
     gdblood_variant_t outer;
     mock_variant_new_nil(&outer);
@@ -1971,7 +2001,7 @@ static void test_blood_classes(void) {
     assert(gdblood_sys_variant_to_i64(&outer) == 5);
     mock_variant_destroy(&outer);
     // A freed object in a result that nobody takes does not spoil the next call.
-    g_last_method_ptrcall_fn((void *)(intptr_t)7, g_last_instance, NULL, NULL);
+    EXPECT_RUNS(MEMBER_RETURN_FREED, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RETURN_FREED, g_last_instance, NULL, NULL));
     gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
     assert(gdblood_sys_ptrcall_commit_void() == 1);
 
