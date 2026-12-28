@@ -104,8 +104,8 @@ priv struct ListLine {
     function: Option<u64> = .None
     /// What Godot calls the member; empty for an override.
     member_name: str = ""
-    /// A property has no number: Godot calls its two methods.
-    is_property: bool = false
+    /// What Godot calls has a number. A property has none, since Godot calls its two methods.
+    is_callable: bool = true
 }
 
 /// The lines one class adds to its namespace's list.
@@ -135,6 +135,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_exports(games, mut plan)
     source.check_stray_markers(mut plan)
     for i in 0..source.declared.functions.len() { source.list_function(i, mut classes, mut plan) }
+    source.list_constants(mut classes, mut plan)
     source.check_shared_names(classes, mut plan)
     source.check_generated_names(classes, mut plan)
     source.check_constant_uses(classes, mut plan)
@@ -260,25 +261,93 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
 
 priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" }
 
-priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
-    for stray in source.declared.stray_markers {
-        if !is_marker_word(stray.marker.word) { continue }
-        plan.report(source.files[stray.file], stray.marker.line, "`@${stray.marker.word}` belongs above a function")
+// Where each marker belongs.
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@override` and `@property` above a function, `@tool` above a class and `@constant` above a `const`"
+
+/// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
+/// in an example.
+priv fn looks_like_marker(word: str) -> bool {
+    for i in 0..word.len() { if (word.byte(i) < 'a' || word.byte(i) > 'z') && word.byte(i) != '_' { return false } }
+    word != ""
+}
+
+/// Reports a marker in a place where it would do nothing. Documentation of code that has nothing to do with
+/// Godot may start a line with `@`.
+priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
+    let file = source.files[index]
+    let text = match marker.word {
+        "handler" | "method" | "override" | "property" => "`@${marker.word}` belongs above a function"
+        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
+        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        _ => {
+            if !looks_like_marker(marker.word) || !file.text.contains("gdblood") { return }
+            "gdblood has no marker `@${marker.word}`. It knows $MARKER_PLACES."
+        }
     }
+    plan.report(file, marker.line, text)
+}
+
+priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
+    for stray in source.declared.stray_markers { source.report_misplaced(stray.file, stray.marker, mut plan) }
     for declared in source.declared.types {
         for marker in declared.markers {
-            let file = source.files[declared.file]
-            if marker.word == "tool" {
-                if !has_derive(declared, "Class") {
-                    plan.report(file, marker.line, "`@tool` belongs above a struct with `@derive(gdblood.Class)`")
-                } else if marker.rest != "" {
-                    plan.report(file, marker.line, "nothing can follow `@tool`")
-                }
-            } else if is_marker_word(marker.word) {
-                plan.report(file, marker.line, "`@${marker.word}` belongs above a function")
+            if marker.word != "tool" || !has_derive(declared, "Class") {
+                source.report_misplaced(declared.file, marker, mut plan)
+            } else if marker.rest != "" {
+                plan.report(source.files[declared.file], marker.line, "nothing can follow `@tool`")
             }
         }
     }
+    for constant in source.declared.constants {
+        for marker in constant.markers { if marker.word != "constant" { source.report_misplaced(constant.file, marker, mut plan) } }
+    }
+}
+
+/// Lists each constant marked `@constant`, and each enum that belongs to a class.
+priv fn Source.list_constants(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for constant in source.declared.constants {
+        if constant.markers.is_empty() || constant.markers[0].word != "constant" { continue }
+        let marker = constant.markers[0].clone()
+        let file = source.files[constant.file]
+        let (owner, name) = split_owner(constant.name)
+        let .Some(c) = source.class_named(constant.namespace_name, owner, classes) else {
+            source.report_misplaced(constant.file, marker, mut plan)
+            continue
+        }
+        if marker.rest != "" {
+            plan.report(file, marker.line, "nothing can follow `@constant`")
+        } else if constant.is_private {
+            plan.report(file, constant.line, "`${constant.name}` cannot be `priv`: the code that gives it to Godot is in another file")
+        } else if !is_integer(constant.type_text) || constant.type_text == "u64" {
+            plan.report(file, constant.line, "Godot only has whole numbers as constants of an extension's class, and `${constant.name}` is a `${constant.type_text}`. Give Godot a `@method` that returns it.")
+        } else {
+            let value = if constant.type_text == "i64" { constant.name.clone() } else { "${constant.name}.to_i64()" }
+            // Before the methods.
+            classes[c].members.push(ListLine {
+                sort_key: " $name"
+                text: "m.constant(\"$name\", $value) // ${file_name(file.path)}"
+                is_callable: false
+            })
+        }
+    }
+    for declared in source.declared.types {
+        if declared.is_struct || declared.is_alias || declared.is_private || !has_derive(declared, "GodotType") { continue }
+        let (owner, name) = split_owner(declared.name)
+        let c = source.class_named(declared.namespace_name, owner, classes) ?? continue
+        let file = source.files[declared.file]
+        classes[c].members.push(ListLine {
+            sort_key: " $name"
+            text: "m.enum_constants<$owner, ${declared.name}>(\"$name\") // ${file_name(file.path)}"
+            is_callable: false
+        })
+    }
+}
+
+priv fn Source.class_named(source: Source, namespace_name: str, name: str, classes: Vec<ClassLines>) -> Option<u64> {
+    if name.is_empty() { return .None }
+    let found = source.find_type(namespace_name, name) ?? return .None
+    for i in 0..classes.len() { if classes[i].class == found { return .Some(i) } }
+    .None
 }
 
 /// Whether the class also runs in the editor.
@@ -289,10 +358,7 @@ priv fn is_tool(class: TypeDeclaration) -> bool {
 
 /// The class a function belongs to, as a place in `classes`.
 pub fn Source.class_of(source: Source, function: FunctionDeclaration, classes: Vec<ClassLines>) -> Option<u64> {
-    if function.owner.is_empty() { return .None }
-    let found = source.find_type(function.namespace_name, function.owner) ?? return .None
-    for i in 0..classes.len() { if classes[i].class == found { return .Some(i) } }
-    .None
+    source.class_named(function.namespace_name, function.owner, classes)
 }
 
 /// Whether the first parameter is the running object: `me: gdblood.Instance<ClickCounter>`.
@@ -313,10 +379,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
     let marker: Option<Marker> = .None
     for candidate in function.markers {
         if !is_marker_word(candidate.word) {
-            // Other documentation may start a line with `@`, but hardly above a class's method.
-            if is_member {
-                plan.report(file, candidate.line, "gdblood has no marker `@${candidate.word}`; it knows `@handler`, `@method`, `@override` and `@property`")
-            }
+            source.report_misplaced(function.file, candidate, mut plan)
             continue
         }
         if marker is .Some(first) {
@@ -403,7 +466,7 @@ priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -
         if has_derive(declared, "GodotType") || declared.is_alias { continue }
         if source.declared.converted_types.contains(part) || source.declared.converted_types.contains(declared.name) { continue }
         if has_derive(declared, "Signal") { return .Some("`$part` is a signal, which only a `@handler` receives, before any value bound `with` it") }
-        if !declared.is_struct { return .Some("`$part` is an enum; pass a number or a string") }
+        if !declared.is_struct { return .Some("give the enum `$part` `@derive(gdblood.GodotType)`, or pass a number or a string") }
         return .Some("give `$part` `@derive(gdblood.GodotType)`")
     }
     .None
@@ -422,7 +485,33 @@ pub fn names_in_type(type_text: str) -> Vec<str> {
     names
 }
 
-/// The line that registers a function with `m.method1("name", "argument", Class.function)`.
+/// Adds the line that registers a function with `m.method1("name", "argument", Class.function)`, and one
+/// before it with the default values of its arguments.
+priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let line = method_line(function, file, index)
+    let defaults: Vec<str> = []
+    for parameter in function.parameters {
+        if parameter.default_text != "" {
+            defaults.push("m.add_default<${function.owner}, ${parameter.type_text}>(${parameter.default_text})")
+        } else if !defaults.is_empty() {
+            plan.report(file, function.line, "`${parameter.name}` needs a default value too: Godot can only leave out the last arguments of `${function.owner}.${function.name}`")
+            return
+        }
+    }
+    if !defaults.is_empty() {
+        lines.members.push(ListLine {
+            sort_key: line.sort_key.clone()
+            text: "if m.is_registering() { ${std.text.join(defaults, "; ")} }"
+            function: .Some(index)
+            is_callable: false
+        })
+        line.sort_key.push(" ")
+    }
+    lines.members.push(line)
+}
+
 priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64) -> ListLine {
     let names = ""
     for i in 1..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\", ") }
@@ -450,7 +539,7 @@ priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str
     }
     if source.has_too_many(function, name, mut plan) { return }
     if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
-    lines.members.push(method_line(function, file, index))
+    source.push_method(index, mut lines, mut plan)
 }
 
 priv fn tuple_type(parameters: Vec<Parameter>, first: u64, end: u64) -> str {
@@ -504,7 +593,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
         function: .Some(index)
     })
     if !blood_signal {
-        lines.members.push(method_line(function, file, index))
+        source.push_method(index, mut lines, mut plan)
         return
     }
     let form = match bound {
@@ -660,17 +749,17 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
     }
     if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
     if source.refuses_types(getter, name, 1, 1, mut plan) { return }
-    lines.members.push(method_line(getter, file, index))
+    source.push_method(index, mut lines, mut plan)
     let has_own_marker = false
     for other in setter.markers { if is_marker_word(other.word) { has_own_marker = true } }
-    if !has_own_marker { lines.members.push(method_line(setter, setter_file, at)) }
+    if !has_own_marker { source.push_method(at, mut lines, mut plan) }
     lines.members.push(ListLine {
         // After every method, since Godot looks for both when it learns of the property.
         sort_key: "~$property"
         text: "m.property<${getter.owner}, ${getter.result}>(\"$property\", \"$range\") // ${file_name(file.path)}"
         function: .Some(index)
         member_name: property.clone()
-        is_property: true
+        is_callable: false
     })
 }
 
@@ -898,7 +987,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     list.push_line("    match member {")
     let number: i64 = 0
     for line in members {
-        if line.is_property { continue }
+        if !line.is_callable { continue }
         number += 1
         source.write_line(line, "        $number => ", mut list)
     }
@@ -907,7 +996,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
 
 /// Whether Godot can call anything of the class. A property is there through its two methods.
 priv fn has_calls(lines: ClassLines) -> bool {
-    for line in lines.members { if !line.is_property { return true } }
+    for line in lines.members { if line.is_callable { return true } }
     false
 }
 

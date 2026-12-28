@@ -461,6 +461,48 @@ pub struct Members<T> {
     priv member: i64 = 0
     priv instance: u64 = 0
     priv object: u64 = 0
+    /// The default values of the last arguments of the next method.
+    priv defaults: Vec<Variant> = []
+}
+
+/// Whether the class is being registered, and not called.
+@inline(always)
+pub fn Members.is_registering<T>(m: Members<T>) -> bool { m.pass is .Register }
+
+/// Gives the next method a default for one more of its last arguments, for callers in GDScript.
+pub fn Members.add_default<T, V: GodotType>(mut m: Members<T>, move value: V) { m.defaults.push(GodotType.to_variant<V>(move value)) }
+
+/// A whole number that GDScript finds as `Hero.MAX_HEALTH`. Godot has no other constants for an extension.
+pub fn Members.constant<T>(m: Members<T>, name: str, value: i64) needs { Godot } {
+    if m.is_registering() { register_constant(m.signals.class_name, "", name, value) }
+}
+
+/// The variants of an enum, which GDScript finds as `Hero.Rarity.VERY_RARE` and `Hero.VERY_RARE`.
+pub fn Members.enum_constants<T, V: GodotType>(m: Members<T>, name: str) needs { Godot } {
+    if !m.is_registering() { return }
+    let value: i64 = 0
+    for choice in GodotType.shape<V>().choices.split(",") {
+        register_constant(m.signals.class_name, name, upper_snake_case(choice), value)
+        value += 1
+    }
+}
+
+/// `Very Rare` is `VERY_RARE`.
+priv fn upper_snake_case(words: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..words.len() {
+        let c = words.byte(i)
+        out.push_byte(if c == ' ' { '_' } else if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.into_str_lossy()
+}
+
+/// Ends what `starts_method` began.
+priv fn finish_listed_method<T>(mut m: Members<T>) needs { Godot } {
+    for value in m.defaults { push_value_variant(value) }
+    if !m.defaults.is_empty() { gdblood_sys.GdExtensionDispatch.method_spec_take_defaults(m.class_id, m.defaults.len().to_i64()) }
+    m.defaults.clear()
+    let _ = finish_method()
 }
 
 /// Moves to the next member and says whether this is the one being called.

@@ -58,3 +58,29 @@ pub fn Hero.describe(me: gdblood.Instance<Hero>) -> str needs { gdblood.Godot } 
     let goal = if me.goal() is .Some(there) { there.node().get_name() } else { "no goal" }
     "$rarity hero with $weapon and [${std.text.join(titles, ", ")}] on the way to $goal"
 }
+
+/// What GDScript finds as `Hero.MAX_LEVEL`.
+///
+/// @constant
+pub const Hero.MAX_LEVEL: i64 = 20
+
+/// An enum of the class, which GDScript finds as `Hero.Stance.ON_GUARD`.
+@derive(gdblood.GodotType, Copy, Eq)
+pub enum Hero.Stance { Resting, OnGuard }
+
+/// GDScript may leave out the arguments that have a default here.
+///
+/// @method
+pub fn Hero.shout(
+    _me: gdblood.Instance<Hero>,
+    text: str,
+    times: i64 = 2,
+    stance: Hero.Stance = .OnGuard,
+    where: Option<gdblood.Node2D> = .None,
+) -> str needs { gdblood.Godot } {
+    let out = ""
+    for _i in 0..times { out.push(text) }
+    if stance == .OnGuard { out.push("!") }
+    if where is .Some(node) { out.push(" at ${node.get_name()}") }
+    out
+}

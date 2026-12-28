@@ -13,6 +13,8 @@ pub struct Parameter {
     /// `mut`, `move` or nothing.
     pub convention: str
     pub type_text: str
+    /// The source of its default value, or nothing.
+    pub default_text: str = ""
 }
 
 pub struct FunctionDeclaration {
@@ -64,6 +66,9 @@ pub struct ConstantDeclaration {
     pub line: u64
     pub namespace_name: str
     pub name: str
+    pub type_text: str = ""
+    pub is_private: bool = false
+    pub markers: Vec<Marker> = []
 }
 
 /// `ClickCounter.CLICKED` in the author's code.
@@ -82,7 +87,7 @@ pub struct ExportDeclaration {
     pub namespace_name: str
 }
 
-/// A marker that is not above a function.
+/// A marker that is above nothing which can have one.
 pub struct StrayMarker {
     pub file: u64
     pub marker: Marker
@@ -159,9 +164,17 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
                 above = Preamble {}
             }
             "const" if named => {
-                d.report_stray(index, above)
                 let (name, next) = read_path(file, at + 1)
-                d.constants.push(ConstantDeclaration { file: index, line: token.line, namespace_name: namespace_name.clone(), name })
+                let type_text = if file.token_is(next, ":") { source_of(file, next + 1, after_type(file, next + 1)) } else { "" }
+                d.constants.push(ConstantDeclaration {
+                    file: index
+                    line: token.line
+                    namespace_name: namespace_name.clone()
+                    name
+                    type_text
+                    is_private: above.is_private
+                    markers: above.markers.clone()
+                })
                 at = next
                 above = Preamble {}
             }
@@ -335,16 +348,14 @@ priv fn Declarations.read_function(
                 continue
             }
             let type_end = after_type(file, at + 2)
-            function.parameters.push(Parameter {
-                name: parameter
-                convention
-                type_text: source_of(file, at + 2, type_end)
-            })
+            let type_text = source_of(file, at + 2, type_end)
             // A default value goes on to the next comma.
             at = type_end
             while at + 1 < end && !file.token_is(at, ",") {
                 at = if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { after_brackets(file, at) } else { at + 1 }
             }
+            let default_text = if file.token_is(type_end, "=") { source_of(file, type_end + 1, at) } else { "" }
+            function.parameters.push(Parameter { name: parameter, convention, type_text, default_text })
             at += 1
         }
         at = end

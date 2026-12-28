@@ -121,6 +121,7 @@ typedef struct {
     GDExtensionInterfaceClassdbRegisterExtensionClass6 classdb_register_class6;
     GDExtensionInterfaceClassdbRegisterExtensionClassMethod classdb_register_method;
     GDExtensionInterfaceClassdbRegisterExtensionClassProperty classdb_register_property;
+    GDExtensionInterfaceClassdbRegisterExtensionClassIntegerConstant classdb_register_integer_constant;
     GDExtensionInterfaceClassdbRegisterExtensionClassPropertyGroup classdb_register_property_group;
     GDExtensionInterfaceClassdbRegisterExtensionClassPropertySubgroup classdb_register_property_subgroup;
     GDExtensionInterfaceClassdbRegisterExtensionClassSignal classdb_register_signal;
@@ -438,6 +439,7 @@ typedef struct gdblood_frame {
     int32_t error;
     gdblood_references_t held;  // Given up by Blood, alive until the callback returns.
     char *text;  // Why the callback is about to trap, or the name Blood was asked for.
+    const void **filled_args;  // In place of the caller's, when some were left out.
 } gdblood_frame_t;
 
 static _Thread_local gdblood_frame_t *g_frame;
@@ -1083,6 +1085,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.classdb_register_class6, "classdb_register_extension_class6");
     gdblood_load_symbol((void **)&g_rt.classdb_register_method, "classdb_register_extension_class_method");
     gdblood_load_symbol((void **)&g_rt.classdb_register_property, "classdb_register_extension_class_property");
+    gdblood_load_symbol((void **)&g_rt.classdb_register_integer_constant, "classdb_register_extension_class_integer_constant");
     gdblood_load_symbol((void **)&g_rt.classdb_register_property_group, "classdb_register_extension_class_property_group");
     gdblood_load_symbol((void **)&g_rt.classdb_register_property_subgroup, "classdb_register_extension_class_property_subgroup");
     gdblood_load_symbol((void **)&g_rt.classdb_register_signal, "classdb_register_extension_class_signal");
@@ -3000,6 +3003,27 @@ void gdblood_sys_register_property(
     gdblood_destroy_string_name_safe(&getter_sn);
 }
 
+// A whole number that belongs to the class, or to `enum_name` in it.
+void gdblood_sys_register_constant(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *enum_name, size_t enum_len,
+    const uint8_t *name, size_t name_len,
+    int64_t value) {
+    if (!g_rt.classdb_register_integer_constant) {
+        return;
+    }
+    gdblood_string_name_t cls_sn = {{0}};
+    gdblood_string_name_t enum_sn = {{0}};
+    gdblood_string_name_t name_sn = {{0}};
+    g_rt.string_name_new_utf8(&cls_sn, (const char *)class_name, (GDExtensionInt)class_len);
+    g_rt.string_name_new_utf8(&enum_sn, (const char *)enum_name, (GDExtensionInt)enum_len);
+    g_rt.string_name_new_utf8(&name_sn, (const char *)name, (GDExtensionInt)name_len);
+    g_rt.classdb_register_integer_constant(g_rt.library, &cls_sn, &enum_sn, &name_sn, value, 0);
+    gdblood_destroy_string_name_safe(&name_sn);
+    gdblood_destroy_string_name_safe(&enum_sn);
+    gdblood_destroy_string_name_safe(&cls_sn);
+}
+
 void gdblood_sys_register_property_group(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *title, size_t title_len,
@@ -4112,6 +4136,15 @@ extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member,
 extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
 extern const char *blood_last_trap_msg(void) __attribute__((weak));
 
+// The default values of a method's last arguments. Written while the class is registered, and only read
+// afterwards, from any thread.
+typedef struct gdblood_defaults {
+    struct gdblood_defaults *next;
+    int64_t member;
+    int64_t count;
+    gdblood_variant_t values[GDBLOOD_MAX_STAGED_ARGS];
+} gdblood_defaults_t;
+
 typedef struct {
     char *name;
     size_t name_len;
@@ -4125,6 +4158,7 @@ typedef struct {
     uint8_t copies_reported;
     uint8_t registered;
     uint8_t is_dormant;  // Runs in the game only, and this is the editor.
+    gdblood_defaults_t *defaults;
 } gdblood_class_t;
 
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];
@@ -4389,6 +4423,10 @@ static int64_t gdblood_run_frame(
     if (frame->text) {
         free(frame->text);
         frame->text = NULL;
+    }
+    if (frame->filled_args) {
+        free(frame->filled_args);
+        frame->filled_args = NULL;
     }
     if (frame->held.count > 0) {
         gdblood_references_release(&frame->held);
@@ -5257,10 +5295,46 @@ uint8_t gdblood_sys_register_blood_class(
     return cls->registered;
 }
 
+// Takes the values on top of the value stack as the defaults of the last arguments of the staged method.
+void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count) {
+    gdblood_variant_t *values = gdblood_values_detach(count);
+    gdblood_defaults_t *defaults = values && count <= GDBLOOD_MAX_STAGED_ARGS
+        ? (gdblood_defaults_t *)calloc(1, sizeof(*defaults)) : NULL;
+    if (defaults && class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
+        defaults->member = g_method_stage.tag;
+        defaults->count = count;
+        for (int64_t i = 0; i < count; ++i) {
+            g_rt.variant_new_copy(&defaults->values[i], &values[i]);
+            // For the stage to destroy, once Godot has made its own copy.
+            g_rt.variant_new_copy(&g_method_stage.default_args[g_method_stage.default_arg_count++], &values[i]);
+        }
+        defaults->next = g_classes[class_id].defaults;
+        g_classes[class_id].defaults = defaults;
+    }
+    gdblood_values_free(values, count);
+}
+
+static void gdblood_forget_defaults(gdblood_class_t *cls) {
+    // In the editor another thread may still be in a call that reads them, and the build stays in memory.
+    if (gdblood_can_reload()) {
+        cls->defaults = NULL;
+        return;
+    }
+    while (cls->defaults) {
+        gdblood_defaults_t *next = cls->defaults->next;
+        for (int64_t i = 0; i < cls->defaults->count; ++i) {
+            gdblood_destroy_variant_safe(&cls->defaults->values[i]);
+        }
+        free(cls->defaults);
+        cls->defaults = next;
+    }
+}
+
 void gdblood_sys_unregister_blood_class(int64_t class_id) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].registered) {
         gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
         g_classes[class_id].registered = 0;
+        gdblood_forget_defaults(&g_classes[class_id]);
     }
 }
 
@@ -5441,12 +5515,35 @@ void gdblood_sys_frame_fail(int32_t error, int32_t argument, int32_t expected) {
     }
 }
 
+// Godot leaves it to an extension to put in the default values of arguments that a caller left out.
+static uint8_t gdblood_fill_defaults(gdblood_frame_t *frame, int64_t count) {
+    const gdblood_defaults_t *defaults = g_classes[frame->class_id].defaults;
+    while (defaults && defaults->member != frame->member) {
+        defaults = defaults->next;
+    }
+    const int64_t missing = count - frame->arg_count;
+    if (!defaults || missing <= 0 || missing > defaults->count) {
+        return 0;
+    }
+    frame->filled_args = (const void **)calloc((size_t)count, sizeof(void *));
+    if (!frame->filled_args) {
+        return 0;
+    }
+    for (int64_t i = 0; i < count; ++i) {
+        frame->filled_args[i] = i < frame->arg_count
+            ? frame->args[i] : &defaults->values[defaults->count - count + i];
+    }
+    frame->args = frame->filled_args;
+    frame->arg_count = count;
+    return 1;
+}
+
 uint8_t gdblood_sys_frame_begin_call(int64_t count, int32_t result_type) {
     if (!g_frame) {
         return 0;
     }
     g_frame->result_type = result_type;
-    if (g_frame->typed || g_frame->arg_count == count) {
+    if (g_frame->typed || g_frame->arg_count == count || gdblood_fill_defaults(g_frame, count)) {
         return 1;
     }
     gdblood_sys_frame_fail(

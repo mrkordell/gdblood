@@ -93,7 +93,7 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: gdblood.Instance<Counter>) {}"), "use `gdblood.Object`")
-    assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "`Side` is an enum")
+    assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "give the enum `Side` `@derive(gdblood.GodotType)`")
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
     assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("no marker `@hander`")
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
@@ -242,6 +242,39 @@ test "a class marked `@tool` also runs in the editor" {
     assert only_says(plan_with("@derive(gdblood.Class)\npub struct Dock { pub node: gdblood.EditorPlugin }"), "Mark it `/// @tool`")
     assert only_says(plan_with("/// @tool always\n$class"), "nothing can follow `@tool`")
     assert only_says(plan_with("/// @method\n$class"), "`@method` belongs above a function")
+}
+
+test "defaults, constants and enums go to Godot" {
+    let plan = plan_with("""
+        /// @method
+        pub fn Counter.repeat(me: gdblood.Instance<Counter>, text: str, times: i64 = 2, at: gdblood.Vector2 = gdblood.Vector2.new(1.0, -2.0)) needs { gdblood.Godot } {}
+        /// The most.
+        /// @constant
+        pub const Counter.LIMIT: i64 = 10
+        /// @constant
+        pub const Counter.SMALL: u8 = 3
+        @derive(gdblood.GodotType, Copy)
+        pub enum Counter.Mode { Up, Down }
+        """)
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains(
+        "    if m.is_registering() { m.add_default<Counter, i64>(2); m.add_default<Counter, gdblood.Vector2>(gdblood.Vector2.new(1.0, -2.0)) }\n    m.method3(\"repeat\", \"text\", \"times\", \"at\", Counter.repeat)",
+    )
+    assert plan.files[0].text.contains("    m.constant(\"LIMIT\", Counter.LIMIT)") && plan.files[0].text.contains("(\"SMALL\", Counter.SMALL.to_i64())")
+    assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
+    // None of these is called, so none has a number.
+    assert plan.files[0].text.contains(" 1 => m.method3(\"repeat\"") && !plan.files[0].text.contains(" 2 => ")
+    assert only_says(plan_with("/// @method\npub fn Counter.f(me: gdblood.Instance<Counter>, a: i64 = 1, b: i64) {}"), "`b` needs a default value too")
+    assert only_says(plan_with("/// @constant\npub const Counter.NAME: str = \"a\""), "only has whole numbers")
+    assert only_says(plan_with("/// @constant\npub const LIMIT: i64 = 1"), "`@constant` belongs above a `const` of a class")
+}
+
+test "a marker that does not exist is an error wherever it stands" {
+    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: error: gdblood has no marker `@onready`")
+    assert only_says(plan_with("/// @signal\npub struct Counter.Went { pub by: i64 }"), "no marker `@signal`")
+    assert only_says(plan_with("/// @export\npub fn helper() {}"), "no marker `@export`")
+    assert problems_of(plan_with("/// @derive(gdblood.Class) goes above a struct.\npub fn helper() {}")) == ""
+    assert problems_of(plan_files([("shop/counter.blood", "shop", COUNTER), ("shop/text.blood", "shop", "namespace shop\n/// @param text\npub fn trim(text: str) {}")])) == ""
 }
 
 test "a marker that marks nothing is an error" {

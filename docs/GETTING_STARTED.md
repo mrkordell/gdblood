@@ -84,6 +84,21 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 `/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
 with GDScript's `@tool`. Without it the editor only shows and saves the exported fields.
 
+`/// @constant` stands above a `const` of the class, and an enum named after the class needs no marker:
+
+```blood
+/// @constant
+pub const ClickCounter.MOST: i64 = 100
+
+@derive(gdblood.GodotType, Copy)
+pub enum ClickCounter.Mode { Up, CountDown }
+
+/// @method
+pub fn ClickCounter.add(me: gdblood.Instance<ClickCounter>, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
+```
+
+GDScript finds `ClickCounter.MOST` and `ClickCounter.Mode.COUNT_DOWN`, and may call `counter.add()`.
+
 A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { count })` sends it:
 
 ```blood
@@ -111,7 +126,7 @@ counter.reset()
 ```
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
-function that Godot cannot call, and at a constant whose function is not marked. It warns about an
+function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, and about one that nothing calls.
 
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves

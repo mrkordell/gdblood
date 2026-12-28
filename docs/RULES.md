@@ -29,8 +29,10 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
 - **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
   `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`
-  hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give to Godot matter: a function without a marker, such as
-  `Roster.hide(me)`, is free.
+  hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give
+  to Godot matter: a function without a marker, such as `Roster.hide(me)`, is free.
+- **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
+  that returns the text or the colour.
 
 ## Exported fields
 

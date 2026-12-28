@@ -289,6 +289,7 @@ void gdblood_sys_method_spec_add_default_bool(uint8_t value);
 void gdblood_sys_method_spec_add_default_i64(int64_t value);
 void gdblood_sys_method_spec_add_default_f64(double value);
 void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len);
+void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count);
 int32_t gdblood_sys_method_spec_commit(void);
 
 void gdblood_sys_register_property(
@@ -303,6 +304,11 @@ void gdblood_sys_register_property(
     const uint8_t *getter_name, size_t getter_len);
 
 // Staged signal registration (avoids raw pointer arrays in Blood callers).
+void gdblood_sys_register_constant(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *enum_name, size_t enum_len,
+    const uint8_t *name, size_t name_len,
+    int64_t value);
 // A heading in the inspector for the properties registered after it.
 void gdblood_sys_register_property_group(
     const uint8_t *class_name, size_t class_len,

@@ -31,6 +31,7 @@ func _ready() -> void:
 	OS.add_logger(_log)
 	_check_lifecycle()
 	_check_exports()
+	_check_defaults_and_constants()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -64,3 +65,17 @@ func _check_exports() -> void:
 	_expect_equal([hero.weapon.title, hero.bag.size(), hero.rarity, hero.level], ["Sword", 2, 2, 1], "nothing changed")
 	hero.goal = null
 	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to no goal", "null in an Option")
+
+
+func _check_defaults_and_constants() -> void:
+	_expect_equal(Hero.MAX_LEVEL, 20, "a constant")
+	_expect_equal([Hero.Stance.RESTING, Hero.ON_GUARD], [0, 1], "an enum of the class")
+	var hero := $Hero
+	_expect_equal(hero.shout("Ho"), "HoHo!", "a call with every default")
+	_expect_equal(hero.shout("Ho", 1), "Ho!", "a call with two defaults")
+	_expect_equal(hero.shout("Ho", 3, Hero.Stance.RESTING, $Waypoint), "HoHoHo at Waypoint", "a call without defaults")
+	_expect_equal(hero.call("shout", "Ho", 1, 0), "Ho", "a call by name")
+	_expect_equal(hero.shout.callv(["Ho"]), "HoHo!", "a Callable with every default")
+	_expect_errors([], "calls with defaults")
+	hero.callv("shout", [])
+	_expect_errors(["shout"], "a call without the argument that has no default")
