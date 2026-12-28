@@ -73,8 +73,8 @@ first, then `changed`, and the rest last:**
 | | | |
 |---|---|---|
 | A rule | `Shop.State.bought(mut s: Shop.State, ..)` | Changes the state, and has no engine. Most handlers are rules |
-| `changed` | `Shop.changed(me: Shop, s: Shop.State)` | Shows the state: sets texts, builds rows, saves, emits signals |
-| A function of the object | `Shop.open(me: Shop, ..)` | Everything else: `_ready`, input, files, starting other things |
+| `changed` | `Shop.changed(me: Shop, s: Shop.State)` | Shows the state: sets texts, builds rows, emits signals |
+| A function of the object | `Shop.open(me: Shop, ..)` | Everything else: `_ready`, input, saving, starting other things |
 
 ```blood
 @derive(gdblood.Class)
@@ -187,8 +187,9 @@ pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs
 Compare with `was`, the state shown last. `changed` also runs at the start, where `was` is empty and nobody has clicked, and
 after a change to any other field. A label can be set again without harm, but whoever hears `Counted` would count too often.
 
-When Godot's call into Blood returns, everything that it changed is shown, in other objects too. Until then `b.put(..)` in your
-`changed`, or in any other Blood function, has given `b` its new state, while its label is still the old one.
+`changed` runs before the next frame is drawn, once for all changes until then. So `counter.reset()` gives the new state at once, while
+the label is still the old one: read the state, and not the label. A game can end in between, so
+[do not save in `changed`](RULES.md#rules-and-changed).
 
 The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
 the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/Main.svg` in the

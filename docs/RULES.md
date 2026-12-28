@@ -12,23 +12,23 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   in `changed`, or in a function with `me`. Blood's own error advises `needs`; the line gdblood prints above it says what to do. A
   rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`.
 - **A mistake in a rule changes nothing**: the object keeps the state from before it.
-- **`changed` runs at the end of each call from Godot that changed the object**, once, however many changes there were and whichever
-  way they were made: a rule, `me.set_coins(5)`, `me.edit() { .. }`, the result of a job, a step. A call that Godot makes in the
-  middle of another one of the same object is not the end yet. So `changed` never sees a half-done state, and you never call it.
+- **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
+  `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
+- **It is for what the player sees.** An object that is freed before the frame is drawn is not shown any more, and neither is what
+  changes while the game quits. So do not save in `changed`. Save in the function that decides to, or when the player leaves.
 - **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
   and an `Eq` of your own is not asked. Whatever it cannot compare counts as changed, such as a `Variant` or a `Callable`, and so does every
   `edit_in_place`.
-- **A signal needs a comparison of its own.** `changed` also runs at the start and after a change to any other field. So take `was`,
-  below, and write `if was is .Some(old) && old.coins != s.coins { me.emit(..) }`.
-- **It first runs after `_ready`**, so `_ready` only has to connect signals. A class that is no node has no
-  `_ready`: `changed` first runs after its first call, or in the next frame.
+- **A signal from `changed` says "this looks different now"**, once for several changes. `changed` also runs at the start and after a
+  change to any other field. So take `was`, below, and write `if was is .Some(old) && old.coins != s.coins { me.emit(..) }`. If each time counts,
+  as with a hit or a sale, send the signal from a function with `me`.
+- **It first runs after `_ready`**, so `_ready` only has to connect signals.
 - **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
   only a node in the tree has, such as `get_tree()`, a tween or the focus.
-- **When another object changes the state**, `changed` runs before the outermost call returns to Godot. When another thread does, it
-  runs before the next frame is drawn, or the one after if the thread keeps changing it.
 - **Only the object's own fields count.** If a field holds a `Resource` or another object, a change inside that one is not a change
   of yours. Connect its signal, such as `changed` of a `Resource`, to a `@handler` that shows it.
-- **A function that changes the state still sees the old screen**, until it has ended. To do something with what `changed` will make,
+- **Right after a change the screen is still the old one**, in Blood as in GDScript. If you need the new value, read the state and not
+  the label. To do something with what `changed` will make,
   such as giving a new row the keyboard, say so in the state:
   ```blood
   /// @handler
@@ -39,14 +39,14 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   // in `changed`, where the line is made:
   if s.focused == .Some(i) { line.grab_focus() }
   ```
-- **In `_process` it is the same**: at most once after each frame's call, and only if that changed something. A counter that grows
-  in every frame is a change. Compare with `was`, below, if showing costs much.
+- **In `_process` it runs after each frame's change.** A counter that grows in every frame is a change. Compare with `was`, below, if
+  showing costs much.
 - **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
-  times in a row gdblood logs an error, which names the function that keeps changing the object, and goes on before the next
-  frame is drawn, or at the next call. Two objects whose `changed` change each other get an error too. A long chain, in which each changes the next, is fine.
-- **Another object that you change** has its new state at once, and its new label when Godot's call into Blood returns. So in a Blood
-  function, `b.put(..)` followed by a look at `b`'s label finds the old text. In GDScript, `b.put(..)` is such a call, and the
-  label is new right after it, except in what a `changed` calls: there it is new when that `changed` is done.
+  times gdblood logs an error, which names the function that keeps changing the object, and goes on in the next frame. Two
+  objects whose `changed` change each other get it too. A long chain, in which each changes the next, is fine and shown in one frame.
+- **A test that looks at the screen** waits for a frame after the change. In GDScript that is `await get_tree().process_frame`. A test
+  that starts in `_initialize` waits for one before it begins, too. A test in Blood that runs in the game can call `gdblood.show_changes()`, which
+  runs every `changed` that is due. `gdblood test` tests rules without Godot, and shows nothing.
 - **After a mistake in `changed`** the change stays, and `changed` runs again after the next one.
 - **Showing only what differs.** With a third parameter `changed` also gets the state it last showed to its end:
   ```blood
@@ -58,8 +58,8 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   **`.None` means "draw everything"**, not "the first time". There is none at first, after a `changed` that stopped with a mistake, and
   after a reload, when the nodes are there already. So do not make nodes just because it is `.None`: that belongs in the scene, in
   `_ready`, or in `show_rows`, which finds the rows it made before.
-- **`was` costs no extra copy** after a rule or an `edit`, which work on a copy anyway. `me.push_rows(..)` and `edit_in_place` then make
-  one for each call that changes something. If the state itself is too large to copy for each rule, change it with
+- **`was` costs no extra copy** after a rule or an `edit`, which work on a copy anyway. `me.push_rows(..)` and `edit_in_place` make
+  one for the first change after each `changed`. If the state itself is too large to copy for each rule, change it with
   `edit_in_place` in a function with `me`, leave out `was`, and note in a field which rows changed.
 - **A resource in `was` may be gone**, if the state no longer has it. Compare it, but do not call it.
 

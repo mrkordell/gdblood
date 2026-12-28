@@ -456,18 +456,18 @@ typedef struct gdblood_instance {
     _Atomic(void *) object;
     // See "Showing what changed".
     uint8_t shows;  // A GDBLOOD_SHOWS_*. Only the main thread changes it after the object was made.
-    _Atomic uint8_t is_listed;  // In the list of objects that the main thread changed,
-    _Atomic uint8_t is_listed_elsewhere;  // and in that of the other threads.
-    // How often the main thread changed the struct, and the others. The values it began with are a change of the main thread.
-    _Atomic uint64_t changes;
-    _Atomic uint64_t changes_elsewhere;
-    // What follows is only for the main thread. The first two are the numbers above when `changed` last began.
-    uint64_t shown;
-    uint64_t shown_elsewhere;
-    uint8_t is_endless;  // Its `changed` ran too often in a row, and has not settled since.
-    uint32_t turns;      // How often it was shown when the list was gone through for the time `turns_pass`.
-    uint64_t turns_pass;
-    uint64_t circled;    // The last frame in which it was part of a circle.
+    _Atomic uint8_t is_listed;  // In the list of changed objects, or to be shown in the next frame.
+    _Atomic uint8_t is_listed_elsewhere;  // In the list of those that other threads changed.
+    _Atomic uint64_t changes;  // How often the struct changed. The values it began with are a change.
+    // What follows is only for the main thread.
+    uint64_t shown;         // `changes` when `changed` last began.
+    uint64_t shown_round;   // The number of the round it was in.
+    uint64_t shown_frame;   // The number of the frame,
+    uint32_t frame_shows;   // and how often it was shown in that one.
+    uint8_t is_reported;    // An error said that it changes again and again, and no frame has passed without it since.
+    uint64_t changer_object;  // The call that changed it first since it was shown. The class is 0 if there was none.
+    int64_t changer_class;
+    int64_t changer_member;
 } gdblood_instance_t;
 
 // Whether an object's class has a `changed`, which shows its state, and whether that can run yet.
@@ -495,12 +495,6 @@ typedef struct gdblood_frame {
     gdblood_references_t held;  // Given up by Blood, alive until the callback returns.
     char *text;  // Why the callback is about to trap, or the name Blood was asked for.
     const void **filled_args;  // In place of the caller's, when some were left out.
-    uint8_t is_quiet;       // The object is on its way out, so nothing is shown after this call.
-    uint8_t is_showing;     // This is `changed` itself.
-    uint8_t is_ready;       // This tells a node that it is ready.
-    uint64_t changes;       // While showing: how often the object had changed when last looked at,
-    int64_t changer_class;  // and the member that Godot called and that changed it since, or 0.
-    int64_t changer;
 } gdblood_frame_t;
 
 static _Thread_local gdblood_frame_t *g_frame;
@@ -4942,11 +4936,6 @@ static void gdblood_note_called(int64_t class_id, int64_t member) {
 }
 #endif
 
-static _Thread_local int32_t g_showing;  // How many `changed` are running.
-static void gdblood_note_changer(const gdblood_frame_t *frame);
-static void gdblood_show_after(const gdblood_frame_t *frame);
-static void gdblood_end_outermost(uint8_t is_quiet);
-
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
@@ -5008,16 +4997,6 @@ static int64_t gdblood_run_frame(
     }
     if (frame->held.count > 0) {
         gdblood_references_release(&frame->held);
-    }
-    if (g_showing > 0 && event == GDBLOOD_EVENT_CALL) {
-        gdblood_note_changer(frame);
-    }
-    if (frame->instance && frame->instance->shows && event == GDBLOOD_EVENT_CALL) {
-        gdblood_show_after(frame);
-    }
-    if (!g_frame && g_is_main_thread && !frame->is_showing) {
-        // Nothing of the author's may run while Godot deletes an object or makes one.
-        gdblood_end_outermost(frame->is_quiet || event != GDBLOOD_EVENT_CALL);
     }
     return result;
 }
@@ -5752,64 +5731,56 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
 // ---------------------------------------------------------------------------
 // Showing what changed
 //
-// A class may have a `changed`, which shows its state. It runs at the end of a call that changed the
-// object, once, however many changes there were. A call from inside another one of the same object is
-// not the end yet. What was changed from outside such a call, by another object or by a `changed`, is in a list,
-// which the outermost call goes through before it returns to Godot. So one frame never shows some objects before a
-// call and others after it. An object that does not change is never looked at.
+// A class may have a `changed`, which shows its state. A change only puts the object on a list. The list is gone through
+// from Godot's queue of deferred calls, which is where Godot redraws and sorts its own controls. So `changed` never runs
+// at a moment that only Godot knows, such as while a node enters the tree, and several changes before that are shown
+// once. An object that does not change is never looked at.
 //
-// Nothing here gives a change up. What takes too long, and what other threads changed, is shown once a frame, from
-// Godot's queue of deferred calls: Godot empties that before it draws, and then lets the controls draw themselves.
-// `frame_pre_draw` would be too late for them, and the callback after each frame is called when it has been drawn.
+// Godot empties the queue several times a frame, the last time just before it draws. So the first change after each
+// of these asks for another go. What `changed` changes is shown in the same go, new objects included, but an
+// object only GDBLOOD_MOST_ROUNDS times. The rest waits for the next frame, or Godot would never get to draw.
 // ---------------------------------------------------------------------------
 
 typedef struct {
-    uint64_t object_id;
-    int64_t class_id;
-    int64_t cause;  // Place in the list of the object whose `changed` changed this one, or -1.
-    uint8_t is_elsewhere;  // From the list of the other threads.
-} gdblood_change_t;
-
-typedef struct {
-    gdblood_change_t *items;
+    uint64_t *items;
     size_t count;
     size_t capacity;
 } gdblood_changes_t;
 
-// A slider that `changed` sets makes Godot call the object, which may change it again. Two rounds are normal. An object
-// that comes back to itself this often by way of others is in a circle.
+// A slider that `changed` sets makes Godot call the object, which may change it again. Two rounds are normal.
 #define GDBLOOD_MOST_ROUNDS 8
-// How often one object is shown in one go through the list. A total that every object of a long chain changes is no circle.
-#define GDBLOOD_MOST_TURNS 100
+// With a deferred call `changed` can bring about another go before the frame is drawn, and so on.
+#define GDBLOOD_MOST_IN_A_FRAME 100
 
-static gdblood_changes_t g_changes;  // Made on the main thread, which alone uses this and the next.
-static gdblood_changes_t g_changes_later;  // Until gdblood_wake has its way.
-// Those of other threads wait for it too, or a busy one would never let a call end.
+// These are only for the main thread. The objects to show, those that were shown already in this round, and those that
+// wait for the next frame.
+static gdblood_changes_t g_changes;
+static gdblood_changes_t g_changes_again;
+static gdblood_changes_t g_changes_later;
+// What other threads change. It is asked for once a frame, or a busy one would never let the queue get empty.
 static gdblood_changes_t g_changes_elsewhere;
 static atomic_flag g_changes_lock = ATOMIC_FLAG_INIT;
 static _Atomic uint8_t g_has_changes_elsewhere;
-static uint8_t g_is_showing_list;
-// The object in the list that is being shown, or -1. Only for the main thread.
-static int64_t g_cause = -1;
-static uint64_t g_pass;  // Counts how often the list was gone through,
-static uint64_t g_frame_number = 2;  // and this the frames.
+static uint8_t g_is_showing;
+static uint64_t g_round = 1;
+static uint64_t g_frame_number = 2;
 
-static void gdblood_changes_add(gdblood_changes_t *list, gdblood_change_t change) {
+static void gdblood_changes_add(gdblood_changes_t *list, uint64_t object_id) {
     if (list->count == list->capacity) {
         size_t capacity = list->capacity ? list->capacity * 2 : 64;
-        gdblood_change_t *grown = (gdblood_change_t *)realloc(list->items, capacity * sizeof(*grown));
+        uint64_t *grown = (uint64_t *)realloc(list->items, capacity * sizeof(*grown));
         if (!grown) {
             abort();
         }
         list->items = grown;
         list->capacity = capacity;
     }
-    list->items[list->count++] = change;
+    list->items[list->count++] = object_id;
 }
 
-// Asks Godot to show what is left before it draws. Once a frame, or what changes on and on would keep Godot from drawing.
 static atomic_flag g_wake_lock = ATOMIC_FLAG_INIT;
-static uint8_t g_is_woken;
+// Whether a call is in Godot's queue: 0 for one of another thread, 1 for one of the main thread.
+static _Atomic uint8_t g_is_woken[2];
 static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len);
 
 #ifdef GDBLOOD_MOCK_TEST
@@ -5828,7 +5799,7 @@ static void gdblood_on_wake(void);
 
 static void gdblood_waker_hears(GDExtensionClassInstancePtr instance, int32_t what, GDExtensionBool reversed) {
     (void)instance, (void)reversed;
-    // A thread that Godot gave a queue of its own may get here. Then the end of the frame asks again.
+    // A thread that Godot gave a queue of its own may get here. Then gdblood_begin_frame asks again.
     if (what == GDBLOOD_WAKE && g_is_main_thread) {
         gdblood_on_wake();
     }
@@ -5898,36 +5869,35 @@ static void gdblood_ask_to_wake(void) {
 }
 #endif
 
+// Has the list gone through before the next frame is drawn.
 static void gdblood_wake(void) {
-    gdblood_lock(&g_wake_lock);
-    if (!g_is_woken) {
-        g_is_woken = 1;
+    if (!atomic_exchange(&g_is_woken[g_is_main_thread], 1)) {
+        gdblood_lock(&g_wake_lock);
         gdblood_ask_to_wake();
+        gdblood_unlock(&g_wake_lock);
     }
-    gdblood_unlock(&g_wake_lock);
 }
 
 static void gdblood_list_change(gdblood_instance_t *instance) {
-    gdblood_change_t change = {instance->object_id, instance->class_id, -1, 0};
-    if (g_is_main_thread) {
-        if (atomic_exchange(&instance->is_listed, 1)) {
-            return;
-        }
-        change.cause = g_cause;
-        gdblood_changes_add(&g_changes, change);
-        // Otherwise the call that did it will show it.
-        if (!g_frame && !g_is_showing_list) {
+    if (!g_is_main_thread) {
+        if (!atomic_exchange(&instance->is_listed_elsewhere, 1)) {
+            gdblood_lock(&g_changes_lock);
+            gdblood_changes_add(&g_changes_elsewhere, instance->object_id);
+            atomic_store(&g_has_changes_elsewhere, 1);
+            gdblood_unlock(&g_changes_lock);
             gdblood_wake();
         }
-    } else {
-        if (atomic_exchange(&instance->is_listed_elsewhere, 1)) {
-            return;
-        }
-        change.is_elsewhere = 1;
-        gdblood_lock(&g_changes_lock);
-        gdblood_changes_add(&g_changes_elsewhere, change);
-        atomic_store(&g_has_changes_elsewhere, 1);
-        gdblood_unlock(&g_changes_lock);
+        return;
+    }
+    if (atomic_exchange(&instance->is_listed, 1)) {
+        return;
+    }
+    const gdblood_frame_t *call = g_frame && g_frame->event == GDBLOOD_EVENT_CALL ? g_frame : NULL;
+    instance->changer_object = call ? call->object_id : 0;
+    instance->changer_class = call ? call->class_id : 0;
+    instance->changer_member = call ? call->member : 0;
+    gdblood_changes_add(&g_changes, instance->object_id);
+    if (!g_is_showing) {
         gdblood_wake();
     }
 }
@@ -5935,7 +5905,7 @@ static void gdblood_list_change(gdblood_instance_t *instance) {
 // Nothing here can trap, so the box may be open.
 void gdblood_sys_state_changed(uint64_t cell) {
     gdblood_instance_t *instance = gdblood_record_in(cell);
-    atomic_fetch_add(g_is_main_thread ? &instance->changes : &instance->changes_elsewhere, 1);
+    atomic_fetch_add(&instance->changes, 1);
     gdblood_list_change(instance);
 }
 
@@ -5956,28 +5926,17 @@ static void gdblood_begin_showing(gdblood_instance_t *instance) {
     }
     instance->shows = cls->is_node ? GDBLOOD_SHOWS_WHEN_READY : GDBLOOD_SHOWS_STATE;
     instance->shown = 0;
-    instance->shown_elsewhere = 0;
-    instance->circled = 0;
-    instance->is_endless = 0;
-    instance->turns = 0;
-    instance->turns_pass = 0;
+    instance->shown_round = 0;
+    instance->shown_frame = 0;
+    instance->frame_shows = 0;
+    instance->is_reported = 0;
     atomic_store(&instance->changes, 1);
-    atomic_store(&instance->changes_elsewhere, 0);
     atomic_store(&instance->is_listed, 0);
     atomic_store(&instance->is_listed_elsewhere, 0);
     gdblood_list_change(instance);
 }
 
-// Whether `changed` may run now: on the main thread, with the object ready and nobody editing it.
-static uint8_t gdblood_can_show(gdblood_instance_t *instance) {
-    if (!g_is_main_thread || atomic_load(&g_build_phase) != GDBLOOD_BUILD_RUNS) {
-        return 0;
-    }
-    for (size_t i = 0; i < g_held_count; ++i) {
-        if (g_held[i].object_id == instance->object_id) {
-            return 0;
-        }
-    }
+static uint8_t gdblood_is_ready(gdblood_instance_t *instance) {
     if (instance->shows == GDBLOOD_SHOWS_WHEN_READY) {
         void *is_ready = gdblood_sys_get_method_bind(
             (const uint8_t *)"Node", 4, (const uint8_t *)"is_node_ready", 13, GDBLOOD_HASH_NODE_IS_NODE_READY);
@@ -5985,246 +5944,186 @@ static uint8_t gdblood_can_show(gdblood_instance_t *instance) {
         if (is_ready) {
             g_rt.object_ptrcall(is_ready, atomic_load(&instance->object), NULL, &ready);
         }
-        if (!ready) {
-            return 0;
-        }
-        instance->shows = GDBLOOD_SHOWS_STATE;
-    }
-    return 1;
-}
-
-static void gdblood_report_about_changed(const char *message, int64_t class_id) {
-    char function[GDBLOOD_MAX_NAME_BYTES + 16];
-    snprintf(function, sizeof(function), "%s.changed", g_classes[class_id].name);
-    if (g_rt.print_error) {
-        gdblood_print_with_place(g_rt.print_error, message, function, NULL);
-    }
-}
-
-// A `changed` that may go on for ever. `changer` is the member that changed the object last, or 0 if Godot
-// called nothing.
-static void gdblood_report_endless(int64_t class_id, int64_t changer_class, int64_t changer) {
-    char text[3 * GDBLOOD_MAX_NAME_BYTES + 1400];
-    int used = snprintf(text, sizeof(text),
-        "`changed` ran %d times, and each time the object changed again. gdblood goes on before the next frame is drawn. ",
-        GDBLOOD_MOST_ROUNDS);
-    if (changer == 0) {
-        snprintf(text + used, sizeof(text) - (size_t)used, "It changes the object itself, which is for a rule to do.");
-        gdblood_report_about_changed(text, class_id);
-        return;
-    }
-    char *member = gdblood_member_text(changer_class, changer);
-    char name[2 * GDBLOOD_MAX_NAME_BYTES];
-    snprintf(name, sizeof(name), "%s.%s", g_classes[changer_class].name, member ? member : "?");
-    free(member);
-    char place[1024] = "";
-    gdblood_author_line_t line;
-    if (gdblood_author_declaration(name, &line)) {
-        snprintf(place, sizeof(place), " (%s:%d)", line.file, line.line);
-    }
-    snprintf(text + used, sizeof(text) - (size_t)used,
-        "Something it does runs `%s`%s, which changes the object. Do that only when it makes a difference, or set a "
-        "value without its signal, as `set_value_no_signal` does.", name, place);
-    gdblood_report_about_changed(text, class_id);
-}
-
-// Objects whose `changed` change each other may go on for ever.
-static void gdblood_report_circle(int64_t cause_class, int64_t class_id) {
-    char text[2 * GDBLOOD_MAX_NAME_BYTES + 400];
-    snprintf(text, sizeof(text),
-        "`%s.changed` changes a `%s`, whose own `changed` leads back to the first. They did so %d times in a row, and "
-        "gdblood goes on before the next frame is drawn. Let only one of them change the other.",
-        g_classes[cause_class].name, g_classes[class_id].name, GDBLOOD_MOST_ROUNDS);
-    gdblood_report_about_changed(text, cause_class);
-}
-
-// Runs `changed` until it has shown the last change of the main thread, those that it caused itself included. What other
-// threads change meanwhile is in their list. What it is about to show counts as shown, so that a mistake in it is
-// reported once and not after every frame.
-static void gdblood_show(gdblood_instance_t *instance) {
-    if (!gdblood_can_show(instance)) {
-        return;
-    }
-    const int64_t class_id = instance->class_id;
-    int64_t changer_class = 0;
-    int64_t changer = 0;
-    int round = 0;
-    do {
-        if (round++ == GDBLOOD_MOST_ROUNDS) {
-            // It is in the list, since it has changed. A call that puts it right is shown at once.
-            if (!instance->is_endless) {
-                instance->is_endless = 1;
-                gdblood_report_endless(class_id, changer_class, changer);
-            }
-            return;
-        }
-        instance->shown = atomic_load(&instance->changes);
-        instance->shown_elsewhere = atomic_load(&instance->changes_elsewhere);
-        gdblood_frame_t frame = {0};
-        frame.instance = instance;
-        frame.is_showing = 1;
-        frame.changes = instance->shown;
-        ++g_showing;
-        gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, g_classes[class_id].changed_member);
-        --g_showing;
-        if (!frame.instance) {
-            return;  // It freed the object.
-        }
-        changer_class = frame.changer_class;
-        changer = frame.changer;
-    } while (atomic_load(&instance->changes) != instance->shown);
-    instance->is_endless = 0;
-}
-
-// A call that ran inside a `changed` may have changed the object that is being shown, itself or by way of another
-// object. Notes which it was, in case that never ends.
-static void gdblood_note_changer(const gdblood_frame_t *frame) {
-    for (gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
-        if (!outer->is_showing || !outer->instance) {
-            continue;
-        }
-        const uint64_t changes = atomic_load(&outer->instance->changes);
-        if (changes != outer->changes) {
-            outer->changes = changes;
-            outer->changer_class = frame->class_id;
-            outer->changer = frame->member;
+        if (ready) {
+            instance->shows = GDBLOOD_SHOWS_STATE;
         }
     }
+    return instance->shows == GDBLOOD_SHOWS_STATE;
 }
 
-static uint8_t gdblood_is_called(const gdblood_instance_t *instance) {
-    for (const gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
-        if (outer->instance == instance) {
+// Only `gdblood.show_changes` can come in the middle of an `edit`.
+static uint8_t gdblood_is_held(const gdblood_instance_t *instance) {
+    for (size_t i = 0; i < g_held_count; ++i) {
+        if (g_held[i].object_id == instance->object_id) {
             return 1;
         }
     }
     return 0;
 }
 
-static void gdblood_show_after(const gdblood_frame_t *frame) {
-    // Showing inside another `changed` would fill the stack in a long chain of objects, so this one is in the list. A node
-    // that `changed` adds is shown at once, or the author would add rows that are still empty.
-    if (frame->is_showing || frame->is_quiet || (g_showing > 0 && !frame->is_ready)) {
+// Its `changed` may go on for ever, alone or by way of others. Says so once, with the call that changed it last.
+static void gdblood_report_endless(gdblood_instance_t *instance) {
+    if (instance->is_reported) {
         return;
     }
-    gdblood_instance_t *instance = frame->instance;
-    if (atomic_load(&instance->changes) != instance->shown && !gdblood_is_called(instance)) {
-        gdblood_show(instance);
-    }
-}
-
-// Whether the change at `place` in the list came from its own object, by way of others and time after time.
-static uint8_t gdblood_is_circle(size_t place) {
-    const uint64_t object_id = g_changes.items[place].object_id;
-    int times = 0;
-    // Causes come before what they cause.
-    for (int64_t at = g_changes.items[place].cause; at >= 0; at = g_changes.items[at].cause) {
-        times += g_changes.items[at].object_id == object_id;
-    }
-    return times >= GDBLOOD_MOST_ROUNDS;
-}
-
-// Reports the circle that ends at `place`, unless it was there in the last frame already.
-static void gdblood_note_circle(size_t place) {
-    const gdblood_change_t last = g_changes.items[place];
-    uint8_t is_new = 1;
-    int64_t at = (int64_t)place;
-    do {
-        at = g_changes.items[at].cause;
-        gdblood_instance_t *member = gdblood_instance_of(g_changes.items[at].object_id);
-        if (member) {
-            is_new = is_new && member->circled + 1 < g_frame_number;
-            member->circled = g_frame_number;
+    instance->is_reported = 1;
+    const char *class_name = g_classes[instance->class_id].name;
+    const int64_t changer = instance->changer_class;
+    char text[3 * GDBLOOD_MAX_NAME_BYTES + 1400];
+    int used = snprintf(text, sizeof(text),
+        "`changed` ran %u times, and each time the object changed again. gdblood goes on in the next frame. ",
+        (unsigned)instance->frame_shows);
+    char *rest = text + used;
+    const size_t left = sizeof(text) - (size_t)used;
+    if (changer > 0 && instance->changer_member == g_classes[changer].changed_member) {
+        if (instance->changer_object == instance->object_id) {
+            snprintf(rest, left, "It changes the object itself, which is for a rule to do.");
+        } else {
+            snprintf(rest, left, "`%s.changed` changes this `%s`, whose own `changed` leads back to the other. Let only one of them "
+                "change the other.", g_classes[changer].name, class_name);
         }
-    } while (g_changes.items[at].object_id != last.object_id);
-    if (is_new) {
-        gdblood_report_circle(g_changes.items[last.cause].class_id, last.class_id);
+    } else if (changer > 0) {
+        char *member = gdblood_member_text(changer, instance->changer_member);
+        char name[2 * GDBLOOD_MAX_NAME_BYTES];
+        snprintf(name, sizeof(name), "%s.%s", g_classes[changer].name, member ? member : "?");
+        free(member);
+        char place[1024] = "";
+        gdblood_author_line_t line;
+        if (gdblood_author_declaration(name, &line)) {
+            snprintf(place, sizeof(place), " (%s:%d)", line.file, line.line);
+        }
+        snprintf(rest, left, "Something it does runs `%s`%s, which changes the object. Do that only when it makes a "
+            "difference, or set a value without its signal, as `set_value_no_signal` does.", name, place);
+    }
+    char function[GDBLOOD_MAX_NAME_BYTES + 16];
+    snprintf(function, sizeof(function), "%s.changed", class_name);
+    if (g_rt.print_error) {
+        gdblood_print_with_place(g_rt.print_error, text, function, NULL);
     }
 }
 
-static void gdblood_show_later(gdblood_instance_t *instance, gdblood_change_t change) {
-    if (!atomic_exchange(change.is_elsewhere ? &instance->is_listed_elsewhere : &instance->is_listed, 1)) {
-        change.cause = -1;
-        gdblood_changes_add(&g_changes_later, change);
-    }
+static void gdblood_show_in_next_frame(gdblood_instance_t *instance) {
+    atomic_store(&instance->is_listed, 1);
+    gdblood_changes_add(&g_changes_later, instance->object_id);
 }
 
-static void gdblood_changes_move(gdblood_changes_t *from) {
-    for (size_t i = 0; i < from->count; ++i) {
-        gdblood_changes_add(&g_changes, from->items[i]);
+// Runs `changed`, if the object is another one than it showed. That counts as shown when it begins, so that a mistake in
+// it is reported once and not in every frame.
+static void gdblood_show(gdblood_instance_t *instance, uint8_t is_asked) {
+    // A node that is not ready is listed again when it is.
+    if (atomic_load(&instance->changes) == instance->shown || !gdblood_is_ready(instance)) {
+        return;
     }
-    from->count = 0;
+    if (instance->shown_frame != g_frame_number) {
+        if (instance->shown_frame + 1 < g_frame_number) {
+            instance->is_reported = 0;
+        }
+        instance->shown_frame = g_frame_number;
+        instance->frame_shows = 0;
+    }
+    const uint8_t is_endless = !is_asked && instance->frame_shows >= GDBLOOD_MOST_IN_A_FRAME;
+    if (is_endless) {
+        gdblood_report_endless(instance);
+    }
+    if (is_endless || gdblood_is_held(instance)) {
+        gdblood_show_in_next_frame(instance);
+        return;
+    }
+    ++instance->frame_shows;
+    instance->shown_round = g_round;
+    instance->shown = atomic_load(&instance->changes);
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, g_classes[instance->class_id].changed_member);
 }
 
-// Goes through the list on the main thread, when no call is running. `is_all` is for what was left over and for the changes
-// of other threads.
-static void gdblood_show_changes(uint8_t is_all) {
+static void gdblood_take_changes_elsewhere(void) {
+    if (!atomic_load(&g_has_changes_elsewhere)) {
+        return;
+    }
+    gdblood_lock(&g_changes_lock);
+    gdblood_changes_t taken = g_changes_elsewhere;
+    memset(&g_changes_elsewhere, 0, sizeof(g_changes_elsewhere));
+    atomic_store(&g_has_changes_elsewhere, 0);
+    gdblood_unlock(&g_changes_lock);
+    for (size_t i = 0; i < taken.count; ++i) {
+        gdblood_instance_t *instance = gdblood_instance_of(taken.items[i]);
+        if (instance) {
+            atomic_store(&instance->is_listed_elsewhere, 0);
+            if (!atomic_exchange(&instance->is_listed, 1)) {
+                instance->changer_class = 0;
+                gdblood_changes_add(&g_changes, taken.items[i]);
+            }
+        }
+    }
+    free(taken.items);
+}
+
+// Goes through the list on the main thread. `is_asked` is for `gdblood.show_changes`.
+static void gdblood_show_changes(uint8_t is_asked) {
     // While objects wait for their state in a reload, the list waits too.
-    if (g_is_showing_list || atomic_load(&g_build_phase) != GDBLOOD_BUILD_RUNS) {
+    if (g_is_showing || atomic_load(&g_build_phase) != GDBLOOD_BUILD_RUNS) {
         return;
     }
-    if (is_all) {
-        gdblood_changes_move(&g_changes_later);
-        gdblood_lock(&g_changes_lock);
-        gdblood_changes_move(&g_changes_elsewhere);
-        atomic_store(&g_has_changes_elsewhere, 0);
-        gdblood_unlock(&g_changes_lock);
+    gdblood_take_changes_elsewhere();
+    g_is_showing = 1;
+    // An object that was shown in this round waits until all others have been. So a total that every object of a long chain
+    // changes is shown twice, and only what goes in a circle gets to the last round.
+    for (int round = 0; round < GDBLOOD_MOST_ROUNDS && g_changes.count > 0; ++round) {
+        ++g_round;
+        // The list grows while its objects are shown.
+        for (size_t i = 0; i < g_changes.count; ++i) {
+            const uint64_t object_id = g_changes.items[i];
+            gdblood_instance_t *instance = gdblood_instance_of(object_id);
+            if (!instance || !instance->shows) {
+                continue;
+            }
+            if (instance->shown_round == g_round) {
+                gdblood_changes_add(&g_changes_again, object_id);
+                continue;
+            }
+            atomic_store(&instance->is_listed, 0);
+            gdblood_show(instance, is_asked);
+        }
+        gdblood_changes_t shown = g_changes;
+        shown.count = 0;
+        g_changes = g_changes_again;
+        g_changes_again = shown;
     }
-    g_is_showing_list = 1;
-    ++g_pass;
-    // The list grows while its objects are shown. It comes to an end, as each object is shown a limited number of times.
     for (size_t i = 0; i < g_changes.count; ++i) {
-        const gdblood_change_t change = g_changes.items[i];
-        gdblood_instance_t *instance = gdblood_instance_of(change.object_id);
-        if (!instance || !instance->shows) {
-            continue;
+        gdblood_instance_t *instance = gdblood_instance_of(g_changes.items[i]);
+        if (instance) {
+            if (instance->frame_shows >= GDBLOOD_MOST_ROUNDS) {
+                gdblood_report_endless(instance);
+            }
+            gdblood_show_in_next_frame(instance);
         }
-        atomic_store(change.is_elsewhere ? &instance->is_listed_elsewhere : &instance->is_listed, 0);
-        // A change on another thread is only shown by way of that thread's own list, which does not grow here.
-        if (atomic_load(&instance->changes) == instance->shown &&
-            (!change.is_elsewhere || atomic_load(&instance->changes_elsewhere) == instance->shown_elsewhere)) {
-            continue;
-        }
-        if (instance->turns_pass != g_pass) {
-            instance->turns_pass = g_pass;
-            instance->turns = 0;
-        }
-        // Looking for a circle takes a walk through the list, so not every time.
-        const uint8_t is_circle =
-            instance->turns > 0 && instance->turns % GDBLOOD_MOST_ROUNDS == 0 && gdblood_is_circle(i);
-        if (is_circle) {
-            gdblood_note_circle(i);
-        }
-        // An endless one has just had its rounds, at the end of its own call or in this list.
-        const uint8_t is_spent = instance->is_endless && (!is_all || instance->turns > 0);
-        if (is_circle || is_spent || instance->turns == GDBLOOD_MOST_TURNS) {
-            gdblood_show_later(instance, change);
-            continue;
-        }
-        ++instance->turns;
-        g_cause = (int64_t)i;
-        gdblood_show(instance);
-        g_cause = -1;
     }
     g_changes.count = 0;
-    g_is_showing_list = 0;
-    if (g_changes_later.count > 0) {
-        gdblood_wake();
-    }
+    g_is_showing = 0;
 }
 
-// Called by Godot before it draws, after gdblood_wake.
+uint8_t gdblood_sys_show_changes(void) {
+    if (!g_is_main_thread || g_is_showing) {
+        return 0;
+    }
+    gdblood_show_changes(1);
+    return 1;
+}
+
+// Called by Godot from its queue, after gdblood_wake.
 static void gdblood_on_wake(void) {
-    // A modal dialog runs frames inside a callback.
+    atomic_store(&g_is_woken[1], 0);
+    // A modal dialog runs frames inside a callback, whose object `changed` could free. gdblood_begin_frame asks again.
     if (!g_frame) {
-        gdblood_show_changes(1);
+        gdblood_show_changes(0);
     }
 }
 
 #ifdef GDBLOOD_MOCK_TEST
 // Does what Godot does with the deferred call. Returns whether there was one.
 uint8_t gdblood_test_wake(void) {
-    const uint8_t is_woken = g_is_woken;
+    const uint8_t is_woken = atomic_load(&g_is_woken[0]) || atomic_load(&g_is_woken[1]);
     if (is_woken) {
         gdblood_on_wake();
     }
@@ -6232,26 +6131,19 @@ uint8_t gdblood_test_wake(void) {
 }
 #endif
 
-// Godot has drawn a frame, and what is left goes into the next.
+// Godot has drawn a frame. Asks for the next one if something waits for it, or if Godot's queue was emptied when nothing
+// could be shown.
 static void gdblood_begin_frame(void) {
     ++g_frame_number;
-    gdblood_lock(&g_wake_lock);
-    g_is_woken = 0;
-    gdblood_unlock(&g_wake_lock);
-    if (g_changes.count > 0 || g_changes_later.count > 0 || atomic_load(&g_has_changes_elsewhere)) {
-        gdblood_wake();
+    atomic_store_explicit(&g_is_woken[0], 0, memory_order_relaxed);
+    if (g_changes_later.count > 0 && !g_is_showing) {
+        for (size_t i = 0; i < g_changes_later.count; ++i) {
+            gdblood_changes_add(&g_changes, g_changes_later.items[i]);
+        }
+        g_changes_later.count = 0;
     }
-}
-
-// At the end of a call from Godot on the main thread that no other call is around.
-static void gdblood_end_outermost(uint8_t is_quiet) {
-    if (g_changes.count == 0 || g_is_showing_list) {
-        return;
-    }
-    if (is_quiet) {
+    if (g_changes.count > 0 || atomic_load_explicit(&g_has_changes_elsewhere, memory_order_relaxed)) {
         gdblood_wake();
-    } else {
-        gdblood_show_changes(0);
     }
 }
 
@@ -7655,7 +7547,6 @@ static void gdblood_blood_call_virtual(
 // `Node.NOTIFICATION_POST_ENTER_TREE`. Godot runs `_ready` before it tells an extension of `NOTIFICATION_READY`, so
 // this is the last word before it. The nodes below are ready by then.
 #define GDBLOOD_NOTIFICATION_POST_ENTER_TREE 27
-#define GDBLOOD_NOTIFICATION_PREDELETE 1
 #define GDBLOOD_NOTIFICATION_READY 13
 
 static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
@@ -7671,21 +7562,13 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
         fill.instance = instance;
         gdblood_run_frame(&fill, GDBLOOD_EVENT_FILL, instance->class_id, 0);
     }
-    const uint8_t is_ready = what == GDBLOOD_NOTIFICATION_READY && instance->shows;
-    if (is_ready && !g_is_main_thread) {
+    if (what == GDBLOOD_NOTIFICATION_READY && instance->shows) {
         // The list may have been gone through before the object was ready.
         gdblood_list_change(instance);
     }
     const int64_t member = cls->notification_member;
     // The editor makes one object of a dormant class, to read the default values of its properties.
     if (member == 0 || cls->is_dormant) {
-        // Without a `_ready` there was no call at whose end the object could be shown first.
-        if (is_ready && atomic_load(&instance->changes) != instance->shown && !gdblood_is_called(instance)) {
-            gdblood_show(instance);
-            if (!g_frame && g_is_main_thread) {
-                gdblood_end_outermost(0);
-            }
-        }
         return;
     }
     const int64_t code = what;
@@ -7695,8 +7578,6 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
     frame.args = args;
     frame.arg_count = 1;
     frame.typed = 1;
-    frame.is_quiet = what == GDBLOOD_NOTIFICATION_PREDELETE;
-    frame.is_ready = is_ready;
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
 }
 

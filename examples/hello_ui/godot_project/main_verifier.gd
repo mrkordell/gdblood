@@ -79,8 +79,10 @@ func _verify_panel() -> void:
 
 	for i in 3:
 		_press(button)
+		await get_tree().process_frame
 	_expect(panel.call("get_count") == 3, "three presses counted %s" % panel.call("get_count"))
 	_click(meter, Vector2(meter.size.x * 0.65, 10.0))
+	await get_tree().process_frame
 	_expect(panel.call("get_count") == 7, "clicking segment 7 counted %s" % panel.call("get_count"))
 	_expect(count_label.text == "7 of 10", "count label shows %s" % count_label.text)
 	_expect(_counts == [1, 2, 3, 7], "count_changed sent %s" % [_counts])

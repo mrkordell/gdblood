@@ -48,7 +48,7 @@ pub struct Main.State {
 /// @handler
 pub fn Main.State.clicked(mut s: Main.State) { s.clicks += 1 }
 
-/// Shows the state. gdblood runs this after `_ready`, and then after every change.
+/// Shows the state. gdblood runs this after `_ready`, and then before the next frame is drawn whenever the state changed.
 pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
     s.button.set_text(my_game_rules.click_text(s.clicks))
 }
@@ -82,7 +82,7 @@ test "one click is not `1 times`" {
 - `/// @handler` marks a function that a signal can call, and gives you the constant `Main.CLICKED` to connect it with.
   Godot calls `_ready`, `_process` and its other methods by their names.
 - A function of the state, `Main.State.clicked`, is a rule. The compiler keeps the engine out of it, so a test can call it.
-- `changed` shows the state. It runs after every change, so nothing on the screen is left out of date.
+- `changed` shows the state. It runs before the next frame is drawn if the state has changed, so nothing on the screen is left out of date.
 - `me` is the object, like `self` in GDScript, and `needs { gdblood.Godot }` says that a function uses the engine.
 
 ## Try it

@@ -209,11 +209,18 @@ func _run_rounds(rounds: int) -> void:
 		thread.start(_call_from_thread.bind(i))
 		_threads.append(thread)
 	_make_recipes()
-	# Its `changed` runs again by itself after a reload, with nothing that it showed before.
-	var board: Node = ClassDB.instantiate(&"ReloadBoard")
-	add_child(board)
+	# Their `changed` runs again by itself after a reload, once each, with nothing that it showed before.
+	var boards: Array[Node] = []
+	for i in 5:
+		boards.append(ClassDB.instantiate(&"ReloadBoard"))
+		add_child(boards[i])
+	await get_tree().process_frame
 	for i in rounds:
 		var before: PackedInt64Array = _stage.call(&"counts")
+		for board in boards:
+			board.set_meta(&"shown", "")
+			# What is not shown yet is shown after the reload.
+			board.call(&"add", 1)
 		_reload_under_threads("after" if _build == "before" else "before")
 		_expect_equal(_stage.get_class(), "ReloadStage", "class after a reload")
 		_expect_equal(_stage.call(&"build"), _build, "build after a reload")
@@ -227,10 +234,14 @@ func _run_rounds(rounds: int) -> void:
 		for frame in 8:
 			await get_tree().process_frame
 		_check_recipes()
-		_expect_equal(board.get_meta(&"shown"), "%s nothing to %d" % [_build, i], "what `changed` shows after a reload")
-		board.call(&"add", 1)
-		_expect_equal(board.get_meta(&"shown"), "%s %d to %d" % [_build, i, i + 1], "what `changed` shows after a rule")
-	board.free()
+		for board in boards:
+			_expect_equal(board.get_meta(&"shown"), "%s nothing to %d;" % [_build, 2 * i + 1], "what `changed` shows after a reload")
+			board.call(&"add", 1)
+		await get_tree().process_frame
+		for board in boards:
+			_expect(board.get_meta(&"shown").ends_with(";%s %d to %d;" % [_build, 2 * i + 1, 2 * i + 2]), "after a rule `changed` showed %s" % board.get_meta(&"shown"))
+	for board in boards:
+		board.free()
 	_recipes.clear()
 	_stop_all_threads()
 	var counts: PackedInt64Array = _stage.call(&"counts")

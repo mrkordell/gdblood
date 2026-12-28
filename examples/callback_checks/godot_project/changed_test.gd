@@ -1,4 +1,5 @@
-# Checks when `changed` runs after a change of an object's state, how often, and what stops it.
+# Checks when `changed` runs after a change of an object's state, how often, and what stops it. A change that is made right
+# after a wait for `process_frame` is shown by the next.
 # godot --headless --path . --script changed_test.gd [-- debug]
 extends SceneTree
 
@@ -35,46 +36,59 @@ func _initialize() -> void:
 
 
 func _check_all() -> void:
-	# Before `_ready` there is nothing to show the state on. The first time comes right after it.
+	await process_frame
+	# Before `_ready` there is nothing to show the state on.
 	var board := ScoreBoard.new()
 	board.add(3)
 	await process_frame
 	await process_frame
 	_expect(board.get_child_count() == 0, "`changed` ran before `_ready`")
 	root.add_child(board)
-	_expect_shown(board, "3;", "after `_ready`")
+	await _expect_shown(board, "3;", "after `_ready`")
 
 	board.add(2)
-	_expect_shown(board, "5;", "after a rule")
+	await _expect_shown(board, "5;", "after a rule")
 	_expect(board.total() == 5 and board.total(3) == 15, "a rule that only reads")
 	_expect(board.look() == 10 and board.get_half() == 2, "reading")
-	_expect_shown(board, "", "after reading")
+	await _expect_shown(board, "", "after reading")
 	_expect(board.add_name("Ada") == 1, "the result of a rule")
-	_expect_shown(board, "5;", "after a rule with a result")
+	await _expect_shown(board, "5;", "after a rule with a result")
 	board.half = 4
-	_expect_shown(board, "8;", "after a property that a rule sets")
+	await _expect_shown(board, "8;", "after a property that a rule sets")
 	board.change_often()
-	_expect_shown(board, "100;", "once, after a handler that changed everything")
+	_expect(board.get_child(0).text == "", "a call was shown before the frame")
+	await _expect_shown(board, "100;", "once, after a handler that changed everything")
+	for i in 5:
+		board.add(1)
+		board.add(-1)
+	board.add_name("Bo")
+	await _expect_shown(board, "100;", "once, after several calls")
 
 	# Writing what is there already is no change. Only `edit_in_place` always counts, for it keeps nothing to compare with.
 	for way in ["setter", "sum", "list", "text", "object", "edit"]:
 		board.write_again(way)
-		_expect_shown(board, "", "after writing the same with " + way)
+		await _expect_shown(board, "", "after writing the same with " + way)
 	board.bonus = board.bonus
 	board.weather = board.weather
+	board.side = board.side
+	board.fit = board.fit
 	board.half = board.half
 	board.add(0)
-	_expect_shown(board, "", "after a property and a rule that make no difference")
+	await _expect_shown(board, "", "after a property and a rule that make no difference")
 	board.write_again("there and back")
-	_expect_shown(board, "100;", "after two changes, which are not compared with each other")
+	await _expect_shown(board, "100;", "after two changes, which are not compared with each other")
 	board.write_again("in place")
-	_expect_shown(board, "100;", "after `edit_in_place`")
-	board.rename_first("Bo")
-	_expect_shown(board, "100;", "after a list with another name in it")
+	await _expect_shown(board, "100;", "after `edit_in_place`")
+	board.rename_first("Cy")
+	await _expect_shown(board, "100;", "after a list with another name in it")
 	board.bonus += 1
-	_expect_shown(board, "100;", "after an exported property")
+	await _expect_shown(board, "100;", "after an exported property")
 	board.weather = 1
-	_expect_shown(board, "100;", "after an exported enum")
+	await _expect_shown(board, "100;", "after an exported enum")
+	board.side = SIDE_RIGHT
+	await _expect_shown(board, "100;", "after an enum of Godot's")
+	board.fit = Control.SIZE_EXPAND_FILL
+	await _expect_shown(board, "100;", "after flags of Godot's")
 
 	# Whatever calls the object: each call is shown once.
 	board.count_later(5)
@@ -83,48 +97,49 @@ func _check_all() -> void:
 			break
 		await process_frame
 	await process_frame
-	_expect_shown(board, "15;", "after the result of a job")
+	await _expect_shown(board, "15;", "after the result of a job")
 	board.start_climb()
 	for i in 100:
 		if board.total() == 21:
 			break
 		await process_frame
 	await process_frame
-	_expect_shown(board, "17;19;21;", "after each of three steps")
+	await _expect_shown(board, "17;19;21;", "after each of three steps")
 	var lambda := func(points: int) -> void: board.add(points)
 	lambda.call(4)
-	_expect_shown(board, "25;", "after a lambda")
+	await _expect_shown(board, "25;", "after a lambda")
 	lambda.call_deferred(75)
-	await process_frame
-	_expect_shown(board, "100;", "after a deferred lambda")
+	await _expect_shown(board, "100;", "after a deferred lambda")
 	_expect_no_error("changes from everywhere")
 
 	# What a call changed before a mistake is shown, and what the mistake undid is not.
 	board.add_and_trap(1)
 	_expect_error("score_board.blood", "a mistake in a rule")
-	_expect_shown(board, "", "after a mistake in a rule")
+	await _expect_shown(board, "", "after a mistake in a rule")
 	board.change_and_trap("setter")
 	_expect_error("score_board.blood", "a mistake after a change")
-	_expect_shown(board, "7;", "after a change and a mistake")
+	await _expect_shown(board, "7;", "after a change and a mistake")
 	board.change_and_trap("edit")
 	_expect_error("score_board.blood", "a mistake after an edit")
-	_expect_shown(board, "8;", "after an edit and a mistake")
+	await _expect_shown(board, "8;", "after an edit and a mistake")
 
 	# A mistake in `changed` ends only that. The change stays, and it is not tried again every frame.
 	board.begin_trouble("trap")
+	await process_frame
 	_expect_error("score_board.blood", "a mistake in `changed`")
 	await process_frame
 	await process_frame
 	_expect_no_error("the frame after a mistake in `changed`")
 	_expect(board.total() == 8, "a mistake in `changed` undid the change")
-	_log_of(board)
+	await _log_of(board)
 	board.end_trouble()
-	_expect_shown(board, "8;", "after the mistake was put right")
+	await _expect_shown(board, "8;", "after the mistake was put right")
 
 	# What `changed` brings about is shown as well, until it settles.
 	board.begin_trouble("settle")
-	_expect_shown(board, "8;9;10;", "until nothing changes")
+	await _expect_shown(board, "8;9;10;", "until nothing changes")
 	board.begin_trouble("circle")
+	await process_frame
 	var circle := errors.take()
 	# Only a debug build knows the author's lines.
 	var place := ""
@@ -132,77 +147,71 @@ func _check_all() -> void:
 		place = " (callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
 	_expect("`changed` ran 8 times" in circle and "runs `ScoreBoard.slider_moved`%s, which" % place in circle,
 			"the circle was explained as: " + circle)
-	_expect_shown(board, "10;11;12;13;14;15;16;17;", "eight times")
-	# It goes on, eight times after each frame and each call, for it may still settle. It is only reported once.
-	await process_frame
+	# It goes on in each frame, eight times, for it may still settle. It is only reported once.
 	await process_frame
 	await process_frame
 	_expect_no_error("the frames after a circle")
-	var rounds := _log_of(board).split(";", false)
-	_expect(rounds.size() >= 16 and rounds.size() <= 64 and rounds.size() % 8 == 0 and Array(rounds) == range(18, 18 + rounds.size()).map(str), "after a circle it showed %s" % [rounds])
+	var rounds := (await _log_of(board)).split(";", false)
+	_expect(rounds.size() >= 16 and rounds.size() <= 48 and rounds.size() % 8 == 0 and Array(rounds) == range(10, 10 + rounds.size()).map(str), "in a circle it showed %s" % [rounds])
 	await _settle(board)
 	board.add(-board.total())
-	_log_of(board)
+	await _log_of(board)
 	board.begin_trouble("settle late")
-	_expect_error("`changed` ran 8 times", "one that settles late")
 	for i in 6:
 		await process_frame
-	_expect_shown(board, "0;" + "".join(range(1, 31).map(func(score: int) -> String: return "%d;" % score)), "until it settled in a later frame")
+	_expect_error("`changed` ran 8 times", "one that settles late")
+	await _expect_shown(board, "".join(range(0, 31).map(func(score: int) -> String: return "%d;" % score)), "until it settled in a later frame")
 	_expect_no_error("one that settled late")
-	board.begin_trouble("circle")
-	_expect_error("`changed` ran 8 times", "a second circle")
-	await _settle(board)
-	board.begin_trouble("property")
-	var property := errors.take()
-	_expect("`changed` ran 8 times" in property and "runs `ScoreBoard.set_bonus`" in property, "a property was explained as: " + property)
-	await _settle(board)
-	board.begin_trouble("note")
-	var note_circle := errors.take()
-	_expect("`changed` ran 8 times" in note_circle and "runs `ScoreNote.raise`" in note_circle and not "the object itself" in note_circle,
-			"another object was explained as: " + note_circle)
-	await _settle(board)
-	board.begin_trouble("itself")
-	var itself := errors.take()
-	_expect("`changed` ran 8 times" in itself and "It changes the object itself" in itself, "a change of its own was explained as: " + itself)
-	await _settle(board)
+	for trouble: Array in [["circle", "runs `ScoreBoard.slider_moved`"], ["property", "runs `ScoreBoard.set_bonus`"],
+			["note", "runs `ScoreNote.raise`"], ["itself", "It changes the object itself"]]:
+		board.begin_trouble(trouble[0])
+		await process_frame
+		var said := errors.take()
+		_expect("`changed` ran 8 times" in said and trouble[1] in said, "\"%s\" was explained as: %s" % [trouble[0], said])
+		await _settle(board)
 	_expect_no_error("the end of the circles")
+
+	# Each go brings about the next by a deferred call. Godot still gets to draw.
+	board.begin_trouble("defer")
+	await process_frame
+	_expect_error("`changed` ran 100 times", "a circle of deferred calls")
+	await _settle(board)
+	_expect_no_error("the end of the deferred calls")
 
 	# Signals belong in `changed`. Who hears one may change the object again.
 	board.begin_trouble("emit")
-	_log_of(board)
+	await _log_of(board)
 	var heard := []
 	board.shown.connect(func(score: int) -> void:
 		heard.append(score)
 		if score < 40:
 			board.add(10))
 	board.add(40 - board.total() - 15)
+	await _expect_shown(board, "25;35;45;", "for changes of a listener")
 	_expect(heard == [25, 35, 45], "heard %s" % [heard])
-	_expect_shown(board, "25;35;45;", "for changes of a listener")
 	board.end_trouble()
-	_log_of(board)
+	await _log_of(board)
 
 	# A frame that changes several things is shown once.
 	board.begin_trouble("count frames")
-	_log_of(board)
-	board.add(0)
-	_log_of(board)
+	await _log_of(board)
 	await process_frame
 	await process_frame
-	var frames := _log_of(board).split(";", false)
-	_expect(frames.size() >= 1 and frames.size() <= 3 and Array(frames) == range(int(frames[0]), int(frames[0]) + frames.size()).map(str),
+	var frames := (await _log_of(board)).split(";", false)
+	_expect(frames.size() >= 1 and frames.size() <= 5 and Array(frames) == range(int(frames[0]), int(frames[0]) + frames.size()).map(str),
 			"`_process` was shown as %s" % [frames])
 	board.end_trouble()
-	_log_of(board)
+	await _log_of(board)
 
-	# Another object that changes this one: it is shown before the call returns. After another thread it takes a frame.
+	# Another object that changes this one, and other threads.
 	var other := ScoreBoard.new()
 	root.add_child(other)
-	_log_of(other)
+	await _log_of(other)
 	board.join(other)
-	_log_of(board)
+	await _log_of(board)
 	board.change_other(77)
-	_expect_shown(board, "", "after a change of another object")
-	_expect_shown(other, "77;", "when another object changed it")
+	await _expect_shown(board, "", "after a change of another object")
+	await _expect_shown(other, "77;", "when another object changed it")
 	var threads: Array[Thread] = []
 	for i in 4:
 		var thread := Thread.new()
@@ -214,12 +223,12 @@ func _check_all() -> void:
 		thread.wait_to_finish()
 	for i in 3:
 		await process_frame
-	_expect(_log_of(other).ends_with("2077;"), "the changes of threads were not shown")
+	_expect((await _log_of(other)).ends_with("2077;"), "the changes of threads were not shown")
 	_expect_no_error("threads")
 
 	# A thread that is quicker than `changed`. Its changes wait for the next frame, and the last one is shown.
 	other.begin_trouble("slow")
-	_log_of(other)
+	await _log_of(other)
 	for turn in 4:
 		var busy := Thread.new()
 		busy.start(func() -> void:
@@ -228,22 +237,19 @@ func _check_all() -> void:
 				OS.delay_usec(1000))
 		var most := 0
 		while busy.is_alive():
-			var before := _log_of(other).count(";")
-			most = maxi(most, before)
-			# A call on the main thread shows what is there, once.
 			other.add(1)
-			await process_frame
+			most = maxi(most, (await _log_of(other)).count(";"))
 		busy.wait_to_finish()
 		for i in 3:
 			await process_frame
-		_expect(most <= 3, "a busy thread had it shown %d times in one frame" % most)
+		_expect(most <= 5, "a busy thread had it shown %d times in one frame" % most)
 		other.end_trouble()
-		var last := _log_of(other).split(";", false)
+		var last := (await _log_of(other)).split(";", false)
 		other.begin_trouble("slow")
-		_log_of(other)
+		await _log_of(other)
 		_expect(last.size() > 0 and int(last[-1]) == other.total(), "the last change of a thread was not shown")
 	other.end_trouble()
-	_log_of(other)
+	await _log_of(other)
 	_expect_no_error("a busy thread")
 
 	# Objects that change each other: a chain is shown to its end in one frame, and a circle is stopped.
@@ -257,14 +263,14 @@ func _check_all() -> void:
 	await process_frame
 	await process_frame
 	for each in chain:
-		_log_of(each)
+		_take_log(each)
 	board.join(chain[0])
-	_log_of(board)
+	await _log_of(board)
 	board.change_other(5000)
 	await process_frame
 	await process_frame
 	for i in 30:
-		_expect(_log_of(chain[i]) == "5000;", "number %d of a chain was not shown once" % i)
+		_expect(_take_log(chain[i]) == "5000;", "number %d of a chain was not shown once" % i)
 	_expect_no_error("a chain of objects")
 	chain[1].join(chain[0])
 	chain[0].begin_trouble("mutual")
@@ -272,7 +278,7 @@ func _check_all() -> void:
 	await process_frame
 	await process_frame
 	var mutual := errors.take()
-	_expect(mutual.count("`ScoreBoard.changed` changes a `ScoreBoard`") == 1, "two objects that change each other were explained as: " + mutual)
+	_expect(mutual.count("`ScoreBoard.changed` changes this `ScoreBoard`") == 1, "two objects that change each other were explained as: " + mutual)
 	await process_frame
 	await process_frame
 	_expect_no_error("the frame after two objects were stopped")
@@ -283,6 +289,7 @@ func _check_all() -> void:
 
 	# Freed by its own `changed`, and freed while the list of changed objects waits.
 	other.begin_trouble("free")
+	await process_frame
 	_expect(not is_instance_valid(other), "`changed` did not free the object")
 	var gone: Array[ScoreBoard] = []
 	for i in 20:
@@ -298,54 +305,59 @@ func _check_all() -> void:
 	for i in 3:
 		await process_frame
 	for i in range(2, 20, 2):
-		_expect(_log_of(gone[i]).ends_with("%d;" % i), "object %d was not shown" % i)
+		_expect(_take_log(gone[i]).ends_with("%d;" % i), "object %d was not shown" % i)
 		gone[i].free()
 	_expect_no_error("freed objects")
 
 	# `was` is the state that was shown last.
 	var table := LongTable.new()
 	root.add_child(table)
-	_expect(table.get_meta("shown", "") == "first;", "a class without `_ready` was not shown at once")
+	await _expect_table(table, "first;", "a class without `_ready`")
 	table.fill(3000)
+	await _expect_table(table, "3000 rows;", "a table with rows")
 	table.rename(7, "seven")
+	table.rename(8, "eight")
+	await _expect_table(table, "7 seven, 8 eight;", "a table with two new names")
 	table.rename_in_place(2999, "last")
-	_expect(table.get_meta("shown") == "first;3000 rows;7 seven;2999 last;", "the table showed " + str(table.get_meta("shown")))
+	await _expect_table(table, "2999 last;", "a table that is changed in place")
 	table.free()
 
 	# `was` is what a `changed` showed to its end. One that failed may have shown nothing.
 	table = LongTable.new()
 	table.begin_trouble("trap")
 	root.add_child(table)
+	await process_frame
 	_expect_error("score_board.blood", "a mistake in the first `changed`")
 	table.begin_trouble("")
-	_expect(table.get_meta("shown", "") == "first;", "after a mistake in the first `changed` the table showed " + str(table.get_meta("shown", "")))
+	await _expect_table(table, "first;", "after a mistake in the first `changed`")
 	table.fill(4)
+	await _expect_table(table, "4 rows;", "a short table")
 	table.begin_trouble("trap")
 	table.rename(1, "one")
+	await process_frame
 	errors.take()
 	table.begin_trouble("")
-	_expect(table.get_meta("shown") == "first;4 rows;1 one;", "after a mistake the table showed " + str(table.get_meta("shown")))
-	table.set_meta("shown", "")
+	await _expect_table(table, "1 one;", "after a mistake")
 	table.begin_trouble("endless")
+	await process_frame
 	_expect_error("`changed` ran 8 times", "a table that changes itself")
-	table.set_meta("shown", "")
-	table.begin_trouble("")
-	await process_frame
-	await process_frame
-	_expect(table.get_meta("shown") == "11 more;", "after eight times the table showed " + str(table.get_meta("shown")))
 	table.free()
 
 	var names := NameList.new()
 	root.add_child(names)
 	names.add_line()
 	names.add_line()
+	await process_frame
 	_expect(root.gui_get_focus_owner() == names.get_child(-1), "the new line did not get the keyboard")
 	names.free()
 
 	var note := ScoreNote.new()
 	note.add(4)
+	await process_frame
 	_expect(note.get_meta("shown") == 4, "an object that is no node was not shown")
 	note = null
+
+	await _check_odd_moments(board)
 	board.free()
 	_expect_no_error("the end")
 
@@ -363,7 +375,7 @@ func _check_long_chains(board: ScoreBoard) -> void:
 		for i in 3:
 			await process_frame
 		for each in chain:
-			_log_of(each)
+			_take_log(each)
 		if way == "pass on":
 			board.join(chain[0])
 			board.change_other(6000)
@@ -371,12 +383,12 @@ func _check_long_chains(board: ScoreBoard) -> void:
 			chain[0].follow(6000)
 		await process_frame
 		await process_frame
-		var shown := chain.filter(func(each: ScoreBoard) -> bool: return _log_of(each) == "6000;").size()
+		var shown := chain.filter(func(each: ScoreBoard) -> bool: return _take_log(each) == "6000;").size()
 		_expect(shown == 5000, "of a chain with \"%s\", %d were shown once" % [way, shown])
 		_expect_no_error("a chain with " + way)
 		for each in chain:
 			each.free()
-	_log_of(board)
+	await _log_of(board)
 
 
 # No frame shows one object before a call and another after it.
@@ -404,7 +416,6 @@ func _check_drawing() -> void:
 	for i in 5:
 		look_last.call()
 		first.add(1)
-		_expect(second.total() == first.total() and label.text.ends_with("%d;" % first.total()), "a neighbour was shown after the call")
 		await process_frame
 	for i in 5:
 		var thread := Thread.new()
@@ -413,21 +424,72 @@ func _check_drawing() -> void:
 		look_last.call()
 		await process_frame
 	first.begin_trouble("row")
-	var row: Node = first.get_child(-1)
-	_expect(row is ScoreBoard and row.get_child(0).text == "0;8;", "a new row showed " + row.get_child(0).text)
+	look_last.call()
 	await process_frame
+	var row: Node = first.get_child(-1)
+	_expect(row is ScoreBoard and row.get_child(0).text == "8;", "a new row showed " + row.get_child(0).text)
 	RenderingServer.frame_pre_draw.disconnect(look)
 	_expect(drawn[1] >= 10, "only %d frames were looked at" % drawn[1])
 
-	# A call that puts an endless one right is shown at once.
-	first.begin_trouble("")
-	second.begin_trouble("circle")
-	_expect_error("`changed` ran 8 times", "the last circle")
-	second.end_trouble()
-	_expect(label.text.ends_with("%d;" % second.total()), "a call that put it right was not shown at once")
 	first.free()
 	second.free()
 	_expect_no_error("drawing")
+
+
+# Moments at which Godot allows less than usual.
+func _check_odd_moments(board: ScoreBoard) -> void:
+	# While a child enters or leaves the tree, its parent can neither get nor lose a node.
+	board.begin_trouble("row")
+	await _log_of(board)
+	var count := board.get_child_count()
+	for i in 2:
+		var child := Node.new()
+		child.tree_entered.connect(board.add.bind(1))
+		child.tree_exiting.connect(board.add.bind(1))
+		board.add_child(child)
+		await process_frame
+		board.remove_child(child)
+		await process_frame
+		child.free()
+	_expect(board.get_child_count() == count + 4, "it has %d children more, not 4" % (board.get_child_count() - count))
+	_expect_no_error("a child that enters and leaves")
+	board.end_trouble()
+	await _log_of(board)
+
+	# `changed` frees the object whose own function has just run.
+	var brief := ScoreBoard.new()
+	root.add_child(brief)
+	await process_frame
+	brief.begin_trouble("free")
+	_expect(is_instance_valid(brief), "it was freed in the middle of the frame")
+	await process_frame
+	_expect(not is_instance_valid(brief), "it was not freed")
+	_expect_no_error("an object that frees itself")
+
+	# At once, for a test.
+	board.add(1)
+	ScoreBoard.show_now()
+	_expect(_take_log(board) == "%d;" % board.total(), "`show_changes` did not show it")
+	board.begin_trouble("show")
+	await process_frame
+	_expect_error("does nothing inside a `changed`", "`show_changes` inside a `changed`")
+	board.end_trouble()
+	await _log_of(board)
+
+	# What `_process`, a physics step, a timer and a tween change is drawn in the same frame.
+	var drawn := []
+	var look := func() -> void: drawn.append([board.get_child(0).text, board.total()])
+	var change := func() -> void:
+		board.add(1)
+		look.call_deferred()
+	process_frame.connect(change, CONNECT_ONE_SHOT)
+	physics_frame.connect(change, CONNECT_ONE_SHOT)
+	create_timer(0).timeout.connect(change)
+	create_tween().tween_callback(change)
+	for i in 5:
+		await process_frame
+	_expect(drawn.size() == 4 and drawn.all(func(one: Array) -> bool: return one[0].ends_with("%d;" % one[1])), "it was drawn as %s" % [drawn])
+	await _log_of(board)
 
 
 # Nothing is left for a later frame.
@@ -435,10 +497,15 @@ func _settle(board: ScoreBoard) -> void:
 	board.end_trouble()
 	await process_frame
 	await process_frame
-	_log_of(board)
+	await _log_of(board)
 
 
 func _log_of(board: ScoreBoard) -> String:
+	await process_frame
+	return _take_log(board)
+
+
+func _take_log(board: ScoreBoard) -> String:
 	var label: Label = board.get_child(0)
 	var text := label.text
 	label.text = ""
@@ -446,8 +513,15 @@ func _log_of(board: ScoreBoard) -> String:
 
 
 func _expect_shown(board: ScoreBoard, wanted: String, when: String) -> void:
-	var shown := _log_of(board)
+	var shown := await _log_of(board)
 	_expect(shown == wanted, "%s it showed \"%s\", not \"%s\"" % [when, shown, wanted])
+
+
+func _expect_table(table: LongTable, wanted: String, what: String) -> void:
+	await process_frame
+	var shown: String = table.get_meta("shown", "")
+	table.remove_meta("shown")
+	_expect(shown == wanted, "%s showed \"%s\", not \"%s\"" % [what, shown, wanted])
 
 
 func _expect_error(wanted: String, what: String) -> void:
