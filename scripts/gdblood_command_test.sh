@@ -132,18 +132,37 @@ sed -i 's/Clicked once/Clicked one time/' "$source"
 gdblood/gdblood build
 [[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
-echo "A release library with a path of its own is replaced with the debug one, and no other architecture's is"
+echo "A build writes each library it can make where Godot looks for it, and names the lines it left alone"
 extension="$(cat godot/space_race.gdextension)"
-release="$game/godot/bin/release/libspace_race.so"
-sed -i 's|^\(linux\.release\.x86_64 = \).*|\1"res://bin/release/libspace_race.so"\nlinux.release.arm64 = "res://bin/arm64.so"|' \
-  godot/space_race.gdextension
-gdblood/gdblood build
-cmp "$library" "$release" || fail "the release library was not written"
+case "$(uname -m)" in x86_64) cpu=x86_64 other=arm64 ;; *) cpu=arm64 other=x86_64 ;; esac
+cat > godot/space_race.gdextension <<EOF
+[configuration]
+entry_symbol = "gdblood_library_init" ; not a library
+compatibility_minimum = "4.7"
+[libraries]
+linux.debug = "res://bin/libspace_race.so"
+linux.release.$other = "res://bin/other.so"
+linux.release.$cpu = "res://my rel/a=b;c.so" ; exported games
+linuxbsd.template_release.$cpu = "res://bin/bsd.so"
+linux.release.$cpu.double = "res://bin/double.so"
+windows.release.x86_64 = "res://bin/space_race.dll"
+EOF
 sed -i 's/Clicked one time/Clicked another time/' "$source"
-gdblood/gdblood build
-cmp "$library" "$release" || fail "the release library is an old one"
-[[ ! -e godot/bin/arm64.so ]] || fail "this machine's library was written for another architecture"
+gdblood/gdblood build 2>&1 | tee "$work/log"
+for release in "my rel/a=b;c.so" bin/bsd.so; do
+  cmp "$library" "godot/$release" || fail "the library at $release is not the new one"
+done
+for left in other double; do
+  [[ ! -e "godot/bin/$left.so" ]] || fail "wrote a library this build cannot make: $left.so"
+done
+grep -qF "linux.release.$other" "$work/log" && grep -qF "linux.release.$cpu.double" "$work/log" ||
+  fail "did not name the libraries it left alone"
+if grep -q windows "$work/log"; then fail "warned about a library for Windows"; fi
+[[ "$(find godot -name '*.so*' | wc -l)" == 3 ]] || fail "wrote other files: $(find godot -name '*.so*')"
+sed -i "s|^linux.release.$cpu = .*|linux.release.$cpu = res://bin/a.so|" godot/space_race.gdextension
+expect_refusal "space_race.gdextension:7: "
 printf '%s\n' "$extension" > godot/space_race.gdextension
+rm -r "godot/my rel" godot/bin/bsd.so
 
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF

@@ -4,6 +4,7 @@ namespace gdblood_cli
 pub struct BuiltGame {
     pub game: Game
     pub root: str
+    pub libraries: ChosenLibraries
     /// Whether a library differs from the one that was there.
     pub is_new: bool
 }
@@ -54,18 +55,21 @@ pub fn build_game(start: str, name: str) -> BuiltGame needs { std.sys.Env, std.s
 /// The library of `game` as Blood wrote it, not yet in the Godot project.
 priv struct CompiledGame {
     game: Game
+    libraries: ChosenLibraries
     library: str
 }
 
 priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, start)?
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
     let blood = blood_program()?
     let unread = ""
     let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
 
     // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-    let library = std.path.join(root, ".gdblood/${file_name(game.libraries[0])}")
+    let library = std.path.join(root, ".gdblood/${file_name(libraries.paths[0])}")
     try {
         std.sys.Fs.make_dir_all(std.path.join(root, ".gdblood"))?
         // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
@@ -82,7 +86,7 @@ priv fn compile_game(root: str, start: str, name: str) -> CompiledGame needs { s
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
-    CompiledGame { game, library }
+    CompiledGame { game, libraries, library }
 }
 
 priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { std.sys.Fs } fails { Stopped } {
@@ -91,14 +95,14 @@ priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { 
         list_extension(std.path.join(root, game.project_folder), game.extension)?
         let bytes = std.sys.Fs.read(compiled.library)?
         let is_new = false
-        for named in game.libraries {
+        for named in compiled.libraries.paths {
             let library = std.path.join(root, named)
             if exists(library) && std.sys.Fs.read(library)?.view_of() == bytes.view_of() { continue }
             is_new = true
             std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
             std.sys.Fs.write_atomic(library, bytes.view_of())?
         }
-        BuiltGame { game, root: root.clone(), is_new }
+        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), is_new }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
@@ -113,9 +117,10 @@ pub fn build_and_say(start: str, name: str) -> BuiltGame needs {
     let begin = std.sys.Clock.now()
     let built = build_game(start, name)?
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
-    let libraries = std.text.join(built.game.libraries, " and ")
+    let libraries = std.text.join(built.libraries.paths, " and ")
     let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
     std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
+    for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
     built
 }
 

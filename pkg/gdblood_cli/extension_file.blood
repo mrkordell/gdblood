@@ -1,0 +1,202 @@
+namespace gdblood_cli
+
+/// A line of `[libraries]` in a `.gdextension` file, such as `linux.debug.x86_64 = "res://bin/a.so"`.
+pub struct NamedLibrary {
+    /// Tags with dots between them. Godot loads the library whose tags all fit; of several, the one with most.
+    pub key: str
+    pub path: str
+    pub line: u64
+}
+
+/// Which of the libraries a file names a build writes.
+pub struct ChosenLibraries {
+    /// From the workspace's folder. The first is the one the editor loads.
+    pub paths: Vec<str> = []
+    /// The lines for Linux whose library this build is not, with the reason.
+    pub left_alone: Vec<str> = []
+}
+
+priv struct ConfigReader {
+    text: str
+    at: u64 = 0
+    line: u64 = 1
+}
+
+/// Reads the file as Godot's `ConfigFile` does: a value ends at its closing quote, not with the line, and
+/// of two lines with one key the last counts. Fails with the line it does not understand.
+pub fn read_libraries(text: str) -> Vec<NamedLibrary> fails { Stopped } {
+    let r = ConfigReader { text: text.clone() }
+    let libraries: Vec<NamedLibrary> = []
+    let section = ""
+    let key = ""
+    while r.at < text.len() {
+        let c = text.byte(r.at)
+        if c == ';' {
+            r.skip_line()
+        } else if c == '[' && key == "" {
+            let start = r.at + 1
+            while r.at < text.len() && text.byte(r.at) != ']' { r.step() }
+            section = text[start..r.at].clone()
+            r.step()
+        } else if c == '"' {
+            key = r.read_text()?
+        } else if c != '=' {
+            let start = r.at
+            r.step()
+            if c > ' ' { key.push(text[start..r.at]) }
+        } else {
+            r.step()
+            r.skip_blanks()
+            let line = r.line
+            let path: Option<str> = .None
+            if byte_at(text, r.at) == '"' { path = .Some(r.read_text()?) } else { r.skip_value()? }
+            if section == "libraries" && !is_for_other_system(key) {
+                let value = path ?? fail Stopped { reason: "$line: gdblood cannot read the value of `$key`. It has to be a path in quotes" }
+                if value.contains("\\") { fail Stopped { reason: "$line: gdblood cannot read the path of `$key`, which has a `\\` in it" } }
+                libraries.retain() { library => library.key != key }
+                libraries.push(NamedLibrary { key: key.clone(), path: value, line })
+            }
+            key = ""
+        }
+    }
+    if key != "" { fail Stopped { reason: "${r.line}: `$key` has no value" } }
+    libraries
+}
+
+/// Goes past one character.
+priv fn ConfigReader.step(mut r: ConfigReader) {
+    if r.at >= r.text.len() { return }
+    if r.text.byte(r.at) == '\n' { r.line += 1 }
+    r.at += 1
+    // The rest of a character that is not ASCII.
+    while byte_at(r.text, r.at) >= 128 && byte_at(r.text, r.at) < 192 { r.at += 1 }
+}
+
+priv fn ConfigReader.skip_line(mut r: ConfigReader) {
+    while r.at < r.text.len() && r.text.byte(r.at) != '\n' { r.step() }
+}
+
+priv fn ConfigReader.skip_blanks(mut r: ConfigReader) {
+    while r.at < r.text.len() && (r.text.byte(r.at) <= ' ' || r.text.byte(r.at) == ';') {
+        if r.text.byte(r.at) == ';' { r.skip_line() } else { r.step() }
+    }
+}
+
+/// The string that starts here. Only the escapes a path can have are read; of others the `\` stays.
+priv fn ConfigReader.read_text(mut r: ConfigReader) -> str fails { Stopped } {
+    let line = r.line
+    let value = ""
+    r.step()
+    while r.at < r.text.len() {
+        let start = r.at
+        r.step()
+        if r.text.byte(start) == '"' { return value }
+        let next = byte_at(r.text, r.at)
+        if r.text.byte(start) == '\\' && (next == '"' || next == '\\') {
+            r.step()
+            // A `\` is no separator to Godot, so a path with one is refused later.
+            value.push(if next == '"' { "\"" } else { "\\" })
+            continue
+        }
+        value.push(r.text[start..r.at])
+    }
+    fail Stopped { reason: "$line: a string is not closed" }
+}
+
+/// Goes past a value that is not a string: to the bracket that closes it, or to the end of the line.
+priv fn ConfigReader.skip_value(mut r: ConfigReader) fails { Stopped } {
+    let line = r.line
+    let open: u64 = 0
+    while r.at < r.text.len() {
+        let c = r.text.byte(r.at)
+        if c == '"' {
+            let _ = r.read_text()?
+            continue
+        }
+        if open == 0 && (c == '\n' || c == ';') { return }
+        if c == ';' {
+            r.skip_line()
+            continue
+        }
+        r.step()
+        if c == '{' || c == '[' || c == '(' { open += 1 }
+        if (c == '}' || c == ']' || c == ')') && open > 0 {
+            open -= 1
+            if open == 0 { return }
+        }
+    }
+    if open > 0 { fail Stopped { reason: "$line: a bracket is not closed" } }
+}
+
+priv const OTHER_SYSTEMS: Vec<str> = ["windows", "macos", "android", "ios", "visionos", "web", "bsd", "freebsd", "netbsd", "openbsd"]
+
+// What Godot on Linux says of itself, apart from the processor. gdblood is built for single precision.
+priv const LINUX_TAGS: Vec<str> = [
+    "linux", "linuxbsd", "pc", "debug", "release", "editor", "template", "template_debug", "template_release", "single", "threads"
+]
+
+priv const PROCESSOR_TAGS: Vec<str> = [
+    "x86_64", "x86_32", "x86", "arm64", "arm32", "arm", "rv64", "riscv", "ppc64", "ppc32", "ppc", "loongarch64", "wasm32", "wasm", "64", "32"
+]
+
+priv fn is_for_other_system(key: str) -> bool {
+    for tag in key.split(".") { if OTHER_SYSTEMS.contains(tag) { return true } }
+    false
+}
+
+/// Why a build for `processor`, `x86_64` or `arm64`, does not make the library of `key`; empty if it does.
+priv fn why_left_alone(library: NamedLibrary, processor: str) -> str {
+    let tags = library.key.split(".")
+    let family = if processor == "x86_64" { "x86" } else { "arm" }
+    for tag in tags {
+        if LINUX_TAGS.contains(tag) || tag == processor || tag == family || tag == "64" { continue }
+        if PROCESSOR_TAGS.contains(tag) { return "it is not for $processor, which this machine builds for" }
+        if tag == "double" { return "gdblood does not support Godot with double precision" }
+        return "gdblood does not know the tag `$tag`"
+    }
+    if !tags.contains("linux") && !tags.contains("linuxbsd") { return "it names no system, such as `linux`" }
+    if library.path == "" || library.path.starts_with("/") || (library.path.contains("://") && !library.path.starts_with("res://")) {
+        return "it is not in the project"
+    }
+    ""
+}
+
+/// `file` is the `.gdextension` file that names them and `project` the folder of `project.godot`, both from
+/// the workspace's folder.
+pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
+    let for_editor: Vec<str> = []
+    let others: Vec<str> = []
+    let left_alone: Vec<str> = []
+    for library in libraries {
+        let why = why_left_alone(library, processor)
+        if why != "" {
+            left_alone.push("$file:${library.line}: the library of `${library.key}` was not written: $why")
+            continue
+        }
+        // Godot takes a path without `res://` from the folder of the `.gdextension` file.
+        let path = if library.path.starts_with("res://") {
+            std.path.join(project, library.path["res://".len()..library.path.len()].clone())
+        } else {
+            std.path.normalize(std.path.join(file, "../${library.path}"))
+        }
+        let is_exported = library.key.contains("release") || library.key.contains("template")
+        if is_exported { others.push(path) } else { for_editor.push(path) }
+    }
+    if for_editor.is_empty() {
+        let found = if left_alone.is_empty() { "" } else { " (${std.text.join(left_alone, "; ")})" }
+        fail Stopped { reason: "$file names no library for the editor$found. It needs a line such as `linux.debug.$processor = \"res://bin/libmy_game.so\"`" }
+    }
+    let paths: Vec<str> = []
+    for path in for_editor { if !paths.contains(path) { paths.push(path.clone()) } }
+    for path in others { if !paths.contains(path) { paths.push(path.clone()) } }
+    ChosenLibraries { paths, left_alone }
+}
+
+/// What Godot calls the processor `blood build` builds for.
+pub fn this_processor() -> str needs { std.sys.Env } fails { Stopped } {
+    match std.os.host_arch() {
+        .Some(.X86_64) => "x86_64"
+        .Some(.Aarch64) => "arm64"
+        .None => fail Stopped { reason: "gdblood builds on x86_64 and arm64 only" }
+    }
+}
