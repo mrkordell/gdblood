@@ -8,6 +8,7 @@ work="$(cd "$1" && pwd)"
 game="$work/space-race"
 library="$game/godot/bin/libspace_race.so"
 source="$game/space_race/click_counter.blood"
+rules="$game/space_race_rules/clicks.blood"
 watcher=""
 trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
@@ -40,6 +41,7 @@ gdblood/gdblood build
 gdblood/gdblood test
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 good="$(cat "$source")"
+good_rules="$(cat "$rules")"
 
 echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
 printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
@@ -77,12 +79,13 @@ printf '%s\n' "$good" > "$source"
 
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
+cp -r space_race_rules tank_race_rules
 rm -r tank_race/gdblood_generated
 mkdir tank_project
 cp godot/project.godot tank_project/
 sed 's/space_race/tank_race/g' godot/space_race.gdextension > tank_project/tank_race.gdextension
-sed -i 's/space_race/tank_race/g' tank_race/*.blood
-sed -i 's/^\( *\)"space_race"/&\n\1"tank_race"/' workspace.blood
+sed -i 's/space_race/tank_race/g' tank_race/*.blood tank_race_rules/*.blood
+sed -i 's/^\( *\)"space_race"/&\n\1"tank_race"\n\1"tank_race_rules"/' workspace.blood
 for name in space tank; do
   printf 'namespace %s_race.scores\n\n@export("%s_score")\npub fn score(laps: i64) -> i64 { laps * 2 }\n' \
     "$name" "$name" > "${name}_race/scores.blood"
@@ -109,8 +112,8 @@ cp space_race/click_counter.blood tank_race/
 sed -i 's/space_race/tank_race/g' tank_race/click_counter.blood
 gdblood/gdblood generate
 python3 "$ROOT/scripts/compare_lists_with_blood_map.py" . space_race tank_race
-rm -r tank_race tank_project space_race/scores.blood
-sed -i '/"tank_race"/d' workspace.blood
+rm -r tank_race tank_race_rules tank_project space_race/scores.blood
+sed -i '/"tank_race/d' workspace.blood
 printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
@@ -135,7 +138,7 @@ gdblood/gdblood build
 
 echo "An edit inside a function leaves the generated files alone"
 lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
-sed -i 's/Clicked once/Clicked one time/' "$source"
+sed -i 's/Clicked once/Clicked one time/' "$rules"
 gdblood/gdblood build
 [[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
@@ -154,7 +157,7 @@ linuxbsd.template_release.$cpu = "res://bin/bsd.so"
 linux.release.$cpu.double = "res://bin/double.so"
 windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
-sed -i 's/Clicked one time/Clicked another time/' "$source"
+sed -i 's/Clicked one time/Clicked another time/' "$rules"
 gdblood/gdblood build 2>&1 | tee "$work/log"
 for release in "my rel/a=b;c.so" bin/bsd.so; do
   cmp "$library" "godot/$release" || fail "the library at $release is not the new one"
@@ -188,6 +191,7 @@ printf 'fn broken( {\n' >> "$source"
 wait_until "a failed build was not reported" grep -q "Waiting for a change" "$work/log"
 kill -0 "$(nth_game 1)" || fail "a failed build stopped the game"
 started 1 || fail "a failed build started a game"
+printf '%s\n' "$good_rules" > "$rules"
 printf '%s\n' "$good" > "$source"
 wait_until "the game did not start again" started 2
 if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running"; fi

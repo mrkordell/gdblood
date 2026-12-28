@@ -102,7 +102,9 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "test" => {
             let workspace = generate_only(here)?
             let game = workspace.choose_game(arguments.name, here)?
-            let packages = workspace.packages_of(game)
+            // Without names Blood reuses what it knows of the whole workspace, which is much faster. With several games
+            // the others' mistakes are not this one's.
+            let packages = if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) }
             // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
             // wants a quick answer.
             let checked = if arguments.passed_on.is_empty() { run_blood(workspace, "check", packages, [])? } else { 0 }

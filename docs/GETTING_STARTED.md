@@ -33,6 +33,7 @@ The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PA
 | | |
 |---|---|
 | `my_game/click_counter.blood` | A class: its state and its functions |
+| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
 | `gdblood/` | A copy of gdblood |
@@ -51,9 +52,9 @@ Make a new project beside your game and move its Blood parts over. Here your gam
 
 ```sh
 gdblood/gdblood new clicker
-mv clicker/clicker clicker/gdblood clicker/workspace.blood clicker/godot/clicker.gdextension old-game/
+mv clicker/clicker clicker/clicker_rules clicker/gdblood clicker/workspace.blood clicker/godot/clicker.gdextension old-game/
 cd old-game
-touch clicker/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
+touch clicker/.gdignore clicker_rules/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
 printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
 gdblood/gdblood build
 ```

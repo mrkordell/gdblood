@@ -55,8 +55,14 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 /// @handler
 pub fn ClickCounter.clicked(me: gdblood.Instance<ClickCounter>) needs { gdblood.Godot } {
     me.set_clicks(me.clicks() + 1)
-    me.button().set_text(click_text(me.clicks()))
+    me.button().set_text(my_game_rules.click_text(me.clicks()))
 }
+```
+
+The rules of the game are a package of their own, so that their tests run in a moment and without Godot:
+
+```blood
+namespace my_game_rules
 
 pub fn click_text(clicks: i64) -> str {
     if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
@@ -72,7 +78,7 @@ test "one click is not `1 times`" {
 - `me` is the object, like `self` in GDScript. Each field gets methods, such as `me.clicks()` and `me.set_clicks(5)`.
 - `/// @override` marks a function that Godot calls. `/// @handler` marks one that a signal can call, and gives you
   the constant `ClickCounter.CLICKED` to connect it with.
-- `needs { gdblood.Godot }` says that a function uses the engine. `click_text` does not, so the test runs without Godot.
+- `needs { gdblood.Godot }` says that a function uses the engine.
 
 ## Try it
 
