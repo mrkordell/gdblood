@@ -413,8 +413,12 @@ exported or not. It uses the code that saves an object's state for a reload: C a
   too late, since controls redraw from the queue, and the callback after each frame comes when it has been drawn.
 - **What `changed` changes is shown in the same go**, new objects included, so no frame has half of it. An object that was already shown
   waits until all others have been. So a total that every object of a long chain changes is shown twice, and only what
-  goes in a circle is shown eight times. That is where it stops until the next frame. The error comes once, until a frame passes
-  without it. A `changed` that brings about the next go by a deferred call stops after a hundred in a frame.
+  goes in a circle is shown eight times in every frame, where it stops until the next one. A `changed` that brings about the next go by a
+  deferred call stops after a hundred.
+- **What was changed last is shown next.** If every object of a chain changes in the same frame, in any order, each round halves the places
+  from which there is something left to do: 300 objects take eight rounds. From front to back it would be one place less in each round.
+- **An object at its limit is no mistake yet**, since a chain gets further in every frame. In the third frame running it is a circle.
+  The error comes once, until a frame passes without it.
 - **What other threads change is asked for once a frame**, or a busy one would keep Godot in its queue for ever.
 - **The call in the queue goes to an object of gdblood's own by its id**, so one that is still there when the library is reloaded does
   nothing. If the queue is emptied while nothing can be shown, in a reload or in the frames of a modal dialog, the end of

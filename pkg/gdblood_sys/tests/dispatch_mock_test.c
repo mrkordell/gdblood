@@ -2660,12 +2660,14 @@ static void test_showing(void *class_tag) {
         const int errors = g_error_reports;
         g_in_changed = cases[i].in_changed;
         call_and_draw(change_it);
-        assert(times_shown() == cases[i].times && g_error_reports == errors + (cases[i].error != NULL));
+        assert(times_shown() == cases[i].times && g_error_reports == errors);
         if (cases[i].error) {
+            // It goes on in the next frame. In the third one it is a mistake, which is said once until it has settled.
+            for (int frame = 2; frame < 6; ++frame) {
+                call_and_draw(change_it);
+                assert(times_shown() == 8 && g_error_reports == errors + (frame >= 3));
+            }
             assert(strstr(g_last_error, cases[i].error));
-            // It goes on in the next frame, and says nothing more until it has settled.
-            call_and_draw(change_it);
-            assert(times_shown() == 8 && g_error_reports == errors + 1);
             g_in_changed = NULL;
             call_and_draw(change_it);
             assert(times_shown() == 1);
@@ -2677,14 +2679,16 @@ static void test_showing(void *class_tag) {
     }
     // One that asks for another go each time does not keep Godot from drawing.
     const int errors = g_error_reports;
-    int shown = 0;
-    change_it();
-    while (gdblood_test_wake()) {
-        shown += times_shown();
+    for (int frame = 1; frame < 5; ++frame) {
+        int shown = 0;
         change_it();
+        while (gdblood_test_wake()) {
+            shown += times_shown();
+            change_it();
+        }
+        assert(shown == 100 && g_error_reports == errors + (frame >= 3));
+        g_after_frame();
     }
-    assert(shown == 100 && g_error_reports == errors + 1);
-    g_after_frame();
     assert(gdblood_test_wake() && times_shown() == 1);
 
     // Asked for at once, but not inside another `changed`, on another thread or for an object that is being changed.

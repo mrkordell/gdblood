@@ -15,6 +15,7 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
   `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
   What another thread changes may be seen a frame later, while it goes on changing the same object.
+  While a call of yours waits for a dialog that draws frames of its own, such as the editor's when it imports files, nothing is shown.
 - **It is for what the player sees.** An object that is freed before the frame is drawn is not shown any more, and neither is what
   changes while the game quits. So do not save in `changed`. Save in the function that decides to, or when the player leaves.
 - **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
@@ -43,8 +44,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **In `_process` it runs after each frame's change.** A counter that grows in every frame is a change. Compare with `was`, below, if
   showing costs much.
 - **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
-  times gdblood logs an error, which names the function that keeps changing the object, and goes on in the next frame. Two
-  objects whose `changed` change each other get it too. A long chain, in which each changes the next, is fine and shown in one frame.
+  times in a frame it goes on in the next one. If that happens in three frames running, gdblood logs an error, which names the
+  function that keeps changing the object. Two objects whose `changed` change each other get it too. A long chain, in which each changes
+  the next, is fine, and shown in one frame. Only one of many hundreds that change in no order at all may take two.
 - **A test that looks at the screen** waits for a frame after the change. In GDScript that is `await get_tree().process_frame`. A test
   that starts in `_initialize` waits for one before it begins, too. A test in Blood that runs in the game can call `gdblood.show_changes()`, which
   runs every `changed` that is due. `gdblood test` tests rules without Godot, and shows nothing.
