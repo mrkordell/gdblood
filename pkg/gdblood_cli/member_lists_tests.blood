@@ -70,7 +70,7 @@ test "each marker becomes a line of the list" {
     assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
 
     // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
-    assert entry_of(plan, "shop").contains("\n            1 => shop.Counter.godot_call(member, instance, object)\n")
+    assert entry_of(plan, "shop").contains("\n                1 => shop.Counter.godot_call(member, instance, object)\n")
     let calls = plan.files[0].text.split(".godot_call(")[1]
     let numbers: u64 = 0
     for line in calls.lines() { if line.contains(" => m.") { numbers += 1; assert line.starts_with("        $numbers => m.") } }
@@ -97,6 +97,44 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
     assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("no marker `@hander`")
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
+}
+
+test "a function that waits between its steps gets a constant" {
+    let me = "me: gdblood.Instance<Counter>"
+    let plan = plan_with("/// @steps\npub fn Counter.cycle($me, step: i64) -> gdblood.Wait needs { gdblood.Godot } { gdblood.Wait.done() }\nfn f() { me.start_steps(Counter.CYCLE) }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\npub const Counter.CYCLE: gdblood.Steps<Counter> = gdblood.Steps { name: \"cycle\" }")
+    assert plan.files[0].text.contains("\n    m.steps(Counter.CYCLE, Counter.cycle)")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me) -> gdblood.Wait {}"), "has to be `pub fn Counter.cycle(me: gdblood.Instance<Counter>, step: i64) -> gdblood.Wait`")
+}
+
+test "a background job gets a constant, and a line in the export without an engine" {
+    let plan = plan_with("""
+        /// @background
+        pub fn count_up(limit: i64) -> Vec<i64> needs { std.tasks.Tasks } { [] }
+        /// @background
+        pub fn Counter.rest() {}
+        /// @handler
+        pub fn Counter.counted_up(me: gdblood.Instance<Counter>, result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {}
+        """)
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\npub const COUNT_UP: gdblood.Background<i64, Vec<i64>> = gdblood.Background { id: ")
+    assert plan.files[0].text.contains("\npub const Counter.REST: gdblood.Background<(), ()> = gdblood.Background { id: ")
+    let entry = entry_of(plan, "shop")
+    let start = entry.find("@export(\"gdblood_background\")") ?? 0
+    let export = entry[start..entry.len()].clone()
+    assert export.contains("call.job(shop.COUNT_UP, { move input => shop.count_up(input) })")
+    assert export.contains("call.job(shop.Counter.REST, { move input => shop.Counter.rest() })")
+    // This is what keeps every job away from the scene.
+    assert start > 0 && !export.contains("GdExtensionDispatch") && !export.contains("gdblood.Godot")
+}
+
+test "a function that cannot run in the background is an error at its line" {
+    assert only_says(plan_with("/// @background\npub fn work(me: gdblood.Instance<Counter>) {}"), "cannot have the object")
+    assert only_says(plan_with("/// @background\npub fn work(a: i64, b: i64) {}"), "has one input")
+    assert only_says(plan_with("/// @background\npub fn work(mut a: i64) {}"), "nobody would see")
+    assert only_says(plan_with("/// @background\npub fn work() fails { NotFound } {}"), "cannot have `fails`")
+    assert only_says(plan_with("/// @background\npriv fn work() {}"), "cannot be `priv`")
 }
 
 test "a class or a marker needs a namespace above it" {

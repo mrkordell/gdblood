@@ -96,6 +96,7 @@ const gdblood_tape_call_t gdblood_tape_calls[GDBLOOD_TAPE_CALL_COUNT] = {
     {"frame_return_ref", "o", ""},
     {"frame_return_utf8", "T", ""},
     {"frame_return_value", "i", ""},
+    {"frame_take_box", "p", ""},
     {"frame_take_reference", "o", ""},
     {"frame_virtual_hash", "", "u"},
     {"frame_virtual_name", "", "p"},
@@ -225,12 +226,15 @@ const gdblood_tape_call_t gdblood_tape_calls[GDBLOOD_TAPE_CALL_COUNT] = {
     {"utility_call_values", "mli", "p"},
     {"value_bind_callable", "", ""},
     {"value_convert_array", "i", ""},
+    {"value_keep_callable", "p", "q"},
+    {"value_pop_box", "", "p"},
     {"value_pop_into", "pi", ""},
     {"value_push_array", "l", ""},
     {"value_push_bool", "b", ""},
     {"value_push_dictionary", "l", ""},
     {"value_push_f64", "d", ""},
     {"value_push_i64", "l", ""},
+    {"value_push_kept_callable", "q", ""},
     {"value_push_member", "ioT", ""},
     {"value_push_nil", "", ""},
     {"value_push_object", "o", ""},
@@ -1811,6 +1815,17 @@ void gdblood_sys_frame_return_value(int32_t type) {
     gdblood_tape_call(t, GDBLOOD_TAPE_FRAME_RETURN_VALUE);
     gdblood_tape_value(t, &type, sizeof(type));
     if (gdblood_tape_ask(t)) real_gdblood_sys_frame_return_value(type);
+    gdblood_tape_answers(t);
+    gdblood_tape_answered(t);
+}
+
+void real_gdblood_sys_frame_take_box(void *box);
+void gdblood_sys_frame_take_box(void *box) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) { real_gdblood_sys_frame_take_box(box); return; }
+    gdblood_tape_call(t, GDBLOOD_TAPE_FRAME_TAKE_BOX);
+    gdblood_tape_value(t, &box, sizeof(box));
+    if (gdblood_tape_ask(t)) real_gdblood_sys_frame_take_box(box);
     gdblood_tape_answers(t);
     gdblood_tape_answered(t);
 }
@@ -3686,6 +3701,35 @@ void gdblood_sys_value_convert_array(int32_t variant_type) {
     gdblood_tape_answered(t);
 }
 
+uint64_t real_gdblood_sys_value_keep_callable(const void *callable);
+uint64_t gdblood_sys_value_keep_callable(const void *callable) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) return real_gdblood_sys_value_keep_callable(callable);
+    gdblood_tape_call(t, GDBLOOD_TAPE_VALUE_KEEP_CALLABLE);
+    gdblood_tape_value(t, &callable, sizeof(callable));
+    uint64_t result;
+    memset(&result, 0, sizeof(result));
+    if (gdblood_tape_ask(t)) result = real_gdblood_sys_value_keep_callable(callable);
+    gdblood_tape_answers(t);
+    gdblood_tape_answer(t, &result, sizeof(result));
+    gdblood_tape_answered(t);
+    return result;
+}
+
+void *real_gdblood_sys_value_pop_box(void);
+void *gdblood_sys_value_pop_box(void) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) return real_gdblood_sys_value_pop_box();
+    gdblood_tape_call(t, GDBLOOD_TAPE_VALUE_POP_BOX);
+    void *result;
+    memset(&result, 0, sizeof(result));
+    if (gdblood_tape_ask(t)) result = real_gdblood_sys_value_pop_box();
+    gdblood_tape_answers(t);
+    gdblood_tape_answer(t, &result, sizeof(result));
+    gdblood_tape_answered(t);
+    return result;
+}
+
 void real_gdblood_sys_value_pop_into(void *slot, int32_t variant_type);
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type) {
     gdblood_tape_thread_t *t = gdblood_tape_on();
@@ -3749,6 +3793,17 @@ void gdblood_sys_value_push_i64(int64_t value) {
     gdblood_tape_call(t, GDBLOOD_TAPE_VALUE_PUSH_I64);
     gdblood_tape_value(t, &value, sizeof(value));
     if (gdblood_tape_ask(t)) real_gdblood_sys_value_push_i64(value);
+    gdblood_tape_answers(t);
+    gdblood_tape_answered(t);
+}
+
+void real_gdblood_sys_value_push_kept_callable(uint64_t keeper_id);
+void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
+    gdblood_tape_thread_t *t = gdblood_tape_on();
+    if (!t) { real_gdblood_sys_value_push_kept_callable(keeper_id); return; }
+    gdblood_tape_call(t, GDBLOOD_TAPE_VALUE_PUSH_KEPT_CALLABLE);
+    gdblood_tape_value(t, &keeper_id, sizeof(keeper_id));
+    if (gdblood_tape_ask(t)) real_gdblood_sys_value_push_kept_callable(keeper_id);
     gdblood_tape_answers(t);
     gdblood_tape_answered(t);
 }

@@ -61,6 +61,7 @@ pub struct ReloadStage {
     pub hook: gdblood.Callable = gdblood.Callable.none()
     pub pair: (i64, str) = no_pair()
     pub grid: [i64; 3] = [0; 3]
+    pub run: gdblood.Run = gdblood.Run.none()
     pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
     pub small: u8 = 0
     pub retyped: str = "default"
@@ -202,6 +203,43 @@ pub fn ReloadStage.fill(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot
         s.retyped = "text"
     }
 }
+
+/// Steps until it is cancelled, on every thread there is.
+///
+/// @background
+pub fn step_for_ever(move wanted: str) -> str needs { std.tasks.Tasks, gdblood.Progress } {
+    gdblood.Progress.total(1000000000000)
+    let _ = std.tasks.par_map([1u64, 2, 3, 4], { _i => while gdblood.Progress.step() {} })
+    wanted
+}
+
+/// @method
+pub fn ReloadStage.start_job(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } {
+    me.set_run(me.start_job(STEP_FOR_EVER, "text", ReloadStage.JOB_DONE))
+}
+
+/// @handler
+pub fn ReloadStage.job_done(me: gdblood.Instance<ReloadStage>, result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    me.push_heard("$BUILD ${if result is .Cancelled { "cancelled" } else { "not cancelled" }}")
+}
+
+/// @method
+pub fn ReloadStage.job_progress(me: gdblood.Instance<ReloadStage>) -> f64 needs { gdblood.Godot } { me.run().progress() }
+
+/// Waits for a frame that comes after the reload, and then for a signal.
+///
+/// @steps
+pub fn ReloadStage.cross_reload(me: gdblood.Instance<ReloadStage>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.push_heard("$BUILD step $step")
+    match step {
+        0 => gdblood.Wait.frame()
+        1 => gdblood.Wait.signal(me.node(), "renamed")
+        _ => gdblood.Wait.done()
+    }
+}
+
+/// @method
+pub fn ReloadStage.start_steps(me: gdblood.Instance<ReloadStage>) needs { gdblood.Godot } { me.start_steps(ReloadStage.CROSS_RELOAD) }
 
 /// What has called the object so far.
 ///

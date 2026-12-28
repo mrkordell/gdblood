@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 BLOOD = os.environ.get("BLOOD", "blood")
-MARKERS = ("handler", "method", "override", "property")
+MARKERS = ("handler", "method", "override", "property", "steps", "background")
 
 
 def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
@@ -106,6 +106,8 @@ def main() -> int:
         # One name gets the item itself.
         for item in reply.get("items", [reply]):
             documented[item["name"]] = item
+    # The constant of each background job, and the input type of each constant.
+    constants, jobs = {}, {}
     listed_functions = 0
     for full_name, item in documented.items():
         words = [line.strip()[1:].split(None, 1) for line in (item.get("doc") or "").splitlines() if line.strip().startswith("@")]
@@ -114,6 +116,11 @@ def main() -> int:
             continue
         marker, rest = words[0][0], (words[0][1] if len(words[0]) > 1 else "")
         owner, _, function = full_name.rpartition(".")
+        if marker == "background":
+            constants[full_name] = f"{owner}.{plain(function).upper()}"
+            jobs[constants[full_name]] = tuple_of([declared for _, declared in parameters_of(item["sig"])] or ["()"])
+            listed_functions += 1
+            continue
         if owner not in classes:
             sys.exit(f"{full_name} is marked, but Blood knows no class {owner}")
         listed_functions += 1
@@ -123,6 +130,10 @@ def main() -> int:
         method = f'm.method{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, _ in arguments) + f"{path})"
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
+        elif marker == "steps":
+            constant = f"{name}.{plain(function).upper()}"
+            expected[owner, squeeze(f"pub const {constant}: gdblood.Steps<{name}>")] += 1
+            expected[owner, squeeze(f"m.steps({constant}, {path})")] += 1
         elif marker == "method":
             expected[owner, squeeze(method)] += 1
         elif marker == "property":
@@ -143,7 +154,8 @@ def main() -> int:
             expected[owner, squeeze(f"pub const {constant}: gdblood.Handler<{handler}>")] += 1
             namespace = owner.removesuffix("." + name)
             if len(sent) == 1 and (f"{namespace}.{sent[0]}" in signals or sent[0] in signals):
-                form = ["signal_handler", "signal_handler_with", "signal_handler_with2"][bound]
+                form = ["signal_handler", "signal_handler_with", "signal_handler_with2", "signal_handler_with3",
+                        "signal_handler_with4"][bound]
                 expected[owner, squeeze(f"m.{form}({constant}, {path})")] += 1
             else:
                 expected[owner, squeeze(method)] += 1
@@ -169,21 +181,26 @@ def main() -> int:
     called = []
     misnumbered = []
     callable_classes = set()
+    written_jobs, entered_jobs = {}, set()
     by_length = sorted(classes, key=len, reverse=True)
     for symbol in written:
-        if symbol["kind"] == "const":
+        if symbol["kind"] == "const" and ": gdblood.Background<" in symbol["sig"]:
+            types = re.search(r"gdblood\.Background<(.+)>", symbol["sig"])[1]
+            written_jobs[symbol["name"]] = split_top_level(types)[0]
+        elif symbol["kind"] == "const":
             owner = next(c for c in by_length if symbol["name"].startswith(c + "."))
             actual[owner, squeeze(symbol["sig"])] += 1
     for folder in folders:
         for path in sorted((workspace / folder).glob("gdblood_generated/*.blood")):
             text = path.read_text(encoding="utf-8")
             namespace = namespace_of(path)
-            in_library = re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M)
+            in_library = re.findall(r"^        ext\.class\((.+)\.godot_members\)$", text, re.M)
             entered.update(in_library)
-            for number, name in re.findall(r"^            (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
+            for number, name in re.findall(r"^                (\d+) => (.+)\.godot_call\(member, instance, object\)$", text, re.M):
                 called.append(name)
                 if in_library[int(number) - 1] != name:
                     misnumbered.append(f"class {number} is {in_library[int(number) - 1]}, but {name} is called")
+            entered_jobs.update(re.findall(r"^        call\.job\(.+, \{ move input => (.+?)\(.*\) \}\)", text, re.M))
             for name, body in re.findall(r"^pub trait (.+)\.Fields \{\n((?:    .*\n)*)\}$", text, re.M):
                 for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
@@ -205,7 +222,7 @@ def main() -> int:
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|signal|property)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|signal|property|steps)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 
@@ -220,6 +237,8 @@ def main() -> int:
     problems += [f"never called: {name}" for name in callable_classes - set(called)]
     problems += [f"not in the library: {name}" for name in classes.keys() - entered]
     problems += [f"in the library, but no class: {name}" for name in entered - classes.keys()]
+    problems += [f"not a background job as it is written: {name}" for name in jobs.items() ^ written_jobs.items()]
+    problems += [f"in one of source and library only: {name}" for name in constants.keys() ^ entered_jobs]
     if problems or not classes:
         print("\n".join(problems) or "no classes found", file=sys.stderr)
         return 1

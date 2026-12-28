@@ -107,6 +107,8 @@ to copy: movement with input, a screen with signals, and a list.
 - **Godot's classes.** Every class a running game has, under Godot's own names, with its methods and signals. GDScript's
   global functions, such as `lerp` and `randf`, are there too.
 - **Your own classes**, with methods, signals, and properties you can edit in the Inspector.
+- **Heavy work on several threads**, with progress, cancelling and the result on the main thread. The compiler refuses engine
+  calls in it.
 - **The build.** One command makes, builds, tests and runs a game. You keep no lists of classes or methods.
 - **Mistakes.** An ordinary runtime error, such as a bad list index, ends that call and goes to Godot's log. The game keeps running.
 
@@ -139,6 +141,7 @@ These you may meet while you write code:
 | Limit | What to do |
 |---|---|
 | Vectors have no operators, so `position + step` does not compile | Write `position.add(step)` and `step.scale(2.0)`. Godot's methods and constants, such as `Vector2.length` and `Vector2.UP`, are all there. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
+| There is no `await` | [`after` and steps](docs/GETTING_STARTED.md#waiting) |
 | A Blood class cannot extend another Blood class | Share functions and plain structs. GDScript can extend a Blood class, C# cannot |
 | An extension can have 65,535 of its objects alive at once | Keep bullets and particles as plain data in one object |
 | Endless recursion ends the whole game, not only the call | Give recursion a limit |

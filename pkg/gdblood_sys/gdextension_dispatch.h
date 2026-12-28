@@ -366,6 +366,10 @@ void gdblood_sys_value_push_array(int64_t count);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
 void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
+// A Callable that is more than an object, a method and bound values, such as a lambda.
+uint64_t gdblood_sys_value_keep_callable(const void *callable);
+void gdblood_sys_value_push_kept_callable(uint64_t keeper_id);
+void *gdblood_sys_value_pop_box(void);
 void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
 void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
 void gdblood_sys_value_push_packed_i64(const int64_t *data, size_t len);
@@ -405,6 +409,21 @@ enum {
     GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
     GDBLOOD_EVENT_SNAPSHOT = 20,  // Hand the state of `instance` to gdblood_sys_snapshot_state, unchanged.
     GDBLOOD_EVENT_REBUILD = 21,   // Fill the state of `instance` with what gdblood_sys_snapshot_copy has.
+    // With GDBLOOD_JOBS_CLASS_ID as the class:
+    GDBLOOD_EVENT_START_JOB_THREAD = 10,  // Call job_work(`member`) on a new thread; answers its handle.
+    GDBLOOD_EVENT_JOIN_JOB_THREAD = 11,   // The thread `member` has called job_work.
+    GDBLOOD_EVENT_REST_FOR_JOBS = 12,     // Sleep for a moment and answer the time in milliseconds.
+};
+
+#define GDBLOOD_JOBS_CLASS_ID (-1)
+#define GDBLOOD_JOB_THREAD_IS_OVER 1
+
+// What the extension's export `gdblood_background(request, function, job, box)` is asked for. It has no
+// access to Godot. `box` is a Blood value, and it answers the box with a job's result.
+enum {
+    GDBLOOD_JOB_RUN = 0,
+    GDBLOOD_JOB_DROP_INPUT = 1,
+    GDBLOOD_JOB_DROP_RESULT = 2,
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -457,6 +476,19 @@ void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
 void gdblood_sys_snapshot_state(const uint8_t *fields, size_t len);
 int64_t gdblood_sys_snapshot_len(void);
 int64_t gdblood_sys_snapshot_copy(uint8_t *out_buf, size_t max_len);
+// Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
+// `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
+uint64_t gdblood_sys_job_start(
+    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len);
+uint8_t gdblood_sys_job_is_running(uint64_t run);
+double gdblood_sys_job_progress(uint64_t run);
+void gdblood_sys_job_cancel(uint64_t run);
+// The same job as its own thread sees it.
+void gdblood_sys_job_work(uint64_t job);
+void gdblood_sys_job_total(uint64_t job, uint64_t steps);
+uint8_t gdblood_sys_job_step(uint64_t job);
+uint8_t gdblood_sys_job_is_cancelled(uint64_t job);
+void gdblood_sys_frame_take_box(void *box);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
 void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);

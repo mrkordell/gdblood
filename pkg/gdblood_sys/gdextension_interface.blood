@@ -258,6 +258,9 @@ pub extern service GdExtensionDispatch {
     fn value_push_dictionary(pair_count: i64) = "gdblood_sys_value_push_dictionary"
     fn value_push_member(variant_type: i32, object_id: u64, name: [u8]) = "gdblood_sys_value_push_member"
     fn value_bind_callable() = "gdblood_sys_value_bind_callable"
+    fn value_keep_callable(callable: std.ffi.Ptr<u8>) -> u64 = "gdblood_sys_value_keep_callable"
+    fn value_push_kept_callable(keeper_id: u64) = "gdblood_sys_value_push_kept_callable"
+    fn value_pop_box() -> std.ffi.MutPtr<u8> = "gdblood_sys_value_pop_box"
     fn value_push_packed_u8(data: [u8]) = "gdblood_sys_value_push_packed_u8"
     fn value_push_packed_i32(data: [i32]) = "gdblood_sys_value_push_packed_i32"
     fn value_push_packed_i64(data: [i64]) = "gdblood_sys_value_push_packed_i64"
@@ -314,6 +317,11 @@ pub extern service GdExtensionDispatch {
     fn snapshot_state(fields: [u8]) = "gdblood_sys_snapshot_state"
     fn snapshot_len() -> i64 = "gdblood_sys_snapshot_len"
     fn snapshot_copy(mut out_buf: [u8]) -> i64 = "gdblood_sys_snapshot_copy"
+    fn job_start(function: u64, input: u64, object_id: u64, name: [u8]) -> u64 = "gdblood_sys_job_start"
+    fn job_is_running(run: u64) -> u8 = "gdblood_sys_job_is_running"
+    fn job_progress(run: u64) -> f64 = "gdblood_sys_job_progress"
+    fn job_cancel(run: u64) = "gdblood_sys_job_cancel"
+    fn frame_take_box(box: std.ffi.MutPtr<u8>) = "gdblood_sys_frame_take_box"
     fn frame_take_reference(object_id: u64) = "gdblood_sys_frame_take_reference"
     fn frame_virtual_name() -> std.ffi.Ptr<u8> = "gdblood_sys_frame_virtual_name"
     fn frame_virtual_hash() -> u32 = "gdblood_sys_frame_virtual_hash"
@@ -336,6 +344,15 @@ pub extern service GdExtensionDispatch {
     fn frame_return_ref(object_id: u64) = "gdblood_sys_frame_return_ref"
     fn frame_return_utf8(utf8: [u8]) = "gdblood_sys_frame_return_utf8"
     fn frame_return_floats(variant_type: i32, a: f32, b: f32, c: f32, d: f32) = "gdblood_sys_frame_return_floats"
+}
+
+/// The part of the C layer that the thread of a background job may call. Nothing in it reaches Godot. `job` is the
+/// number the exported `gdblood_background` was called with.
+pub shareable extern service Jobs {
+    fn job_work(job: u64) = "gdblood_sys_job_work"
+    fn job_total(job: u64, steps: u64) = "gdblood_sys_job_total"
+    fn job_step(job: u64) -> u8 = "gdblood_sys_job_step"
+    fn job_is_cancelled(job: u64) -> u8 = "gdblood_sys_job_is_cancelled"
 }
 
 /// Returns the running Godot engine version after `GdExtensionDispatch.init`.
