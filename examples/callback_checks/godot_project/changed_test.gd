@@ -139,7 +139,9 @@ func _check_all() -> void:
 	board.begin_trouble("settle")
 	await _expect_shown(board, "8;9;10;", "until nothing changes")
 	board.begin_trouble("circle")
-	await process_frame
+	await _frames(1)
+	_expect_no_error("the first frame of a circle, which may still settle")
+	await _frames(3)
 	var circle := errors.take()
 	# Only a debug build knows the author's lines.
 	var place := ""
@@ -147,25 +149,24 @@ func _check_all() -> void:
 		place = " (callback_checks/score_board.blood:%d)" % _line_of("pub fn ScoreBoard.State.slider_moved(")
 	_expect("`changed` ran 8 times" in circle and "runs `ScoreBoard.slider_moved`%s, which" % place in circle,
 			"the circle was explained as: " + circle)
-	# It goes on in each frame, eight times, for it may still settle. It is only reported once.
+	# It goes on in each frame, eight times. It is only reported once.
 	await process_frame
 	await process_frame
 	_expect_no_error("the frames after a circle")
 	var rounds := (await _log_of(board)).split(";", false)
-	_expect(rounds.size() >= 16 and rounds.size() <= 48 and rounds.size() % 8 == 0 and Array(rounds) == range(10, 10 + rounds.size()).map(str), "in a circle it showed %s" % [rounds])
+	_expect(rounds.size() >= 40 and rounds.size() <= 72 and rounds.size() % 8 == 0 and Array(rounds) == range(10, 10 + rounds.size()).map(str), "in a circle it showed %s" % [rounds])
 	await _settle(board)
 	board.add(-board.total())
 	await _log_of(board)
 	board.begin_trouble("settle late")
 	for i in 6:
 		await process_frame
-	_expect_error("`changed` ran 8 times", "one that settles late")
-	await _expect_shown(board, "".join(range(0, 31).map(func(score: int) -> String: return "%d;" % score)), "until it settled in a later frame")
+	await _expect_shown(board, "".join(range(0, 21).map(func(score: int) -> String: return "%d;" % score)), "until it settled in a later frame")
 	_expect_no_error("one that settled late")
 	for trouble: Array in [["circle", "runs `ScoreBoard.slider_moved`"], ["property", "runs `ScoreBoard.set_bonus`"],
 			["note", "runs `ScoreNote.raise`"], ["itself", "It changes the object itself"]]:
 		board.begin_trouble(trouble[0])
-		await process_frame
+		await _frames(4)
 		var said := errors.take()
 		_expect("`changed` ran 8 times" in said and trouble[1] in said, "\"%s\" was explained as: %s" % [trouble[0], said])
 		await _settle(board)
@@ -173,7 +174,7 @@ func _check_all() -> void:
 
 	# Each go brings about the next by a deferred call. Godot still gets to draw.
 	board.begin_trouble("defer")
-	await process_frame
+	await _frames(4)
 	_expect_error("`changed` ran 100 times", "a circle of deferred calls")
 	await _settle(board)
 	_expect_no_error("the end of the deferred calls")
@@ -275,8 +276,7 @@ func _check_all() -> void:
 	chain[1].join(chain[0])
 	chain[0].begin_trouble("mutual")
 	chain[1].begin_trouble("mutual")
-	await process_frame
-	await process_frame
+	await _frames(4)
 	var mutual := errors.take()
 	_expect(mutual.count("`ScoreBoard.changed` changes this `ScoreBoard`") == 1, "two objects that change each other were explained as: " + mutual)
 	await process_frame
@@ -285,6 +285,7 @@ func _check_all() -> void:
 	for each in chain:
 		each.free()
 	await _check_long_chains(board)
+	await _check_orders()
 	await _check_drawing()
 
 	# Freed by its own `changed`, and freed while the list of changed objects waits.
@@ -339,7 +340,7 @@ func _check_all() -> void:
 	table.begin_trouble("")
 	await _expect_table(table, "1 one;", "after a mistake")
 	table.begin_trouble("endless")
-	await process_frame
+	await _frames(4)
 	_expect_error("`changed` ran 8 times", "a table that changes itself")
 	table.free()
 
@@ -389,6 +390,65 @@ func _check_long_chains(board: ScoreBoard) -> void:
 		for each in chain:
 			each.free()
 	await _log_of(board)
+
+
+# Every object sets the next one's score to one more than its own. In whatever order they change, a chain comes to its end
+# and is no mistake, and a circle is one.
+func _check_orders() -> void:
+	seed(7)
+	for length: int in [12, 40, 300]:
+		for way in ["forward", "backward", "shuffled"]:
+			var chain := await _row_of_boards(length)
+			_change_in(way, chain)
+			await _frames(2)
+			var right := range(length).filter(func(i: int) -> bool: return chain[i].total() == i and (";" + _take_log(chain[i])).ends_with(";%d;" % i))
+			_expect(right.size() == length, "of %d in a chain that changed %s, %d were right in the next frame" % [length, way, right.size()])
+			await _frames(3)
+			_expect_no_error("a chain of %d that changed %s" % [length, way])
+			_free_all(chain)
+	for length: int in [2, 200]:
+		for way in ["forward", "backward", "shuffled"]:
+			var circle := await _row_of_boards(length)
+			circle[-1].join(circle[0])
+			_change_in(way, circle)
+			circle[-1].begin_trouble("mutual")
+			await _frames(8)
+			var said := errors.take()
+			_expect(said.count("whose own `changed` leads back") == 1 and said.count("\n") == 0, "a circle of %d that changed %s was explained as: %s" % [length, way, said])
+			_free_all(circle)
+
+
+func _row_of_boards(length: int) -> Array[ScoreBoard]:
+	var boards: Array[ScoreBoard] = []
+	for i in length:
+		boards.append(ScoreBoard.new())
+		root.add_child(boards[i])
+		if i > 0:
+			boards[i - 1].join(boards[i])
+	await _frames(2)
+	for board in boards:
+		_take_log(board)
+	return boards
+
+
+func _change_in(way: String, boards: Array[ScoreBoard]) -> void:
+	var order := range(boards.size())
+	if way == "backward":
+		order.reverse()
+	elif way == "shuffled":
+		order.shuffle()
+	for i: int in order:
+		boards[i].begin_trouble("mutual" if i < boards.size() - 1 else "end")
+
+
+func _free_all(boards: Array[ScoreBoard]) -> void:
+	for board in boards:
+		board.free()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
 
 
 # No frame shows one object before a call and another after it.

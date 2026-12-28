@@ -464,6 +464,8 @@ typedef struct gdblood_instance {
     uint64_t shown_round;   // The number of the round it was in.
     uint64_t shown_frame;   // The number of the frame,
     uint32_t frame_shows;   // and how often it was shown in that one.
+    uint64_t limit_frame;   // The last frame in which that was as often as it may be,
+    uint32_t limits_running;  // and in how many running.
     uint8_t is_reported;    // An error said that it changes again and again, and no frame has passed without it since.
     uint64_t changer_object;  // The call that changed it first since it was shown. The class is 0 if there was none.
     int64_t changer_class;
@@ -5751,6 +5753,9 @@ typedef struct {
 #define GDBLOOD_MOST_ROUNDS 8
 // With a deferred call `changed` can bring about another go before the frame is drawn, and so on.
 #define GDBLOOD_MOST_IN_A_FRAME 100
+// A chain in which each object changes the next gets further in every frame, and a circle never does. So the same object
+// at a limit in this many frames running is an error, and before that the rest only waits for the next frame.
+#define GDBLOOD_ENDLESS_FRAMES 3
 
 // These are only for the main thread. The objects to show, those that were shown already in this round, and those that
 // wait for the next frame.
@@ -5925,6 +5930,8 @@ static void gdblood_begin_showing(gdblood_instance_t *instance) {
     instance->shown_round = 0;
     instance->shown_frame = 0;
     instance->frame_shows = 0;
+    instance->limit_frame = 0;
+    instance->limits_running = 0;
     instance->is_reported = 0;
     atomic_store(&instance->changes, 1);
     atomic_store(&instance->is_listed, 0);
@@ -5957,9 +5964,13 @@ static uint8_t gdblood_is_held(const gdblood_instance_t *instance) {
     return 0;
 }
 
-// Its `changed` may go on for ever, alone or by way of others. Says so once, with the call that changed it last.
-static void gdblood_report_endless(gdblood_instance_t *instance) {
-    if (instance->is_reported) {
+// Its `changed` ran as often as it may in a frame. If that goes on, says so once, with the call that changed it last.
+static void gdblood_reach_limit(gdblood_instance_t *instance) {
+    if (instance->limit_frame != g_frame_number) {
+        instance->limits_running = instance->limit_frame + 1 == g_frame_number ? instance->limits_running + 1 : 1;
+        instance->limit_frame = g_frame_number;
+    }
+    if (instance->is_reported || instance->limits_running < GDBLOOD_ENDLESS_FRAMES) {
         return;
     }
     instance->is_reported = 1;
@@ -5967,7 +5978,7 @@ static void gdblood_report_endless(gdblood_instance_t *instance) {
     const int64_t changer = instance->changer_class;
     char text[3 * GDBLOOD_MAX_NAME_BYTES + 1400];
     int used = snprintf(text, sizeof(text),
-        "`changed` ran %u times, and each time the object changed again. gdblood goes on in the next frame. ",
+        "`changed` ran %u times in a frame, and each time the object changed again. gdblood goes on in the next frame. ",
         (unsigned)instance->frame_shows);
     char *rest = text + used;
     const size_t left = sizeof(text) - (size_t)used;
@@ -6019,7 +6030,7 @@ static void gdblood_show(gdblood_instance_t *instance, uint8_t is_asked) {
     }
     const uint8_t is_endless = !is_asked && instance->frame_shows >= GDBLOOD_MOST_IN_A_FRAME;
     if (is_endless) {
-        gdblood_report_endless(instance);
+        gdblood_reach_limit(instance);
     }
     if (is_endless || gdblood_is_held(instance)) {
         gdblood_show_in_next_frame(instance);
@@ -6063,13 +6074,22 @@ static void gdblood_show_changes(uint8_t is_asked) {
     }
     gdblood_take_changes_elsewhere();
     g_is_showing = 1;
+    // The last in the list is next, and at first that is what changed first.
+    for (size_t i = 0, last = g_changes.count; i + 1 < last; ++i) {
+        const uint64_t moved = g_changes.items[i];
+        g_changes.items[i] = g_changes.items[--last];
+        g_changes.items[last] = moved;
+    }
     // An object that was shown in this round waits until all others have been. So a total that every object of a long chain
     // changes is shown twice, and only what goes in a circle gets to the last round.
+    //
+    // What `changed` changes comes next, before what was in the list already. So a chain that changed in several places
+    // is gone through from each of them, up to where another one went on, and only about half of these places are left for
+    // the next round. With the list from front to back they would all be left, and a long chain would take many frames.
     for (int round = 0; round < GDBLOOD_MOST_ROUNDS && g_changes.count > 0; ++round) {
         ++g_round;
-        // The list grows while its objects are shown.
-        for (size_t i = 0; i < g_changes.count; ++i) {
-            const uint64_t object_id = g_changes.items[i];
+        while (g_changes.count > 0) {
+            const uint64_t object_id = g_changes.items[--g_changes.count];
             gdblood_instance_t *instance = gdblood_instance_of(object_id);
             if (!instance || !instance->shows) {
                 continue;
@@ -6081,16 +6101,15 @@ static void gdblood_show_changes(uint8_t is_asked) {
             atomic_store(&instance->is_listed, 0);
             gdblood_show(instance, is_asked);
         }
-        gdblood_changes_t shown = g_changes;
-        shown.count = 0;
+        const gdblood_changes_t empty = g_changes;
         g_changes = g_changes_again;
-        g_changes_again = shown;
+        g_changes_again = empty;
     }
     for (size_t i = 0; i < g_changes.count; ++i) {
         gdblood_instance_t *instance = gdblood_instance_of(g_changes.items[i]);
         if (instance) {
             if (instance->frame_shows >= GDBLOOD_MOST_ROUNDS) {
-                gdblood_report_endless(instance);
+                gdblood_reach_limit(instance);
             }
             gdblood_show_in_next_frame(instance);
         }
