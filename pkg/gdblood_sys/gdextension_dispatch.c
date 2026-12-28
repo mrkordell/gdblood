@@ -6047,9 +6047,11 @@ static void gdblood_after_frame(void) {
     if (atomic_load_explicit(&g_jobs_and_threads, memory_order_relaxed) > 0) {
         gdblood_look_at_jobs();
     }
+    gdblood_look_at_resources();
 }
 
 static void gdblood_open_jobs(void) {
+    // Godot keeps one set of these for a library: another call would replace it.
     const GDExtensionMainLoopCallbacks callbacks = {NULL, NULL, gdblood_after_frame};
     g_rt.register_main_loop_callbacks(g_rt.library, &callbacks);
     gdblood_lock(&g_jobs_lock);
@@ -7210,9 +7212,7 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
             gdblood_blood_init_level, gdblood_blood_deinit_level)) {
         return 0;
     }
-    if (gdblood_answers_begin()) {
-        gdblood_answers_started(get_proc_address, library);
-    }
+    gdblood_answers_begin();
     gdblood_sys_set_dispatch_callbacks(
         gdblood_blood_create, gdblood_blood_free, gdblood_blood_set, gdblood_blood_get, NULL, gdblood_blood_notification,
         gdblood_blood_call);

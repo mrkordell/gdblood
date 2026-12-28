@@ -667,10 +667,8 @@ int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity);
 // Whether this thread is in Blood code, which can run frames of its own.
 uint8_t gdblood_is_in_callback(void);
 
-// live_answers.c. The first returns whether `gdblood watch` listens to this library, and the second has every frame
-// look for changed resources.
-uint8_t gdblood_answers_begin(void);
-void gdblood_answers_started(void *get_proc_address, void *library);
+// live_answers.c. Has the game look for changed resources if `gdblood watch` listens to this library.
+void gdblood_answers_begin(void);
 #ifdef __linux__
 #include <sys/stat.h>
 // A file beside the answers. Returns whether it is there.
@@ -684,7 +682,7 @@ void gdblood_answer(const struct stat *file, const char *verdict, const char *de
 void gdblood_resources_begin(void);
 void gdblood_resources_add_loader(void);
 void gdblood_resources_remove_loader(void);
-void gdblood_look_at_resources(void);
+void gdblood_look_at_resources(void);  // After every frame.
 
 
 #ifdef GDBLOOD_MOCK_TEST

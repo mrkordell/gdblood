@@ -750,5 +750,6 @@ void gdblood_look_at_resources(void) {
 
 void gdblood_resources_add_loader(void) {}
 void gdblood_resources_remove_loader(void) {}
+void gdblood_look_at_resources(void) {}
 
 #endif

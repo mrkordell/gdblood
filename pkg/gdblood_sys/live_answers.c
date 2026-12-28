@@ -9,7 +9,6 @@
 #endif
 
 #include "gdextension_dispatch.h"
-#include "gdextension_interface.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,17 +16,13 @@
 
 #ifndef __linux__
 
-uint8_t gdblood_answers_begin(void) { return 0; }
-void gdblood_answers_started(void *get_proc_address, void *library) {
-    (void)get_proc_address;
-    (void)library;
-}
+void gdblood_answers_begin(void) {}
 
 #else
 
 static char g_answer_path[4096];
 
-uint8_t gdblood_answers_begin(void) {
+void gdblood_answers_begin(void) {
     const char *path = getenv("GDBLOOD_LIVE");
     const char *wanted = getenv("GDBLOOD_LIVE_LIBRARY");
     struct stat file;
@@ -35,20 +30,13 @@ uint8_t gdblood_answers_begin(void) {
     if (!path || !path[0] || strlen(path) >= sizeof(g_answer_path) || !gdblood_first_build_path()[0] || !wanted ||
         stat(wanted, &file) != 0 || stat(gdblood_first_build_path(), &ours) != 0 || file.st_ino != ours.st_ino ||
         file.st_dev != ours.st_dev) {
-        return 0;
+        return;
     }
     strcpy(g_answer_path, path);
     // A second game that this one starts would answer in its place.
     unsetenv("GDBLOOD_LIVE");
     unsetenv("GDBLOOD_LIVE_LIBRARY");
     gdblood_resources_begin();
-    return 1;
-}
-
-void gdblood_answers_started(void *get_proc_address, void *library) {
-    static const GDExtensionMainLoopCallbacks callbacks = {NULL, NULL, gdblood_look_at_resources};
-    ((GDExtensionInterfaceRegisterMainLoopCallbacks)((GDExtensionInterfaceGetProcAddress)get_proc_address)(
-        "register_main_loop_callbacks"))((GDExtensionClassLibraryPtr)library, &callbacks);
 }
 
 uint8_t gdblood_live_file(const char *suffix, char *path, size_t capacity, struct stat *out) {
