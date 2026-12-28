@@ -359,6 +359,11 @@ would name no line of the author's. The stack has it.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
+  release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
+  the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and
+  cannot name lines when the crash is in Godot's code, which has none. It does nothing where somebody handles the signal
+  already. .NET comes later and is asked first, so its null exceptions never get here; nor does an overflow of its main thread.
 - **Whose code it is** says the symbol, which starts with the package. A path or a class name alone would mistake
   one thing for another, and a wrong line is worse than none.
 - **An `addr2line` that does not answer** within 3 s is stopped, and none is started again until the game ends.

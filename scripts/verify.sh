@@ -13,12 +13,15 @@ python3 scripts/check_signatures.py
 
 echo "[2/7] Compile the C11 layer (every supported Godot header) with -Werror"
 for godot_dump in third_party/godot/*/; do
-  for source in gdextension_dispatch library_builds author_lines_linux live_answers live_resources; do
-    clang -std=c11 -Wall -Wextra -Werror -fPIC \
-      -Ipkg/gdblood_sys \
-      -I"$godot_dump" \
-      -c "pkg/gdblood_sys/$source.c" \
-      -o "$work/$source.o"
+  for source in gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources; do
+    # With optimization, some have the code of release builds.
+    for level in 0 2; do
+      clang -std=c11 "-O$level" -Wall -Wextra -Werror -fPIC \
+        -Ipkg/gdblood_sys \
+        -I"$godot_dump" \
+        -c "pkg/gdblood_sys/$source.c" \
+        -o "$work/$source.o"
+    done
   done
 done
 
@@ -128,6 +131,7 @@ if [[ -n "${GODOT:-}" ]]; then
       grep -q GDBLOOD_TRAP_PASS "$work/storage_trap.log"
     done
     timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- release
+    scripts/crash_log_test.sh "$(mktemp -d "$work/crash_log.XXXXXX")" "$godot"
     GDBLOOD_INSPECTOR=1 timeout 300 "$godot" --headless --editor --path examples/inspector/godot_project
     (
       cd "$new_game/space-race"

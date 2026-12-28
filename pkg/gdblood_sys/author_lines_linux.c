@@ -336,10 +336,36 @@ int gdblood_has_author_lines(void) {
     return g_table.call_count > 0;
 }
 
-static int gdblood_compare_calls(const void *a, const void *b) {
-    const uintptr_t left = ((const gdblood_call_line_t *)a)->offset;
-    const uintptr_t right = ((const gdblood_call_line_t *)b)->offset;
-    return (left > right) - (left < right);
+// Adds the lines of the call that returns to `offset`. A signal handler uses this too, so it only reads memory.
+static int gdblood_add_call(uintptr_t offset, gdblood_author_line_t *out, int found, int max) {
+    size_t first = 0;
+    size_t end = g_table.call_count;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        if (g_table.calls[middle].offset < offset) {
+            first = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    if (first == g_table.call_count || g_table.calls[first].offset != offset) {
+        return found;
+    }
+    for (const char *next = g_table.calls[first].places; *next && found < max; next += *next == ' ') {
+        size_t number = 0;
+        for (; *next >= '0' && *next <= '9'; ++next) {
+            number = number * 10 + (size_t)(*next - '0');
+        }
+        if (number >= g_table.place_count || (*next && *next != ' ')) {
+            break;
+        }
+        found = gdblood_add_line(out, found, &g_table.places[number]);
+    }
+    return found;
+}
+
+int gdblood_add_author_call(const void *address, gdblood_author_line_t *out, int found, int max) {
+    return gdblood_add_call((uintptr_t)address - (uintptr_t)g_library_start, out, found, max);
 }
 
 int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max) {
@@ -347,19 +373,7 @@ int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *ou
     const int count = g_table.call_count > 0 ? gdblood_offsets_in_library(stack, offsets) : 0;
     int found = 0;
     for (int i = 0; i < count && found < max; ++i) {
-        const gdblood_call_line_t wanted = {offsets[i], NULL};
-        const gdblood_call_line_t *call = (const gdblood_call_line_t *)bsearch(
-            &wanted, g_table.calls, g_table.call_count, sizeof(wanted), gdblood_compare_calls);
-        const char *next = call ? call->places : "";
-        while (*next && found < max) {
-            char *end = NULL;
-            const size_t number = (size_t)strtoul(next, &end, 10);
-            if (end == next || number >= g_table.place_count) {
-                break;
-            }
-            found = gdblood_add_line(out, found, &g_table.places[number]);
-            next = end;
-        }
+        found = gdblood_add_call(offsets[i], out, found, max);
     }
     return found;
 }

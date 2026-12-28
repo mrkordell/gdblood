@@ -49,6 +49,9 @@ void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller);
 void gdblood_stack_forget_trap(void);
 // Fills `out` with the author's lines on the stack, innermost first, and returns how many there are.
 int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max);
+// Adds the author's lines of the call that returns to `address` to the `found` lines in `out`, and returns how many there are
+// then. Only in release builds, and the only function here that a signal handler may call.
+int gdblood_add_author_call(const void *address, gdblood_author_line_t *out, int found, int max);
 // Where `Class.member` starts, or the class if that is all there is. Returns 0 if `name` is neither, or two classes have it.
 int gdblood_author_declaration(const char *name, gdblood_author_line_t *out);
 

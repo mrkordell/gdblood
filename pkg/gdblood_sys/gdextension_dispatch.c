@@ -6,6 +6,7 @@
 #endif
 
 #include "author_lines.h"
+#include "crash_log.h"
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -4874,6 +4875,7 @@ static uintptr_t gdblood_find_stack_floor(void) {
 static uint8_t gdblood_is_stack_full(void) {
     if (!g_stack_floor) {
         g_stack_floor = gdblood_find_stack_floor();
+        gdblood_crash_log_add_thread(&g_frame);
     }
     return (uintptr_t)__builtin_frame_address(0) < g_stack_floor;
 }
@@ -5896,6 +5898,10 @@ void gdblood_sys_job_cancel(uint64_t run) {
 
 static void gdblood_run_job(gdblood_job_t *job) {
     gdblood_stack_forget_trap();
+    if (!g_stack_floor) {
+        g_stack_floor = gdblood_find_stack_floor();
+        gdblood_crash_log_add_thread(&g_frame);
+    }
     uint64_t result = gdblood_background(GDBLOOD_JOB_RUN, job->function, (uint64_t)(uintptr_t)job, job->box);
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         gdblood_frame_t frame = {0};
@@ -6735,6 +6741,37 @@ static void gdblood_print_build(void) {
     gdblood_sys_print((const uint8_t *)text, strlen(text));
 }
 
+// `running` is a thread's `g_frame`.
+static const char *gdblood_running_class(const void *running) {
+    const gdblood_frame_t *frame = *(gdblood_frame_t *const *)running;
+    return frame && frame->class_id > 0 && frame->class_id < GDBLOOD_MAX_CLASSES ? g_classes[frame->class_id].name : NULL;
+}
+
+// Has a crash written into Godot's log.
+static void gdblood_watch_for_crashes(void) {
+    if (!gdblood_author_build() || gdblood_is_editor()) {
+        return;
+    }
+    gdblood_variant_t settings;
+    gdblood_variant_t text = {{0}};
+    gdblood_variant_t setting = {{0}};
+    gdblood_variant_t path = {{0}};
+    gdblood_variant_from_object(&settings, gdblood_find_singleton((const uint8_t *)"ProjectSettings", 15));
+    gdblood_sys_string_set_variant(&text, (const uint8_t *)"debug/file_logging/log_path", 27);
+    gdblood_variant_call(&settings, "get_setting", &text, &setting);
+    gdblood_variant_call(&settings, "globalize_path", &setting, &path);
+    char log[4096];
+    const int64_t length = gdblood_sys_variant_to_utf8_copy(&path, (uint8_t *)log, sizeof(log) - 1);
+    log[length > 0 && length < (int64_t)sizeof(log) ? length : 0] = '\0';
+    gdblood_crash_log_open(log, gdblood_running_class);
+    // Godot's main thread, whose crashes are worth a line even before any code of the author's has run.
+    gdblood_crash_log_add_thread(&g_frame);
+    gdblood_destroy_variant_safe(&path);
+    gdblood_destroy_variant_safe(&setting);
+    gdblood_destroy_variant_safe(&text);
+    gdblood_destroy_variant_safe(&settings);
+}
+
 // Gives back what this build needs no more, once another one has its objects.
 static void gdblood_free_unused_blocks(void) {
     for (uint32_t i = 0; i < GDBLOOD_MAX_BLOCKS; ++i) {
@@ -6855,6 +6892,7 @@ static void gdblood_blood_init_level(int32_t level) {
         gdblood_resources_add_loader();
         gdblood_allow_inspection();
         gdblood_print_build();
+        gdblood_watch_for_crashes();
         gdblood_add_language();
         // A property may hold a class that comes later in the list.
         gdblood_name_classes();

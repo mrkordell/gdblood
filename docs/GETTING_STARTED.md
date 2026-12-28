@@ -969,6 +969,10 @@ Project Settings (with Advanced Settings on) under Application > Run. Then every
 prints now and then do not matter. Turn it off if your exported game prints in every frame, or better, stop
 printing there.
 
+A function that calls itself without an end uses up the stack, which ends the game at once. On Linux the log then says so, with
+the functions that were running. After a crash in Godot or another library it says only which class was running. In a game with C#,
+.NET handles such an end of the main thread itself, and the log says nothing.
+
 ### Stopping at a line
 
 In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The

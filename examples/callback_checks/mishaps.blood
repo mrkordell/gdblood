@@ -44,6 +44,7 @@ pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } { // declare
         }
         "recursion" => me.down(1) // recursion
         "round" => me.node().as_object().call("begin", [.String("round")]).release() // round
+        "endless" => gdblood.print_godot("${fall(100000000)}") // endless
         "missing node" => {
             let found = me.node().get_node("Nope") // missing node
             assert found is .None
@@ -59,6 +60,11 @@ pub fn rename(node: gdblood.Node) needs { gdblood.Godot } {
 
 pub fn pick<T: Clone>(items: Vec<T>, index: u64) -> T {
     items[index].clone() // pick
+}
+
+/// Goes too deep for any stack.
+pub fn fall(n: i64) -> i64 {
+    if n == 0 { 0 } else { fall(n - 1) + fall(n / 1000) } // fall
 }
 
 pub fn Mishaps.down(me: Mishaps, steps: i64) needs { gdblood.Godot } {
