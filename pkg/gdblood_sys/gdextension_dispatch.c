@@ -29,6 +29,7 @@
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_NODE_GET_NAME 2002593661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
+#define GDBLOOD_HASH_CLASSDB_CLASS_GET_API_TYPE 2475317043LL
 #define GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS 2323990056LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
@@ -7243,6 +7244,29 @@ static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len)
     return gdblood_sys_ptrcall_commit_bool();
 }
 
+// Says why a class cannot be added, and what to do about it. The build only knows the engine classes of its own
+// version of Godot, and none of another extension.
+static void gdblood_report_taken_name(const uint8_t *class_name, size_t class_len) {
+    enum { API_EXTENSION = 2, API_EDITOR_EXTENSION = 3 };
+    int64_t owner = 0;
+    uint64_t class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
+    void *get_api_type = gdblood_sys_get_method_bind(
+        (const uint8_t *)"ClassDB", 7, (const uint8_t *)"class_get_api_type", 18, GDBLOOD_HASH_CLASSDB_CLASS_GET_API_TYPE);
+    if (class_db && get_api_type) {
+        gdblood_sys_ptrcall_begin(get_api_type, class_db);
+        gdblood_sys_ptrcall_push_string_name_utf8(class_name, class_len);
+        owner = gdblood_sys_ptrcall_commit_i64();
+    }
+    const int is_extension = owner == API_EXTENSION || owner == API_EDITOR_EXTENSION;
+    char text[GDBLOOD_MAX_NAME_BYTES + 256];
+    snprintf(text, sizeof(text),
+        "the Blood class `%.*s` is missing from the game: %s has a class with that name, and Godot only takes one. "
+        "Rename yours, in the code and in the scenes that use it.",
+        (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES), (const char *)class_name,
+        is_extension ? "another extension of this project" : "this version of Godot");
+    gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
+}
+
 static const gdblood_class_t *gdblood_find_class(const uint8_t *name, size_t len) {
     for (int64_t i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
         if (g_classes[i].name_len == len && memcmp(g_classes[i].name, name, len) == 0) {
@@ -7314,10 +7338,7 @@ uint8_t gdblood_sys_register_blood_class(
     // Godot would refuse the class but still add its methods to the one that has the name, whose
     // instances belong to a different struct.
     if (gdblood_class_exists(class_name, class_len)) {
-        char text[GDBLOOD_MAX_NAME_BYTES + 96];
-        snprintf(text, sizeof(text), "cannot register `%.*s`: Godot already has a class with that name",
-            (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES), (const char *)class_name);
-        gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
+        gdblood_report_taken_name(class_name, class_len);
         return 0;
     }
     // Godot gives the editor placeholders of a runtime class, which hold property values and run nothing.

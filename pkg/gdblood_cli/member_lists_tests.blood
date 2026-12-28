@@ -260,13 +260,13 @@ test "each game has an entry file with its own classes" {
     let label = "\n@derive(gdblood.Class)\npub struct Tag.State { pub node: gdblood.Node }"
     let plan = plan_files([
         ("shop/tag.blood", "shop", "namespace shop$label")
-        ("till/tag.blood", "till", "namespace till$label")
+        ("till/tag.blood", "till", "namespace till${label.replace("Tag", "Drawer")}")
         ("bank/tag.blood", "bank", "namespace bank$label")
     ])
     assert problems_of(plan) == ""
     assert plan.class_count == 3
     let shop = entry_of(plan, "shop")
-    assert shop.contains("ext.class<shop.Tag, shop.Tag.State>(shop.Tag.godot_members)") && shop.contains("ext.class<till.Tag, till.Tag.State>(till.Tag.godot_members)")
+    assert shop.contains("ext.class<shop.Tag, shop.Tag.State>(shop.Tag.godot_members)") && shop.contains("ext.class<till.Drawer, till.Drawer.State>(till.Drawer.godot_members)")
     assert !shop.contains("bank.Tag")
     let bank = entry_of(plan, "bank")
     assert bank.contains("ext.class<bank.Tag, bank.Tag.State>(bank.Tag.godot_members)") && !bank.contains("shop.Tag")
@@ -307,9 +307,9 @@ priv const ODD_LAYOUT: str = """
     pub fn shop.back.Shelf.r#match(me: shop.back.Shelf, r#if: i64) {}
     fn larger<T: std.Ord>(a: T, b: T) -> T { if a > b { a } else { b } }
     namespace shop.front
-    @derive(gdblood.Class) pub struct Shelf.State { pub node: gdblood.Node }
+    @derive(gdblood.Class) pub struct Rack.State { pub node: gdblood.Node }
     /// @method
-    pub fn Shelf.r#match(me: Shelf) {}
+    pub fn Rack.r#match(me: Rack) {}
     """
 
 test "names, comments and brackets in odd places do not change the list" {
@@ -321,7 +321,7 @@ test "names, comments and brackets in odd places do not change the list" {
     assert back.contains("m.method2(\"moved\", [\"text\", \"row\"], Shelf.moved)")
     assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
     assert !back.contains("fake")
-    assert list_named(plan, "shop.front.Shelf_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
+    assert list_named(plan, "shop.front.Rack_members.blood").contains("m.method0(\"match\", Rack.r#match)")
 }
 
 test "a file with CRLF line endings gives the same lists" {
@@ -603,4 +603,23 @@ test "Godot in a method of a trait is explained before Blood advises `needs`" {
     assert (plan.explain_engine_in_trait(error) ?? "").starts_with("shop/counter.blood:18: error: a method of the trait `Hittable` cannot use Godot, nor the fields of an object. Do not add `needs`")
     assert plan.explain_engine_in_trait(error.replace(":18:", ":21:")) is .None
     assert plan.explain_engine_in_trait(error.replace("gdblood_sys.GdExtensionDispatch", "std.sys.Fs")) is .None
+}
+
+test "a class whose name Godot has, or another class of the same game, is an error at its line" {
+    let box = "@derive(gdblood.Class)\npub struct Box.State { pub node: gdblood.Node }"
+    let files: Vec<(str, str, str)> = [("shop/box.blood", "shop", "namespace shop\n$box"), ("till/box.blood", "till", "namespace till.old_drawer\n\n$box")]
+    let plan = plan_files(files)
+    assert only_says(plan, "till/box.blood:4: error: the class `shop.Box` in shop/box.blood:3 is a `Box` for Godot too,")
+    assert problems_of(plan).contains("to `TillOldDrawerBox`") && plan.has_errors_in("shop") && !plan.has_errors_in("till")
+
+    // Another game never meets the class of this one.
+    files[1] = ("bank/box.blood", "bank", "namespace bank\n$box")
+    assert problems_of(plan_files(files)) == ""
+
+    let button = plan_files([("shop/button.blood", "shop", "namespace shop\n@derive(gdblood.Class)\npub struct Button.State { pub node: gdblood.Node }")])
+    assert only_says(button, "shop/button.blood:3: error: Godot has a class `Button` of its own")
+
+    // Godot leaves out what is in front of the name.
+    let row = "@derive(gdblood.Class)\npub struct Door.Box.State { pub node: gdblood.Node }"
+    assert problems_of(plan_files([("shop/box.blood", "shop", "namespace shop\n$box\n$row")])).contains("such as this one to `DoorBox`")
 }

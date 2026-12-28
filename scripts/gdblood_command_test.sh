@@ -130,6 +130,13 @@ for example in "$work"/docs/*.blood; do
   if grep -q "^space_race/.*: warning:" "$work/log"; then fail "the example in the docs has a warning: $(basename "$example" .blood)"; fi
 done
 printf '%s\n' "$good" > "$source"
+
+echo "A class needs a name that no other class of the game has, and that Godot does not have"
+printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct ClickCounter.State { pub node: gdblood.Node }\n' > space_race/shop.blood
+expect_refusal "space_race/shop.blood:4: error: the class \`space_race.ClickCounter\` in space_race/click_counter.blood:5 is a \`ClickCounter\` for Godot too,"
+printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Timer.State { pub node: gdblood.Node }\n' > space_race/shop.blood
+expect_refusal "space_race/shop.blood:4: error: Godot has a class \`Timer\` of its own"
+rm space_race/shop.blood
 gdblood/gdblood build
 
 echo "Another copy of the game gets answers about its own code, whatever store is named"

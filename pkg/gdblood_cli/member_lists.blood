@@ -193,6 +193,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     }
     let jobs = source.find_jobs(mut plan)
     let classes = source.find_classes(mut plan)
+    source.check_class_names(classes, games, mut plan)
     source.report_old_names(mut plan)
     source.check_signals(mut plan)
     source.check_exports(games, mut plan)
@@ -297,6 +298,55 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         classes.push(ClassLines { class: i })
     }
     classes
+}
+
+/// Reports a class whose name Godot has already, or that another class of the same game has. Godot knows classes by
+/// their last name alone, `Row` for `shop.Table.Row`, so it would refuse the second one at startup. Only the game with
+/// both cannot be built.
+priv fn Source.check_class_names(source: Source, classes: Vec<ClassLines>, games: Vec<GamePackages>, mut plan: GeneratedPlan) {
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        let (_, name) = split_owner(class.name)
+        if !source.bindings.has_class(name) { continue }
+        plan.report(source.files[class.file], class.line, "Godot has a class `$name` of its own, and only takes one with that name. Rename yours, such as `Game$name`.")
+    }
+    for game in games {
+        let first: Map<str, u64> = Map.new()
+        for i in source.order_classes(classes) {
+            let class = source.declared.types[classes[i].class]
+            let file = source.files[class.file]
+            if !game.packages.contains(file.package) { continue }
+            let (owner, name) = split_owner(class.name)
+            let .Some(other) = first.get_cloned(name) else {
+                first.insert(name, classes[i].class)
+                continue
+            }
+            let known = source.declared.types[other]
+            let start = title_case(if owner == "" { class.namespace_name.clone() } else { owner })
+            plan.problems.push(Problem {
+                package: game.packages[0].clone()
+                path: file.path.clone()
+                line: class.line
+                text: "the class `${full_name(known.namespace_name, known.name)}` in ${source.files[known.file].path}:${known.line} is a `$name` for Godot too, which only takes one with that name, whatever is in front of it. Rename one, such as this one to `$start$name`."
+            })
+        }
+    }
+}
+
+/// `ShopTill` for the namespace `shop.till`, and `MyGame` for `my_game`.
+priv fn title_case(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let is_start = true
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c == '.' || c == '_' {
+            is_start = true
+            continue
+        }
+        out.push_byte(if is_start && c >= 'a' && c <= 'z' { c - 32 } else { c })
+        is_start = false
+    }
+    out.into_str_lossy()
 }
 
 /// Lists each signal with the class it is declared in: `ClickCounter.Counted`.
