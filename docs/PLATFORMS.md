@@ -99,10 +99,15 @@ Nothing is added to scene files.
 
 What to know before turning it on:
 
-- **A build that lacks the class of an open object does not start**, because saving that scene would lose the
-  class and its exported values. A resource counts too, if an open scene or the Inspector uses it. That is so after you remove or rename a class, or make it extend another
-  one. The old build keeps running, and an error names the class. Save and close the scene, then choose
-  Project > Reload Current Project.
+- **After you remove or rename a class, or make it extend another one, the editor has to start again.** Without the
+  class, its objects would turn into plain engine objects, and saving would lose their exported values. The old build
+  keeps running, and an error names the class. Save your scenes, then choose Project > Reload Current Project. This is
+  so for every class without `/// @tool`: Godot does not tell `gdblood` whether Undo or the clipboard still holds an
+  object of it. A `@tool` class that no object is left of can go in a live reload.
+- **Rename a class in your scene files too, before you open them.** `gdblood build` names each `.tscn` and `.tres` that
+  still has the old name. Godot keeps an object whose class it does not know, and a field that holds one, but it drops
+  a list or dictionary of them as it opens the scene. That is so for the classes of every extension. A GDScript class
+  has no such trouble, because a scene names its file.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,
   on `OBJECT_NOTIFICATION_EXTENSION_RELOADED`.
 - **A tool script that calls scene objects from a thread of its own can crash the editor during a reload.**

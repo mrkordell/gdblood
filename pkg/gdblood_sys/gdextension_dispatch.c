@@ -4470,6 +4470,8 @@ static _Thread_local uint8_t g_is_main_thread;
 // Object id -> [class name, fields, resources, class it extends]. Filled by the old build and read by the new one.
 static gdblood_variant_t g_saved;
 static uint8_t g_has_saved;
+// The key in `g_saved` of the classes that do not run in the editor. No object has the id 0.
+#define GDBLOOD_SAVED_CLASSES 0
 static gdblood_references_t g_unloaded_references;
 static gdblood_instance_t *g_waiting;
 static gdblood_instance_t **g_waiting_end = &g_waiting;
@@ -4581,6 +4583,13 @@ static const gdblood_class_t *gdblood_class_of_saved(const void *entry) {
     return found;
 }
 
+static int64_t gdblood_size_of(gdblood_variant_t *list) {
+    void *size = gdblood_sys_variant_call_box(list, (const uint8_t *)"size", 4);
+    const int64_t count = gdblood_sys_variant_to_i64(size);
+    gdblood_sys_variant_box_free(size);
+    return count;
+}
+
 // Notes the classes of open objects that this build lacks, or that Godot refused if they should be
 // registered by now. Returns how many objects there are.
 static int64_t gdblood_note_missing_classes(uint8_t registered, const char *consequence) {
@@ -4590,6 +4599,10 @@ static int64_t gdblood_note_missing_classes(uint8_t registered, const char *cons
     int64_t missing = 0;
     for (int64_t i = 0; i < count; ++i) {
         void *key = gdblood_sys_variant_index_box(keys, i);
+        if (gdblood_sys_variant_to_i64(key) == GDBLOOD_SAVED_CLASSES) {
+            gdblood_sys_variant_box_free(key);
+            continue;
+        }
         void *entry = gdblood_sys_variant_key_box(&g_saved, key);
         const gdblood_class_t *cls = gdblood_class_of_saved(entry);
         if (gdblood_find_object((uint64_t)gdblood_sys_variant_to_i64(key)) && !(cls && (cls->registered || !registered))) {
@@ -4636,6 +4649,48 @@ static void gdblood_name_classes(void) {
     g_only_names_classes = 0;
 }
 
+// Godot does not say when it makes an object of a class that does not run in the editor, and Undo, the
+// clipboard or a plugin may hold one that no search finds. Without its class it would become a plain engine
+// object, and saving would lose its values. So a build that lacks any such class does not start.
+static int64_t gdblood_note_missing_dormant_classes(void) {
+    gdblood_variant_t key;
+    gdblood_sys_variant_from_i64(&key, GDBLOOD_SAVED_CLASSES);
+    gdblood_variant_t *classes = (gdblood_variant_t *)gdblood_sys_variant_key_box(&g_saved, &key);
+    gdblood_destroy_variant_safe(&key);
+    int64_t missing = 0;
+    const uint8_t is_known = gdblood_sys_variant_get_type(classes) == GDEXTENSION_VARIANT_TYPE_ARRAY;
+    const int64_t count = is_known ? gdblood_size_of(classes) : 0;
+    for (int64_t i = 0; i < count; ++i) {
+        void *entry = gdblood_sys_variant_index_box(classes, i);
+        if (!gdblood_class_of_saved(entry)) {
+            char class_name[GDBLOOD_MAX_NAME_BYTES] = {0};
+            char parent[GDBLOOD_MAX_NAME_BYTES] = {0};
+            void *name = gdblood_sys_variant_index_box(entry, 0);
+            void *parent_name = gdblood_sys_variant_index_box(entry, 3);
+            gdblood_sys_variant_to_utf8_copy(name, (uint8_t *)class_name, sizeof(class_name) - 1);
+            gdblood_sys_variant_to_utf8_copy(parent_name, (uint8_t *)parent, sizeof(parent) - 1);
+            char text[2 * GDBLOOD_MAX_NAME_BYTES + 256];
+            snprintf(text, sizeof(text), "the new build has no class `%s` that extends `%s`, and Undo may still hold an object of it. "
+                "Save your scenes, then choose Project > Reload Current Project to run the new build", class_name, parent);
+            // An open object of it was found, and is a better thing to tell.
+            const size_t same = (size_t)(strchr(text, ',') - text);
+            uint8_t is_noted = 0;
+            for (size_t n = 0; n < g_note_count; ++n) {
+                is_noted |= strncmp(g_notes[n].text, text, same) == 0;
+            }
+            if (!is_noted) {
+                gdblood_note(text);
+            }
+            gdblood_sys_variant_box_free(parent_name);
+            gdblood_sys_variant_box_free(name);
+            missing++;
+        }
+        gdblood_sys_variant_box_free(entry);
+    }
+    gdblood_sys_variant_box_free(classes);
+    return missing;
+}
+
 // Whether this build can take over from the last one. Godot would turn an open object whose class is
 // gone into a plain engine object, and saving its scene would then lose the class and its values. So
 // a build without the class does not start, and the old one goes on.
@@ -4644,8 +4699,9 @@ static uint8_t gdblood_has_classes_of_open_objects(void) {
         return 1;
     }
     gdblood_name_classes();
-    const int64_t missing = gdblood_note_missing_classes(
+    int64_t missing = gdblood_note_missing_classes(
         0, "Save and close its scene, then choose Project > Reload Current Project to run the new build");
+    missing += gdblood_note_missing_dormant_classes();
     gdblood_print_notes(1);
     gdblood_forget_saved();
     return missing == 0;
@@ -4680,6 +4736,19 @@ static uint8_t gdblood_is_editor(void) {
     return gdblood_sys_ptrcall_commit_bool();
 }
 
+static void gdblood_keep_saved(int64_t id, const gdblood_variant_t *entry) {
+    if (!g_has_saved) {
+        gdblood_sys_value_push_dictionary(0);
+        g_saved = gdblood_value_pop();
+        g_has_saved = 1;
+    }
+    gdblood_variant_t key;
+    gdblood_sys_variant_from_i64(&key, id);
+    GDExtensionBool valid = 0;
+    g_rt.variant_set(&g_saved, &key, entry, &valid);
+    gdblood_destroy_variant_safe(&key);
+}
+
 // Adds an object of this class to what the next build gets. Takes the saved fields, and as many
 // resources as `resource_count`, from the value stack.
 static void gdblood_save_entry(uint64_t object_id, const gdblood_class_t *cls, int64_t resource_count) {
@@ -4687,16 +4756,7 @@ static void gdblood_save_entry(uint64_t object_id, const gdblood_class_t *cls, i
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
     gdblood_sys_value_push_array(4);
     gdblood_variant_t entry = gdblood_value_pop();
-    if (!g_has_saved) {
-        gdblood_sys_value_push_dictionary(0);
-        g_saved = gdblood_value_pop();
-        g_has_saved = 1;
-    }
-    gdblood_variant_t key;
-    gdblood_sys_variant_from_i64(&key, (int64_t)object_id);
-    GDExtensionBool valid = 0;
-    g_rt.variant_set(&g_saved, &key, &entry, &valid);
-    gdblood_destroy_variant_safe(&key);
+    gdblood_keep_saved((int64_t)object_id, &entry);
     gdblood_destroy_variant_safe(&entry);
 }
 
@@ -4729,13 +4789,6 @@ static gdblood_variant_t *gdblood_call_with(
     g_rt.variant_call(object, &method, args, arg_count, result, &err);
     gdblood_destroy_string_name_safe(&method);
     return result;
-}
-
-static int64_t gdblood_size_of(gdblood_variant_t *list) {
-    void *size = gdblood_sys_variant_call_box(list, (const uint8_t *)"size", 4);
-    const int64_t count = gdblood_sys_variant_to_i64(size);
-    gdblood_sys_variant_box_free(size);
-    return count;
 }
 
 // Adds every item of `list` to `found`, and frees `list`.
@@ -4828,6 +4881,26 @@ static void gdblood_save_placeholders_among(gdblood_variant_t *waiting) {
 
 // Godot keeps the values of its placeholders through a reload by itself, and tells no extension about
 // them. The next build has to know their classes all the same, or it could start without one of them.
+static void gdblood_save_dormant_classes(void) {
+    int64_t count = 0;
+    for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
+        const gdblood_class_t *cls = &g_classes[i];
+        if (cls->is_dormant && cls->registered) {
+            // As the entry of an object, without its fields and resources.
+            gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
+            gdblood_sys_value_push_nil();
+            gdblood_sys_value_push_nil();
+            gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
+            gdblood_sys_value_push_array(4);
+            count++;
+        }
+    }
+    gdblood_sys_value_push_array(count);
+    gdblood_variant_t classes = gdblood_value_pop();
+    gdblood_keep_saved(GDBLOOD_SAVED_CLASSES, &classes);
+    gdblood_destroy_variant_safe(&classes);
+}
+
 static void gdblood_save_placeholders(void) {
     uint8_t has_dormant = 0;
     for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
@@ -4872,6 +4945,7 @@ static void gdblood_save_placeholders(void) {
     }
     gdblood_sys_variant_box_free(inspector);
     gdblood_save_placeholders_among(&open);
+    gdblood_save_dormant_classes();
     gdblood_destroy_variant_safe(&open);
     gdblood_destroy_variant_safe(&editor);
 }

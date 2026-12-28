@@ -166,28 +166,7 @@ func _run_rounds(rounds: int) -> void:
 	_log.take()
 
 	_check_state("Sam", "false 42 'gone'")
-	# Saving the scene of a panel without its class would lose it, so a build that lacks it waits.
-	_replace_library("after")
-	GDExtensionManager.reload_extension(EXTENSION)
-	_expect_messages([
-		"Reload: the new build has no class `ReloadOldPanel` that extends `Panel`, but an object of it is open",
-		"Reload: the new build has no class `ReloadQuietPanel` that extends `Panel`, but an object of it is open",
-		"Reload: the new build has no class `ReloadQuietNote` that extends `Resource`, but an object of it is open",
-		"Reload: the new build has no class `ReloadDeepNote` that extends `Resource`, but an object of it is open",
-		"The new build does not start, so the old one keeps running",
-		"Reload: `Branch.children` starts from its default",
-	], "reload without the class of an open object")
-	_check_state("Sam", "false 42 'gone'")
-	_expect_equal(old_panel.get_class(), "ReloadOldPanel", "class of the open object")
-	EditorInterface.open_scene_from_path(OLD_PANEL_SCENE)
-	await get_tree().process_frame
-	EditorInterface.save_scene()
-	var panel_scene := FileAccess.get_file_as_string(OLD_PANEL_SCENE)
-	_expect(panel_scene.contains("ReloadOldPanel") and panel_scene.contains("written by the author")
-			and panel_scene.contains("ReloadQuietPanel") and panel_scene.contains("kept by the editor")
-			and panel_scene.contains("ReloadQuietNote") and panel_scene.contains("kept in a resource")
-			and panel_scene.contains("ReloadDeepNote") and panel_scene.contains("kept in a list of a resource"),
-			"the scene of the panel keeps its class and value: " + panel_scene)
+	await _check_missing_classes(old_panel)
 	EditorInterface.close_scene()
 	EditorInterface.open_scene_from_path(SCENE)
 	await get_tree().process_frame
@@ -339,3 +318,55 @@ func _check_edits() -> void:
 		other.free()
 	_reload("before")
 	_log.take()
+
+
+# Saving a scene without the class of one of its objects would lose the object's values, so a build that
+# lacks it waits. That goes for what is open, and for what only Undo still holds.
+func _check_missing_classes(old_panel: Node) -> void:
+	const LACKS := "Reload: the new build has no class `%s` that extends `%s`, %s"
+	const IS_OPEN := "but an object of it is open"
+	const MAY_BE_HELD := "and Undo may still hold an object of it"
+	const GOES_ON := "The new build does not start, so the old one keeps running"
+	const DROPPED := "Reload: `Branch.children` starts from its default"
+	_replace_library("lacking")
+	GDExtensionManager.reload_extension(EXTENSION)
+	_expect_messages([
+		LACKS % ["ReloadOldPanel", "Panel", IS_OPEN], LACKS % ["ReloadQuietPanel", "Panel", IS_OPEN],
+		LACKS % ["ReloadQuietNote", "Resource", IS_OPEN], LACKS % ["ReloadDeepNote", "Resource", IS_OPEN],
+		GOES_ON, DROPPED,
+	], "reload without the class of an open object")
+	_check_state("Sam", "false 42 'gone'")
+	_expect_equal(old_panel.get_class(), "ReloadOldPanel", "class of the open object")
+
+	EditorInterface.open_scene_from_path(OLD_PANEL_SCENE)
+	await get_tree().process_frame
+	var tool_panel: Node = ClassDB.instantiate(&"ReloadOldPanel")
+	tool_panel.name = "Tool"
+	tool_panel.set(&"caption", "kept by Undo")
+	old_panel.add_child(tool_panel)
+	tool_panel.owner = old_panel
+	var undo := get_undo_redo()
+	undo.create_action("Delete and clear", UndoRedo.MERGE_DISABLE, old_panel)
+	for node: Node in [old_panel.get_node(^"Quiet"), tool_panel]:
+		undo.add_do_method(old_panel, "remove_child", node)
+		undo.add_undo_method(old_panel, "add_child", node)
+		undo.add_undo_property(node, "owner", old_panel)
+		undo.add_undo_reference(node)
+	undo.add_do_property(old_panel, "metadata/holder", null)
+	undo.add_undo_property(old_panel, "metadata/holder", old_panel.get_meta(&"holder"))
+	undo.commit_action()
+	_log.take()
+	GDExtensionManager.reload_extension(EXTENSION)
+	_expect_messages([
+		# The panel itself, and the one that Undo holds.
+		"to run the new build (", LACKS % ["ReloadQuietPanel", "Panel", MAY_BE_HELD],
+		LACKS % ["ReloadQuietNote", "Resource", MAY_BE_HELD], LACKS % ["ReloadDeepNote", "Resource", MAY_BE_HELD],
+		GOES_ON, DROPPED,
+	], "reload without the class of an object that only Undo holds")
+	undo.get_history_undo_redo(undo.get_object_history_id(old_panel)).undo()
+	await get_tree().process_frame
+	EditorInterface.save_scene()
+	var panel_scene := FileAccess.get_file_as_string(OLD_PANEL_SCENE)
+	for part: String in ["ReloadOldPanel", "written by the author", "kept by Undo", "ReloadQuietPanel", "kept by the editor",
+			"ReloadQuietNote", "kept in a resource", "ReloadDeepNote", "kept in a list of a resource"]:
+		_expect(panel_scene.contains(part), "the scene of the panel keeps `%s`: %s" % [part, panel_scene])
