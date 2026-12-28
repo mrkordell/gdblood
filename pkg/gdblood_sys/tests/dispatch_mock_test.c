@@ -1460,6 +1460,12 @@ static void test_many_methods(void) {
     assert(g_get_method_bind_calls == calls);
 }
 
+// Godot's next level begins, which has more classes. An editor also ends it.
+static void next_level(GDExtensionInitialization *init) {
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+}
+
 // A method this Godot lacks is asked for once too, until Godot has registered more classes.
 static void test_missing_method(GDExtensionInitialization *init) {
     const uint8_t *class_name = (const uint8_t *)"Later", *method_name = (const uint8_t *)"run";
@@ -1469,7 +1475,7 @@ static void test_missing_method(GDExtensionInitialization *init) {
     assert(!gdblood_sys_get_method_bind(class_name, 5, method_name, 3, 7));
     assert(g_get_method_bind_calls == calls + 1);
     g_godot_lacks_methods = 0;
-    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    next_level(init);
     assert(gdblood_sys_get_method_bind(class_name, 5, method_name, 3, 7));
 }
 
@@ -1560,14 +1566,14 @@ static void test_numbers_forgotten_meanwhile(GDExtensionInitialization *init) {
         assert(pthread_create(&threads[i], NULL, call_until_stopped, NULL) == 0);
     }
     for (int i = 0; i < 200; ++i) {
-        init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+        next_level(init);
         assert(gdblood_sys_numbered_method(NUMBERED(9, "Node2D.set_y", 0x71)) == (void *)0x2071);
     }
     g_stop_calls = 1;
     for (int i = 0; i < 4; ++i) {
         assert(pthread_join(threads[i], NULL) == 0);
     }
-    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    next_level(init);
 }
 
 // Threads that find and add methods while the list grows.
@@ -1699,7 +1705,7 @@ static void test_numbered_calls(GDExtensionInitialization *init) {
     gdblood_sys_call0_void(NUMBERED(8, "Late.run", 0x73), MOCK_NODE);
     expect_refused("`Late.run` not found in the running Godot version");
     g_godot_lacks_methods = 0;
-    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    next_level(init);
     calls = g_ptrcalls;
     gdblood_sys_call0_void(NUMBERED(8, "Late.run", 0x73), MOCK_NODE);
     assert(g_ptrcalls == calls + 1);

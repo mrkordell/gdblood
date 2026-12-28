@@ -30,6 +30,7 @@
 #define GDBLOOD_HASH_NODE_GET_NAME 2002593661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS 2323990056LL
+#define GDBLOOD_HASH_EXPORT_PLATFORM_ADD_MESSAGE 782767225LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
 
@@ -5039,36 +5040,298 @@ static void gdblood_remove_language(void) {}
 // The author's comments and icons in the editor
 // ---------------------------------------------------------------------------
 
-// The `gdblood` command writes the pages of the help into a file beside the library.
-static void gdblood_add_class_docs(void) {
+// Reads the file that the `gdblood` command left beside the library, under its name and `ending`. NULL if there is
+// none. The caller frees it.
+static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
     GDExtensionInterfaceGetLibraryPath get_library_path = NULL;
-    GDExtensionsInterfaceEditorHelpLoadXmlFromUtf8CharsAndLen load = NULL;
     gdblood_load_symbol((void **)&get_library_path, "get_library_path");
-    gdblood_load_symbol((void **)&load, "editor_help_load_xml_from_utf8_chars_and_len");
-    if (!get_library_path || !load) {
-        return;
+    if (!get_library_path) {
+        return NULL;
     }
     gdblood_string_t library = {{0}};
     char path[4096];
+    const GDExtensionInt room = (GDExtensionInt)(sizeof(path) - strlen(ending) - 1);
     get_library_path(g_rt.library, &library);
-    const GDExtensionInt length = g_rt.string_to_utf8(&library, path, sizeof(path) - 5);
+    const GDExtensionInt length = g_rt.string_to_utf8(&library, path, room);
     gdblood_destroy_string_safe(&library);
-    if (length <= 0 || length > (GDExtensionInt)sizeof(path) - 5) {
-        return;
+    if (length <= 0 || length > room) {
+        return NULL;
     }
-    strcpy(path + length, ".xml");
+    strcpy(path + length, ending);
     FILE *file = fopen(path, "rb");
     if (!file) {
-        return;
+        return NULL;
     }
-    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : 0;
+    const long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : 0;
     char *text = size > 0 && fseek(file, 0, SEEK_SET) == 0 ? (char *)malloc((size_t)size) : NULL;
-    if (text && fread(text, 1, (size_t)size, file) == (size_t)size) {
+    if (text && fread(text, 1, (size_t)size, file) != (size_t)size) {
+        free(text);
+        text = NULL;
+    }
+    fclose(file);
+    *size_out = (size_t)size;
+    return text;
+}
+
+static void gdblood_add_class_docs(void) {
+    GDExtensionsInterfaceEditorHelpLoadXmlFromUtf8CharsAndLen load = NULL;
+    gdblood_load_symbol((void **)&load, "editor_help_load_xml_from_utf8_chars_and_len");
+    size_t size = 0;
+    char *text = load ? gdblood_read_beside_library(".xml", &size) : NULL;
+    if (text) {
         load(text, (GDExtensionInt)size);
     }
     free(text);
-    fclose(file);
 }
+
+// Godot leaves this to the extension; Control and others finish their setup in it.
+static void gdblood_notify_created(void *object) {
+    void *notification = gdblood_sys_get_method_bind(
+        (const uint8_t *)"Object", 6, (const uint8_t *)"notification", 12,
+        GDBLOOD_HASH_OBJECT_NOTIFICATION);
+    // This call cannot reach the object whose method is constructing this one.
+    size_t outer_base = g_held_base;
+    g_held_base = g_held_count;
+    gdblood_sys_ptrcall_begin(notification, gdblood_id_of(object));
+    gdblood_sys_ptrcall_push_i64(0);  // Object.NOTIFICATION_POSTINITIALIZE
+    gdblood_sys_ptrcall_push_bool(0);
+    gdblood_sys_ptrcall_commit_void();
+    g_held_base = outer_base;
+}
+
+// ---------------------------------------------------------------------------
+// An export without an up-to-date library
+//
+// After a debug build, `gdblood` removes a release library made from older source, so that no game ships with it.
+// Godot's export then fails, but only says that a file is missing. This adds what to do about it. The editor has a
+// debug build loaded at that point, so a release build has none of this.
+// ---------------------------------------------------------------------------
+
+#ifndef __OPTIMIZE__
+
+static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len);
+
+// Each game's extension in a project needs classes of its own.
+static char g_exporter_class[32];
+static char g_editor_plugin_class[32];
+static gdblood_variant_t g_exporter;
+static void *g_editor_plugin;
+
+static void gdblood_exporter_name(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args;
+    g_rt.destroy_string(ret);
+    gdblood_sys_string_new_utf8(ret, (const uint8_t *)g_exporter_class, strlen(g_exporter_class));
+}
+
+// _export_begin(features, is_debug, path, flags)
+static void gdblood_export_begins(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)ret;
+    size_t size = 0;
+    char *text = *(const GDExtensionBool *)args[1] ? NULL : gdblood_read_beside_library(".outdated", &size);
+    if (!text) {
+        return;
+    }
+    gdblood_variant_t features = {{0}};
+    gdblood_variant_t linux_name = {{0}};
+    gdblood_variant_t answer = {{0}};
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&features, (void *)args[0]);
+    gdblood_sys_string_set_variant(&linux_name, (const uint8_t *)"linux", 5);
+    gdblood_variant_call(&features, "has", &linux_name, &answer);
+    if (gdblood_sys_variant_to_bool(&answer)) {
+        gdblood_variant_t platform = {{0}};
+        void *object = NULL;
+        gdblood_variant_call(&g_exporter, "get_export_platform", NULL, &platform);
+        g_rt.to_type[GDEXTENSION_VARIANT_TYPE_OBJECT](&object, &platform);
+        void *add_message = gdblood_sys_get_method_bind(
+            (const uint8_t *)"EditorExportPlatform", 20, (const uint8_t *)"add_message", 11,
+            GDBLOOD_HASH_EXPORT_PLATFORM_ADD_MESSAGE);
+        if (object && add_message) {
+            const int64_t error = 3;  // EXPORT_MESSAGE_ERROR
+            gdblood_string_t category = {{0}};
+            gdblood_string_t message = {{0}};
+            gdblood_sys_string_new_utf8(&category, (const uint8_t *)"gdblood", 7);
+            gdblood_sys_string_new_utf8(&message, (const uint8_t *)text, size);
+            GDExtensionConstTypePtr values[3] = {&error, &category, &message};
+            g_rt.object_ptrcall(add_message, object, values, NULL);
+            gdblood_destroy_string_safe(&message);
+            gdblood_destroy_string_safe(&category);
+        }
+        gdblood_destroy_variant_safe(&platform);
+    }
+    gdblood_destroy_variant_safe(&answer);
+    gdblood_destroy_variant_safe(&linux_name);
+    gdblood_destroy_variant_safe(&features);
+    free(text);
+}
+
+// Any plugin of the editor passes these on.
+static void gdblood_tell_editor_plugin(void *editor_plugin, const char *method) {
+    gdblood_variant_t plugin = {{0}};
+    gdblood_variant_t ignored = {{0}};
+    gdblood_variant_from_object(&plugin, editor_plugin);
+    gdblood_variant_call(&plugin, method, &g_exporter, &ignored);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_variant_safe(&plugin);
+}
+
+static void gdblood_tell_new_editor_plugin(const char *method) {
+    void *plugin = gdblood_construct_object((const uint8_t *)"EditorPlugin", 12);
+    if (plugin) {
+        gdblood_tell_editor_plugin(plugin, method);
+        g_rt.object_destroy(plugin);
+    }
+}
+
+static void gdblood_editor_plugin_enters(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args, (void)ret;
+    gdblood_tell_editor_plugin(g_editor_plugin, "add_export_plugin");
+}
+
+static void gdblood_editor_plugin_leaves(void *self, const GDExtensionConstTypePtr *args, void *ret) {
+    (void)self, (void)args, (void)ret;
+    gdblood_tell_editor_plugin(g_editor_plugin, "remove_export_plugin");
+}
+
+static GDExtensionClassCallVirtual gdblood_export_virtual(
+    void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
+    (void)hash;
+    static const struct {
+        const char *class_name;
+        const char *name;
+        GDExtensionClassCallVirtual answer;
+    } answers[] = {
+        {g_exporter_class, "_get_name", gdblood_exporter_name},
+        {g_exporter_class, "_export_begin", gdblood_export_begins},
+        {g_editor_plugin_class, "_enter_tree", gdblood_editor_plugin_enters},
+        {g_editor_plugin_class, "_exit_tree", gdblood_editor_plugin_leaves},
+    };
+    for (size_t i = 0; i < sizeof(answers) / sizeof(answers[0]); ++i) {
+        if (class_userdata == answers[i].class_name &&
+            gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)answers[i].name, strlen(answers[i].name))) {
+            return answers[i].answer;
+        }
+    }
+    return NULL;
+}
+
+// The editor makes one plugin, and gdblood_add_export_check the one it adds.
+static GDExtensionObjectPtr gdblood_create_for_export(void *class_userdata, GDExtensionBool notify) {
+    const char *name = (const char *)class_userdata;
+    const char *parent = name == g_exporter_class ? "EditorExportPlugin" : "EditorPlugin";
+    void *object = gdblood_construct_object((const uint8_t *)parent, strlen(parent));
+    if (!object) {
+        return NULL;
+    }
+    if (name == g_editor_plugin_class) {
+        g_editor_plugin = object;
+    }
+    // Godot only asks an object for its virtuals once it has an instance, of which these need nothing.
+    gdblood_sys_object_set_instance(object, (const uint8_t *)name, strlen(name), class_userdata);
+    if (notify) {
+        gdblood_notify_created(object);
+    }
+    return object;
+}
+
+// Without this, Godot reloads no class of the extension. Both objects are gone by then, so it is not called.
+static GDExtensionClassInstancePtr gdblood_recreate_for_export(void *class_userdata, GDExtensionObjectPtr object) {
+    if (class_userdata == g_editor_plugin_class) {
+        g_editor_plugin = object;
+    }
+    return class_userdata;
+}
+
+static uint8_t gdblood_has_main_loop(void) {
+    gdblood_variant_t engine = {{0}};
+    gdblood_variant_t loop = {{0}};
+    gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
+    gdblood_variant_call(&engine, "get_main_loop", NULL, &loop);
+    const uint8_t has = gdblood_sys_variant_to_object(&loop) != 0;
+    gdblood_destroy_variant_safe(&loop);
+    gdblood_destroy_variant_safe(&engine);
+    return has;
+}
+
+static void gdblood_free_for_export(void *class_userdata, GDExtensionClassInstancePtr instance) {
+    (void)class_userdata, (void)instance;
+}
+
+static void gdblood_register_for_export(char *class_name, const char *parent_name) {
+    gdblood_string_name_t name = {{0}};
+    gdblood_string_name_t parent = {{0}};
+    g_rt.string_name_new_utf8(&name, class_name, (GDExtensionInt)strlen(class_name));
+    g_rt.string_name_new_utf8(&parent, parent_name, (GDExtensionInt)strlen(parent_name));
+    GDExtensionClassCreationInfo6 info;
+    memset(&info, 0, sizeof(info));
+    info.get_virtual_func = gdblood_export_virtual;
+    info.create_instance_func = gdblood_create_for_export;
+    info.recreate_instance_func = gdblood_recreate_for_export;
+    info.free_instance_func = gdblood_free_for_export;
+    info.class_userdata = class_name;
+    g_rt.classdb_register_class6(g_rt.library, &name, &parent, &info);
+    gdblood_destroy_string_name_safe(&parent);
+    gdblood_destroy_string_name_safe(&name);
+}
+
+// `change` is Godot's function to add or to remove a plugin.
+static void gdblood_change_editor_plugin(GDExtensionInterfaceEditorAddPlugin change) {
+    if (change) {
+        gdblood_string_name_t name = {{0}};
+        g_rt.string_name_new_utf8(&name, g_editor_plugin_class, (GDExtensionInt)strlen(g_editor_plugin_class));
+        change(&name);
+        gdblood_destroy_string_name_safe(&name);
+    }
+}
+
+// While the editor starts it cannot take an export plugin yet, so it gets an editor plugin that adds one as it enters
+// the tree. In a reload that would come a frame late, and a second reload before then would find it missing.
+static void gdblood_add_export_check(void) {
+    int number = 0;
+    do {
+        ++number;
+        snprintf(g_exporter_class, sizeof(g_exporter_class), "GdbloodExportCheck%d", number);
+    } while (gdblood_class_exists((const uint8_t *)g_exporter_class, strlen(g_exporter_class)));
+    snprintf(g_editor_plugin_class, sizeof(g_editor_plugin_class), "GdbloodEditorPlugin%d", number);
+    gdblood_register_for_export(g_exporter_class, "EditorExportPlugin");
+    gdblood_variant_from_object(&g_exporter, gdblood_create_for_export(g_exporter_class, 1));
+    // The Variant holds a reference of its own, beside the one that Godot gives with a new object.
+    gdblood_variant_t is_last = {{0}};
+    gdblood_variant_call(&g_exporter, "unreference", NULL, &is_last);
+    gdblood_destroy_variant_safe(&is_last);
+    if (gdblood_has_main_loop()) {
+        g_editor_plugin_class[0] = '\0';
+        gdblood_tell_new_editor_plugin("add_export_plugin");
+        return;
+    }
+    gdblood_register_for_export(g_editor_plugin_class, "EditorPlugin");
+    GDExtensionInterfaceEditorAddPlugin add = NULL;
+    gdblood_load_symbol((void **)&add, "editor_add_plugin");
+    gdblood_change_editor_plugin(add);
+}
+
+static void gdblood_remove_export_check(void) {
+    if (g_exporter_class[0] == '\0') {
+        return;
+    }
+    if (g_editor_plugin_class[0] != '\0') {
+        GDExtensionInterfaceEditorRemovePlugin remove = NULL;
+        gdblood_load_symbol((void **)&remove, "editor_remove_plugin");
+        gdblood_change_editor_plugin(remove);
+        gdblood_sys_unregister_class((const uint8_t *)g_editor_plugin_class, strlen(g_editor_plugin_class));
+    } else if (gdblood_has_main_loop()) {  // An editor that quits has let go of it already.
+        gdblood_tell_new_editor_plugin("remove_export_plugin");
+    }
+    gdblood_destroy_variant_safe(&g_exporter);
+    gdblood_sys_unregister_class((const uint8_t *)g_exporter_class, strlen(g_exporter_class));
+    g_exporter_class[0] = '\0';
+}
+
+#else
+
+static void gdblood_add_export_check(void) {}
+static void gdblood_remove_export_check(void) {}
+
+#endif
 
 // Records of instances. Their memory is used again but never given back, so that a thread still running a method of
 // an object that another thread freed reads a record that names no object, or another one, and not something else.
@@ -5306,8 +5569,10 @@ static void gdblood_free_unused_blocks(void) {
 }
 
 static void gdblood_blood_init_level(int32_t level) {
-    if (level == GDEXTENSION_INITIALIZATION_EDITOR) {
+    // A game that the editor's program runs has this level too.
+    if (level == GDEXTENSION_INITIALIZATION_EDITOR && gdblood_ask_engine("is_editor_hint", NULL)) {
         gdblood_add_class_docs();
+        gdblood_add_export_check();
     }
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
@@ -5319,6 +5584,9 @@ static void gdblood_blood_init_level(int32_t level) {
 }
 
 static void gdblood_blood_deinit_level(int32_t level) {
+    if (level == GDEXTENSION_INITIALIZATION_EDITOR) {
+        gdblood_remove_export_check();
+    }
     if (level != GDEXTENSION_INITIALIZATION_SCENE) {
         return;
     }
@@ -5408,18 +5676,7 @@ static void *gdblood_blood_create(int64_t class_id, uint8_t notify_postinitializ
     gdblood_sys_object_set_instance(object, (const uint8_t *)cls->name, cls->name_len, instance);
     gdblood_bind_instance(object, instance);
     if (notify_postinitialize) {
-        // Godot leaves this to the extension; Control and others finish their setup in it.
-        void *notification = gdblood_sys_get_method_bind(
-            (const uint8_t *)"Object", 6, (const uint8_t *)"notification", 12,
-            GDBLOOD_HASH_OBJECT_NOTIFICATION);
-        // This call cannot reach the object whose method is constructing this one.
-        size_t outer_base = g_held_base;
-        g_held_base = g_held_count;
-        gdblood_sys_ptrcall_begin(notification, gdblood_id_of(object));
-        gdblood_sys_ptrcall_push_i64(0);  // Object.NOTIFICATION_POSTINITIALIZE
-        gdblood_sys_ptrcall_push_bool(0);
-        gdblood_sys_ptrcall_commit_void();
-        g_held_base = outer_base;
+        gdblood_notify_created(object);
     }
     return object;
 }

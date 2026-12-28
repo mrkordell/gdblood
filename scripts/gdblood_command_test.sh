@@ -170,6 +170,20 @@ sed -i 's/Clicked once/Clicked one time/' "$rules"
 gdblood/gdblood build
 [[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
+echo "A debug build removes the library of exported games only if it was made from other source"
+gdblood/gdblood build
+gdblood/gdblood build --debug
+[[ -f "$library" && ! -e "$debug_library.outdated" ]] || fail "removed a library that is up to date"
+before_change="$(cat "$source")"
+printf '\n// A change.\n' >> "$source"
+gdblood/gdblood build --debug 2>&1 | tee "$work/log"
+grep -q "removed godot/bin/libspace_race.so" "$work/log" || fail "did not say that it removed the old library"
+[[ ! -e "$library" ]] || fail "an export would get an outdated library"
+grep -q "gdblood build" "$debug_library.outdated" || fail "the editor would not know why the library is missing"
+printf '%s\n' "$before_change" > "$source"
+gdblood/gdblood build
+[[ -f "$library" && ! -e "$debug_library.outdated" ]] || fail "a build did not bring the library back"
+
 echo "A build writes each library it can make where Godot looks for it, and names the lines it left alone"
 extension="$(cat godot/space_race.gdextension)"
 rm "$debug_library" "$debug_library.xml"

@@ -18,8 +18,11 @@ loaded the library there.
 
 `gdblood run` and `gdblood watch` make a debug build, which is also what the editor loads. In it every error names your
 line, and a debugger can stop at one. `gdblood build` makes that and the release build for exported games. The starter
-names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`. If both name one file, `run`
-leaves a debug build in it, so run `gdblood build` before an export.
+names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
+
+`run`, `watch` and `build --debug` leave no library for exported games that was made from older source: they delete it,
+and Godot's export fails until you run `gdblood build`. If both lines name one file, it is a debug build after `run`, and
+an export only shows an error about that.
 
 A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
 fast the game is. After a change both take the same work to build.

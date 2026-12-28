@@ -195,6 +195,9 @@ A notification is an event of its own. C asks for it only when the class listed
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
+- **An outdated library of exported games is deleted** by a debug build, which makes none, so that nobody exports old
+  code unknowingly. Godot's error only names the missing file, so the editor's library adds an export plugin that says
+  to run `gdblood build`. The command writes that message beside the library.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.
@@ -213,7 +216,11 @@ would name no line of the author's. The stack has it. All of this is in debug bu
 - `author_lines_linux.c` takes stacks and turns them into lines with `addr2line`, once for each address. It is the one
   place for that, whoever has a stack to explain.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
-  file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way.
+  file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
+  end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **Whose code it is** says the symbol, which starts with the package. A path or a class name alone would mistake
+  one thing for another, and a wrong line is worse than none.
+- **A program that does not answer** within 3 s is stopped, and none is started again until the game ends.
 - **Godot prints and hands out** a backtrace for each script language, so a running game gets one named Blood that
   answers where Blood code is and does nothing else.
 - The library is held open from the start. After a rebuild, another file with other lines is at its path.
