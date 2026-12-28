@@ -2,9 +2,13 @@ namespace gdblood_cli
 
 /// Which file has which of Godot's 954 classes, and of the enums of classes.
 ///
-/// A game gets the classes that its code names, and those that these name, whole. So Blood knows every method of every
-/// object that the code can have. An enum such as `Image.Format` comes without its class, unless that is named too. That is about 80 classes for a small game, because few of Godot's classes name many
-/// others. All of them would be 31 MB for Blood to read and check.
+/// A game gets the classes that its code names, and those that these name. That is about 100 classes for a small game,
+/// because few of Godot's classes name many others. All of them would be 31 MB for Blood to read and check. An enum such
+/// as `Image.Format` comes without its class, unless that is named too.
+///
+/// Each class has all methods of its own. Two thirds of the bindings are copies of inherited methods, and a class gets those
+/// whose name occurs anywhere in the code. With all of them, a class such as `RayCast2D` would bring so many definitions
+/// that Blood checks the whole game again.
 pub struct EngineClasses {
     /// Each class and enum, and each name that belongs to no type, such as `SIGNAL_NODE_READY`, with the class whose file has it.
     owners: Map<str, str> = Map.new()
@@ -35,15 +39,84 @@ priv fn EngineClasses.owner_of(classes: EngineClasses, word: str) -> Option<str>
     classes.owners.get_cloned(word[0..dot])
 }
 
-/// The text of each file in `folder` that code with these names needs, by class.
-pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: str) -> Map<str, str> needs { std.sys.Fs } fails { Stopped } {
+/// Classes that others bring along. A first `RichTextLabel` alone would bring 952 new definitions, and Blood 0.0.25 checks the
+/// whole game again after about half as many. With these there from the start it brings 345. A test watches the classes that
+/// depend on this list.
+pub const CLASSES_FROM_THE_START: str = """
+    HScrollBar VScrollBar PopupMenu Label
+    CollisionObject2D PhysicsMaterial PhysicsDirectBodyState2D
+    CollisionObject3D GeometryInstance3D Animation TileSet NavigationPolygon
+    """
+
+/// The inherited methods that nearly every game uses. They are there from the start, so that Blood knows them before gdblood
+/// has seen the author's first use, and so that a game's first steps bring few new definitions.
+pub const INHERITED_FROM_THE_START: str = """
+    add_child add_to_group create_tween get_child get_child_count get_children get_index get_name get_node get_node_or_null
+    get_parent get_tree get_viewport has_node is_in_group is_inside_tree is_node_ready move_child queue_free
+    remove_child remove_from_group reparent set_name set_owner set_physics_process set_process set_process_input
+    set_process_mode set_process_unhandled_input
+
+    get_global_mouse_position get_local_mouse_position get_modulate get_viewport_rect hide is_visible is_visible_in_tree
+    draw_circle draw_line draw_rect draw_string draw_texture queue_redraw set_material set_modulate set_self_modulate set_visible set_z_index show
+
+    get_global_position get_global_transform get_position get_rotation get_scale get_transform look_at rotate rotate_y
+    set_global_position set_global_transform set_material_override set_position set_rotation set_rotation_degrees set_scale
+    set_transform to_global to_local
+
+    add_theme_color_override add_theme_constant_override add_theme_font_override add_theme_font_size_override
+    add_theme_stylebox_override get_rect get_size grab_focus has_focus release_focus set_anchors_and_offsets_preset set_anchors_preset set_custom_minimum_size
+    set_focus_mode set_h_size_flags set_mouse_filter set_size set_stretch_ratio set_theme set_tooltip_text set_v_size_flags
+
+    get_value is_disabled is_pressed move_and_collide set_alignment set_button_group set_collision_layer
+    set_collision_layer_value set_collision_mask set_collision_mask_value set_disabled set_max set_min set_pressed
+    set_pressed_no_signal set_step set_toggle_mode set_value
+
+    on_animation_finished on_focus_entered on_focus_exited on_gui_input on_mouse_entered on_mouse_exited on_pressed on_ready
+    on_resized on_toggled on_tree_entered on_tree_exited on_tree_exiting on_value_changed on_visibility_changed
+    """
+
+/// What `gdblood_codegen` writes above the copies of an ancestor's methods, each on one line.
+priv const INHERITED: str = "// Inherited from "
+
+/// `text`, the file of a class, without the inherited methods whose name is not in `words`. The names of the others go to
+/// `inherited`.
+priv fn without_unused_copies(text: str, words: Set<str>, mut inherited: Set<str>) -> str {
+    let kept = std.bytes.Bytes.new()
+    let is_copy = false
+    for line in text.lines() {
+        if line.starts_with(INHERITED) { is_copy = true } else if !line.starts_with("pub fn ") { is_copy = false }
+        if is_copy && !line.starts_with(INHERITED) {
+            let name = method_name(line)
+            if !words.contains(name) { continue }
+            inherited.insert(name)
+        }
+        kept.push_str(line)
+        kept.push_str("\n")
+    }
+    kept.into_str_lossy()
+}
+
+/// `match` in `pub fn Button.r#match<A0: IsNode>(obj: ..`.
+priv fn method_name(line: str) -> str {
+    let start: u64 = 0
+    while start < line.len() && line.byte(start) != '.' { start += 1 }
+    start += 1
+    if start + 2 < line.len() && line.byte(start) == 'r' && line.byte(start + 1) == '#' { start += 2 }
+    let end = start
+    while end < line.len() && (is_name_start(line.byte(end)) || is_digit(line.byte(end))) { end += 1 }
+    if end > line.len() { "" } else { line[start..end].clone() }
+}
+
+/// The text of each file in `folder` that code with these names needs, by class. The names of the inherited methods in them go
+/// to `inherited`.
+pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: str, mut inherited: Set<str>) -> Map<str, str> needs { std.sys.Fs } fails { Stopped } {
     let texts: Map<str, str> = Map.new()
     let unread: Vec<str> = []
     for word in words.items_view() { if classes.owner_of(word) is .Some(class) { unread.push(class) } }
     while !unread.is_empty() {
         let class = unread.pop() catch { NotFound { .. } => break }
         if texts.contains(class) { continue }
-        let text = read_file(std.path.join(folder, classes.file_of(class)))?
+        let text = without_unused_copies(read_file(std.path.join(folder, classes.file_of(class)))?, words, mut inherited)
         let named: Set<str> = Set.new()
         add_words(mut named, text, true)
         for word in named.items_view() {
@@ -70,14 +143,14 @@ pub fn EngineClasses.others(classes: EngineClasses, needed: Map<str, str>) -> Ve
     names
 }
 
-/// Adds every name in Blood code, except those in lines that are only a comment. One that a capital letter follows
+/// Adds every name in Blood code, in comments too: a line that starts with `//` may be in a text, with code in `$${..}`. One that a capital letter follows
 /// after a dot is added with it: `Control` and `FocusMode` of `Control.FocusMode.ALL` as `Control.FocusMode` and
 /// `FocusMode.ALL`.
 ///
-/// In gdblood's own code, `is_own`, a class in quotes needs nothing, as in the labels of an enum: `"Button:0,Panel:1"`.
+/// In gdblood's own code, `is_own`, a comment needs nothing, nor does a class in quotes, as in the labels of an enum: `"Button:0,Panel:1"`.
 pub fn add_words(mut words: Set<str>, text: str, is_own: bool = false) {
     for written in text.lines() {
-        if written.trim().starts_with("//") { continue }
+        if is_own && written.trim().starts_with("//") { continue }
         let line = if is_own { without_text(written) } else { written.clone() }
         let at: u64 = 0
         while at < line.len() {

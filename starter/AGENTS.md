@@ -227,6 +227,7 @@ test "trips survive saving, and bad files are refused" {
 | "borrowed view escapes" | return `x.clone()` or `text[a..b].clone()`, or the position |
 | `list.remove(i)`, `list[i]` that may fail | `let _ = try list.remove(i)`; `let x: Option<T> = try list.get(i)` |
 | `try f()` where `f` fails in two ways | `let x: Option<T> = try f()`, or `try { f()? } catch { A { .. } => .., B { .. } => .. }`. No `catch` around what cannot fail |
+| "no method" or "not bound" from a plain `blood check` or an editor, for a name that `docs` has | your code is right. Godot's names come into the game when a command of `gdblood` first sees them in your code: run `gdblood/gdblood check` |
 | "expected an unescaped identifier" | a name is missing: `f(mut)` is `f(mut items)`. `@overflow(wrap)` stands above a `fn`, not before `{` |
 
 Mistakes at run time (a bad index, a freed node) end that one call and are logged, and the game goes on. A silent game is

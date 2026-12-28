@@ -8,7 +8,8 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
   `pkg/gdblood_codegen` and `pkg/gdblood`, with every class of Godot.
 - `examples/workspace.blood` — The examples, a workspace of their own like any game's. `../gdblood generate` writes the
-  gdblood it lists.
+  gdblood it lists. A class there has an inherited method only once its name occurs in the code, so generate before you
+  believe a plain `blood check` that says `no method`.
 - `pkg/gdblood_sys/` — C11 dispatch shim (`gdextension_dispatch.{h,c}`),
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.

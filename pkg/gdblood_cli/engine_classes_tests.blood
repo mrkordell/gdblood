@@ -1,6 +1,22 @@
 namespace gdblood_cli
 
-test "a game gets the classes it names whole, and the classes that those name" {
+test "a class has its own methods, and the inherited ones that are used anywhere" {
+    let file = "pub fn Button.set_flat(obj: Button) {}\n\n// Inherited from Node.\npub fn Button.get_name(obj: Button) -> str { Node.get_name(..) }\npub fn Button.r#match<A0: IsNode>(obj: Button) {}\npub fn Button.get_path(obj: Button) {}\n\n@inline(always)\npub fn Members.button_ready() {\n}\n"
+    let words: Set<str> = Set.new()
+    add_words(mut words, "fn f(l: Label) { l.get_name(); l.r#match(l) }")
+    let inherited: Set<str> = Set.new()
+    let kept = without_unused_copies(file, words, mut inherited)
+    assert kept == file.replace("pub fn Button.get_path(obj: Button) {}\n", "")
+    assert inherited.len() == 2 && inherited.contains("get_name") && inherited.contains("match")
+}
+
+test "code in a text counts, although its line looks like a comment" {
+    let words: Set<str> = Set.new()
+    add_words(mut words, "let text = \"\"\"\n    // $${l.get_path()}\n    \"\"\"")
+    assert words.contains("get_path")
+}
+
+test "a game gets the classes it names, and the classes that those name" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/c")?
         std.sys.write_text("/c/button.blood", "pub struct Button {}\n/// Not a Door.\npub fn Button.as_node(obj: Button) -> Node {}\n")?
@@ -8,10 +24,11 @@ test "a game gets the classes it names whole, and the classes that those name" {
         std.sys.write_text("/c/tree.blood", "pub struct Tree {}\n")?
         std.sys.write_text("/c/door.blood", "pub struct Door {}\n")?
         let classes = EngineClasses.read("Button\tbutton.blood\tSIGNAL_BUTTON_PRESSED IsButton\nNode\tnode.blood\t\nTree\ttree.blood\t\nDoor\tdoor.blood\tDOOR_OPEN\n")
-        for code in ["fn f(b: gdblood.Button) {\n    // Door\n}", "let left = gdblood.SIGNAL_BUTTON_PRESSED"] {
+        for code in ["fn f(b: gdblood.Button) {}", "let left = gdblood.SIGNAL_BUTTON_PRESSED"] {
             let words: Set<str> = Set.new()
             add_words(mut words, code)
-            let needed = classes.needed_by(words, "/c")?
+            let inherited: Set<str> = Set.new()
+            let needed = classes.needed_by(words, "/c", mut inherited)?
             assert needed.len() == 3 && !needed.contains("Door")
             assert (needed.get_cloned("Node") ?? "") == read_file("/c/node.blood")?
         }
@@ -33,7 +50,62 @@ test "an enum comes without its class, and a class in a label brings nothing" {
         for (code, count) in cases {
             let words: Set<str> = Set.new()
             add_words(mut words, code)
-            assert classes.needed_by(words, "/c")?.len() == count
+            let inherited: Set<str> = Set.new()
+            assert classes.needed_by(words, "/c", mut inherited)?.len() == count
         }
     }
+}
+
+/// What may be new at once before Blood 0.0.25 checks the whole game again, in quarters of a constant.
+priv const MOST_NEW: u64 = 512 * 4
+
+test "a class that a small game names for the first time does not make Blood check everything again" {
+    provide { std.sys.Host } {
+        let start: Set<str> = Set.new()
+        for path in engine_files("..", "gdblood")? { add_words(mut start, read_file(std.path.join("..", path))?, true) }
+        add_words(mut start, CLASSES_FROM_THE_START)
+        add_words(mut start, INHERITED_FROM_THE_START)
+        add_words(mut start, read_file("../../starter/my_game/main.blood")?)
+        let classes = EngineClasses.read(read_file("../gdblood/generated/class_names.tsv")?)
+        let inherited: Set<str> = Set.new()
+        let there = classes.needed_by(start, "../gdblood/generated/classes", mut inherited)?
+        // Not `TextEdit`, whose own file weighs too much, nor `VehicleBody3D`: few games use them.
+        let used_2d = "RigidBody2D TileMapLayer ScrollContainer ItemList SpinBox AcceptDialog RichTextLabel"
+        let used_3d = "RigidBody3D CharacterBody3D MeshInstance3D CPUParticles3D AnimationPlayer"
+        for class in "$used_2d $used_3d".split(" ") {
+            let words = start.clone()
+            words.insert(class.clone())
+            let total: u64 = 0
+            let parts: Vec<str> = []
+            let needed = classes.needed_by(words, "../gdblood/generated/classes", mut inherited)?
+            for name in needed.keys_view() {
+                if there.contains(name) { continue }
+                let weight = weight_of(needed.get_cloned(name) ?? "")
+                total += weight
+                parts.push("$name ${weight / 4}")
+            }
+            std.r#test.assert_eq("a first $class weighs ${total / 4} of ${MOST_NEW / 4}: ${std.text.join(parts, ", ")}", total <= MOST_NEW, true)
+        }
+    }
+}
+
+/// How much of `MOST_NEW` the file of a class or an enum takes, in quarters of a constant.
+///
+/// Blood does not say how it counts. These weights come from adding many definitions of one kind, and then plain functions to
+/// a new class, until a check took ten times as long. For six classes they are at most 22 constants too low.
+priv fn weight_of(code: str) -> u64 {
+    let total: u64 = 0
+    for line in code.lines() {
+        let words = line.split(" ").filter({ word => word != "pub" && word != "priv" && word != "linear" })
+        if words.is_empty() { continue }
+        total += match words[0] {
+            "enum" => 36
+            "struct" | "trait" | "impl" => 8
+            // A method without type parameters: `pub fn Button.set_flat(..`.
+            "fn" => if words.len() > 1 && words[1].contains(".") && !words[1].split("(")[0].contains("<") { 5 } else { 4 }
+            "const" => 4
+            _ => 0
+        }
+    }
+    total
 }

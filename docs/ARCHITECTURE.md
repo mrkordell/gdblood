@@ -287,8 +287,8 @@ one trait.
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
   `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
 - **gdblood is trimmed, and the game is not copied.** The command writes gdblood's two packages into the game's
-  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 81 of 954.
-  Each is whole, so a method that Blood does not know does not exist. An enum has a file of its own: `RenderingDevice.DataFormat`
+  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 102 of 954.
+  Each has all methods of its own. An enum has a file of its own: `RenderingDevice.DataFormat`
   is in the methods of textures, and would bring all of `RenderingDevice`. They are members like the author's own packages, so a build, `blood check`,
   `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
   the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
@@ -296,13 +296,22 @@ one trait.
   names is missing. `generated/class_names.tsv` says which file has a name.
   `text_files.blood` and its two classes are always there, since nearly every game saves something, and they cost a
   check of a new game 0.05 seconds at most.
-- **The engine only grows while the author works.** A class stays when no code names it any more, until `generate --clean`.
+- **An inherited method comes once its name occurs in the code**, then for every class in the engine that inherits it. The same
+  goes for `on_<signal>`. Two thirds of the bindings are such copies. The choice goes by name alone, because the command does not know
+  types. About 120 names are there from the start (`INHERITED_FROM_THE_START`), and `generated/inherited_names.txt` in the
+  engine remembers the rest.
+- **The engine only grows while the author works.** A class or an inherited method stays when no code names it any more, until `generate --clean`.
   Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
   correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
   they name, a check after an edit takes 1.4 instead of 0.8 seconds of CPU time, and 480 instead of 350 MB.
-- **A new class can cost a whole check, once.** Blood 0.0.25 checks everything again when more than some 500 definitions are
-  new at the same time, and a class such as `RayCast2D` brings more, most of them inherited methods. That takes about 10
-  seconds of CPU time in a small game.
+- **A new class can cost a whole check, once.** Blood 0.0.25 checks everything again when too much is new at the same time: more
+  than 512 constants or generic functions, about 410 methods, or about 148 small enums with what they derive. In a game of 60
+  classes that takes about 30 seconds of CPU time for the check and 35 for the build. Without the unused copies a first
+  `RayCast2D` costs 1.4 and 3.4 seconds, like any other change. Some classes bring many others. Twelve of those are there from
+  the start (`CLASSES_FROM_THE_START`), so that the first body, mesh, animation or scroll container of a game stays below, and
+  a test weighs that. They cost a small game about 0.1 seconds in each check. `TextEdit` is too large by itself. A new inherited
+  name brings one definition for each class that inherits it. With 259 engine classes, one name at a time is cheap and five
+  at once cost a whole check.
 - **One command at a time writes these files**, under a lock on `.gdblood/generate.lock`, and each file appears whole. New
   classes come before the list of absent ones, so Blood finds a class in one of the two at any moment.
 - **What that costs.** Blood by itself does not know a class that is named for the first time. The command always

@@ -18,14 +18,18 @@ source="$game/at_once/main.blood"
 cd "$game"
 cp "$source" "$work/original"
 
-# Three versions of one file. Each uses a class of Godot that the others do not, and `new_class` one that none did.
+# Three versions of one file. Each uses a class of Godot and an inherited method that the others do not. Every eighth edit
+# has a class that none had, and another eighth a method.
 edit() {
   local classes=(Timer HTTPRequest GPUParticles2D) new_classes=(AudioStreamPlayer Path3D RayCast2D GraphEdit Skeleton3D NavigationAgent2D)
-  local class="${classes[$1 % 3]}"
+  local methods=(get_groups get_window can_process)
+  local new_methods=(get_tree_string_pretty is_processing_input get_process_thread_group is_physics_processing get_scene_file_path)
+  local class="${classes[$1 % 3]}" method="${methods[$1 % 3]}"
   if (($1 % 8 == 7)); then class="${new_classes[$1 / 8 % 6]}"; fi
+  if (($1 % 8 == 3)); then method="${new_methods[$1 / 8 % 5]}"; fi
   {
     cat "$work/original"
-    printf '\npub fn look_%s(node: gdblood.%s) -> str needs { gdblood.Godot } { node.get_name() }\n' "$(($1 % 5))" "$class"
+    printf '\npub fn look_%s(node: gdblood.%s) -> str needs { gdblood.Godot } {\n    let _ = node.%s()\n    node.get_name()\n}\n' "$(($1 % 5))" "$class" "$method"
   } > "$work/next"
   # In one step, like an editor that takes care: a file that is half written is not right code.
   mv "$work/next" "$source"

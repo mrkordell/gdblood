@@ -165,11 +165,13 @@ These are the errors when it is missing:
 | `gdblood.Timer is not bound; did you mean gdblood.run_gdblood_generate.Timer` | Your code did not name `Timer` before. Generate, and leave the code as it is |
 | `rejected unbound_name: gdblood.AudioServer.SpeakerMode.STEREO` | The same for an enum of a class |
 | ``struct `gdblood.Control` needs `{ ... }` `` for `gdblood.Control.Anchor.BEGIN` | The same for an enum of a class that your code did name. If the enum does not exist, `gdblood check` says so, with those the class has |
+| ``no method `.get_groups` on `gdblood.Label` ``, `dot_call: get_groups`, ``no trait impl providing `get_groups` for `gdblood.Label` ``, or ``struct `gdblood.Label` needs `{ ... }` `` for `gdblood.Label.get_groups` as a value | Your code did not use this inherited method before, of any class. Or it does not exist, and then `gdblood check` says so |
 
-A method that Blood does not find is always a mistake in your code: a class comes with all its methods, and with every
-class they name.
+A class comes with all methods of its own and every class they name, but with an inherited method only once its name occurs in
+your code. The usual ones, such as `add_child` and `queue_free`, are there from the start. `build` and `test` generate first, so when they
+do not find a method, the mistake is in your code.
 
-`watch --build-only` generates after every save. Classes stay when your code stops using them, so that you can switch back and
+`watch --build-only` generates after every save. Classes and inherited methods stay when your code stops using them, so that you can switch back and
 forth. That costs a little time in each check and nothing in the library; `generate --clean` removes them.
 
 `blood lint` reads gdblood's packages too. `blood-lint.json` turns off one rule, `bool_param_flag`, because of Godot's own
@@ -225,7 +227,7 @@ gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
 The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes your code can reach, so ask in the folder `gdblood`, which has all of them:
+workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
 
 ```sh
 cd gdblood

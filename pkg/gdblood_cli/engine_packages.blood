@@ -7,6 +7,9 @@ priv const ENGINE_PACKAGES: [str; 2] = ["gdblood_sys", "gdblood"]
 priv const CLASSES: str = "gdblood/generated/classes"
 priv const LEFT_OUT: str = "gdblood.run_gdblood_generate"
 
+/// Has the names of the inherited methods that the classes have.
+priv const INHERITED_NAMES: str = "gdblood/generated/inherited_names.txt"
+
 /// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
 /// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
 pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
@@ -27,7 +30,7 @@ pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
 /// Brings gdblood's packages in the workspace up to date with `gdblood`, the folder this command belongs to, and with
 /// the code of the workspace. A file that stays the same is not touched.
 ///
-/// A class that is there stays, although no code names it any more, unless `is_clean`. Blood may be checking code that
+/// A class or an inherited method that is there stays, although no code names it any more, unless `is_clean`. Blood may be checking code that
 /// did, and who switches between two versions of a file would change the engine each time. A build leaves out what the
 /// game does not use, so it costs only the time to check it, once.
 pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) needs { std.sys.Fs } fails { Stopped } {
@@ -49,9 +52,19 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     }
     let classes = EngineClasses.read(read_file(std.path.join(from, "gdblood/generated/class_names.tsv"))?)
     let written = std.path.join(to, CLASSES)
+    add_words(mut words, CLASSES_FROM_THE_START)
+    add_words(mut words, INHERITED_FROM_THE_START)
     if !is_clean && exists(written) { for entry in list_folder(written)? { classes.add_class_in(entry.name, mut words) } }
-    let needed = classes.needed_by(words, std.path.join(from, CLASSES))?
+    let names = std.path.join(to, INHERITED_NAMES)
+    if !is_clean && exists(names) { add_words(mut words, read_file(names)?) }
+    let inherited: Set<str> = Set.new()
+    let needed = classes.needed_by(words, std.path.join(from, CLASSES), mut inherited)?
 
+    // Before the classes: whoever stops this command must not make it forget a name that a class already has.
+    let listed: Vec<str> = []
+    for name in inherited.items_view() { listed.push(name.clone()) }
+    listed.sort()
+    write_changed(to, INHERITED_NAMES, "${std.text.join(listed, "\n")}\n", mut current)?
     // The classes first and the names of the others last, so that Blood finds each class in one of the two at any moment.
     for class in needed.keys_view() {
         write_changed(to, "$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? "", mut current)?

@@ -116,11 +116,24 @@ if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite o
 grep -q "did you mean gdblood.RayCast2D" "$work/log" || fail "\`test\` did not name the class: $(cat "$work/log")"
 printf '%s\n' "$good" > "$source"
 
+echo "An inherited method is there for every class once its name is in the code, and stays until \`generate --clean\`"
+grep -q "^pub fn Node.get_tree_string_pretty(" "$used/node.blood" || fail "a class lacks a method of its own"
+if grep -q "Button.get_tree_string_pretty(" "$used/button.blood"; then fail "a class has an inherited method that nothing uses"; fi
+printf '\npub fn show(label: gdblood.Label) needs { gdblood.Godot } { let _ = label.get_tree_string_pretty() }\n' >> "$source"
+if "${BLOOD:-blood}" check >"$work/log" 2>&1; then fail "Blood knew an inherited method that no code named before"; fi
+grep -q "no method \`.get_tree_string_pretty\` on \`gdblood.Label\`" "$work/log" || fail "Blood gave another error for an inherited method"
+gdblood/gdblood generate
+"${BLOOD:-blood}" check
+printf '%s\n' "$good" > "$source"
+gdblood/gdblood generate
+for class in button label; do grep -q "\.get_tree_string_pretty(" "$used/$class.blood" || fail "$class lost an inherited method while the author works"; done
+
 echo "A class that no code names any more stays until \`generate --clean\`, so a switch back changes nothing"
 gdblood/gdblood generate
 [[ -e "$used/audio_stream_player2d.blood" ]] || fail "a class went away while the author works"
 gdblood/gdblood generate --clean
 [[ ! -e "$used/audio_stream_player2d.blood" ]] || fail "\`--clean\` kept a class that nothing uses"
+if grep -q "Button.get_tree_string_pretty(" "$used/button.blood"; then fail "\`--clean\` kept an inherited method that nothing uses"; fi
 
 echo "\`blood lint\` has nothing to say about a new game, gdblood's packages included"
 "${BLOOD:-blood}" lint > "$work/log" 2>&1
