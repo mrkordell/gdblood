@@ -67,6 +67,7 @@ test "arguments after -- belong to Godot" {
     assert read.passed_on.len() == 2
     assert (try read_arguments(["build", "--", "x"])).is_err()
     assert (try read_arguments(["run", "--build-only"])).is_err()
+    assert (try read_arguments(["test", "--", "--db", "/other"])).is_err()
 }
 
 test "a scene names the line of an object whose class is gone" {
@@ -75,4 +76,12 @@ test "a scene names the line of an object whose class is gone" {
     assert first_use_of(scene, "Hero") is .Some(4)
     assert first_use_of(scene, "Her") is .None
     assert class_of_fields_file("my_game.Hero_fields.blood") == "Hero"
+}
+
+test "a workspace lists the gdblood that this command writes, and no other" {
+    let engine: Vec<str> = [".gdblood/engine/gdblood_sys", ".gdblood/engine/gdblood"]
+    assert (try check_engine_members([engine[0].clone(), engine[1].clone(), "my_game"])).is_ok()
+    assert (try check_engine_members([engine[0].clone(), "my_game"])).is_err()
+    let old = try check_engine_members(["gdblood/pkg/gdblood_sys", "gdblood/pkg/gdblood", "my_game"])
+    assert old is .Err(stopped) && stopped.reason.contains("instead of \"gdblood/pkg/gdblood_sys\" and \"gdblood/pkg/gdblood\"")
 }

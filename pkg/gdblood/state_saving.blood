@@ -20,6 +20,7 @@ pub struct SavedFields {
 }
 
 /// A saved value that does not fit the type its field has now.
+@derive(Copy)
 pub struct NotKept {}
 
 /// The objects a saved state refers to. Only Godot knows whether one still has the class its field
@@ -296,9 +297,10 @@ pub fn load_parts(value: Variant, count: u64) -> Vec<Variant> fails { NotKept } 
 pub fn load_map<K: std.Eq + std.Hash, V>(move keys: Vec<K>, move values: Vec<V>) -> Map<K, V> fails { NotKept } {
     if keys.len() != values.len() { fail NotKept {} }
     let out: Map<K, V> = Map.new()
-    values.reverse()
+    let waiting: std.VecDeque<V> = std.VecDeque.new()
+    for value in move values { waiting.push_back(move value) }
     for key in move keys {
-        let value = values.pop() catch { NotFound => fail NotKept {} }
+        let .Some(value) = waiting.pop_front() else { fail NotKept {} }
         out.insert(move key, move value)
     }
     out

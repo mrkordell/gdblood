@@ -58,10 +58,10 @@ test "each marker becomes a line of the list" {
         "pub const Counter.OTHER_COUNTED: gdblood.Handler<Counter, Counter.Counted> = gdblood.Handler { name: \"other_counted\" }"
         "    m.ready(Counter._ready)"
         "    m.method0(\"clicked\", Counter.clicked)"
-        "    m.method3(\"moved\", \"text\", \"row\", \"side\", Counter.moved)"
+        "    m.method3(\"moved\", [\"text\", \"row\", \"side\"], Counter.moved)"
         "    m.signal_handler(Counter.OTHER_COUNTED, Counter.other_counted)"
-        "    m.method1(\"total\", \"scale\", Counter.total)"
-        "    m.method1(\"set_count\", \"count\", Counter.set_count)"
+        "    m.method1(\"total\", [\"scale\"], Counter.total)"
+        "    m.method1(\"set_count\", [\"count\"], Counter.set_count)"
         "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
         "    m.signals.add<Counter.Counted>()"
     ]
@@ -317,8 +317,8 @@ test "names, comments and brackets in odd places do not change the list" {
     assert problems_of(plan) == ""
     assert plan.class_count == 2
     let back = list_named(plan, "shop.back.Shelf_members.blood")
-    assert back.contains("m.method1(\"match\", \"if\", ")
-    assert back.contains("m.method2(\"moved\", \"text\", \"row\", Shelf.moved)")
+    assert back.contains("m.method1(\"match\", [\"if\"], ")
+    assert back.contains("m.method2(\"moved\", [\"text\", \"row\"], Shelf.moved)")
     assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
     assert !back.contains("fake")
     assert list_named(plan, "shop.front.Shelf_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
@@ -365,7 +365,7 @@ test "defaults, constants and enums go to Godot" {
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains(
-        "    if m.is_registering() { m.add_default<Counter, i64>(2); m.add_default<Counter, gdblood.Vector2>(gdblood.Vector2.new(1.0, -2.0)) }\n    m.method3(\"repeat\", \"text\", \"times\", \"at\", Counter.repeat)",
+        "    if m.is_registering() { m.add_default<Counter, i64>(2); m.add_default<Counter, gdblood.Vector2>(gdblood.Vector2.new(1.0, -2.0)) }\n    m.method3(\"repeat\", [\"text\", \"times\", \"at\"], Counter.repeat)",
     )
     assert plan.files[0].text.contains("    m.constant(\"LIMIT\", Counter.LIMIT)") && plan.files[0].text.contains("(\"SMALL\", Counter.SMALL.to_i64())")
     assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
@@ -386,8 +386,8 @@ test "Blood objects, static functions and many arguments go to Godot" {
         pub fn Counter.nine(me: Counter, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64) {}
         """)
     assert problems_of(plan) == ""
-    assert plan.files[0].text.contains("m.method1(\"join\", \"all\", Counter.join)")
-    assert plan.files[0].text.contains("m.static2(\"of\", \"count\", \"other\", Counter.of)")
+    assert plan.files[0].text.contains("m.method1(\"join\", [\"all\"], Counter.join)")
+    assert plan.files[0].text.contains("m.static2(\"of\", [\"count\", \"other\"], Counter.of)")
     assert plan.files[0].text.contains("m.method9(\"nine\", ")
 }
 

@@ -5,8 +5,7 @@ namespace gdblood_codegen
 /// (`GDBLOOD_MAX_STAGED_ARGS`).
 priv const MAX_METHOD_ARGUMENTS: u64 = 16
 
-// `M` is left out, because its parameter would be called `m` like the list of members.
-priv const LETTERS: str = "ABCDEFGHIJKLNOPQ"
+priv const LETTERS: str = "ABCDEFGHIJKLMNOP"
 
 priv fn argument_letter(index: u64) -> str { LETTERS[index..index + 1].clone() }
 
@@ -26,17 +25,16 @@ priv const MEMBER_BOUNDS: str = "T: ClassHandle"
 
 priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
-    let names = ""
     let types: Vec<str> = if is_static { [] } else { ["T"] }
     let values: Vec<str> = if is_static { [] } else { ["running_object(m)"] }
     for i in 0..argc {
         let letter = argument_letter(i)
         bounds.push("${letter}: GodotType")
-        names.push("    ${to_lower_snake_case(letter)}: str,\n")
         types.push(letter.clone())
         values.push("_${i}")
     }
     bounds.push("R: ?Discard + GodotType")
+    let names = if argc == 0 { "" } else { "    names: [str; ${argc}],\n" }
     let kind = if is_static { "static function" } else { "method" }
     out.push_str(match argc {
         0 => "/// A $kind GDScript, C# and the editor can call.\n"
@@ -52,8 +50,7 @@ priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool) 
     out.push_str("        write_result<R>(body(${std.text.join(values, ", ")}))\n    }\n")
     out.push_str("    if ${if is_static { "starts_static" } else { "starts_method" }}<T, R>(m, name) {\n")
     for i in 0..argc {
-        let letter = argument_letter(i)
-        out.push_str("        add_argument<${letter}>(${to_lower_snake_case(letter)})\n")
+        out.push_str("        add_argument<${argument_letter(i)}>(names[${i}])\n")
     }
     out.push_str("        finish_listed_method(mut m)\n    }\n}\n\n")
 }

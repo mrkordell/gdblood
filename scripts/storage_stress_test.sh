@@ -9,13 +9,13 @@ set -euo pipefail
 work="$1"
 seeds="${2:-2}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-./gdblood generate >/dev/null
+(cd examples && ../gdblood generate >/dev/null)
 runtime="$(clang -print-runtime-dir)"
 
 for kind in tsan asan; do
   flag=$([[ $kind == tsan ]] && echo thread || echo address)
   library="$work/callback_checks_$kind.so"
-  "${BLOOD:-blood}" build callback_checks --emit cdylib "--$kind" -o "$library" >/dev/null
+  (cd examples && "${BLOOD:-blood}" build callback_checks --emit cdylib "--$kind" -o "$library" >/dev/null)
   # Two builds have to be two files, as in a real reload.
   cp "$library" "$work/callback_checks_${kind}_again.so"
   # The exe does not export its own copy of the C layer, so the library uses the one inside it.
@@ -39,7 +39,7 @@ for kind in tsan asan; do
 done
 
 # How often threads wait for each other is counted without a sanitizer, which has locks of its own.
-./gdblood build callback_checks 2>/dev/null
+(cd examples && ../gdblood build callback_checks 2>/dev/null)
 clang -std=c11 -Wall -Wextra -Werror -O1 -DGDBLOOD_MOCK_TEST \
   -Ipkg/gdblood_sys -Ithird_party/godot/4.8-stable \
   pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/storage_stress_test.c \

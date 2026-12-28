@@ -28,7 +28,7 @@ class Reports extends Logger:
 		return taken
 
 
-const SOURCE := "examples/callback_checks/mishaps.blood"
+const SOURCE := "callback_checks/mishaps.blood"
 # What each mistake is reported as. The first four end the call with a trap.
 const MESSAGES := {
 	"assert": "trap: assertion_failed",

@@ -61,7 +61,7 @@ Needs the .NET build of Godot and the .NET 10 SDK.
 
 ```bash
 P=examples/csharp_interop/godot_project
-./gdblood build csharp_interop
+(cd examples && ../gdblood build csharp_interop)
 dotnet build $P/CSharpInterop.csproj
 godot --headless --import --path $P
 godot --headless --path $P                # INTEROP_PASS failures=0

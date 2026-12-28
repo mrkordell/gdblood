@@ -857,7 +857,7 @@ pub fn names_in_type(type_text: str) -> Vec<str> {
     names
 }
 
-/// Adds the line that registers a function with `m.method1("name", "argument", Class.function)`, and one
+/// Adds the line that registers a function with `m.method1("name", ["argument"], Class.function)`, and one
 /// before it with the default values of its arguments.
 priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mut plan: GeneratedPlan) {
     let function = source.declared.functions[index]
@@ -888,9 +888,10 @@ priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64)
     let is_static = false
     for marker in function.markers { if marker.word == "static" { is_static = true } }
     let first: u64 = if is_static { 0 } else { 1 }
-    let names = ""
-    for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\", ") }
-    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"${plain_name(function.name)}\", $names${function.owner}.${function.name})"
+    let names: Vec<str> = []
+    for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\"") }
+    let listed = if names.is_empty() { "" } else { "[${std.text.join(names, ", ")}], " }
+    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"${plain_name(function.name)}\", $listed${function.owner}.${function.name})"
     ListLine { sort_key: function.name.clone(), text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: plain_name(function.name) }
 }
 

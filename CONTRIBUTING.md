@@ -40,11 +40,9 @@ The only requirement is honesty:
 ### Regenerating bindings
 
 Never hand-edit files in `pkg/gdblood/generated/`. To change them, edit
-`pkg/gdblood_codegen/` and re-run codegen. Blood can load this workspace once the examples have
-their lists:
+`pkg/gdblood_codegen/` and re-run codegen:
 
 ```sh
-./gdblood generate
 blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
 ```
 
@@ -58,10 +56,10 @@ clang -std=c11 -Wall -Wextra -Werror -fPIC \
   -c pkg/gdblood_sys/gdextension_dispatch.c \
   -o /tmp/gdextension_dispatch.o
 
-./gdblood build hello_gdblood
 blood check
-blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood
+blood lint pkg/gdblood{,_sys,_codegen}/*.blood
 blood test
+(cd examples && ../gdblood generate && blood check && blood lint ./*/*.blood && blood test && ../gdblood build hello_gdblood)
 (cd pkg/gdblood_cli && blood check && blood lint && blood test)
 
 # Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the

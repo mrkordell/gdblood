@@ -159,7 +159,8 @@ def main() -> int:
         name = classes[owner]
         path = f"{name}.{function}"
         arguments = parameters_of(item["sig"])[0 if marker == "static" else 1 :]
-        method = f'm.{"static" if marker == "static" else "method"}{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, *_ in arguments) + f"{path})"
+        names = ", ".join(f'"{a}"' for a, *_ in arguments)
+        method = f'm.{"static" if marker == "static" else "method"}{len(arguments)}("{plain(function)}", ' + (f"[{names}], " if names else "") + f"{path})"
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
         elif marker == "steps":
@@ -177,7 +178,7 @@ def main() -> int:
             limits = rest.removeprefix("range ").strip()
             expected[owner, squeeze(method)] += 1
             setter = f'm.method1("set_{property_name}", '
-            setter += f'"{parameters_of(functions[f"{owner}.set_{property_name}"]["sig"])[1][0]}", {name}.set_{property_name})'
+            setter += f'["{parameters_of(functions[f"{owner}.set_{property_name}"]["sig"])[1][0]}"], {name}.set_{property_name})'
             expected[owner, squeeze(setter)] = 1
             expected[owner, squeeze(f'm.property<{name}, {result}>("{property_name}", "{limits}")')] += 1
         else:

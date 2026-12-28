@@ -1,0 +1,19 @@
+namespace gdblood_cli
+
+test "a game gets the classes it names whole, and the classes that those name" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/c")?
+        std.sys.write_text("/c/button.blood", "pub struct Button {}\n/// Not a Door.\npub fn Button.as_node(obj: Button) -> Node {}\n")?
+        std.sys.write_text("/c/node.blood", "pub struct Node {}\npub fn Node.get_tree(obj: Node) -> Tree {}\n")?
+        std.sys.write_text("/c/tree.blood", "pub struct Tree {}\n")?
+        std.sys.write_text("/c/door.blood", "pub struct Door {}\n")?
+        let classes = EngineClasses.read("Button\tbutton.blood\tBUTTON_LEFT IsButton\nNode\tnode.blood\t\nTree\ttree.blood\t\nDoor\tdoor.blood\tDOOR_OPEN\n")
+        for code in ["fn f(b: gdblood.Button) {\n    // Door\n}", "let left = gdblood.BUTTON_LEFT"] {
+            let words: Set<str> = Set.new()
+            add_words(mut words, code)
+            let needed = classes.needed_by(words, "/c")?
+            assert needed.len() == 3 && !needed.contains("Door")
+            assert (needed.get_cloned("Node") ?? "") == read_file("/c/node.blood")?
+        }
+    }
+}

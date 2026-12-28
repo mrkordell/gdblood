@@ -25,6 +25,7 @@ pub struct Game {
 pub struct GameWorkspace {
     /// The absolute folder of `workspace.blood`.
     pub root: str
+    /// The author's. gdblood's own, in `ENGINE_FOLDER`, are not among them.
     pub packages: Vec<Package> = []
     pub games: Vec<Game> = []
 }
@@ -74,7 +75,10 @@ pub fn GameWorkspace.open(root: str) -> GameWorkspace needs { std.sys.Fs } fails
     for i in 0..manifest.tokens.len() {
         if manifest.token_is(i, "members") && manifest.token_is(i + 1, ":") { members = texts_in_brackets(manifest, i + 2) }
     }
+    check_engine_members(members)?
     for member in members {
+        // It may not be there yet.
+        if member.starts_with("$ENGINE_FOLDER/") { continue }
         for folder in expand_member(root, member)? { workspace.packages.push(read_package(root, folder)?) }
     }
     workspace.find_games()?
@@ -159,9 +163,6 @@ pub fn Package.is_extension_code(package: Package) -> bool { package.dependencie
 
 /// Fills in `games`: each package that uses gdblood and has a `.gdextension` file with its name.
 priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
-    // The checkout of gdblood has Godot projects of its own.
-    let skipped = ""
-    if workspace.find_package("gdblood") is .Some(package) { skipped = std.path.normalize("${package.folder}/../..") }
     let folders: Vec<str> = [""]
     for _depth in 0..MAX_PROJECT_DEPTH + 1 {
         let below: Vec<str> = []
@@ -170,7 +171,9 @@ priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.F
             for entry in list_folder(path)? {
                 let child = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
                 if entry.kind is .Dir {
-                    if !entry.name.starts_with(".") && child != skipped { below.push(child) }
+                    // A copy of gdblood has Godot projects of its own.
+                    let is_gdblood = exists(std.path.join(workspace.root, "$child/pkg/gdblood/package.blood"))
+                    if !entry.name.starts_with(".") && !is_gdblood { below.push(child) }
                 } else if entry.name.ends_with(".gdextension") {
                     workspace.add_game(folder, entry.name)?
                 }
@@ -229,14 +232,14 @@ pub fn GameWorkspace.choose_game(workspace: GameWorkspace, name: str, folder: st
     fail Stopped { reason: "this workspace has several games. Name one: $known" }
 }
 
-/// The game's own package first, then every package of the workspace it uses, except gdblood's.
+/// The game's own package first, then every other package of the author it uses.
 pub fn GameWorkspace.packages_of(workspace: GameWorkspace, game: Game) -> Vec<str> {
     let names: Vec<str> = [game.package.clone()]
     let next: u64 = 0
     while next < names.len() {
         if workspace.find_package(names[next]) is .Some(package) {
             for dependency in package.dependencies {
-                let is_authors = dependency != "gdblood" && dependency != "gdblood_sys" && workspace.find_package(dependency) is .Some(_)
+                let is_authors = workspace.find_package(dependency) is .Some(_)
                 if is_authors && !names.contains(dependency) { names.push(dependency.clone()) }
             }
         }
@@ -296,22 +299,29 @@ pub fn GameWorkspace.source_paths(workspace: GameWorkspace) -> Vec<(str, str)> n
     for game in workspace.games { for name in workspace.packages_of(game) { used.push(name.clone()) } }
     for package in workspace.packages {
         if !package.is_extension_code() && !used.contains(package.name) { continue }
-        let folders: Vec<str> = [package.folder.clone()]
-        while !folders.is_empty() {
-            let folder = folders.pop() catch { NotFound { .. } => break }
-            for entry in list_folder(std.path.join(workspace.root, folder))? {
-                let child = std.path.join(folder, entry.name)
-                if entry.kind is .Dir {
-                    let is_other = entry.name.starts_with(".") || entry.name == GENERATED_FOLDER ||
-                        exists(std.path.join(workspace.root, std.path.join(child, "package.blood")))
-                    if !is_other { folders.push(child) }
-                } else if entry.name.ends_with(".blood") && entry.name != "package.blood" {
-                    paths.push((child, package.name.clone()))
-                }
+        for path in workspace.blood_files_of(package, GENERATED_FOLDER)? { paths.push((path.clone(), package.name.clone())) }
+    }
+    paths.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    paths
+}
+
+/// The Blood files of a package, without its manifest and the folders called `skipped`.
+pub fn GameWorkspace.blood_files_of(workspace: GameWorkspace, package: Package, skipped: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = []
+    let folders: Vec<str> = [package.folder.clone()]
+    while !folders.is_empty() {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(workspace.root, folder))? {
+            let child = std.path.join(folder, entry.name)
+            if entry.kind is .Dir {
+                let is_other = entry.name.starts_with(".") || entry.name == skipped ||
+                    exists(std.path.join(workspace.root, std.path.join(child, "package.blood")))
+                if !is_other { folders.push(child) }
+            } else if entry.name.ends_with(".blood") && entry.name != "package.blood" {
+                paths.push(child)
             }
         }
     }
-    paths.sort_by() { a, b => std.text.cmp(a.0, b.0) }
     paths
 }
 

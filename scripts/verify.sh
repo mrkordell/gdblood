@@ -41,8 +41,6 @@ if ! command -v "$BLOOD" >/dev/null 2>&1 && [[ -x "$HOME/.blood/bin/blood" ]]; t
 fi
 
 export BLOOD
-# Blood can load this workspace once its games have their generated files.
-./gdblood generate
 
 echo "[4/7] Check generated bindings for drift, and codegen against every supported Godot API"
 "$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated
@@ -55,28 +53,32 @@ done
 echo "[5/7] Blood check, lint, and test"
 "$BLOOD" check
 # Named files, because the generated ones repeat Godot's own signatures.
-"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood examples/*/*.blood
+"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood
 "$BLOOD" test
+# The examples are a workspace of their own, like any game's.
+(cd examples && ../gdblood generate && "$BLOOD" check && "$BLOOD" test && "$BLOOD" lint ./*/*.blood)
 # The `gdblood` command is a workspace of its own, so that no game loads it.
 (cd pkg/gdblood_cli && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test)
-python3 scripts/compare_lists_with_blood_map.py . examples/*/
+python3 scripts/compare_lists_with_blood_map.py examples hello_gdblood hello_ui callback_checks csharp_interop inspector
 
 echo "[6/7] Build the examples, and a new game outside the repository"
 examples=(hello_gdblood hello_ui callback_checks inspector)
-for example in "${examples[@]}"; do ./gdblood build "$example"; done
+for example in "${examples[@]}"; do (cd examples && ../gdblood build "$example"); done
 # The C# example needs a .NET build of Godot. Its library is built here, where Blood still has its cache.
 IFS=: read -ra godot_binaries <<<"${GODOT:-}"
 has_dotnet_godot=0
 for godot in "${godot_binaries[@]}"; do
   if [[ "$("$godot" --version)" == *.mono.* ]]; then has_dotnet_godot=1; fi
 done
-if ((has_dotnet_godot)); then ./gdblood build csharp_interop; fi
+if ((has_dotnet_godot)); then (cd examples && ../gdblood build csharp_interop); fi
 # This path once looked like gdblood's own, whose lines no error names.
 new_game="$work/pkg/gdblood-games"
 mkdir -p "$new_game" "$work/reload" "$work/reload_debug" "$work/big"
 # What a build leaves out must not change what it keeps.
-python3 scripts/check_signatures.py .gdblood/workspace/pkg/gdblood/generated
+python3 scripts/check_signatures.py examples/.gdblood/engine/gdblood/generated
 scripts/gdblood_command_test.sh "$new_game"
+mkdir "$work/at_once"
+scripts/commands_at_once_test.sh "$work/at_once"
 scripts/live_reload_test.sh build "$work/reload"
 scripts/live_reload_test.sh build "$work/reload_debug" --debug
 scripts/big_game_test.sh build "$work/big"
@@ -190,7 +192,7 @@ if [[ -n "${GODOT:-}" ]]; then
   done
   # Everything above ran release builds. Errors name the author's lines only in a debug build, by means that a new
   # Blood can break.
-  ./gdblood build callback_checks --debug
+  (cd examples && ../gdblood build callback_checks --debug)
   mkdir "$work/stuck"
   printf '#!/bin/sh\nsleep 1000\n' >"$work/stuck/addr2line"
   chmod +x "$work/stuck/addr2line"

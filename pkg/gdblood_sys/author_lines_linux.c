@@ -170,7 +170,7 @@ static const char *gdblood_author_path(char *path) {
             strcpy(slash, "/workspace.blood");
             if (access(folder, F_OK) == 0) {
                 const char *inside = path + length + 1;
-                return strstr(inside, "gdblood_generated/") ? NULL : inside;
+                return strstr(inside, "gdblood_generated/") || strncmp(inside, ".gdblood/", 9) == 0 ? NULL : inside;
             }
         }
         *slash = '\0';

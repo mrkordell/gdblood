@@ -1,0 +1,78 @@
+namespace gdblood_cli
+
+/// Which file has which of Godot's 954 classes.
+///
+/// A game gets the classes that its code names, and those that these name, whole. So Blood knows every method of every
+/// object that the code can have. That is about 80 classes for a small game, because few of Godot's classes name many
+/// others. All of them would be 31 MB for Blood to read and check.
+pub struct EngineClasses {
+    /// Each class, and each name that belongs to no type, such as `CONTROL_SIZE_FILL`, with the class whose file has it.
+    owners: Map<str, str> = Map.new()
+    /// `button.blood`, by class.
+    files: Map<str, str> = Map.new()
+}
+
+/// `list` is the text of `class_names.tsv`, which `gdblood_codegen` writes.
+pub fn EngineClasses.read(list: str) -> EngineClasses {
+    let classes = EngineClasses {}
+    for line in list.lines() {
+        let columns = line.split("\t")
+        if columns.len() != 3 { continue }
+        classes.files.insert(columns[0].clone(), columns[1].clone())
+        classes.owners.insert(columns[0].clone(), columns[0].clone())
+        for name in columns[2].split(" ") { if name != "" { classes.owners.insert(name.clone(), columns[0].clone()) } }
+    }
+    classes
+}
+
+/// The text of each file in `folder` that code with these names needs, by class.
+pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: str) -> Map<str, str> needs { std.sys.Fs } fails { Stopped } {
+    let texts: Map<str, str> = Map.new()
+    let unread: Vec<str> = []
+    for word in words.items_view() { if classes.owners.get_cloned(word) is .Some(class) { unread.push(class) } }
+    while !unread.is_empty() {
+        let class = unread.pop() catch { NotFound { .. } => break }
+        if texts.contains(class) { continue }
+        let text = read_file(std.path.join(folder, classes.file_of(class)))?
+        let named: Set<str> = Set.new()
+        add_words(mut named, text)
+        for word in named.items_view() {
+            let other = classes.owners.get_cloned(word) ?? continue
+            if !texts.contains(other) { unread.push(other) }
+        }
+        texts.insert(class, move text)
+    }
+    texts
+}
+
+/// Adds the class that `file_name` has to `words`.
+pub fn EngineClasses.add_class_in(classes: EngineClasses, file_name: str, mut words: Set<str>) {
+    for class in classes.files.keys_view() { if classes.file_of(class) == file_name { words.insert(class.clone()) } }
+}
+
+pub fn EngineClasses.file_of(classes: EngineClasses, class: str) -> str { classes.files.get_cloned(class) ?? "" }
+
+/// The classes that are not in `needed`, sorted.
+pub fn EngineClasses.others(classes: EngineClasses, needed: Map<str, str>) -> Vec<str> {
+    let names: Vec<str> = []
+    for class in classes.files.keys_view() { if !needed.contains(class) { names.push(class.clone()) } }
+    names.sort()
+    names
+}
+
+/// Adds every name in Blood code, except those in lines that are only a comment.
+pub fn add_words(mut words: Set<str>, text: str) {
+    for line in text.lines() {
+        if line.trim().starts_with("//") { continue }
+        let at: u64 = 0
+        while at < line.len() {
+            if !is_name_start(line.byte(at)) {
+                at += 1
+                continue
+            }
+            let start = at
+            while at < line.len() && (is_name_start(line.byte(at)) || is_digit(line.byte(at))) { at += 1 }
+            words.insert(line[start..at].clone())
+        }
+    }
+}

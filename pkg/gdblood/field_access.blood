@@ -110,6 +110,7 @@ pub struct NewElement<E> {
 }
 
 /// An element that found its list full, and how much room the list needs.
+@derive(Copy)
 pub struct RefusedElement<E> {
     priv element: E
     priv capacity: u64
@@ -127,8 +128,8 @@ pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: s
     let given = NewElement { element: move element, room: Vec.new() }
     loop {
         let .Some(refused) = change_field<T, NewElement<E>, Option<RefusedElement<E>>>(me, key, field, move given, push) else { return }
-        let RefusedElement { element, capacity } = move refused
-        given = NewElement { element: move element, room: Vec.with_capacity(capacity) }
+        let RefusedElement { element: returned, capacity } = move refused
+        given = NewElement { element: move returned, room: Vec.with_capacity(capacity) }
     }
 }
 

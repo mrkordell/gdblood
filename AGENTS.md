@@ -6,7 +6,9 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 ## Repository map
 
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
-  `pkg/gdblood_codegen`, `pkg/gdblood`, and the examples.
+  `pkg/gdblood_codegen` and `pkg/gdblood`, with every class of Godot.
+- `examples/workspace.blood` — The examples, a workspace of their own like any game's. `../gdblood generate` writes the
+  gdblood it lists.
 - `pkg/gdblood_sys/` — C11 dispatch shim (`gdextension_dispatch.{h,c}`),
   vendored `godot_headers/gdextension_interface.h`, `extern service GdExtensionDispatch`,
   Godot ABI enum/struct declarations, and standalone mock tests under `tests/`.
@@ -17,7 +19,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
   `extension_class.blood`, the state of objects in `object_state.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
-  `gdblood_generated/`, the lists of members and the methods for fields, which is never committed. A
+  `gdblood_generated/`, the lists of members and the methods for fields, and the trimmed gdblood in `.gdblood/engine`, which are never committed. A
   workspace of its own: run `blood check` and `blood test` in its folder.
 - `examples/hello_gdblood/` — Runnable GDExtension defining
   `HelloSpinner` (`Node2D`) and `ScoreBoard` (`Node`), headless verifier
@@ -39,6 +41,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
+- `scripts/commands_at_once_test.sh` — Runs `watch`, `build`, `test` and Blood at the same time while the source changes.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.
 - `scripts/big_game_test.sh` — Builds and runs a generated game with more classes, methods and nested state than gdblood once could build, within a memory limit. Its large game is not in `verify.sh`. `make_big_game.py` makes one of any size.
 - `scripts/verify.sh` — Full local verification gate script.
@@ -64,16 +67,17 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o`,
      and the same for `library_builds.c`, `author_lines_linux.c`, `live_answers.c` and `live_resources.c`
    - `clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o /tmp/gdblood_dispatch_mock_test && /tmp/gdblood_dispatch_mock_test`
-   - `./gdblood generate`, without which Blood cannot load this workspace
    - `blood run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated`
    - the `clang` commands again with `-Ithird_party/godot/4.8-stable` in place
      of `-Ipkg/gdblood_sys/godot_headers`, and codegen of the 4.8 dump into a
      scratch directory
-   - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test`
+   - `blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood && blood test`
      (a plain `blood lint` adds 1,700 notes about Godot's own method signatures)
+   - `../gdblood generate`, then the same three in `examples`, with `./*/*.blood` for `lint`
    - the same three in `pkg/gdblood_cli`, then `scripts/gdblood_command_test.sh "$(mktemp -d)"`
-   - `python3 scripts/compare_lists_with_blood_map.py . examples/*/`
-   - `./gdblood build hello_gdblood`, and the same for `hello_ui`, `callback_checks` and `inspector`
+     and `scripts/commands_at_once_test.sh "$(mktemp -d)"`
+   - `python3 scripts/compare_lists_with_blood_map.py examples hello_gdblood hello_ui callback_checks csharp_interop inspector`
+   - `../gdblood build hello_gdblood` in `examples`, and the same for `hello_ui`, `callback_checks` and `inspector`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed), and
      `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor, and
      `scripts/live_resources_test.sh`, which changes `.tres` files under a running game.

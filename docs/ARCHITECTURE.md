@@ -263,17 +263,6 @@ one trait.
   types it reads gdblood's source, so there is no second list of them.
 - **Unchanged files are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
-- **Blood does not work in the author's workspace, but in a copy**, `.gdblood/workspace`, whose gdblood has only the engine
-  classes, methods and constants that the source names, and what those need themselves. The starter uses 22 of 954 classes.
-  Blood reads every file again whenever a definition is added, so this is most of the time a build takes. The choice goes
-  by names alone: too much may be kept, but nothing the source names is missing. `generated/class_names.tsv` says which
-  file has a name. The author's workspace keeps all classes, for editors and for looking things up.
-- **`warm` copies Blood's store** from another copy of the game. Blood does not promise that this works, so the command
-  makes sure that no Blood writes meanwhile, that Blood then reads every file of this workspace, and that it finds a
-  mistake put into the copy on purpose. If not, the store is deleted. All that depends on how Blood 0.0.25 keeps its stores is in
-  `blood_store.blood`.
-- **A store of another folder is refused**, whether `BLOOD_DB` or `--db` names it. Blood 0.0.25 only warns, checks the
-  other folder's code, and says `ok`.
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
@@ -296,6 +285,31 @@ one trait.
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
   `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
+- **gdblood is trimmed, and the game is not copied.** The command writes gdblood's two packages into the game's
+  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 82 of 954.
+  Each is whole, so a method that Blood does not know does not exist. They are members like the author's own packages, so a build, `blood check`,
+  `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
+  the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
+  time a build of a small game takes, and most of the memory. The choice goes by names alone: too much may be kept, but nothing the source
+  names is missing. `generated/class_names.tsv` says which file has a name.
+- **The engine only grows while the author works.** A class stays when no code names it any more, until `generate --clean`.
+  Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
+  correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
+  they name, a check after an edit takes 1.4 instead of 0.8 seconds of CPU time, and 480 instead of 350 MB.
+- **A new class can cost a whole check, once.** Blood 0.0.25 checks everything again when more than some 500 definitions are
+  new at the same time, and a class such as `RayCast2D` brings more, most of them inherited methods. That takes about 10
+  seconds of CPU time in a small game.
+- **One command at a time writes these files**, under a lock on `.gdblood/generate.lock`, and each file appears whole. New
+  classes come before the list of absent ones, so Blood finds a class in one of the two at any moment.
+- **What that costs.** Blood by itself does not know a class that is named for the first time. The command always
+  writes the packages before it calls Blood, so only a plain `blood check` or an editor can see that, until the next
+  `generate` or build. For a class, Blood's error then says `did you mean gdblood.run_gdblood_generate.Timer`, because the
+  package declares the names it lacks in a namespace of that name. Looking up the rest of Godot takes the full workspace, in the copy of gdblood.
+- **Builds have a store of their own** in Blood's cache, `--slot gdblood`. In one store, Blood ends a command when
+  another starts after a change: a build of `watch` and the author's `blood test` would stop each other with
+  `source was superseded by a newer owner`. `gdblood test` uses the author's store, and starts over when that happens. The price is one more check, and disk. The compiled objects are shared.
+- **`BLOOD_DB` is not passed on.** It names one store for every folder. In another folder's store Blood 0.0.25 only warns,
+  checks that folder's code, and says `ok`.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

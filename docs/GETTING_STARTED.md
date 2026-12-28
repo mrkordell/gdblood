@@ -26,8 +26,8 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only, for the editor and for exported games. An export does this by itself |
+| `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
-| `gdblood/gdblood warm ../my-game` | In a new git worktree: take over what Blood knows from another one, or the first check starts from nothing. It is tried out first, and dropped if anything is wrong |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`.
@@ -38,11 +38,12 @@ The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PA
 | `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
+| `workspace.blood` | Lists your packages, and gdblood's two in `.gdblood/engine`, which every build writes. Do not edit or commit those |
 | `gdblood/` | A copy of gdblood |
 
 To follow gdblood with git instead of keeping a copy, delete the folder and run
-`git submodule add https://github.com/mrkordell/gdblood.git gdblood`. It has to be a real folder: Blood
-refuses a symbolic link, or a package outside the workspace.
+`git submodule add https://github.com/mrkordell/gdblood.git gdblood`. A game can also do without: `../gdblood/gdblood build` works
+from any folder, and [several games can share a gdblood, or an engine of your own](SHARED_ENGINE.md).
 
 Of Godot's 954 classes, a build only compiles those your code names, and finds them itself. When you use another one, the
 next build has it.
@@ -54,7 +55,7 @@ Make a new project beside your game and move its Blood parts over. Here your gam
 
 ```sh
 gdblood/gdblood new clicker
-mv clicker/clicker clicker/clicker_rules clicker/gdblood clicker/workspace.blood clicker/godot/clicker.gdextension old-game/
+mv clicker/clicker clicker/clicker_rules clicker/gdblood clicker/workspace.blood clicker/blood-lint.json clicker/godot/clicker.gdextension old-game/
 cd old-game
 touch clicker/.gdignore clicker_rules/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
 printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
@@ -149,25 +150,41 @@ unmarked function with the name of a Godot method, and about one that nothing ca
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
 out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
 
-`blood check`, `blood test` and your editor use what the last build wrote. After a new marker or field, or
-in a fresh clone, run `gdblood/gdblood generate` first.
+`blood check`, `blood test` and your editor work on your files too, with what the last build or `gdblood/gdblood generate` wrote.
+Run `generate` first in a fresh clone, on another branch, and after a new marker, field, or class of Godot. These are the
+errors when it is missing:
 
-Your workspace holds every class of Godot, so the first `blood check` there takes a long time. `gdblood/gdblood test` is
-faster: like a build, it uses `.gdblood/workspace`, a copy with only the classes you use. Edit nothing in that copy.
+| Blood says | |
+|---|---|
+| `.gdblood/engine/gdblood_sys: is not a directory inside the checkout` | Nothing has been generated yet |
+| `gdblood.Timer is not bound; did you mean gdblood.run_gdblood_generate.Timer` | Your code did not name `Timer` before. Generate, and leave the code as it is |
+| `gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO is not bound` | The same for a constant of a class, `AudioServer` here |
+
+A method that Blood does not find is always a mistake in your code: a class comes with all its methods, and with every
+class they name.
+
+`watch --build-only` generates after every save. Classes stay when your code stops using them, so that you can switch back and
+forth. That costs a little time in each check and nothing in the library; `generate --clean` removes them.
+
+`blood lint` reads gdblood's packages too. `blood-lint.json` turns off one rule, `bool_param_flag`, because of Godot's own
+methods. That turns it off for your code as well, since Blood has no setting for one package. Copy that file from `gdblood/starter` if your game is older. A class with only plain fields gets the advice to add
+`@derive(Copy)`. List its state under `affine` in that file instead, like the starter's `ClickCounter.State`.
 
 A build skips functions that nothing uses yet, mistakes included. `gdblood/gdblood test` finds those too: it checks all
 of your code before it runs the tests. With arguments after `--`, such as `-- -k score`, it only runs the tests you picked.
 
 ## Finding the engine's methods
 
-Every class of a running game is bound, with Godot's own names. Blood prints them:
+Every class of a running game is bound, with Godot's own names. Your workspace has only the classes your code can reach, so ask in the
+folder `gdblood`, which has all of it:
 
 ```sh
+cd gdblood
 blood map --sig 'gdblood.Tree.*'          # a Tree's methods, inherited ones included, except Object's
 blood map --sig 'gdblood.Object.*'        # what every object has: get_meta, call, connect, ...
 blood map --sig 'gdblood.Tree.on_*'       # its signals, with the arguments a handler gets
 blood map --sig 'gdblood.*.get_children'  # which classes have a method
-grep _gui_input gdblood/pkg/gdblood/generated/overrides.tsv   # what an override receives
+grep _gui_input pkg/gdblood/generated/overrides.tsv   # what an override receives
 ```
 
 `Object`'s methods need `as_object()` on any other class: `tree.as_object().set_meta("stock", .Int(3))`.
@@ -766,8 +783,7 @@ cannot start a script around it.
 
 Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
 missing, because Blood does not describe it to debuggers. For gdb on its own, start with
-`source gdblood/scripts/gdb_blood_values.py`, and `set substitute-path` from the full path of `.gdblood/workspace` to that
-of your workspace: Blood compiles a copy of your files there.
+`source gdblood/scripts/gdb_blood_values.py`.
 
 ## Several games in one workspace
 

@@ -127,7 +127,7 @@ pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.s
 ///
 /// Without it, the library in the project is only replaced. An editor that reloads extensions while
 /// it runs needs nothing more from this command.
-pub fn watch_game(start: str, name: str, wanted: WantedBuilds, runs_game: bool, godot_arguments: Vec<str>) needs {
+pub fn watch_game(wanted: WantedGame, runs_game: bool, godot_arguments: Vec<str>) needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
@@ -135,9 +135,9 @@ pub fn watch_game(start: str, name: str, wanted: WantedBuilds, runs_game: bool, 
     std.sys.Signals
     std.sys.Stdio
 } fails { Stopped, std.sys.IoError } {
-    let root = find_workspace(start)?
+    let root = find_workspace(wanted.here)?
     // Before anything is watched, so that a wrong name ends the command at once.
-    let project = std.path.join(root, GameWorkspace.open(root)?.choose_game(name, start)?.project_folder)
+    let project = std.path.join(root, GameWorkspace.open(root)?.choose_game(wanted.name, wanted.here)?.project_folder)
     let interrupts = std.sys.Signals.open([.Int, .Term, .Hup])?
     defer { let _ = try std.sys.Signals.close(move interrupts) }
 
@@ -153,13 +153,13 @@ pub fn watch_game(start: str, name: str, wanted: WantedBuilds, runs_game: bool, 
                 std.time.sleep(std.time.Duration { ns: SETTLE_MS * 1000000 })
                 found = source_state(root)
             }
-            running = rebuild(start, name, wanted, project, runs_game, godot_arguments, mut game, move running)?
+            running = rebuild(wanted, project, runs_game, godot_arguments, mut game, move running)?
         }
         if running is .Some(_) && !opens_editor(godot_arguments) {
             let refusal = update_resources(root, mut game.resources) catch { Stopped { reason } => .Some(reason) }
             if refusal is .Some(reason) {
                 game.needs_restart = .Some(reason)
-                running = rebuild(start, name, wanted, project, runs_game, godot_arguments, mut game, move running)?
+                running = rebuild(wanted, project, runs_game, godot_arguments, mut game, move running)?
             }
         }
         let interrupted = try {
@@ -173,9 +173,7 @@ pub fn watch_game(start: str, name: str, wanted: WantedBuilds, runs_game: bool, 
 
 /// Builds, and gives the running game a successor if that worked.
 priv fn rebuild(
-    start: str,
-    name: str,
-    wanted: WantedBuilds,
+    wanted: WantedGame,
     project: str,
     runs_game: bool,
     godot_arguments: Vec<str>,
@@ -190,8 +188,8 @@ priv fn rebuild(
 } fails { std.sys.IoError } {
     let is_running = running is .Some(_)
     let next: Option<std.sys.Command> = try {
-        forget_answer(find_workspace(start)?)?
-        let built = build_and_say(start, name, wanted)?
+        forget_answer(find_workspace(wanted.here)?)?
+        let built = build_and_say(wanted)?
         if is_running && game.needs_restart is .Some(reason) { std.sys.Stdio.eprintln("gdblood: the game starts again: $reason") }
         if runs_game && (built.is_new || !is_running || game.needs_restart is .Some(_)) {
             game = GameState { resources: WatchedResources.read(project) }

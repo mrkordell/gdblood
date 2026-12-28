@@ -11,9 +11,8 @@ priv const USAGE: str = """
       watch [GAME] --build-only       build after every change, and start nothing
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code, and the scenes it names nodes of,
                                       and run its tests
-      warm FOLDER                     take over what Blood knows from another copy of this game, such as
-                                      the git worktree you came from
-      generate                        only write `gdblood_generated/`, for `blood check` or an editor
+      generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
+                                      Godot that the code no longer uses stay, unless you add `--clean`
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
     stop at it. `--release` makes it as fast as in an exported game. `build --debug` builds nothing for exports.
@@ -47,6 +46,7 @@ priv struct Arguments {
     /// Where to write the library for an export, if this is for one.
     output: str = ""
     is_build_only: bool = false
+    is_clean: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
@@ -73,6 +73,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         } else if word == "--to" && i < words.len() {
             read.output = words[i].clone()
             i += 1
+        } else if word == "--clean" {
+            read.is_clean = true
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word.starts_with("-") && word != "--help" && word != "-h" {
@@ -90,6 +92,11 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     let builds = read.command == "build" || read.command == "run" || read.command == "watch"
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
+    // In another folder's store Blood 0.0.25 checks that folder's code, says so in a warning, and ends well.
+    if read.command == "test" && read.passed_on.any({ word => word == "--db" || word.starts_with("--db=") }) {
+        fail Stopped { reason: "`test` takes no --db: every folder has a store of its own" }
+    }
+    if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
 }
@@ -104,6 +111,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
     let here = std.sys.Fs.resolve(arguments.folder)?
+    let builds = arguments.wanted.clone() ?? (if arguments.command == "build" { WantedBuilds.Every } else { WantedBuilds.Debug })
+    if arguments.output != "" {
+        let kind: BuildKind = if builds is .Debug { .Debug } else { .Release }
+        builds = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
+    }
+    let wanted = WantedGame { gdblood: arguments.gdblood.clone(), here: here.clone(), name: arguments.name.clone(), builds }
     let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     if builds_for_author && arguments.output == "" { update_export_plugin(arguments.gdblood, here, arguments.name)? }
     match arguments.command {
@@ -113,40 +126,23 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             0
         }
         "build" => {
-            let wanted = arguments.wanted ?? .Every
-            if arguments.output != "" {
-                let kind: BuildKind = if wanted is .Debug { .Debug } else { .Release }
-                wanted = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
-            }
-            let _ = build_and_say(here, arguments.name, wanted)?
+            let _ = build_and_say(wanted)?
             0
         }
-        "run" => run_game(build_and_say(here, arguments.name, arguments.wanted ?? .Debug)?, arguments.passed_on)?
+        "run" => run_game(build_and_say(wanted)?, arguments.passed_on)?
         "watch" => {
-            watch_game(here, arguments.name, arguments.wanted ?? .Debug, !arguments.is_build_only, arguments.passed_on)?
+            watch_game(wanted, !arguments.is_build_only, arguments.passed_on)?
             0
         }
         "generate" => {
             if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
-            let _ = generate_only(here)?
+            let said: Vec<str> = []
+            let written = try generate_only(arguments.gdblood, here, arguments.is_clean, mut said)
+            for text in said { std.sys.Stdio.eprintln(text) }
+            let _ = written?
             0
         }
-        "warm" => {
-            if arguments.name == "" { fail Stopped { reason: "name the other copy of this game: `gdblood warm ../my-game`" } }
-            warm_store(generate_only(here)?.0, arguments.name)?
-            0
-        }
-        "test" => {
-            let (workspace, plan) = generate_only(here)?
-            let game = workspace.choose_game(arguments.name, here)?
-            // Without names Blood reuses what it knows of the whole workspace, which is much faster. With several games
-            // the others' mistakes are not this one's.
-            let packages = if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) }
-            // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
-            // wants a quick answer.
-            let checked = if arguments.passed_on.is_empty() { run_blood(workspace, plan, "check", packages, [])? } else { 0 }
-            if checked == 0 { run_blood(workspace, plan, "test", packages, arguments.passed_on)? } else { checked }
-        }
+        "test" => test_game(arguments, here)?
         "" | "help" | "--help" | "-h" => {
             std.sys.Stdio.write_out("$USAGE\n")?
             0
@@ -155,41 +151,76 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     }
 }
 
-/// Runs `blood VERB PACKAGES ARGUMENTS`, with its output shown to the author, and its errors explained. Returns
-/// its exit status.
-///
-/// `--update` writes into the source, so that runs in the author's workspace and not in the copy.
+/// Checks and tests. What Blood said while the author changed the source holds for neither version of it, a pass
+/// included: gdblood may have read the first and Blood the second. Nor does it when another command made Blood stop.
+/// Then this starts over, and the author does not see those errors.
+priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let root = find_workspace(here)?
+    for tries in 1..MAX_TRIES + 1 {
+        let before = source_state(root)
+        let said: Vec<str> = []
+        let status = try test_once(arguments, here, mut said)
+        let is_outdated = source_state(root) != before
+        let is_stopped = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) })
+        if (is_outdated || is_stopped) && tries < MAX_TRIES {
+            let why = if is_outdated { "the source changed during the test" } else { "another command stopped Blood" }
+            std.sys.Stdio.eprintln("gdblood: $why. The test starts over")
+            continue
+        }
+        for text in said { std.sys.Stdio.eprintln(text) }
+        if is_outdated { fail give_up(status is .Ok(0), if status is .Err(Stopped { reason }) { reason } else { "" }) }
+        return status?
+    }
+    fail Stopped { reason: "the source keeps changing" }
+}
+
+/// Returns Blood's exit status. Errors go to `said`.
+priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let (workspace, plan) = generate_only(arguments.gdblood, here, false, mut said)?
+    let game = workspace.choose_game(arguments.name, here)?
+    // Without names Blood reuses what it knows of the whole workspace, which is much faster. With several games
+    // the others' mistakes are not this one's.
+    let packages = if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) }
+    // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
+    // wants a quick answer.
+    if arguments.passed_on.is_empty() {
+        let checked = run_blood(workspace, plan, "check", packages, [], mut said)?
+        if checked != 0 { return checked }
+    }
+    run_blood(workspace, plan, "test", packages, arguments.passed_on, mut said)?
+}
+
+/// Runs `blood VERB PACKAGES ARGUMENTS`. The author sees at once what it prints besides errors. Those go to `said`,
+/// explained. Returns its exit status.
 priv fn run_blood(
     workspace: GameWorkspace,
     plan: GeneratedPlan,
     verb: str,
     packages: Vec<str>,
     passed_on: Vec<str>,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let blood_arguments: Vec<str> = [verb.clone()]
+    mut said: Vec<str>,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    // Blood uses colours only when it writes to the terminal itself.
+    let blood_arguments: Vec<str> = if std.sys.Stdio.is_tty(2) { ["--color", "always", verb.clone()] } else { [verb.clone()] }
     for package in packages { blood_arguments.push(package.clone()) }
-    // A file by its full path is the one in the copy.
-    for argument in passed_on { blood_arguments.push(argument.replace("${workspace.root}/", "")) }
-    let folder = if passed_on.contains("--update") { workspace.root.clone() } else { std.path.join(workspace.root, BUILD_WORKSPACE) }
-    refuse_foreign_store(folder, passed_on)?
-    let command = command_in(folder, blood_program()?, blood_arguments)
+    for argument in passed_on { blood_arguments.push(argument.clone()) }
+    let command = command_in(workspace.root, blood_program()?, blood_arguments)
     command.stdout = .Inherit
-    let output = std.sys.Process.run_status(command)?
-    explain_first(plan, output.stderr)
-    if output.stderr != "" { std.sys.Stdio.eprintln(output.stderr.trim()) }
-    explain_errors(workspace, plan, output.stderr)
+    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    explain_first(plan, output.stderr, mut said)
+    if output.stderr != "" { said.push(output.stderr.trim_end()) }
+    explain_errors(workspace, plan, output.stderr, mut said)
     if output.status is .Code { code } { code } else { 1 }
 }
 
-/// Writes the generated files of the whole workspace.
-priv fn generate_only(here: str) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+/// Writes the generated files of the whole workspace. Errors and warnings go to `said`.
+priv fn generate_only(gdblood: str, here: str, is_clean: bool, mut said: Vec<str>) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let unread = ""
     let every: Vec<str> = []
     for package in workspace.packages { every.push(package.name.clone()) }
-    let plan = update_generated(workspace, every, mut unread)?
+    let plan = generate_files(workspace, gdblood, every, mut unread, mut said, is_clean)?
     if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
-    let _ = update_build_workspace(workspace)?
     std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
     (workspace, plan)
 }

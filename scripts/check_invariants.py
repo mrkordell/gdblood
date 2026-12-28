@@ -331,7 +331,8 @@ def builtin_layouts(api: dict, section: str) -> dict[str, str]:
 
 def check_extensions_are_blood_only(errors: list[str]) -> None:
     for source in sorted([*(ROOT / "examples").rglob("*.[ch]"), *(ROOT / "starter").rglob("*.[ch]")]):
-        if ".blood" not in source.parts:
+        # `.blood` and `.gdblood` hold what Blood and the `gdblood` command wrote.
+        if not {".blood", ".gdblood"} & set(source.parts):
             errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
 
 

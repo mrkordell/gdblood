@@ -1,0 +1,112 @@
+namespace gdblood_cli
+
+/// Where a workspace has gdblood's two packages, with only the engine classes that its own code can reach. Both are members of the workspace, so Blood, an editor and this command all work on the same files.
+pub const ENGINE_FOLDER: str = ".gdblood/engine"
+
+priv const ENGINE_PACKAGES: [str; 2] = ["gdblood_sys", "gdblood"]
+priv const CLASSES: str = "gdblood/generated/classes"
+
+/// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
+/// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
+pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
+    let expected: Vec<str> = []
+    for name in ENGINE_PACKAGES { expected.push("$ENGINE_FOLDER/$name") }
+    let is_complete = expected.all({ path => members.contains(path) })
+    let other: Vec<str> = []
+    for path in members {
+        for name in ENGINE_PACKAGES { if file_name(path) == name && !expected.contains(path) { other.push(path.clone()) } }
+    }
+    if is_complete && other.is_empty() { return }
+    let lines = ""
+    for path in expected { lines.push("        \"$path\"\n") }
+    let instead = if other.is_empty() { "" } else { " instead of \"${std.text.join(other, "\" and \"")}\"" }
+    fail Stopped { reason: "workspace.blood has to list these `members`$instead:\n\n$lines" }
+}
+
+/// Brings gdblood's packages in the workspace up to date with `gdblood`, the folder this command belongs to, and with
+/// the code of the workspace. A file that stays the same is not touched.
+///
+/// A class that is there stays, although no code names it any more, unless `is_clean`. Blood may be checking code that
+/// did, and who switches between two versions of a file would change the engine each time. A build leaves out what the
+/// game does not use, so it costs only the time to check it, once.
+pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) needs { std.sys.Fs } fails { Stopped } {
+    let from = std.path.join(gdblood, "pkg")
+    let to = std.path.join(workspace.root, ENGINE_FOLDER)
+    let current: Set<str> = Set.new()
+    let words: Set<str> = Set.new()
+    let own: Vec<(str, str)> = []
+    for name in ENGINE_PACKAGES {
+        for path in engine_files(from, name)? {
+            let text = read_file(std.path.join(from, path))?
+            if name == "gdblood" { add_words(mut words, text) }
+            own.push((path.clone(), move text))
+        }
+    }
+    for package in workspace.packages {
+        if !package.is_extension_code() { continue }
+        for path in workspace.blood_files_of(package, "")? { add_words(mut words, read_file(std.path.join(workspace.root, path))?) }
+    }
+    let classes = EngineClasses.read(read_file(std.path.join(from, "gdblood/generated/class_names.tsv"))?)
+    let written = std.path.join(to, CLASSES)
+    if !is_clean && exists(written) { for entry in list_folder(written)? { classes.add_class_in(entry.name, mut words) } }
+    let needed = classes.needed_by(words, std.path.join(from, CLASSES))?
+
+    // The classes first and the names of the others last, so that Blood finds each class in one of the two at any moment.
+    for class in needed.keys_view() {
+        write_changed(to, "$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? "", mut current)?
+    }
+    for file in own { write_changed(to, file.0, file.1, mut current)? }
+    write_changed(to, "gdblood/generated/left_out.blood", names_left_out(classes.others(needed)), mut current)?
+    remove_others(to, "", current)?
+}
+
+/// Declares the classes that are left out, in a namespace whose name says what to do.
+///
+/// Blood answers a name it does not know with the nearest it does. For a new `gdblood.Timer` that was
+/// `std.time.Timer`, and now it asks "did you mean gdblood.run_gdblood_generate.Timer".
+priv fn names_left_out(names: Vec<str>) -> str {
+    let text = "// Written by gdblood: the classes of Godot that no code here names yet.\nnamespace gdblood.run_gdblood_generate\n\n"
+    for name in names { text.push("pub linear struct $name {}\n") }
+    text
+}
+
+/// What Blood reads of a package of gdblood, without its tests and the classes.
+priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = []
+    let folders: Vec<str> = [name.clone()]
+    while !folders.is_empty() {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(from, folder))? {
+            let path = "$folder/${entry.name}"
+            if entry.kind is .Dir {
+                if !entry.name.starts_with(".") && entry.name != "tests" && path != CLASSES { folders.push(path) }
+                continue
+            }
+            let is_source = entry.name.ends_with(".blood") || entry.name.ends_with(".c") || entry.name.ends_with(".h")
+            if is_source && !entry.name.ends_with("_tests.blood") { paths.push(path) }
+        }
+    }
+    paths
+}
+
+priv fn write_changed(to: str, path: str, text: str, mut current: Set<str>) needs { std.sys.Fs } fails { Stopped } {
+    let file = std.path.join(to, path)
+    current.insert(path.clone())
+    if exists(file) && read_file(file)? == text { return }
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(file) catch { NotFound { .. } => to.clone() })?
+        std.sys.Fs.write_atomic(file, std.bytes.of_str(text).view_of())?
+    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+}
+
+/// Removes the files in `to` that are not in `current`.
+priv fn remove_others(to: str, folder: str, current: Set<str>) needs { std.sys.Fs } fails { Stopped } {
+    for entry in list_folder(std.path.join(to, folder))? {
+        let path = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
+        if entry.kind is .Dir {
+            remove_others(to, path, current)?
+        } else if !current.contains(path) {
+            std.sys.Fs.remove(std.path.join(to, path)) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+        }
+    }
+}

@@ -43,6 +43,17 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
     }
 }
 
+/// Which game to build, how, and with which gdblood.
+pub struct WantedGame {
+    /// The folder this command belongs to.
+    pub gdblood: str
+    /// The folder the command was started in.
+    pub here: str
+    /// May be empty; see `choose_game`.
+    pub name: str
+    pub builds: WantedBuilds
+}
+
 /// What `build_game` did.
 pub struct BuiltGame {
     pub game: Game
@@ -70,10 +81,24 @@ pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command 
     command
 }
 
-// How often a build starts over because the source changed under it.
-priv const MAX_TRIES: u64 = 10
+/// How often a build or a test starts over because the source changed under it.
+pub const MAX_TRIES: u64 = 10
 
-priv const SUPERSEDED: str = "superseded by a newer owner"
+/// Of the store that builds use in Blood's cache. In one store, a command that starts after a change stops the one that
+/// is running. So a build of `watch` would end the author's `blood test` with an error that is not about their code.
+priv const BUILD_SLOT: str = "gdblood"
+
+/// Whether Blood gave up without an answer about the code: another command, which started after a change of the source,
+/// stopped it or was just writing to the same store.
+pub fn has_no_answer(errors: str) -> bool {
+    for said in [
+        "superseded by a newer owner"
+        "superseded before execution"
+        "refused selection: superseded"
+        "error: the compiler store could not be read"
+    ] { if errors.contains(said) { return true } }
+    false
+}
 
 /// Writes the generated files, builds the library and puts it wherever the `.gdextension` file says.
 ///
@@ -82,18 +107,29 @@ priv const SUPERSEDED: str = "superseded by a newer owner"
 ///
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
 /// the generated files would be wrong without an error. Such a build does not count.
-pub fn build_game(start: str, name: str, wanted: WantedBuilds) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let root = find_workspace(start)?
-    for _try in 0..MAX_TRIES {
+pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let root = find_workspace(wanted.here)?
+    for tries in 1..MAX_TRIES + 1 {
         let source = hash_source(root)?
-        let tried = try compile_game(root, start, name, wanted, source)
-        if hash_source(root)? != source {
+        let said: Vec<str> = []
+        let tried = try compile_game(wanted, root, source, mut said)
+        let is_outdated = hash_source(root)? != source
+        if is_outdated && tries < MAX_TRIES {
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
         }
-        return install_library(root, tried?, source, wanted is .Place { .. })?
+        for text in said { std.sys.Stdio.eprintln(text) }
+        if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
+        return install_library(root, tried?, source, wanted.builds is .Place { .. })?
     }
     fail Stopped { reason: "the source keeps changing" }
+}
+
+/// After the last of `MAX_TRIES`, whose errors the author has just seen. `reason` is why it stopped, if it did.
+pub fn give_up(has_passed: bool, reason: str) -> Stopped {
+    let found = if has_passed { "The last try found nothing wrong" } else { "What the last try found is above" }
+    let why = if reason == "" { "" } else { " ($reason)" }
+    Stopped { reason: "the source keeps changing. $found$why, but in source that has changed since" }
 }
 
 /// The libraries of `game` as Blood wrote them, not yet in the Godot project.
@@ -107,24 +143,22 @@ priv struct CompiledGame {
     class_docs: str
 }
 
-priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds, source: str) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
-    let game = workspace.choose_game(name, start)?
+    let game = workspace.choose_game(wanted.name, wanted.here)?
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
     let blood = blood_program()?
     let unread = ""
-    let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
-    let copy = update_build_workspace(workspace)?
-    refuse_foreign_store(copy, [])?
+    let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
 
-    let builds = libraries.plan(wanted)
+    let builds = libraries.plan(wanted.builds)
     let compiled: Vec<Option<str>> = []
     for build in builds {
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
         let kept = std.path.join(root, ".gdblood/${build.kind_name()}/${file_name(build.paths[0])}")
-        let output = if wanted is .Place { path, .. } { path.clone() } else { kept }
-        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, copy, plan, game, blood, build.kind, output)?) })
+        let output = if wanted.builds is .Place { path, .. } { path.clone() } else { kept }
+        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, plan, game, blood, build.kind, output, mut said)?) })
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -132,32 +166,34 @@ priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds, sou
     CompiledGame { game, libraries, builds, compiled, class_docs }
 }
 
-/// Builds in `copy`, the workspace that Blood works in. Returns the path of the library.
+/// Returns the path of the library that Blood wrote.
 priv fn compile_library(
     workspace: GameWorkspace,
-    copy: str,
     plan: GeneratedPlan,
     game: Game,
     blood: str,
     build_kind: BuildKind,
     library: str,
-) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    mut said: Vec<str>,
+) -> str needs { std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let root = workspace.root
     let is_debug = build_kind is .Debug
     try {
         std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
-        let arguments: Vec<str> = ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
+        let arguments: Vec<str> = ["--slot", BUILD_SLOT, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
         if is_debug { for flag in ["--dev", "--symbols"] { arguments.push(flag.clone()) } }
-        // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
-        let command = command_in(copy, blood, arguments)
+        // Two builds may run at once, such as one of `watch` and one before an export.
+        let command = command_in(root, blood, arguments)
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
-            if !output.stderr.contains(SUPERSEDED) { break }
+            if !has_no_answer(output.stderr) { break }
             output = std.sys.Process.run_status(command)?
         }
         if !(output.status is .Code { code: 0 }) {
-            explain_first(plan, "${output.stdout}${output.stderr}")
-            std.sys.Stdio.eprintln("${output.stdout}${output.stderr}".trim())
-            explain_errors(workspace, plan, "${output.stdout}${output.stderr}")
+            let errors = "${output.stdout}${output.stderr}".trim().clone()
+            explain_first(plan, errors, mut said)
+            said.push(errors.clone())
+            explain_errors(workspace, plan, errors, mut said)
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
@@ -221,7 +257,7 @@ priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) 
 }
 
 /// Builds, and prints how long it took.
-pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame needs {
+pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
@@ -229,7 +265,7 @@ pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame n
     std.sys.Stdio
 } fails { Stopped } {
     let begin = std.sys.Clock.now()
-    let built = build_game(start, name, wanted)?
+    let built = build_game(wanted)?
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
     let written: Vec<str> = []
     for build in built.builds {

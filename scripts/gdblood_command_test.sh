@@ -61,32 +61,85 @@ expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make
 rm space_race/door.blood
 
 echo "A build has the engine classes the source names, and takes up another by itself"
-used=.gdblood/workspace/gdblood/pkg/gdblood/generated/classes
+used=.gdblood/engine/gdblood/generated/classes
 [[ -e "$used/button.blood" && ! -e "$used/audio_stream_player2d.blood" ]] || fail "wrong classes: $(ls "$used")"
 printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AUDIO_SERVER_SPEAKER_MODE_STEREO.to_f64())\n    player.play()\n}\n' >> "$source"
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
 
-echo "Another copy of the game takes over what Blood knows, and gets answers about its own code"
+echo "Blood checks and tests the author's files in place, once the command has written the rest"
+printf '\npub fn wait(timer: gdblood.Timer) needs { gdblood.Godot } { timer.start() }\n' >> "$source"
+if "${BLOOD:-blood}" check >"$work/log" 2>&1; then fail "Blood knew a class that no code named before"; fi
+grep -q "did you mean gdblood.run_gdblood_generate.Timer" "$work/log" || fail "Blood did not say what to run"
+gdblood/gdblood generate
+"${BLOOD:-blood}" check
+"${BLOOD:-blood}" test
+printf '%s\n' "$good" > "$source"
+
+echo "A class that no code names any more stays until \`generate --clean\`, so a switch back changes nothing"
+gdblood/gdblood generate
+[[ -e "$used/audio_stream_player2d.blood" ]] || fail "a class went away while the author works"
+gdblood/gdblood generate --clean
+[[ ! -e "$used/audio_stream_player2d.blood" ]] || fail "\`--clean\` kept a class that nothing uses"
+
+echo "\`blood lint\` has nothing to say about a new game, gdblood's packages included"
+"${BLOOD:-blood}" lint > "$work/log" 2>&1
+grep -q "ok: 0 lint findings" "$work/log" || fail "\`blood lint\` reports what the author did not write"
+
+echo "A folder that cannot be written is named"
+chmod a-w .gdblood .gdblood/generate.lock
+if gdblood/gdblood build >"$work/log" 2>&1; then fail "a build wrote to a folder that is read-only"; fi
+chmod u+w .gdblood .gdblood/generate.lock
+grep -q "space-race/.gdblood.*: permission denied" "$work/log" || fail "a build did not name the folder it cannot write"
+
+echo "A game from the time of the compiled copy is told what is left of it"
+mkdir -p .gdblood/workspace/space_race
+launch="$(cat .vscode/launch.json)"
+sed -i 's|"text": "set breakpoint pending on"|"text": "set substitute-path ${workspaceFolder}/.gdblood/workspace ${workspaceFolder}"|' .vscode/launch.json
+gdblood/gdblood generate 2>"$work/log"
+[[ ! -e .gdblood/workspace ]] || fail "the old copy of the source is still there"
+grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
+printf '%s\n' "$launch" > .vscode/launch.json
+
+echo "Another copy of the game gets answers about its own code, whatever store is named"
 mkdir "$work/other"
-cp -r godot gdblood space_race space_race_rules workspace.blood "$work/other/"
-other_rules="$work/other/space_race_rules/clicks.blood"
-gdblood/gdblood warm "$work/other" >"$work/log" 2>&1 && fail "took over a store that is not there"
+cp -r godot space_race space_race_rules workspace.blood "$work/other/"
 (
   cd "$work/other"
-  sed -i 's/{ "Clicked once" }/{ false }/' "$other_rules"
-  gdblood/gdblood warm "$game" 2>&1 | tee "$work/log"
-  grep -q "took over what Blood knew" "$work/log" || fail "did not take over the store"
-  if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` answered for the code of another copy"; fi
-  grep -q "space_race_rules/clicks.blood:5" "$work/log" || fail "\`test\` did not name the line"
-  printf '%s\n' "$good_rules" > "$other_rules"
   store="$work/store"
-  (cd "$game/.gdblood/workspace" && "${BLOOD:-blood}" --db "$store" check space_race_rules)
-  if BLOOD_DB="$store" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with the store of another copy"; fi
-  grep -q "names a store that belongs to $game" "$work/log" || fail "did not say whose store it is"
-  if gdblood/gdblood test -- --db "$store" >"$work/log" 2>&1; then fail "tested with the store of another copy"; fi
+  (cd "$game" && "${BLOOD:-blood}" --db "$store" check space_race_rules)
+  sed -i 's/{ "Clicked once" }/{ false }/' space_race_rules/clicks.blood
+  # It needs no copy of gdblood: any will do.
+  if BLOOD_DB="$store" "$ROOT/gdblood" test >"$work/log" 2>&1; then fail "\`test\` answered for the code of another copy"; fi
+  grep -q "space_race_rules/clicks.blood:5" "$work/log" || fail "\`test\` did not name the line"
 )
 rm -r "$work/other"
+
+echo "A package from another repository is built with the game"
+mkdir -p "$work/dice/dice"
+printf 'Package { name: "dice" }\n' > "$work/dice/dice/package.blood"
+printf 'namespace dice\n\npub fn highest(sides: i64) -> i64 { sides }\n' > "$work/dice/dice/dice.blood"
+git -C "$work/dice" init -q
+git -C "$work/dice" add .
+git -C "$work/dice" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm "dice"
+manifest="$(cat space_race/package.blood)"
+dice="Dep { name: \"dice\", source: .Git { url: \"file://$work/dice\", rev: \"$(git -C "$work/dice" rev-parse HEAD)\", path: \"dice\" } }"
+sed -i "s|^        Dep { name: \"space_race_rules\" }|&\n        $dice|" space_race/package.blood
+printf '\n/// @method\npub fn ClickCounter.roll(me: ClickCounter) -> i64 { dice.highest(6) }\n' >> "$source"
+"${BLOOD:-blood}" pkg lock
+gdblood/gdblood build
+gdblood/gdblood test
+grep -q "ClickCounter.roll" space_race/gdblood_generated/space_race.ClickCounter_members.blood || fail "the method is not in the library"
+printf '%s\n' "$manifest" > space_race/package.blood
+printf '%s\n' "$good" > "$source"
+rm -r package.lock "$work/dice"
+
+echo "A workspace that lists the copy of gdblood itself is refused, and says what to list"
+members="$(cat workspace.blood)"
+sed -i 's|".gdblood/engine/|"gdblood/pkg/|' workspace.blood
+expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood"'
+expect_refusal '".gdblood/engine/gdblood_sys"'
+printf '%s\n' "$members" > workspace.blood
 
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
 before="$(sha256sum "$library")"
@@ -436,7 +489,7 @@ echo "A build during which the source changes starts over"
 # Stands in for Blood, and adds a method between the lists and the first build.
 cat > "$work/slow_blood" <<EOF
 #!/usr/bin/env bash
-if [[ "\$1" == build && ! -e "$work/changed" ]]; then
+if [[ " \$* " == *" build "* && ! -e "$work/changed" ]]; then
   touch "$work/changed"
   printf '\n/// @method\npub fn ClickCounter.late(me: ClickCounter) {}\n' >> "$source"
 fi
@@ -447,5 +500,34 @@ BLOOD="$work/slow_blood" gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "changed during the build" "$work/log" || fail "the change was not noticed"
 grep -q ClickCounter.late space_race/gdblood_generated/space_race.ClickCounter_members.blood || fail "the list lacks the late method"
 printf '%s\n' "$good" > "$source"
+
+echo "A build shows no errors of a try that the source has outrun"
+# stand_in NAME VERB LINES: a stand-in for Blood that runs LINES after each command VERB, when Blood has read the source.
+stand_in() {
+  printf '%s\n' '#!/usr/bin/env bash' "status=0; \"${BLOOD:-blood}\" \"\$@\" || status=\$?" \
+    "if [[ \" \$* \" == *\" $2 \"* ]]; then" "$3" 'fi' 'exit "$status"' > "$work/$1"
+  chmod +x "$work/$1"
+}
+printf '\npub fn ClickCounter.wrong(me: ClickCounter) -> i64 { "text" }\n' | sed 's|^pub|/// @method\n&|' >> "$source"
+printf '%s\n' "$good" > "$work/good"
+stand_in fixing_blood build "cmp -s '$work/good' '$source' || cp '$work/good' '$source'"
+BLOOD="$work/fixing_blood" gdblood/gdblood build >"$work/log" 2>&1 || fail "the corrected source was not built"
+grep -q "changed during the build" "$work/log" || fail "the correction was not noticed"
+if grep -q "rejected" "$work/log"; then fail "a build blamed code that was correct by then"; fi
+
+echo "A test that passed before the source changed does not count"
+stand_in breaking_blood test "[[ -e '$work/broken' ]] || { touch '$work/broken'; printf '\\npub fn late() -> i64 { \"text\" }\\n' >> '$source'; }"
+if BLOOD="$work/breaking_blood" gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed for source that is wrong by now"; fi
+grep -q "click_counter.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line that came late"
+printf '%s\n' "$good" > "$source"
+
+echo "A test that gives up shows what the last try found"
+sed -i 's/{ "Clicked once" }/{ "wrong" }/' "$rules"
+stand_in busy_blood test "echo '// Saved again.' >> '$source'"
+if BLOOD="$work/busy_blood" gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a failed assertion"; fi
+grep -q "assert failed in space_race_rules" "$work/log" || fail "\`test\` hid the failed assertion"
+grep -q "the source keeps changing. What the last try found is above" "$work/log" || fail "\`test\` did not say that the source has changed since"
+printf '%s\n' "$good" > "$source"
+printf '%s\n' "$good_rules" > "$rules"
 
 echo "ok: the gdblood command"

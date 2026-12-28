@@ -4,6 +4,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source="$here/pkg/gdblood_cli"
 program="$source/.gdblood/gdblood"
+# It names one store of Blood for everything. In another folder's store, Blood checks that folder's code and says `ok`.
+unset BLOOD_DB
 
 # A Godot that was started from a desktop icon has another PATH, so the last Blood that was found is remembered.
 remembered="$source/.gdblood/blood_path"
@@ -23,7 +25,10 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
     echo "gdblood: cannot run \`${BLOOD:-blood}\`. Install Blood 0.0.25 (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD." >&2
     exit 1
   fi
-  mkdir -p "$source/.gdblood"
+  if ! mkdir -p "$source/.gdblood" 2>/dev/null || [[ ! -w "$source/.gdblood" ]]; then
+    echo "gdblood: cannot write its own command to $source/.gdblood: permission denied" >&2
+    exit 1
+  fi
   # Two commands may start at once, so the finished program appears in one step.
   if ! built="$(cd "$source" && env -u BLOOD_DB "$BLOOD" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
     echo "$built" >&2

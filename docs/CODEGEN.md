@@ -174,8 +174,7 @@ A game pays only for the functions it calls: the others are not in its library.
 
 Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. The `gdblood` command gives
 Blood only the ones a game names (see [the command](ARCHITECTURE.md#the-gdblood-command)), so the others cost a build
-nothing. The first `blood check` in a workspace of your own reads them all, which takes long and needs a few
-gigabytes of memory.
+nothing. Only gdblood's own workspace, this repository, reads them all, which takes long and needs a few gigabytes of memory.
 
 ## Supported Godot versions
 

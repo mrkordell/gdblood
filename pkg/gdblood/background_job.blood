@@ -63,6 +63,7 @@ pub struct BackgroundSharing<F, A, R> {
 
 /// What a handler gets when a job has ended. With `move result` as its parameter, the handler can keep what the job made
 /// without a copy.
+@derive(Copy)
 pub enum JobResult<T> {
     /// The job made it on its own thread. Now it belongs to the handler alone.
     Done(T)
@@ -176,9 +177,11 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
 }
 
 /// What the C layer wants from the exported function: to run a job, or to drop a value whose type only the job knows.
+@derive(Copy)
 priv enum JobRequest { Run, DropInput, DropResult, DropFrozen }
 
 /// One call of the exported `gdblood_background`, offered to every job of the game in turn.
+@derive(Copy)
 pub struct JobCall {
     priv request: JobRequest
     priv id: u64
