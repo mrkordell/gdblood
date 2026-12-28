@@ -132,6 +132,7 @@ typedef struct {
     GDExtensionInterfaceObjectGetInstanceId object_get_instance_id;
     GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
     GDExtensionInterfaceVariantCanConvertStrict variant_can_convert_strict;
+    GDExtensionInterfaceRegisterMainLoopCallbacks register_main_loop_callbacks;
 
     // Cached destructors and variant converters.
     GDExtensionPtrDestructor destroy_string;
@@ -1078,6 +1079,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.classdb_unregister_class, "classdb_unregister_extension_class");
 
     gdblood_load_symbol((void **)&g_rt.variant_can_convert_strict, "variant_can_convert_strict");
+    gdblood_load_symbol((void **)&g_rt.register_main_loop_callbacks, "register_main_loop_callbacks");
     gdblood_load_symbol((void **)&g_rt.object_destroy, "object_destroy");
     gdblood_load_symbol((void **)&g_rt.object_set_instance, "object_set_instance");
     gdblood_load_symbol((void **)&g_rt.object_set_instance_binding, "object_set_instance_binding");
@@ -1095,7 +1097,7 @@ uint8_t gdblood_sys_init(
         !g_rt.variant_destroy || !g_rt.variant_get_type ||
         !g_rt.get_variant_from_type || !g_rt.get_variant_to_type ||
         !g_rt.variant_get_ptr_constructor || !g_rt.variant_construct || !g_rt.variant_call ||
-        !g_rt.variant_can_convert_strict || !g_rt.variant_get || !g_rt.variant_set || !g_rt.variant_get_indexed ||
+        !g_rt.variant_can_convert_strict || !g_rt.register_main_loop_callbacks || !g_rt.variant_get || !g_rt.variant_set || !g_rt.variant_get_indexed ||
         !g_rt.variant_get_ptr_internal_getter || !g_rt.packed_byte_array_index ||
         !g_rt.packed_byte_array_index_const || !g_rt.ref_set_object ||
         !g_rt.classdb_construct_object3 || !g_rt.classdb_get_method_bind ||
@@ -4043,6 +4045,8 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
 // Weak, because packages that only test or generate code link this file without an extension.
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object)
     __attribute__((weak));
+extern uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box)
+    __attribute__((weak));
 // Blood's runtime turns a trap (failed assert, bad index, overflow) inside an export into a zero
 // result plus this record, so one broken method does not take the engine down.
 extern int32_t blood_cdylib_last_trap(void) __attribute__((weak));
@@ -4646,11 +4650,273 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
         gdblood_can_serve_slow(instance));
 }
 
+// ---------------------------------------------------------------------------
+// Background jobs
+//
+// A job is a Blood function that runs in the export `gdblood_background`, which has no access to Godot, on a
+// thread that Blood starts (background_job.blood). Everything that crosses between it and the object it is for
+// goes through here: the input, the progress, the wish to stop and the result. Godot calls in after every frame, and
+// only then, on the main thread, are handlers called and jobs taken off the list.
+// ---------------------------------------------------------------------------
+
+typedef struct gdblood_job {
+    struct gdblood_job *next;
+    uint64_t run;  // Its number on the main thread. The job's own thread has a pointer, and never outlives it.
+    uint64_t function;
+    uint64_t object_id;
+    gdblood_variant_t handler;
+    char *name;
+    uint64_t thread;
+    uint8_t is_answering;  // The handler runs. It can run frames of its own, in a modal dialog of the editor.
+    uint8_t is_answered;
+    _Atomic uint64_t total;
+    _Atomic uint64_t steps;
+    _Atomic uint8_t is_cancelled;
+    // Written by the job's thread before `has_ended`.
+    uint64_t box;   // The input, and then the result.
+    char *problem;  // Why there is no result.
+    _Atomic uint8_t has_ended;
+} gdblood_job_t;
+
+// How long an extension that is unloaded waits for jobs that do not ask whether to stop.
+#define GDBLOOD_LONGEST_WAIT_FOR_JOBS_MS 5000
+
+// Held while the list changes or is read by a thread other than the main one, which alone removes from it.
+static atomic_flag g_jobs_lock = ATOMIC_FLAG_INIT;
+static gdblood_job_t *g_jobs;
+static uint64_t g_last_run;
+static _Atomic uint64_t g_job_count;
+static _Atomic uint8_t g_jobs_open;
+
+// The job or thread goes in place of the member, since no object is involved.
+static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
+    gdblood_frame_t frame = {0};
+    return gdblood_run_frame(&frame, event, GDBLOOD_JOBS_CLASS_ID, (int64_t)subject);
+}
+
+static void gdblood_free_job(gdblood_job_t *job) {
+    gdblood_destroy_variant_safe(&job->handler);
+    free(job->problem);
+    free(job->name);
+    free(job);
+}
+
+uint64_t gdblood_sys_job_start(
+    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len) {
+    gdblood_job_t *job = (gdblood_job_t *)calloc(1, sizeof(*job));
+    if (!job) {
+        abort();
+    }
+    job->function = function;
+    job->object_id = object_id;
+    job->handler = gdblood_value_pop();
+    job->name = gdblood_dup_cstr(name, name_len);
+    job->box = input;
+    if (!atomic_load(&g_jobs_open)) {
+        g_rt.print_error("a job cannot start while the extension is being unloaded", job->name, "gdblood", 0, 0);
+        gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        gdblood_free_job(job);
+        return 0;
+    }
+    int64_t thread = gdblood_ask_for_jobs(GDBLOOD_EVENT_START_JOB_THREAD, (uint64_t)(uintptr_t)job);
+    if (thread == 0) {
+        gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        job->box = 0;
+        job->problem = gdblood_dup_cstr((const uint8_t *)"the system has no thread for it", 31);
+        atomic_store(&job->has_ended, 1);
+    }
+    job->thread = thread == GDBLOOD_JOB_THREAD_IS_OVER ? 0 : (uint64_t)thread;
+    gdblood_lock(&g_jobs_lock);
+    uint64_t run = job->run = ++g_last_run;
+    job->next = g_jobs;
+    g_jobs = job;
+    atomic_fetch_add(&g_job_count, 1);
+    gdblood_unlock(&g_jobs_lock);
+    return run;
+}
+
+// With the lock held, unless on the main thread.
+static gdblood_job_t *gdblood_find_job(uint64_t run) {
+    gdblood_job_t *job = g_jobs;
+    while (job && job->run != run) {
+        job = job->next;
+    }
+    return job;
+}
+
+uint8_t gdblood_sys_job_is_running(uint64_t run) {
+    gdblood_lock(&g_jobs_lock);
+    const gdblood_job_t *job = gdblood_find_job(run);
+    uint8_t is_running = job && !job->is_answering && !job->is_answered;
+    gdblood_unlock(&g_jobs_lock);
+    return is_running;
+}
+
+double gdblood_sys_job_progress(uint64_t run) {
+    gdblood_lock(&g_jobs_lock);
+    gdblood_job_t *job = gdblood_find_job(run);
+    double progress = run ? 1.0 : 0.0;
+    if (job && !atomic_load(&job->has_ended)) {
+        uint64_t total = atomic_load_explicit(&job->total, memory_order_relaxed);
+        uint64_t steps = atomic_load_explicit(&job->steps, memory_order_relaxed);
+        progress = total == 0 ? 0.0 : steps >= total ? 1.0 : (double)steps / (double)total;
+    }
+    gdblood_unlock(&g_jobs_lock);
+    return progress;
+}
+
+void gdblood_sys_job_cancel(uint64_t run) {
+    gdblood_lock(&g_jobs_lock);
+    gdblood_job_t *job = gdblood_find_job(run);
+    if (job) {
+        atomic_store(&job->is_cancelled, 1);
+    }
+    gdblood_unlock(&g_jobs_lock);
+}
+
+// On the job's own thread, like the three below.
+void gdblood_sys_job_work(uint64_t handle) {
+    gdblood_job_t *job = (gdblood_job_t *)(uintptr_t)handle;
+    uint64_t result = gdblood_background(GDBLOOD_JOB_RUN, job->function, handle, job->box);
+    if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
+        gdblood_frame_t frame = {0};
+        frame.class_id = GDBLOOD_JOBS_CLASS_ID;
+        job->problem = gdblood_trap_message(&frame);
+        result = 0;
+    }
+    job->box = result;
+    atomic_store(&job->has_ended, 1);
+}
+
+void gdblood_sys_job_total(uint64_t handle, uint64_t steps) {
+    atomic_store_explicit(&((gdblood_job_t *)(uintptr_t)handle)->total, steps, memory_order_relaxed);
+}
+
+uint8_t gdblood_sys_job_is_cancelled(uint64_t handle) {
+    return atomic_load_explicit(&((gdblood_job_t *)(uintptr_t)handle)->is_cancelled, memory_order_relaxed);
+}
+
+uint8_t gdblood_sys_job_step(uint64_t handle) {
+    atomic_fetch_add_explicit(&((gdblood_job_t *)(uintptr_t)handle)->steps, 1, memory_order_relaxed);
+    return !gdblood_sys_job_is_cancelled(handle);
+}
+
+// The job's object hears of the end, if it is still there. The job stays on the list meanwhile, for its progress.
+static void gdblood_answer_job(gdblood_job_t *job) {
+    const uint8_t is_cancelled = atomic_load(&job->is_cancelled);
+    if (job->problem) {
+        g_rt.print_error(job->problem, job->name, "gdblood", 0, 0);
+    }
+    if (gdblood_find_object(job->object_id)) {
+        gdblood_variant_t answer = {{0}};
+        gdblood_variant_t ignored = {{0}};
+        // 0 and 1 are `RESULT_FAILED` and `RESULT_CANCELLED` in background_job.blood.
+        gdblood_sys_variant_from_i64(&answer, is_cancelled ? 1 : (int64_t)job->box);
+        gdblood_variant_call(&job->handler, "call", &answer, &ignored);
+        gdblood_destroy_variant_safe(&ignored);
+        gdblood_destroy_variant_safe(&answer);
+    }
+    // Unless the handler took it.
+    if (job->box) {
+        gdblood_background(GDBLOOD_JOB_DROP_RESULT, job->function, 0, job->box);
+    }
+}
+
+static void gdblood_take_job_off_list(gdblood_job_t *job) {
+    gdblood_lock(&g_jobs_lock);
+    gdblood_job_t **link = &g_jobs;
+    while (*link != job) {
+        link = &(*link)->next;
+    }
+    *link = job->next;
+    atomic_fetch_sub(&g_job_count, 1);
+    gdblood_unlock(&g_jobs_lock);
+}
+
+// Looks at every job once. A handler can start others, which go in front, and even run frames of its own, which
+// come here again. So the next job is looked up by its number: the highest below the last one.
+static void gdblood_look_at_jobs(void) {
+    uint64_t last = UINT64_MAX;
+    for (;;) {
+        gdblood_lock(&g_jobs_lock);
+        gdblood_job_t *job = g_jobs;
+        while (job && job->run >= last) {
+            job = job->next;
+        }
+        gdblood_unlock(&g_jobs_lock);
+        if (!job) {
+            return;
+        }
+        last = job->run;
+        if (job->is_answering) {
+            continue;
+        }
+        if (!atomic_load(&job->has_ended)) {
+            if (!gdblood_find_object(job->object_id)) {
+                atomic_store(&job->is_cancelled, 1);
+            }
+            continue;
+        }
+        gdblood_lock(&g_jobs_lock);
+        job->is_answering = 1;
+        gdblood_unlock(&g_jobs_lock);
+        // It has nothing left to do but to end.
+        if (job->thread) {
+            gdblood_ask_for_jobs(GDBLOOD_EVENT_JOIN_JOB_THREAD, job->thread);
+        }
+        gdblood_answer_job(job);
+        gdblood_take_job_off_list(job);
+        gdblood_free_job(job);
+    }
+}
+
+static void gdblood_after_frame(void) {
+    if (atomic_load_explicit(&g_job_count, memory_order_relaxed) > 0) {
+        gdblood_look_at_jobs();
+    }
+}
+
+static void gdblood_open_jobs(void) {
+    const GDExtensionMainLoopCallbacks callbacks = {NULL, NULL, gdblood_after_frame};
+    g_rt.register_main_loop_callbacks(g_rt.library, &callbacks);
+    atomic_store(&g_jobs_open, 1);
+}
+
+// Before the classes go: in a reload the objects are still there, and their handlers hear `Cancelled`.
+static void gdblood_stop_jobs(void) {
+    atomic_store(&g_jobs_open, 0);
+    gdblood_lock(&g_jobs_lock);
+    for (gdblood_job_t *job = g_jobs; job; job = job->next) {
+        atomic_store(&job->is_cancelled, 1);
+    }
+    gdblood_unlock(&g_jobs_lock);
+    int64_t begin = 0;
+    while (atomic_load(&g_job_count) > 0) {
+        gdblood_look_at_jobs();
+        int64_t now = gdblood_ask_for_jobs(GDBLOOD_EVENT_REST_FOR_JOBS, 0);
+        begin = begin ? begin : now;
+        if (now - begin > GDBLOOD_LONGEST_WAIT_FOR_JOBS_MS) {
+            break;
+        }
+    }
+    while (g_jobs) {
+        gdblood_job_t *job = g_jobs;
+        g_rt.print_warning(
+            "This background job did not stop within 5 seconds. It is left to itself, and what it makes is lost. A "
+            "long job should ask `gdblood.Progress` now and then whether to stop.",
+            job->name, "gdblood", 0, 0);
+        gdblood_take_job_off_list(job);
+        // Its thread still uses the job, which touches nothing of Godot's, so the memory stays.
+        gdblood_destroy_variant_safe(&job->handler);
+    }
+}
+
 static void gdblood_blood_init_level(int32_t level) {
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
         gdblood_frame_t frame = {0};
         gdblood_run_frame(&frame, GDBLOOD_EVENT_LOAD, 0, 0);
+        gdblood_open_jobs();
         gdblood_take_saved_from_engine();
     }
 }
@@ -4660,6 +4926,7 @@ static void gdblood_blood_deinit_level(int32_t level) {
         return;
     }
     g_is_main_thread = 1;
+    gdblood_stop_jobs();
     gdblood_forget_saved();
     atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
     // In a reload, Godot frees the struct of every object of a class as the class goes.

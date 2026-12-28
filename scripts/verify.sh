@@ -84,6 +84,8 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
+    # Quits while a background job runs. `timeout` turns a wait without end into a failure.
+    timeout 60 "$godot" --headless --path examples/callback_checks/godot_project --script job_quit_test.gd
     (
       cd "$work/new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |

@@ -119,6 +119,7 @@ func _ready() -> void:
 	_check_exported_objects()
 	_check_new_results()
 	_check_threads()
+	await _check_jobs()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -135,6 +136,105 @@ func _check_repeated_calls() -> void:
 	var lookups := calls.count_name_lookups()
 	_expect(lookups == 0, "calls made again looked up %d names" % lookups)
 	calls.free()
+
+
+## Lets frames pass until `runner` has heard `count` things, for ten seconds at most.
+func _hear(runner: JobRunner, count: int) -> PackedStringArray:
+	var heard: PackedStringArray = []
+	var end := Time.get_ticks_msec() + 10000
+	while heard.size() < count and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		heard.append_array(runner.take_heard())
+	return heard
+
+
+func _check_jobs() -> void:
+	var runner := JobRunner.new()
+	runner.name = "Runner"
+	add_child(runner)
+	_expect(not runner.is_running() and runner.progress() == 0.0, "no job runs before one is started")
+
+	# A result that Godot has no type for, made on several threads.
+	runner.play(20)
+	_expect(runner.is_running(), "a job runs until its handler is called")
+	_expect(runner.take_heard().is_empty(), "no handler is called inside the call that starts the job")
+	var heard := await _hear(runner, 1)
+	_expect(heard.size() == 1 and heard[0].begins_with("20 days, ") and heard[0].ends_with(" goals, 1.0, false, Runner"),
+			"the handler gets the days, on the main thread: %s" % heard)
+	_expect(not runner.is_running() and runner.progress() == 1.0, "the job is over")
+	_expect_errors([], "a job")
+
+	# Progress moves, and cancelling is heard.
+	runner.play(100000000)
+	var end := Time.get_ticks_msec() + 10000
+	while runner.progress() == 0.0 and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	_expect(runner.progress() > 0.0 and runner.progress() < 1.0, "progress is seen while the job runs")
+	runner.cancel()
+	_expect(await _hear(runner, 1) == PackedStringArray(["season cancelled"]), "a cancelled job says so")
+	runner.cancel()
+
+	# Many at once, one of which starts another from its handler.
+	runner.count_many(20)
+	heard = await _hear(runner, 21)
+	heard.sort()
+	var wanted: PackedStringArray = ["next: 10000"]
+	for i in 20:
+		wanted.append("job %d: %d" % [i, i * i])
+	wanted.sort()
+	_expect(heard == wanted, "each job has its own input and label: %s" % heard)
+
+	# A paused scene still hears.
+	get_tree().paused = true
+	runner.count_many(1)
+	_expect(await _hear(runner, 1) == PackedStringArray(["job 0: 0"]), "a job ends while the scene is paused")
+	get_tree().paused = false
+
+	var path := OS.get_user_data_dir().path_join("job_check.txt")
+	runner.write_and_read(path)
+	_expect(await _hear(runner, 1) == PackedStringArray(["written by a job"]), "a job reads and writes files")
+	DirAccess.remove_absolute(path)
+
+	# A trap in the job, and one in a thread the job started. The game and the object go on.
+	_expect_errors([], "jobs before the traps")
+	runner.trap(3)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap")
+	_expect_errors(["index 3"], "a trap in a job")
+	runner.trap(9)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
+	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
+	runner.trap(0)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap: 1"]), "the next job works")
+
+	# The object is freed while its job runs, and right before its job is answered.
+	runner.wait_for_cancel()
+	runner.count_many(3)
+	runner.free()
+	# It gets the record of the one that is gone.
+	runner = JobRunner.new()
+	for i in 20:
+		await get_tree().process_frame
+	_expect(runner.take_heard().is_empty(), "a new object hears nothing of the jobs of a freed one")
+	runner.free()
+	_expect_errors([], "an object freed with jobs running")
+
+	# GDScript cannot make up a result.
+	runner = JobRunner.new()
+	runner.number_done(123456, "made up")
+	_expect(runner.take_heard().is_empty(), "a made-up result reaches no handler")
+	_expect(_log.take().size() == 1, "a made-up result is an error")
+	runner.free()
+
+	# In a method, on several threads, with the caller waiting.
+	runner = JobRunner.new()
+	add_child(runner)
+	_expect(runner.squares(1000) == 332833500, "par_map in a method")
+	runner.trap_in_par_map()
+	_expect(_log.take().size() == 1, "a trap in par_map in a method is reported once")
+	_expect(runner.squares(10) == 285, "par_map after a trap")
+
+	# Left running, for the extension to stop as the game quits.
+	runner.wait_for_cancel()
 
 
 func _check_dial() -> void:

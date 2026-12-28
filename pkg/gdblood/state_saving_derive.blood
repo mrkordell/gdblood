@@ -226,6 +226,8 @@ priv fn save_fields(
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
+        // The next build has none of the jobs of this one, and there is nothing to say about that.
+        if std.meta.ty_node(s, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run" { continue }
         let part = std.meta.field_expr(mut b, value, f.name)
         let is_exported = std.meta.attr_bool(f.attrs, "export")?
         if !is_exported && saved_form(s, mut b, f.ty, within) is .Godot {
