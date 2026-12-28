@@ -1,8 +1,7 @@
 extends SceneTree
 
-# Every error has to name the author's line: `-- debug` with a debug build, `-- release` with a release build, where the
-# compiler makes one of equal calls in a function, and only the function is known. Run it after `gdblood build callback_checks --debug` or
-# `--release`. `-- stuck` is for a debug build with an `addr2line` on the PATH that never answers.
+# Every error has to name the author's line: `-- debug` with a debug build, `-- release` with a release build.
+# Run it after `gdblood build callback_checks --debug` or `--release`. `-- stuck` is for a debug build with an `addr2line` on the PATH that never answers.
 
 class Reports extends Logger:
 	var lock := Mutex.new()
