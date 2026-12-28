@@ -57,7 +57,7 @@ pub struct Barrel.State {
     pub node: gdblood.Node2D
     pub strength: i64 = 2
 }
-fn flash(node: gdblood.Node2D) needs { gdblood.Godot } { node.hide() }
+fn show_damage(node: gdblood.Node2D, whole: f32) needs { gdblood.Godot } { node.set_modulate(gdblood.Color.rgb(1.0, whole, whole)) }
 """
 
 
@@ -95,7 +95,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
         return "the guide does not say how to test a job"
     season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
-    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.hit(')}"}
+    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}"}
     examples |= {f"page{index}": text for index, text in enumerate(pages)}
     before = json.loads(run("check", "--json", "--quick").stdout)
     try:
