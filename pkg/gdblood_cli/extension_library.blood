@@ -224,14 +224,20 @@ priv fn compile_library(
 }
 
 /// The variables for a build whose errors name lines: `release_clang.sh` keeps apart the calls that Clang would join.
-priv fn release_environment() -> Vec<str> needs { std.sys.Env } fails { Stopped } {
+/// Without a Clang to run they stay as they are, and Blood says how to install one.
+priv fn release_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let environment: Vec<str> = []
     for (name, value) in std.sys.Env.vars() {
         if name != "BLOOD_CC" && name != "GDBLOOD_RELEASE_CLANG" { environment.push("$name=$value") }
     }
     environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/release_clang.sh")}")
     if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_RELEASE_CLANG=$chosen") }
-    environment
+    let asked = gdblood_script("release_clang.sh", ["--version"])?
+    asked.env = .Some(environment.clone())
+    if std.sys.Process.run_status(asked)?.status is .Code { code: 0 } { return environment }
+    let unchanged: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() { unchanged.push("$name=$value") }
+    unchanged
 }
 
 /// Makes the library that players get. It has no symbols, but a table with the author's lines and a note of its source.

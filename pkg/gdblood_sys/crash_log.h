@@ -17,15 +17,15 @@ typedef const char *(*gdblood_running_class_fn)(const void *running);
 
 #ifdef GDBLOOD_HAS_CRASH_LOG
 
-// Call it once. `log` is the file that Godot writes its log to.
-void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class);
+// Call it once. `log` is the file that Godot writes its log to, and `has_dotnet` whether this Godot can run C#.
+void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class, uint8_t has_dotnet);
 // Call it on each thread before the author's code runs there. `running` has to stay valid until the thread ends.
 void gdblood_crash_log_add_thread(const void *running);
 
 #else
 
-static inline void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class) {
-    (void)log, (void)running_class;
+static inline void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class, uint8_t has_dotnet) {
+    (void)log, (void)running_class, (void)has_dotnet;
 }
 static inline void gdblood_crash_log_add_thread(const void *running) { (void)running; }
 

@@ -6766,7 +6766,7 @@ static void gdblood_watch_for_crashes(void) {
     char log[4096];
     const int64_t length = gdblood_sys_variant_to_utf8_copy(&path, (uint8_t *)log, sizeof(log) - 1);
     log[length > 0 && length < (int64_t)sizeof(log) ? length : 0] = '\0';
-    gdblood_crash_log_open(log, gdblood_running_class);
+    gdblood_crash_log_open(log, gdblood_running_class, gdblood_class_exists((const uint8_t *)"CSharpScript", 12));
     // Godot's main thread, whose crashes are worth a line even before any code of the author's has run.
     gdblood_crash_log_add_thread(&g_frame);
     gdblood_destroy_variant_safe(&path);

@@ -26,9 +26,9 @@ line_of() { grep -n "// $1\$" "$ROOT/examples/callback_checks/mishaps.blood" | c
 cd "$1"
 for where in main thread; do
   overflow "$where" --disable-crash-handler
-  # .NET aborts the game itself when its main thread overflows, and does not say why to anybody.
+  # .NET ends the game itself when its main thread overflows, by an abort or a crash of its own.
   if [[ "$where" == main && "$("$godot" --version)" == *.mono.* ]]; then
-    grep -q "^ERROR: The game crashed with signal 6, which is an abort, while code of .Mishaps. was running" "$log" || fail "$where: no report"
+    grep -q "^ERROR: The game crashed with signal .*, while code of .Mishaps. was running. In a C# game this is often a stack overflow$" "$log" || fail "$where: no report"
     continue
   fi
   [[ "$(grep -c "^ERROR: Stack overflow" "$log")" == 1 ]] || fail "$where: expected one report"

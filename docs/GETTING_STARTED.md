@@ -969,10 +969,11 @@ Project Settings (with Advanced Settings on) under Application > Run. Then every
 prints now and then do not matter. Turn it off if your exported game prints in every frame, or better, stop
 printing there.
 
-A function that calls itself without an end uses up the stack, which ends the game at once. On Linux the log then says so, with
-the functions that were running. After a crash in Godot or another library, or an `abort()`, it says only which class was running. On a thread that never ran
-Blood code it names no class, and an overflow there leaves nothing. In a game with C#, .NET turns an overflow of the main
-thread into an abort. A game that hung until the player ended it leaves nothing.
+A function that calls itself without an end uses up the stack, which ends the game at once. On Linux the log then says so,
+with the functions that were running. After a crash in Godot or another library, or an `abort()`, it says only which class
+was running. On a thread that never ran Blood code it names no class, and an overflow there leaves nothing. In a game with
+C#, .NET turns an overflow of the main thread into an abort or a crash. A game that hung until the player ended it leaves
+nothing.
 
 ### Stopping at a line
 

@@ -52,6 +52,7 @@ static struct {
     uintptr_t code_end;
     pthread_key_t stacks;
     uint8_t watches;
+    uint8_t has_dotnet;
 } g_crash = {.log = -1};
 
 // By this the handler knows whether it runs on a stack from here, without a thread-local variable: the first use of one
@@ -167,6 +168,10 @@ static void gdblood_report_signal(
         gdblood_add_text(&report, running);
         gdblood_add_text(&report, "` was running");
     }
+    // .NET handles an overflow of the main thread itself. It aborts the game, or crashes on the way.
+    if (g_crash.has_dotnet && !is_overflow && (number == SIGABRT || code < g_crash.code || code >= g_crash.code_end)) {
+        gdblood_add_text(&report, ". In a C# game this is often a stack overflow");
+    }
     gdblood_add_text(&report, "\n");
     if (count > 0) {
         gdblood_add_text(&report, "   at: ");
@@ -261,7 +266,7 @@ static void gdblood_free_signal_stack(void *block) {
     free(block);
 }
 
-void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class) {
+void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_class, uint8_t has_dotnet) {
     static const int numbers[] = {SIGSEGV, SIGBUS};
     Dl_info self;
     if (g_crash.watches || !dladdr((void *)&gdblood_crash_log_open, &self)) {
@@ -278,6 +283,7 @@ void gdblood_crash_log_open(const char *log, gdblood_running_class_fn running_cl
         return;
     }
     g_crash.running_class = running_class;
+    g_crash.has_dotnet = has_dotnet;
     g_crash.log = log ? gdblood_open_log(log) : -1;
     g_crash.watches = 1;
     struct sigaction ours;
