@@ -383,6 +383,33 @@ A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fiel
 exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
 `state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
 
+### Rules and `changed`
+
+- **A rule gets a function around it.** For `Shop.State.buy(mut s, ..)` the command writes `Shop.buy(me, ..)`, which is an `edit`. It
+  has the rule's own name, so that an author can call it as `me.buy(..)`, and so that a rule `set_fill` takes the place of the setter.
+  The compiler refuses the engine in a rule because a rule has no `needs`. The command refuses `needs` there, and puts its own advice
+  before Blood's `service_wiring` error, whose hint is to add them.
+- **C counts the changes and decides when to show them** ("Showing what changed" in `gdextension_dispatch.c`). Blood tells it of each
+  difference while the object's box is still open, which only counts and adds to a list. At the end of a call, if no other call of the same
+  object is running, nobody edits it and it is ready, C calls `changed` like any member. A class without `changed` pays for one
+  look at a byte.
+- **After each frame C goes through the list** of objects that were changed by others, on other threads or before they were ready. An
+  object is in it once, so one that does not change costs nothing, however many there are.
+- **What `changed` changes in other objects is shown in the same frame**, and each of those notes how many `changed` led to it. At a
+  hundred it can only be a circle. What other threads change waits for the next frame, so that a busy thread cannot hold one up.
+- **`was` is stored after `changed` returns.** Stored before, it would be a state that a trap kept off the screen.
+- **Not while an outer call runs.** Showing after each change would show states that a handler is not done with, and
+  would call the engine at places where the author does not expect it.
+
+**Whether a state differs** is found out by comparing (`state_comparing.blood`):
+
+- **An `edit` has both states anyway**, the copy and the one it replaces, so comparing costs no memory. It stops at the first difference.
+  A method for one field compares only that. `edit_in_place` has nothing to compare with.
+- **An author's `Eq` is not asked.** One that only looks at an id would keep a change off the screen, and nobody would know why. An error
+  in the other direction, showing once too often, cannot be seen. So whatever cannot be compared counts as changed, and floats are
+  compared by their bits.
+- **The code is made for each type**, like that for saving a state, and only for the types in the states of classes with a `changed`.
+
 ### Reloading in the editor
 
 Godot reloads an extension by closing the library and opening the same path again. Each open object keeps
@@ -446,6 +473,8 @@ decided against:
 - **Queueing the call** until the method ends. It cannot answer calls that return a value, and it changes the
   order of events without saying so.
 - **A box for each field.** Blood allows 65,535 of them in a library.
+
+A function that needs no engine can have the state, since nothing can call back meanwhile. That is a rule.
 
 **Each class has a type of its own for its objects**, and not one `Instance<ClickCounter>` for all. Blood finds a
 method and an `impl` by the first name of a type. With one name for every class, each `me.clicks()` in the game had to be

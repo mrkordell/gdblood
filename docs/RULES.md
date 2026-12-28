@@ -3,12 +3,66 @@
 What to watch for when you write a class in Blood, and what happens when something goes wrong.
 [Getting started](GETTING_STARTED.md) comes first; this page has the details behind it.
 
+## Rules and `changed`
+
+A rule is a function of the state, `Shop.State.bought(mut s: Shop.State, ..)`. `Shop.changed(me: Shop, s: Shop.State)` shows the
+state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
+
+- **A rule has no engine**, and no `needs`. Other objects need the engine too, so `s.other.set_score(9)` is refused as well. Do both
+  in `changed`, or in a function with `me`. Blood's own error advises `needs`; the line gdblood prints above it says what to do. A
+  rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`.
+- **A mistake in a rule changes nothing**: the object keeps the state from before it.
+- **`changed` runs at the end of each call from Godot that changed the object**, once, however many changes there were and whichever
+  way they were made: a rule, `me.set_coins(5)`, `me.edit() { .. }`, the result of a job, a step. A call that Godot makes in the
+  middle of another one of the same object is not the end yet. So `changed` never sees a half-done state, and you never call it.
+- **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
+  and an `Eq` of your own is not asked. Whatever it cannot compare counts as changed, such as a `Variant` or a `Callable`, and so does every
+  `edit_in_place`. So a signal that `changed` sends is not sent when a value is set to what it was.
+- **It first runs after `_ready`**, so `_ready` only has to connect signals. A class that is no node has no
+  `_ready`: `changed` first runs after its first call, or in the next frame.
+- **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
+  only a node in the tree has, such as `get_tree()`, a tween or the focus.
+- **When another object or another thread changes the state**, `changed` runs in the same or the next frame.
+- **Only the object's own fields count.** If a field holds a `Resource` or another object, a change inside that one is not a change
+  of yours. Connect its signal, such as `changed` of a `Resource`, to a `@handler` that shows it.
+- **A function that changes the state still sees the old screen**, until it has ended. To do something with what `changed` will make,
+  such as giving a new row the keyboard, say so in the state:
+  ```blood
+  /// @handler
+  pub fn NameList.State.add_line(mut s: NameList.State) {
+      s.focused = .Some(s.names.len())
+      s.names.push("")
+  }
+  // in `changed`, where the line is made:
+  if s.focused == .Some(i) { line.grab_focus() }
+  ```
+- **In `_process` it is the same**: at most once after each frame's call, and only if that changed something. A counter that grows
+  in every frame is a change. Compare with `was`, below, if showing costs much.
+- **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
+  times gdblood stops it, and the error names the function that keeps changing the object. Two objects whose `changed` change each
+  other are stopped too, after a hundred turns.
+- **After a mistake in `changed`** the change stays, and `changed` runs again after the next one.
+- **Showing only what differs.** With a third parameter `changed` also gets the state it last showed to its end:
+  ```blood
+  pub fn Table.changed(me: Table, s: Table.State, was: Option<view Table.State>) needs { gdblood.Godot } {
+      if was is .Some(old) && old.rows == s.rows { return }
+      ..
+  }
+  ```
+  **`.None` means "draw everything"**, not "the first time". There is none at first, after a `changed` that stopped with a mistake, and
+  after a reload, when the nodes are there already. So do not make nodes just because it is `.None`: that belongs in the scene, in
+  `_ready`, or in `show_rows`, which finds the rows it made before.
+- **`was` costs no extra copy** after a rule or an `edit`, which work on a copy anyway. `me.push_rows(..)` and `edit_in_place` then make
+  one for each call that changes something. If the state itself is too large to copy for each rule, change it with
+  `edit_in_place` in a function with `me`, leave out `was`, and note in a field which rows changed.
+- **A resource in `was` may be gone**, if the state no longer has it. Compare it, but do not call it.
+
 ## Changing your object
 
 `me` is your object. `me.edit() { mut s => .. }` changes several of its fields in one step: inside the braces, `s`
 is the struct with all fields. `me.read() { s => .. }` only looks at them. For one field, `me.set_clicks(5)` is enough.
 
-- **Keep engine calls out of `edit`.** Copy what you need out of it, then call the engine:
+- **Keep engine calls out of `edit`**, or write a rule, where the compiler does. Copy what you need out of it, then call the engine:
   ```blood
   let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
   button.set_text("$clicks")
@@ -67,9 +121,9 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 
 ## Traits
 
-- **Write a trait for the states**: `impl Hittable for Barrel.State`. A method of a trait cannot call the engine or use
-  the fields of an object, because Blood does not let it declare `needs`. A function of the class does that, such as
-  `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
+- **A trait's method is a rule that classes share**: `impl Hittable for Barrel.State`. It cannot call the engine or use
+  the fields of an object, because Blood does not let it declare `needs`. A method in an `impl` cannot have a marker. Call it in a
+  rule that has one, such as `Barrel.State.hit`, or in an `edit`.
 - **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
   `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
   without a word. In that function itself the call would never end. gdblood refuses such a pair.
