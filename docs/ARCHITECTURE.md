@@ -376,16 +376,28 @@ In a game that `gdblood watch` started, the library looks for changed `.tres` fi
 `GDBLOOD_LIVE` in the environment turns that on, for the library that `GDBLOOD_LIVE_LIBRARY` names. The library removes
 both, so that a game started by the game does not answer too.
 
-- The command and the game talk through files in `.gdblood`: `live` with the answer, which names the file it is about
-  by its inode, and `live-resources` with the `.tres` files that changed (`live_answers.c`).
+- The command and the game talk through files in `.gdblood`, which each game of a workspace has for itself:
+  `live-my_game` with the answer, which names the file it is about by its inode, `live-my_game-running` with the inode of
+  the library that the game runs, and `live-my_game-resources` with the `.tres` files that changed (`live_answers.c`).
+- **`watch` compares with what the game runs, never with what it built itself.** Another command can install the same
+  build first, and then `watch` finds nothing new to build while the game runs the old one. So the game starts again
+  unless it says that it runs the file whose source `watch` has read. After five such starts in a row, `watch` stops.
 - Godot can load a file into the resource it has, but leaves what the file does not mention, though a default is never
   written, and undoes what the game has set. `live_resources.c` loads the old and the new file apart and gives the
   game's resource only the differences. The old one is the file as it was when Godot loaded it, which can be half of
   one: Godot takes `25` cut after the 2 for a 2.
 - **So the library has to know of every load.** Looking at Godot's cache missed resources that were gone by the next
-  frame, though a scene had its own copy of them. Godot asks each `ResourceFormatLoader` whether it takes a path before
-  it opens the file. The library adds one in front that takes nothing, and keeps the text of each `.tres` file it is asked for.
+  frame, though a scene had its own copy of them. Godot has each `ResourceFormatLoader` try a file
+  until one returns a resource. The library adds one in front that returns nothing, and keeps the text of each `.tres`
+  file it is to load. Its `_recognize_path` cannot do that, since Godot calls it for `ResourceLoader.exists()` too.
   It does this only in a game that `watch` started, and looks at no file that the game does not load.
+
+**Why a running game does not take new code.** We built that, for changes to code that the game had not run yet, and
+dropped it. With 100 and 300 classes a restart takes 1.1 to 1.2 seconds beyond the build, and finding out what a change
+affects takes one more Blood command, 0.9 to 1.4 seconds, so it saves no time. About 3 of 10 ordinary edits qualified at
+best, and hardly ever the ones that somebody was looking at. And it lost state without saying so: after a changed comment, a
+`Vec<Branch>` and a struct with a private field had their defaults again. Four reviews each found another way for the
+screen to be wrong. A restart is always right.
 
 ### Why it works this way
 

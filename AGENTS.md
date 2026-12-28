@@ -80,7 +80,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
    - `../gdblood build hello_gdblood` in `examples`, and the same for `hello_ui`, `callback_checks` and `inspector`
    - Headless import & scene run on Godot 4.7 and 4.8 (whichever are installed), and
      `scripts/live_reload_test.sh`, which reloads `examples/live_reload` 100 times in a headless editor, and
-     `scripts/live_resources_test.sh`, which changes `.tres` files under a running game.
+     `scripts/live_resources_test.sh`, which changes `.tres` files and code under a running game.
      With `GDBLOOD_INSPECTOR=1`, `examples/inspector` runs its checks in the headless editor as well.
    - `scripts/big_game_test.sh` with its small game. Run the large one too after a change to what gdblood writes for each class or field: `scripts/big_game_test.sh build "$(mktemp -d)" large`
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.

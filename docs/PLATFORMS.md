@@ -182,9 +182,14 @@ Godot says where it was.
 
 ## A running game
 
-Godot never reloads an extension in a running game, so `gdblood watch` starts the game again after each build. On Linux
-the game takes changed `.tres` files while it runs, if `gdblood watch` started it. Other games, such as the ones you
-ship, contain the code for it but never use it.
+Godot never reloads an extension in a running game, so `gdblood watch` starts the game again whenever the library has
+changed. On Linux the game takes changed `.tres` files while it runs, if `gdblood watch` started it. Other games, such as
+the ones you ship, contain the code for it but never use it.
+
+A changed comment starts nothing if the code after it stays on its lines. Otherwise the game does start again, because
+errors name the lines.
+
+**To tune numbers while the game runs, [put them in a resource](GETTING_STARTED.md#tuning-numbers-while-the-game-runs).**
 
 When a `.tres` file changes, a resource that the game has loaded from it gets the values that differ from what the file
 said when it was loaded, in place, and sends `changed`. So do the resources written inside the file. Whatever holds them

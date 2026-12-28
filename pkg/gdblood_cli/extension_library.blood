@@ -60,8 +60,10 @@ pub struct BuiltGame {
     pub root: str
     pub libraries: ChosenLibraries
     pub builds: Vec<PlannedBuild>
-    /// Whether a library differs from the one that was there.
+    /// Whether a library differs from the one that was there, which another command can have made from the same source.
     pub is_new: bool
+    /// The number of the file with the library that Godot loads outside an exported game. 0 if somebody has replaced it.
+    pub file: u64
 }
 
 /// The program named by an environment variable, or `fallback` from the `PATH`.
@@ -230,8 +232,18 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
                 if !(noted.status is .Code { code: 0 }) { fail Stopped { reason: noted.stderr.trim().clone() } }
             }
         }
-        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new }
+        // The number first: if the file is replaced after that, the number is none that anybody can run.
+        let file = file_number(std.path.join(root, compiled.builds[0].paths[0]))
+        if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
+        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// A file that replaces another has another number, and the number of one that a game has open is not given again.
+/// 0 if there is none.
+priv fn file_number(path: str) -> u64 needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return 0
+    found.inode
 }
 
 /// Runs `library_source.sh`, which an export asks too.

@@ -6,3 +6,33 @@ test "only Godot's own arguments open the editor" {
     assert !opens_editor(["--headless", "--", "-e"])
     assert !opens_editor([])
 }
+
+test "the first restart for changed code brings the hint about tuning, and no other does" {
+    let game = GameState { expected: 7 }
+    assert !game.take_tuning_hint(7)
+    game.needs_restart = .Some("a resource has another class")
+    assert !game.take_tuning_hint(8)
+    game.needs_restart = .None
+    assert game.take_tuning_hint(8)
+    assert !game.take_tuning_hint(9)
+}
+
+test "the game starts again if it runs another build than the one whose source was read" {
+    let game = GameState { expected: 7 }
+    // It has not said anything yet.
+    assert (try game.runs_other_build(.None)).ok() == .Some(false) && (try game.runs_other_build(.Some(7))).ok() == .Some(false)
+    // 0 is a library that was replaced while Godot was loading it.
+    assert (try game.runs_other_build(.Some(0))).ok() == .Some(true) && game.needs_restart is .Some(_)
+    // Once is enough: if that cannot be built, only a change helps.
+    assert (try game.runs_other_build(.Some(0))).ok() == .Some(false)
+}
+
+test "a game that runs builds of another command again and again ends the command" {
+    let game = GameState { expected: 7 }
+    for _ in 0..5 {
+        assert (try game.runs_other_build(.Some(8))).ok() == .Some(true)
+        // As after a start.
+        game.needs_restart = .None
+    }
+    assert !(try game.runs_other_build(.Some(8))).is_ok()
+}

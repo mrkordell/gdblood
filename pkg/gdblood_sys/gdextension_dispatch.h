@@ -660,6 +660,10 @@ int32_t gdblood_open_build(
 uint8_t gdblood_can_reload(void);
 // Where the library lies that Godot has loaded; empty where that is not known.
 const char *gdblood_first_build_path(void);
+#ifdef __linux__
+// The inode of the library that runs, or 0 if somebody replaced it while Godot loaded it.
+uint64_t gdblood_running_file(void);
+#endif
 
 // The last value that was pushed, in a box, and the other way round.
 void *gdblood_value_take_box(void);
@@ -668,9 +672,14 @@ void gdblood_value_push_copy(const void *var_ptr);
 void *gdblood_call_box(void *box, const char *method, int64_t arg_count);
 // By value, also in lists and dictionaries. Objects are equal if they are the same one.
 uint8_t gdblood_boxes_equal(const void *a, const void *b);
-// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has one virtual method.
+// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has the virtual methods
+// in `methods`. The last of those has no name, and the list has to stay.
 typedef void (*gdblood_virtual_fn)(void *instance, const void *const *args, void *ret);
-void *gdblood_make_own_object(const char *class_name, const char *parent, const char *method, gdblood_virtual_fn body);
+typedef struct {
+    const char *name;
+    gdblood_virtual_fn body;
+} gdblood_own_method_t;
+void *gdblood_make_own_object(const char *class_name, const char *parent, const gdblood_own_method_t *methods);
 // Returns the length of the whole text. `out` ends with a zero.
 int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity);
 // Whether this thread is in Blood code, which can run frames of its own.

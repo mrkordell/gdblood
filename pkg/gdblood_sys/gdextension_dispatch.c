@@ -4248,36 +4248,28 @@ int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity) 
     return len;
 }
 
-typedef struct {
-    const char *method;
-    gdblood_virtual_fn body;
-} gdblood_own_method_t;
-
 static GDExtensionClassCallVirtual gdblood_find_own_method(
     void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
     (void)hash;
-    const gdblood_own_method_t *own = (const gdblood_own_method_t *)class_userdata;
-    return gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)own->method, strlen(own->method)) ? own->body : NULL;
+    const gdblood_own_method_t *method = (const gdblood_own_method_t *)class_userdata;
+    while (method->name && !gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)method->name, strlen(method->name))) {
+        ++method;
+    }
+    return method->body;
 }
 
 static void gdblood_free_own_object(void *class_userdata, GDExtensionClassInstancePtr instance) {
     (void)class_userdata, (void)instance;
 }
 
-void *gdblood_make_own_object(const char *class_name, const char *parent, const char *method, gdblood_virtual_fn body) {
-    // Godot has a pointer to it for as long as the library is open.
-    gdblood_own_method_t *own = (gdblood_own_method_t *)malloc(sizeof(*own));
-    if (!own) {
-        abort();
-    }
-    *own = (gdblood_own_method_t){method, body};
+void *gdblood_make_own_object(const char *class_name, const char *parent, const gdblood_own_method_t *methods) {
     gdblood_string_name_t name = {{0}};
     gdblood_string_name_t parent_name = {{0}};
     g_rt.string_name_new_utf8(&name, class_name, (GDExtensionInt)strlen(class_name));
     g_rt.string_name_new_utf8(&parent_name, parent, (GDExtensionInt)strlen(parent));
     GDExtensionClassCreationInfo6 info;
     memset(&info, 0, sizeof(info));
-    info.class_userdata = own;
+    info.class_userdata = (void *)methods;
     info.get_virtual_func = gdblood_find_own_method;
     info.free_instance_func = gdblood_free_own_object;
     g_rt.classdb_register_class6(g_rt.library, &name, &parent_name, &info);
@@ -4286,7 +4278,7 @@ void *gdblood_make_own_object(const char *class_name, const char *parent, const 
     gdblood_destroy_string_name_safe(&name);
     gdblood_variant_t *box = gdblood_box_new_nil();
     if (object) {
-        gdblood_sys_object_set_instance(object, (const uint8_t *)class_name, strlen(class_name), own);
+        gdblood_sys_object_set_instance(object, (const uint8_t *)class_name, strlen(class_name), (void *)methods);
         gdblood_variant_from_object(box, object);
         // A new RefCounted comes with one reference. The box has its own, so this is not the last.
         GDExtensionBool last = 0;

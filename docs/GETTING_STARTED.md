@@ -10,9 +10,9 @@ cd my-game
 gdblood/gdblood watch       # a button that counts its clicks
 ```
 
-`watch` builds the game and starts it. When you save a file it builds again and restarts the game. A changed `.tres`
-file does not need that: [the running game takes its values](PLATFORMS.md#a-running-game). If the build fails, you see
-the error and the running game stays. Ctrl-C ends both.
+`watch` builds the game and starts it. When you save a file it builds again and restarts the game. **To tune a number
+while the game runs, [put it in a resource](#tuning-numbers-while-the-game-runs)**: the running game takes the values of
+a changed `.tres` file. If the build fails, you see the error and the running game stays. Ctrl-C ends both.
 
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder in your game, so
 you can delete the first one.
@@ -506,6 +506,54 @@ The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be
 
 A group goes on until the next field that begins one. An `Option` can only hold an object here: the Inspector has no
 empty number or text.
+
+### Tuning numbers while the game runs
+
+Speeds, damage, prices and colors belong in a resource. When its `.tres` file changes, the running game takes the new
+values without a build or a restart, on Linux. Make a class for them, and give it to whatever uses them:
+
+```blood
+@derive(gdblood.Class)
+pub struct HeroTuning.State {
+    pub node: gdblood.Resource
+    @gdblood.Class(export) pub speed: f64 = 200.0
+}
+
+@derive(gdblood.Class)
+pub struct Hero.State {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export) pub tuning: HeroTuning = HeroTuning.none()
+}
+
+pub fn Hero._process(me: Hero, delta: f64) needs { gdblood.Godot } {
+    me.node().rotate(me.tuning().speed() * delta / 100.0)
+}
+```
+
+The numbers go into `godot/hero_tuning.tres`:
+
+```
+[gd_resource type="HeroTuning" format=3]
+
+[resource]
+speed = 260.0
+```
+
+And the scene hands them to the hero:
+
+```
+[gd_scene format=3]
+
+[ext_resource type="HeroTuning" path="res://hero_tuning.tres" id="1"]
+
+[node name="Hero" type="Hero"]
+tuning = ExtResource("1")
+```
+
+- **Read the number where you use it**, as `_process` does here. A copy made in `_ready` stays old. If you need one,
+  make it again when the resource sends `changed`.
+- A value in a scene, or the default of a field in the code, does not do this. Only `.tres` files do.
+- [What the running game takes](PLATFORMS.md#a-running-game) has the details.
 
 ### Properties you only know at run time
 

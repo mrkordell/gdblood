@@ -13,7 +13,8 @@ wait_for() {
 }
 
 watcher=""
-trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
+others=()  # More processes to end with the test.
+trap 'for process in $watcher "${others[@]}"; do kill "$process" 2>/dev/null || true; done' EXIT
 
 # Changes text in a file as an editor does, and waits for the text that the game shows then.
 change() {
@@ -45,7 +46,8 @@ expect() {
 
 # Makes the game that shows its state, in `$folder/watched`, and goes there.
 make_watched_game() {
-  rm -rf "$folder/watched"
+  cd "$folder"  # The last test may have ended in the one that goes.
+  rm -rf watched
   "$ROOT/gdblood" new "$folder/watched" 2>/dev/null
   cd "$folder/watched"
   class=watched/click_counter.blood

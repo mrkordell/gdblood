@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Changes `.tres` files under a running headless game, as `gdblood watch` does.
+# Changes `.tres` files and then code under a running headless game, as `gdblood watch` does.
 #
 #   live_resources_test.sh FOLDER GODOT    FOLDER is where `live_reload_test.sh` has built its game
 set -euo pipefail
@@ -33,6 +33,74 @@ watch_a_game() {
   echo "ok: gdblood watch with resource files"
 }
 
+# The game has to run the last change, whoever built that.
+watch_changed_code() {
+  make_watched_game
+  start_watching code
+  wait_for "speed 5 "
+  change "$class" "speed: i64 = 5" "speed: i64 = 6" "speed 6 "
+  # Another command is first with the library, so that `watch` finds nothing to build.
+  for step in 7 8; do
+    kill -STOP "$watcher"
+    FROM="speed: i64 = $((step - 1))" TO="speed: i64 = $step" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$class"
+    gdblood/gdblood build --debug
+    kill -CONT "$watcher"
+    wait_for "speed $step "
+  done
+  expect "up to date"
+  [[ "$(starts)" == 4 ]]
+  [[ "$(grep -ac "to tune numbers without a restart" "$log")" == 1 ]]
+  stop_watching
+  echo "ok: gdblood watch with changed code"
+}
+
+# Two games of one workspace, each with its own `watch`, leave each other alone.
+watch_two_games() {
+  local first_log first
+  make_watched_game
+  "$ROOT/gdblood" new "$folder/second" 2>/dev/null
+  mv ../second/second ../second/second_rules .
+  mv ../second/godot second_godot
+  cp "$box" second_godot/
+  rm -r ../second
+  cp "$ROOT/examples/live_reload/watched/click_counter.blood" second/click_counter.blood
+  sed -i 's/^namespace watched/namespace second/; s/title-a/title-two/' second/click_counter.blood
+  sed -i 's/"watched_rules"/"watched_rules"\n        "second"\n        "second_rules"/' workspace.blood
+  start_watching first watched
+  wait_for "title-a"
+  first_log="$log"
+  first="$watcher"
+  others+=("$first")
+  start_watching second second
+  wait_for "title-two"
+  change second/click_counter.blood title-two title-three "title-three"
+  sleep 5
+  [[ "$(starts)" == 2 ]] || { echo "the second game started $(starts) times and not 2" >&2; exit 1; }
+  stop_watching
+  log="$first_log"
+  watcher="$first"
+  [[ "$(starts)" == 1 ]] || { echo "the first game started $(starts) times and not 1" >&2; exit 1; }
+  stop_watching
+  echo "ok: gdblood watch with two games at once"
+}
+
+# Something keeps claiming that the game runs another library.
+watch_endless_restarts() {
+  local claimer code=0
+  make_watched_game
+  start_watching endless
+  wait_for "speed 5 "
+  while true; do echo 1 >.gdblood/live-watched-running; sleep 0.05; done &
+  claimer=$!
+  others+=("$claimer")
+  wait_for "still runs a build that another command made, although the source has not changed"
+  wait "$watcher" || code=$?
+  watcher=""
+  kill "$claimer"
+  [[ "$code" != 0 && "$(starts)" == 6 ]] || { echo "watch ended with $code after $(starts) starts" >&2; exit 1; }
+  echo "ok: gdblood watch stops an endless restart"
+}
+
 cp "$game/godot/bin/before.so" "$library.next"
 mv "$library.next" "$library"
 "$godot" --headless --import --path "$game/godot"
@@ -44,3 +112,6 @@ fi
 grep -a GDBLOOD_RESOURCES_OK "$game/resources.log"
 if grep -a "leaked at exit" "$game/resources.log"; then exit 1; fi
 watch_a_game
+watch_changed_code
+watch_two_games
+watch_endless_restarts

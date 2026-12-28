@@ -99,7 +99,8 @@ gdblood/gdblood watch
 the last line runs the game's own copy.
 
 The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
-`my_game/main.blood` and save: `watch` builds again and restarts the game. If your
+`my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
+[tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
 
 To run the test, use `gdblood/gdblood test`.
