@@ -32,6 +32,7 @@ func _ready() -> void:
 	_check_lifecycle()
 	_check_exports()
 	_check_defaults_and_constants()
+	_check_objects_in_structs()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -58,6 +59,12 @@ func _check_exports() -> void:
 	_expect_errors(["expected a Item, got a Resource"], "an object of another class")
 	hero.set("bag", [bag[0], Resource.new()])
 	_expect_errors(["expected Array[Item], got one with a Resource"], "a list with an object of another class")
+	hero.named = {"left": bag[0], "right": null}
+	hero.set("named", {"left": Resource.new()})
+	_expect_errors(["expected Dictionary[String, Item], got one with a Resource"], "a dictionary with an object of another class")
+	hero.set("named", {"left": 5})
+	_expect_errors(["expected Dictionary[String, Item], got one with something else in it"], "a dictionary with a number")
+	_expect(hero.named.size() == 2 and hero.named.left == bag[0] and hero.named.right == null, "a dictionary of objects: %s" % hero.named)
 	hero.set("rarity", 3)
 	_expect_errors(["expected one of Common, Rare, Very Rare, got 3"], "a number that the enum does not have")
 	hero.set("level", 256)
@@ -79,3 +86,29 @@ func _check_defaults_and_constants() -> void:
 	_expect_errors([], "calls with defaults")
 	hero.callv("shout", [])
 	_expect_errors(["shout"], "a call without the argument that has no default")
+	greeted.connect(hero.remember_shout)
+	greeted.emit("Hey")
+	_expect_equal(hero.nickname, "HeyHey!", "a signal with fewer arguments than the method")
+	_expect_errors([], "a signal and a default")
+
+
+signal greeted(text: String)
+
+
+# Whatever is in a value, an object of another class never reaches the author's code.
+func _check_objects_in_structs() -> void:
+	var hero := $Hero
+	var icon := GradientTexture1D.new()
+	icon.width = 7
+	var item := Item.new()
+	item.title = "Rope"
+	_expect_equal(hero.take_loot([icon, icon, [icon, icon], [item], [item]]), "7 spare 7 7 7 Rope pouch Rope", "objects in a struct")
+	_expect_equal(hero.take_loot([icon, null, [], [], null]), "7", "nothing in a struct")
+	_expect_errors([], "structs that fit")
+	var wrong := Gradient.new()
+	for loot: Array in [[wrong, null, [], [], null], [icon, wrong, [], [], null], [icon, null, [icon, wrong], [], null]]:
+		_expect(hero.callv("take_loot", [loot]) == null, "a Gradient was taken for a Texture2D")
+		_expect_errors(["expected a Texture2D in the Array, got a Gradient", "take_loot"], "a Gradient in a struct")
+	for loot: Array in [[icon, null, [], [wrong], null], [icon, null, [], [], [wrong]]]:
+		_expect(hero.callv("take_loot", [loot]) == null, "a Gradient was taken for an Item")
+		_expect_errors(["expected a Item in the Array, got a Gradient", "take_loot"], "a Gradient for a Blood object")

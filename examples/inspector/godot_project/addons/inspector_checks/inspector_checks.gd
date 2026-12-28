@@ -116,6 +116,13 @@ func _check_lifecycle() -> void:
 	_expect_equal(timer.call("get_doubled"), null, "a method of a class that does not run")
 	_expect_errors(["placeholder"], "a method of a class that does not run")
 	var marker := root.get_node(^"PreviewMarker")
+	# The engine's class can hold an object that does not run, and the scene keeps it.
+	var note: Resource = ClassDB.instantiate("Item")
+	note.set("title", "Pinned")
+	marker.set("pinned", note)
+	saved = _save()
+	_expect(saved.contains('type="Item"') and saved.contains('title = "Pinned"') and saved.contains("pinned = SubResource"),
+			"a tool class keeps a resource that does not run: " + saved)
 	marker.call("make_timer")
 	_expect_errors(["`GameTimer` does not run in the editor. Mark it `/// @tool`"], "a tool class that needs one that does not run")
 	var ran := _ran()
@@ -133,6 +140,7 @@ const HERO_PROPERTIES := [
 	["goal", TYPE_OBJECT, &"Waypoint", PROPERTY_HINT_NODE_TYPE, "Waypoint"],
 	["route", TYPE_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "24/34:Node2D"],
 	["prices", TYPE_DICTIONARY, &"", PROPERTY_HINT_TYPE_STRING, "4:;2:"],
+	["named", TYPE_DICTIONARY, &"", PROPERTY_HINT_TYPE_STRING, "4:;24/17:Item"],
 	["Looks", TYPE_NIL, &"", PROPERTY_HINT_NONE, ""],
 	["tint", TYPE_COLOR, &"", PROPERTY_HINT_COLOR_NO_ALPHA, ""],
 	["story", TYPE_STRING, &"", PROPERTY_HINT_MULTILINE_TEXT, ""],
@@ -156,8 +164,8 @@ func _check_property_list() -> void:
 	for i in mini(listed.size(), HERO_PROPERTIES.size()):
 		var p: Dictionary = listed[i]
 		_expect_equal([p.name, p.type, StringName(p["class_name"]), p.hint, p.hint_string], HERO_PROPERTIES[i], "property %d" % i)
-	_expect_equal(listed[8].usage, PROPERTY_USAGE_GROUP, "a group")
-	_expect_equal(listed[12].usage, PROPERTY_USAGE_SUBGROUP, "a subgroup")
+	_expect_equal(listed[9].usage, PROPERTY_USAGE_GROUP, "a group")
+	_expect_equal(listed[13].usage, PROPERTY_USAGE_SUBGROUP, "a subgroup")
 
 
 # Which control the inspector makes for a property, and what the picker in it accepts.
