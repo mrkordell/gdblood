@@ -68,6 +68,13 @@ test "each marker becomes a line of the list" {
     ]
     for line in expected { assert plan.files[0].text.contains("\n$line") }
     assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
+
+    // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
+    assert entry_of(plan, "shop").contains("\n            1 => shop.Counter.godot_call(member, instance, object)\n")
+    let calls = plan.files[0].text.split(".godot_call(")[1]
+    let numbers: u64 = 0
+    for line in calls.lines() { if line.contains(" => m.") { numbers += 1; assert line.starts_with("        $numbers => m.") } }
+    assert numbers == 7 && !calls.contains("m.property")
 }
 
 test "an edit inside a function leaves the lists alone" {

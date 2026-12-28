@@ -84,7 +84,7 @@ priv fn emit_virtual_result(
         "bool" => out.push_str("${indent}${frame}_bool(if ${call} { 1 } else { 0 })\n")
         "String" => {
             out.push_str("${indent}let _result = ${call}\n")
-            out.push_str("${indent}${frame}_utf8(std.bytes.of_str(_result).view_of())\n")
+            out.push_str("${indent}${frame}_utf8(_result)\n")
         }
         _ => {
             if is_refcounted_class(api, godot_type) {
@@ -126,7 +126,7 @@ priv fn emit_virtual_override(
 ) {
     let names: Vec<str> = []
     let types: Vec<str> = ["Instance<T>"]
-    let call_args: Vec<str> = ["running_instance(m.instance)"]
+    let call_args: Vec<str> = ["running_instance(m.instance, m.object)"]
     for i in 0..m.arguments.len() {
         names.push(m.arguments[i].name.clone())
         call_args.push("_a${i}")

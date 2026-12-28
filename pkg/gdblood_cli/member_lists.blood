@@ -9,6 +9,9 @@ pub const GENERATED_BANNER: str = "// Written by gdblood."
 /// The function that lists a class's members. Its name is long so that an author's `members` is free.
 pub const MEMBERS_FUNCTION: str = "godot_members"
 
+/// The function that runs one line of that list.
+pub const CALL_FUNCTION: str = "godot_call"
+
 // The limit of `Members.method8`, set in `gdblood_codegen`.
 priv const MAX_ARGUMENTS: u64 = 8
 
@@ -25,8 +28,7 @@ priv const ENTRY_START: str = """
     }
 
     @export("gdblood_dispatch")
-    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64) -> i64 needs { gdblood.Godot } {
-        let ext = gdblood.Extension.from_callback(event, class_id, member, instance)
+    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64) -> i64 needs { gdblood.Godot } {
     """
 
 /// Something wrong with the author's code, at a place in it.
@@ -102,6 +104,8 @@ priv struct ListLine {
     function: Option<u64> = .None
     /// What Godot calls the member; empty for an override.
     member_name: str = ""
+    /// A property has no number: Godot calls its two methods.
+    is_property: bool = false
 }
 
 /// The lines one class adds to its namespace's list.
@@ -643,6 +647,7 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
         text: "m.property<${getter.owner}, ${getter.result}>(\"$property\", \"$range\") // ${file_name(file.path)}"
         function: .Some(index)
         member_name: property.clone()
+        is_property: true
     })
 }
 
@@ -680,7 +685,7 @@ priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, m
     let needed: Map<str, str> = Map.new()
     for lines in classes {
         let class = source.declared.types[lines.class]
-        for name in [fields_trait(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$MEMBERS_FUNCTION"] {
+        for name in [fields_trait(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
             needed.insert(full_name(class.namespace_name, name), "gdblood writes something of its own")
         }
         for constant in lines.constants {
@@ -863,6 +868,24 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     for line in members { source.write_line(line, "    ", mut list) }
     for signal in signals { list.push_line("    m.signals.add<$signal>()") }
     list.push_line("}")
+
+    if !has_calls(lines) { return }
+    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64) needs { gdblood.Godot } {")
+    list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object)")
+    list.push_line("    match member {")
+    let number: i64 = 0
+    for line in members {
+        if line.is_property { continue }
+        number += 1
+        source.write_line(line, "        $number => ", mut list)
+    }
+    list.push_line("        _ => {}\n    }\n}")
+}
+
+/// Whether Godot can call anything of the class. A property is there through its two methods.
+priv fn has_calls(lines: ClassLines) -> bool {
+    for line in lines.members { if !line.is_property { return true } }
+    false
 }
 
 priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list: GeneratedFile) {
@@ -884,11 +907,19 @@ priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list:
 priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, game: GamePackages, mut plan: GeneratedPlan) {
     let list = begin_file(game.packages[0], "library_entry.blood", "${game.packages[0]}.gdblood_entry")
     list.push_line(ENTRY_START)
+    let names: Vec<str> = []
+    list.push_line("    if gdblood.is_member_call(event, member) {\n        match class_id {")
     for i in source.order_classes(classes) {
         let declared = source.declared.types[classes[i].class]
         if !game.packages.contains(source.files[declared.file].package) { continue }
-        list.push_line("    ext.class(${full_name(declared.namespace_name, declared.name)}.$MEMBERS_FUNCTION)")
+        let name = full_name(declared.namespace_name, declared.name)
+        names.push(name.clone())
+        if !has_calls(classes[i]) { continue }
+        list.push_line("            ${names.len()} => $name.$CALL_FUNCTION(member, instance, object)")
     }
+    list.push_line("            _ => {}\n        }\n        return 0\n    }")
+    list.push_line("    let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object)")
+    for name in names { list.push_line("    ext.class($name.$MEMBERS_FUNCTION)") }
     list.push_line("    ext.answer()\n}")
     plan.files.push(list)
 }
