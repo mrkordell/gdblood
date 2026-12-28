@@ -182,6 +182,9 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str) -> Built
         let is_new = false
         for i in 0..compiled.builds.len() {
             let bytes = std.sys.Fs.read(compiled.compiled[i] ?? continue)?
+            let hash = std.bytes.Bytes.new()
+            for byte in std.crypto.sha256(bytes.view_of()) { hash.push_hex(byte.to_u64(), 2, .Lower) }
+            let library_hash = hash.into_str_lossy()
             for named in compiled.builds[i].paths {
                 let library = std.path.join(root, named)
                 if !exists(library) || std.sys.Fs.read(library)?.view_of() != bytes.view_of() {
@@ -189,7 +192,7 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str) -> Built
                     std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
                     std.sys.Fs.write_atomic(library, bytes.view_of())?
                 }
-                let noted = ask_library_source(["note", library, compiled.builds[i].kind_name(), source.clone()])?
+                let noted = ask_library_source(["note", library, compiled.builds[i].kind_name(), source.clone(), library_hash.clone()])?
                 if !(noted.status is .Code { code: 0 }) { fail Stopped { reason: noted.stderr.trim().clone() } }
             }
         }

@@ -262,7 +262,7 @@ export having to name each one.
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. It hashes every file in the workspace's packages, gdblood's among them, and the source of the command, and
+  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
   answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot

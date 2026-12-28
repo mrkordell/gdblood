@@ -3,7 +3,8 @@
 # this, so that they never disagree. It needs no Blood: a teammate or a build server may only have the library.
 #
 #   library_source.sh hash WORKSPACE                      print the hash of everything the libraries are made from
-#   library_source.sh note LIBRARY KIND HASH              write beside the library what it was made from
+#   library_source.sh note LIBRARY KIND HASH LIBRARY_HASH write beside the library what it was made from. The last is
+#                                                         of what was written, since another build may have replaced it
 #   library_source.sh check WORKSPACE LIBRARY KIND [HASH] 0 if it is up to date, else the reason and one of the codes below
 #
 # KIND is `debug` or `release`. BLOOD and BLOOD_CC mean what they mean to a build.
@@ -16,23 +17,24 @@ OTHER_COMPILER=5
 BLOOD_VERSION="blood 0.0.25"
 export LC_ALL=C
 
-# Every file in the packages of the workspace, and the command that writes the generated files. Not what a build writes, nor
-# a Godot project in a package.
+# Every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages in
+# `.gdblood`, nor a Godot project in a package.
 hash_source() {
   local root="$1" member
   local -a folders=()
   while IFS= read -r member; do
     member="${member%/\*}"
     member="${member%/\*\*}"
-    if [[ -d "$root/$member" ]]; then folders+=("$member"); fi
+    if [[ "$member" != .gdblood/* && -d "$root/$member" ]]; then folders+=("$member"); fi
   done < <(sed 's|//.*||' "$root/workspace.blood" | grep -o '"[^"]*"' | tr -d '"')
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg/gdblood_cli)
+    (cd "$here" && hash_files pkg)
   } | sha256sum | cut -d ' ' -f 1
 }
 
 hash_files() {
+  if [[ $# == 0 ]]; then return; fi  # `find` would take the whole folder.
   find -H "$@" \( -name '.?*' -o -name gdblood_generated -o -type d -exec test -e '{}/project.godot' \; \) -prune \
     -o \( -type f -o -type l \) -print0 | sort -zu | xargs -0r sha256sum
 }
@@ -76,9 +78,9 @@ case "${1:-}" in
   note)
     compiler="${BLOOD_CC:-}"
     printf 'library %s\nsource %s\nkind %s\nblood %s\ncompiler %s\n' \
-      "$(hash_of_file "$2")" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.new"
-    mv "$2.made-from.new" "$2.made-from"
+      "$5" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.$$"
+    mv "$2.made-from.$$" "$2.made-from"
     ;;
   check) check "${@:2}" ;;
-  *) sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
