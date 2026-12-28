@@ -196,6 +196,13 @@ func _check_dynamic_properties() -> void:
 	_expect_errors([], "dynamic properties")
 	_expect_equal(pack.get("broken"), null, "a `_get` that stops")
 	_expect_errors(["Backpack._get"], "a `_get` that stops")
+	pack.set("endless", 1)
+	_expect_errors(["Stack overflow"], "a `_set` that sets its own property")
+	pack.get("endless")
+	_expect_errors(["Stack overflow"], "a `_get` that gets its own property")
+	pack.set("slot_0", 7)
+	_expect_equal(pack.get("slot_0"), 7, "the object after that")
+	_expect_errors([], "the object after that")
 
 	# A scene saves what `_get_property_list` lists.
 	var icon := GradientTexture1D.new()

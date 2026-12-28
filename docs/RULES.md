@@ -87,7 +87,8 @@ type. It calls this a trap.
   defaults. The log names the object that lost them. Other objects keep theirs.
 - **A trap ends everything up to the call from Godot.** If one Blood object calls another and an `assert`
   fails in the second, both stop.
-- **Endless recursion does end the game.** Running out of stack is not a trap.
+- **Endless recursion inside Blood does end the game.** Running out of stack is not a trap. If the calls go through
+  Godot, as in a `_set` that sets its own property by name, only the innermost one fails, with "Stack overflow" in the log.
 
 ## Limits
 

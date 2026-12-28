@@ -29,6 +29,11 @@ pub fn Backpack._get(me: gdblood.Instance<Backpack>, property: str) -> Option<gd
     if property == "broken" { assert me.slots() < 0 }
     if property == "held" { return .Some(.Object(me.held().as_object())) }
     if property == "empty" { return .Some(.Nil) }
+    if property == "endless" {
+        let again = me.node().as_object().get("endless")
+        again.release()
+        return .None
+    }
     if !property.starts_with("slot_") { return .None }
     .Some(.Int(me.read() { s => s.counts.lookup(property) ?? 0 }))
 }
@@ -39,6 +44,7 @@ pub fn Backpack._set(me: gdblood.Instance<Backpack>, property: str, value: gdblo
         Backpack.keep_held(me, held)
         return true
     }
+    if property == "endless" { me.node().as_object().set("endless", value) }
     if !property.starts_with("slot_") { return false }
     let .Some(count) = value.to<i64>() else { return false }
     me.edit() { mut s => s.counts.insert(property.clone(), count) }

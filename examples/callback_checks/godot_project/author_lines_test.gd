@@ -128,6 +128,15 @@ func _initialize() -> void:
 		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")]
 			if is_debug else [],
 		mishaps.begin.bind("recursion"))
+	# A method that comes back to itself through Godot, until the stack is nearly full. The game goes on.
+	mishaps.begin("round")
+	var overflows := reports.take()
+	if overflows.size() != 1 or not overflows[0].message.contains("Stack overflow"):
+		fail("round: expected one error about the stack, got %s" % [overflows])
+	elif is_debug:
+		var around := ["Mishaps.make " + place_of("round"), "Mishaps.begin " + place_of("caller")]
+		if overflows[0].place != place_of("round") or Array(overflows[0].frames.slice(0, 4)) != around + around:
+			fail("round: expected the place %s, got %s" % [place_of("round"), overflows])
 	# Blood calls Godot, which calls Blood. A trap ends only the inner call.
 	var other: Object = ClassDB.instantiate("Mishaps")
 	for kind: String in ["assert", "null", "missing node"]:

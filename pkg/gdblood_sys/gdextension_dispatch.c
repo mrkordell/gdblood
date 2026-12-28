@@ -4591,9 +4591,62 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     free(message);
 }
 
+// The lowest address that a call into Blood may begin at on this thread; 1 where it is not known.
+static _Thread_local uintptr_t g_stack_floor;
+
+static uintptr_t gdblood_find_stack_floor(void) {
+    uintptr_t bottom = 0;
+    size_t size = 0;
+#if defined(_WIN32)
+    ULONG_PTR low = 0;
+    ULONG_PTR high = 0;
+    GetCurrentThreadStackLimits(&low, &high);
+    bottom = (uintptr_t)low;
+    size = (size_t)(high - low);
+#elif defined(__APPLE__)
+    // Gives the end that the stack begins at.
+    size = pthread_get_stacksize_np(pthread_self());
+    bottom = (uintptr_t)pthread_get_stackaddr_np(pthread_self()) - size;
+#elif defined(__linux__)
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+        void *address = NULL;
+        if (pthread_attr_getstack(&attributes, &address, &size) == 0) {
+            bottom = (uintptr_t)address;
+        }
+        pthread_attr_destroy(&attributes);
+    }
+#endif
+    // What Godot and one more function need, to report the error and to come back.
+    size_t reserve = size / 4 < 512 * 1024 ? size / 4 : 512 * 1024;
+    return bottom ? bottom + reserve : 1;
+}
+
+// Whether Godot and Blood have called each other until the stack is nearly full, as a `_set` does that sets its own
+// property by name. Without this the process would end. GDScript stops at a number of calls instead.
+static uint8_t gdblood_is_stack_full(void) {
+    if (!g_stack_floor) {
+        g_stack_floor = gdblood_find_stack_floor();
+    }
+    return (uintptr_t)__builtin_frame_address(0) < g_stack_floor;
+}
+
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
+    // Creating, freeing and moving objects has to go on.
+    if (event == GDBLOOD_EVENT_CALL && gdblood_is_stack_full()) {
+        frame->event = event;
+        frame->class_id = class_id;
+        frame->member = member;
+        gdblood_report_in_frame(
+            "Stack overflow. Check for infinite recursion: this function comes back to itself through Godot",
+            g_frame ? g_frame : frame);
+        if (frame->result_type != GDEXTENSION_VARIANT_TYPE_NIL) {
+            gdblood_return_zero(frame);
+        }
+        return 0;
+    }
     uint64_t handle = frame->instance ? frame->instance->handle : 0;
     uint64_t cell = frame->instance ? frame->instance->cell : 0;
     frame->object_id = frame->instance ? frame->instance->object_id : 0;
