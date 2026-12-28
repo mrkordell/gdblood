@@ -361,3 +361,12 @@ test "two constants of a class cannot share a name" {
     assert problems_of(plan_with(first)) == ""
     assert only_says(plan_with("$first\n/// @constant\npub const Counter.VERY_LEFT: i64 = 4"), "`Counter.VERY_LEFT`")
 }
+
+test "the methods that an object answers for itself with are overrides" {
+    let me = "me: gdblood.Instance<Counter>"
+    let plan = plan_with("/// @override\npub fn Counter._get($me, property: str) -> Option<gdblood.Variant> { .None }\n/// @override\npub fn Counter._to_string($me) -> str { \"\" }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("m.dynamic_get(Counter._get)") && plan.files[0].text.contains("m.to_string(Counter._to_string)")
+    assert only_says(plan_with("/// @override\npub fn Counter._set($me, property: str) -> bool { false }"), "Write `pub fn Counter._set(me: gdblood.Instance<Counter>, property: str, value: gdblood.Variant) -> bool`")
+    assert only_says(plan_with("/// @override\npub fn Counter.get_property_list($me) -> Vec<gdblood.PropertyInfo> { [] }"), "Godot's name is `_get_property_list`")
+}

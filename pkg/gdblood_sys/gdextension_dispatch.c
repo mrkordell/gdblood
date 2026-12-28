@@ -171,6 +171,9 @@ typedef struct {
     GDExtensionClassRecreateInstance recreate_cb;
     gdblood_set_property_fn set_cb;
     gdblood_get_property_fn get_cb;
+    GDExtensionClassGetPropertyList property_list_cb;
+    GDExtensionClassFreePropertyList2 free_property_list_cb;
+    GDExtensionClassValidateProperty validate_property_cb;
     gdblood_property_can_revert_fn can_revert_cb;
     gdblood_property_get_revert_fn get_revert_cb;
     gdblood_get_virtual_fn get_virtual_cb;
@@ -2719,6 +2722,9 @@ void gdblood_sys_register_class(
     info.get_func = g_rt.get_cb ? gdblood_trampoline_get : NULL;
     info.property_can_revert_func = g_rt.can_revert_cb ? gdblood_trampoline_property_can_revert : NULL;
     info.property_get_revert_func = g_rt.get_revert_cb ? gdblood_trampoline_property_get_revert : NULL;
+    info.get_property_list_func = g_rt.property_list_cb;
+    info.free_property_list_func = g_rt.free_property_list_cb;
+    info.validate_property_func = g_rt.validate_property_cb;
     info.notification_func = g_rt.notification_cb ? gdblood_trampoline_notification : NULL;
     info.to_string_func = g_rt.to_string_cb ? gdblood_trampoline_to_string : NULL;
     info.reference_func = g_rt.reference_cb ? gdblood_trampoline_reference : NULL;
@@ -2967,6 +2973,9 @@ int32_t gdblood_sys_method_spec_commit(void) {
     return (int32_t)GDEXTENSION_CALL_OK;
 }
 
+static void gdblood_note_property(
+    const uint8_t *class_name, size_t class_len, const gdblood_string_name_t *property);
+
 void gdblood_sys_register_property(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *prop_name, size_t prop_len,
@@ -2997,6 +3006,7 @@ void gdblood_sys_register_property(
         variant_type, prop_name, prop_len, object_class, object_class_len, hint, hint_string, hint_len, usage);
 
     g_rt.classdb_register_property(g_rt.library, &cls_sn, &info, &setter_sn, &getter_sn);
+    gdblood_note_property(class_name, class_len, &prop_name_sn);
 
     gdblood_destroy_property_info(&prop_name_sn, &prop_cls_sn, &prop_hint_str);
     gdblood_destroy_string_name_safe(&cls_sn);
@@ -4152,6 +4162,10 @@ typedef struct {
     char *parent;
     size_t parent_len;
     int64_t notification_member;  // 0 unless the class listens to `_notification`.
+    int64_t hook_members[GDBLOOD_HOOK_COUNT];  // 0 for those the class does not have.
+    // The properties the class declares, which `_get` and `_set` are not asked for.
+    gdblood_string_name_t *properties;
+    size_t property_count;
     // Copies `edit` made of large states since `copies_since`, for a warning that comes once.
     uint64_t copies_since;
     uint64_t copies_ns;
@@ -5222,6 +5236,264 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
 }
 
+void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member) {
+    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && hook >= 0 && hook < GDBLOOD_HOOK_COUNT) {
+        g_classes[class_id].hook_members[hook] = member;
+    }
+}
+
+// Runs the class's own answer to one of Godot's questions, with Variants in and out. Returns 0, and leaves
+// `ret` alone, if the class has none. Godot asks often, so that costs no Blood call.
+static uint8_t gdblood_run_hook(
+    void *instance_ptr, int32_t hook, const gdblood_variant_t *args, int64_t arg_count, gdblood_variant_t *ret) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!instance) {
+        return 0;
+    }
+    const gdblood_class_t *cls = &g_classes[instance->class_id];
+    // The editor makes one object of a dormant class, to read the default values of its properties.
+    if (cls->hook_members[hook] == 0 || cls->is_dormant || !gdblood_can_serve(instance)) {
+        return 0;
+    }
+    const void *pointers[2] = {arg_count > 0 ? &args[0] : NULL, arg_count > 1 ? &args[1] : NULL};
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.args = pointers;
+    frame.arg_count = arg_count;
+    frame.ret = ret;
+    g_rt.variant_new_nil(ret);
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, cls->hook_members[hook]);
+    return 1;
+}
+
+static void gdblood_note_property(
+    const uint8_t *class_name, size_t class_len, const gdblood_string_name_t *property) {
+    gdblood_class_t *cls = NULL;
+    for (int64_t i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name && !cls; ++i) {
+        if (g_classes[i].name_len == class_len && memcmp(g_classes[i].name, class_name, class_len) == 0) {
+            cls = &g_classes[i];
+        }
+    }
+    gdblood_string_name_t *grown = cls ? (gdblood_string_name_t *)realloc(
+        cls->properties, (cls->property_count + 1) * sizeof(*grown)) : NULL;
+    if (!grown) {
+        return;
+    }
+    cls->properties = grown;
+    gdblood_variant_t name = {{0}};
+    gdblood_sys_variant_from_string_name(&name, property);
+    memset(&grown[cls->property_count], 0, sizeof(*grown));
+    gdblood_sys_variant_to_string_name(&name, &grown[cls->property_count]);
+    gdblood_destroy_variant_safe(&name);
+    cls->property_count++;
+}
+
+// Whether the class declares the property. Then `_get` and `_set` are not asked, as in GDScript, so that
+// they can use `me.fields()` without coming back to themselves.
+static uint8_t gdblood_declares(const void *instance_ptr, const void *name_sn) {
+    const gdblood_class_t *cls = &g_classes[((const gdblood_instance_t *)instance_ptr)->class_id];
+    for (size_t i = 0; i < cls->property_count; ++i) {
+        // Godot has each StringName once.
+        if (memcmp(&cls->properties[i], name_sn, sizeof(gdblood_string_name_t)) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static uint8_t gdblood_has_hook(const void *instance_ptr, int32_t hook) {
+    return instance_ptr && g_classes[((const gdblood_instance_t *)instance_ptr)->class_id].hook_members[hook] != 0;
+}
+
+// Asks a question about one property, whose answer is a list with the value or an empty one.
+static uint8_t gdblood_ask_value(void *instance, int32_t hook, const void *name_sn, void *ret_var) {
+    gdblood_variant_t name = {{0}};
+    gdblood_variant_t answer = {{0}};
+    gdblood_sys_variant_from_string_name(&name, name_sn);
+    uint8_t found = 0;
+    if (gdblood_run_hook(instance, hook, &name, 1, &answer)) {
+        GDExtensionBool valid = 0;
+        GDExtensionBool out_of_bounds = 1;
+        gdblood_variant_t value = {{0}};
+        if (gdblood_sys_variant_get_type(&answer) == GDEXTENSION_VARIANT_TYPE_ARRAY && gdblood_size_of(&answer) == 1) {
+            g_rt.variant_get_indexed(&answer, 0, &value, &valid, &out_of_bounds);
+            if (valid && !out_of_bounds) {
+                gdblood_destroy_variant_safe((gdblood_variant_t *)ret_var);
+                g_rt.variant_new_copy(ret_var, &value);
+                found = 1;
+            }
+            gdblood_destroy_variant_safe(&value);
+        }
+        gdblood_destroy_variant_safe(&answer);
+    }
+    gdblood_destroy_variant_safe(&name);
+    return found;
+}
+
+static uint8_t gdblood_blood_get(void *instance, const void *name_sn, void *ret_var) {
+    return gdblood_has_hook(instance, GDBLOOD_HOOK_GET) && !gdblood_declares(instance, name_sn) &&
+        gdblood_ask_value(instance, GDBLOOD_HOOK_GET, name_sn, ret_var);
+}
+
+static uint8_t gdblood_blood_get_revert(void *instance, const void *name_sn, void *ret_var) {
+    return gdblood_has_hook(instance, GDBLOOD_HOOK_GET_REVERT) &&
+        gdblood_ask_value(instance, GDBLOOD_HOOK_GET_REVERT, name_sn, ret_var);
+}
+
+// Asks a question about one property that is answered with yes or no.
+static uint8_t gdblood_ask_yes(void *instance, int32_t hook, const void *name_sn, const void *value_var) {
+    gdblood_variant_t args[2] = {{{0}}};
+    gdblood_variant_t answer = {{0}};
+    gdblood_sys_variant_from_string_name(&args[0], name_sn);
+    if (value_var) {
+        g_rt.variant_new_copy(&args[1], value_var);
+    }
+    uint8_t yes = 0;
+    if (gdblood_run_hook(instance, hook, args, value_var ? 2 : 1, &answer)) {
+        yes = gdblood_sys_variant_to_bool(&answer) != 0;
+        gdblood_destroy_variant_safe(&answer);
+    }
+    if (value_var) {
+        gdblood_destroy_variant_safe(&args[1]);
+    }
+    gdblood_destroy_variant_safe(&args[0]);
+    return yes;
+}
+
+static uint8_t gdblood_blood_set(void *instance, const void *name_sn, const void *value_var) {
+    return gdblood_has_hook(instance, GDBLOOD_HOOK_SET) && !gdblood_declares(instance, name_sn) &&
+        gdblood_ask_yes(instance, GDBLOOD_HOOK_SET, name_sn, value_var);
+}
+
+static uint8_t gdblood_blood_can_revert(void *instance, const void *name_sn) {
+    return gdblood_has_hook(instance, GDBLOOD_HOOK_CAN_REVERT) &&
+        gdblood_ask_yes(instance, GDBLOOD_HOOK_CAN_REVERT, name_sn, NULL);
+}
+
+static void gdblood_blood_to_string(void *instance, uint8_t *r_is_valid, void *out_string) {
+    gdblood_variant_t text = {{0}};
+    if (!gdblood_run_hook(instance, GDBLOOD_HOOK_TO_STRING, NULL, 0, &text)) {
+        return;
+    }
+    // Godot hands over an empty String, which owns nothing.
+    gdblood_sys_variant_to_string(&text, out_string);
+    gdblood_destroy_variant_safe(&text);
+    *r_is_valid = 1;
+}
+
+// The dictionary that `Object.get_property_list` has for a property.
+static gdblood_variant_t gdblood_describe_property(const GDExtensionPropertyInfo *info) {
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"name", 4);
+    gdblood_sys_variant_from_string_name(gdblood_value_slot(), info->name);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"class_name", 10);
+    gdblood_sys_variant_from_string_name(gdblood_value_slot(), info->class_name);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"type", 4);
+    gdblood_sys_value_push_i64(info->type);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"hint", 4);
+    gdblood_sys_value_push_i64(info->hint);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"hint_string", 11);
+    gdblood_sys_variant_from_string(gdblood_value_slot(), info->hint_string);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"usage", 5);
+    gdblood_sys_value_push_i64(info->usage);
+    gdblood_sys_value_push_dictionary(6);
+    return gdblood_value_pop();
+}
+
+static gdblood_variant_t *gdblood_field_box(const gdblood_variant_t *dictionary, const char *key) {
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)key, strlen(key));
+    gdblood_variant_t name = gdblood_value_pop();
+    gdblood_variant_t *box = (gdblood_variant_t *)gdblood_sys_variant_key_box(dictionary, &name);
+    gdblood_destroy_variant_safe(&name);
+    return box;
+}
+
+static int64_t gdblood_number_field(const gdblood_variant_t *dictionary, const char *key) {
+    gdblood_variant_t *box = gdblood_field_box(dictionary, key);
+    const int64_t number = gdblood_sys_variant_to_i64(box);
+    gdblood_sys_variant_box_free(box);
+    return number;
+}
+
+// Overwrites the description, but for the name, which is how Godot found the property.
+static void gdblood_read_property(const gdblood_variant_t *dictionary, GDExtensionPropertyInfo *info) {
+    info->type = (GDExtensionVariantType)gdblood_number_field(dictionary, "type");
+    info->hint = (uint32_t)gdblood_number_field(dictionary, "hint");
+    info->usage = (uint32_t)gdblood_number_field(dictionary, "usage");
+    gdblood_variant_t *box = gdblood_field_box(dictionary, "class_name");
+    gdblood_destroy_string_name_safe((gdblood_string_name_t *)info->class_name);
+    gdblood_sys_variant_to_string_name(box, info->class_name);
+    gdblood_sys_variant_box_free(box);
+    box = gdblood_field_box(dictionary, "hint_string");
+    gdblood_destroy_string_safe((gdblood_string_t *)info->hint_string);
+    gdblood_sys_variant_to_string(box, info->hint_string);
+    gdblood_sys_variant_box_free(box);
+}
+
+static GDExtensionBool gdblood_blood_validate_property(
+    GDExtensionClassInstancePtr instance, GDExtensionPropertyInfo *info) {
+    if (!gdblood_has_hook(instance, GDBLOOD_HOOK_VALIDATE_PROPERTY)) {
+        return 0;
+    }
+    gdblood_variant_t property = gdblood_describe_property(info);
+    gdblood_variant_t answer = {{0}};
+    uint8_t changed = 0;
+    if (gdblood_run_hook(instance, GDBLOOD_HOOK_VALIDATE_PROPERTY, &property, 1, &answer)) {
+        // An empty one comes from a function that a mistake stopped.
+        if (gdblood_sys_variant_get_type(&answer) == GDEXTENSION_VARIANT_TYPE_DICTIONARY && gdblood_size_of(&answer) == 6) {
+            gdblood_read_property(&answer, info);
+            changed = 1;
+        }
+        gdblood_destroy_variant_safe(&answer);
+    }
+    gdblood_destroy_variant_safe(&property);
+    return changed;
+}
+
+// One property in the list that Godot gets, with what its description points to.
+typedef struct {
+    gdblood_string_name_t name;
+    gdblood_string_name_t class_name;
+    gdblood_string_t hint_string;
+} gdblood_property_texts_t;
+
+static const GDExtensionPropertyInfo *gdblood_blood_property_list(
+    GDExtensionClassInstancePtr instance, uint32_t *r_count) {
+    *r_count = 0;
+    gdblood_variant_t list = {{0}};
+    if (!gdblood_run_hook(instance, GDBLOOD_HOOK_PROPERTY_LIST, NULL, 0, &list)) {
+        return NULL;
+    }
+    const int64_t count = gdblood_sys_variant_get_type(&list) == GDEXTENSION_VARIANT_TYPE_ARRAY ? gdblood_size_of(&list) : 0;
+    // The texts follow the descriptions in one block.
+    GDExtensionPropertyInfo *infos = count > 0
+        ? (GDExtensionPropertyInfo *)calloc((size_t)count, sizeof(*infos) + sizeof(gdblood_property_texts_t)) : NULL;
+    gdblood_property_texts_t *texts = infos ? (gdblood_property_texts_t *)(infos + count) : NULL;
+    for (int64_t i = 0; infos && i < count; ++i) {
+        gdblood_variant_t *property = (gdblood_variant_t *)gdblood_sys_variant_index_box(&list, i);
+        gdblood_variant_t *name = gdblood_field_box(property, "name");
+        gdblood_sys_variant_to_string_name(name, &texts[i].name);
+        gdblood_sys_variant_box_free(name);
+        infos[i].name = &texts[i].name;
+        infos[i].class_name = &texts[i].class_name;
+        infos[i].hint_string = &texts[i].hint_string;
+        gdblood_read_property(property, &infos[i]);
+        gdblood_sys_variant_box_free(property);
+    }
+    gdblood_destroy_variant_safe(&list);
+    *r_count = infos ? (uint32_t)count : 0;
+    return infos;
+}
+
+static void gdblood_blood_free_property_list(
+    GDExtensionClassInstancePtr instance, const GDExtensionPropertyInfo *list, uint32_t count) {
+    (void)instance;
+    gdblood_property_texts_t *texts = (gdblood_property_texts_t *)(list + count);
+    for (uint32_t i = 0; list && i < count; ++i) {
+        gdblood_destroy_property_info(&texts[i].name, &texts[i].class_name, &texts[i].hint_string);
+    }
+    free((void *)list);
+}
+
 // A static function has no object to tell its class, so its number has both.
 #define GDBLOOD_STATIC_MEMBER INT64_C(0x4000000000000000)
 
@@ -5320,9 +5592,14 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
         return 0;
     }
     gdblood_sys_set_dispatch_callbacks(
-        gdblood_blood_create, gdblood_blood_free, NULL, NULL, NULL, gdblood_blood_notification,
+        gdblood_blood_create, gdblood_blood_free, gdblood_blood_set, gdblood_blood_get, NULL, gdblood_blood_notification,
         gdblood_blood_call);
-    gdblood_sys_set_extended_callbacks(NULL, NULL, NULL, NULL, NULL, gdblood_blood_ptrcall);
+    gdblood_sys_set_extended_callbacks(
+        gdblood_blood_can_revert, gdblood_blood_get_revert, gdblood_blood_to_string, NULL, NULL,
+        gdblood_blood_ptrcall);
+    g_rt.property_list_cb = gdblood_blood_property_list;
+    g_rt.free_property_list_cb = gdblood_blood_free_property_list;
+    g_rt.validate_property_cb = gdblood_blood_validate_property;
     g_rt.recreate_cb = gdblood_can_reload() ? gdblood_blood_recreate : NULL;
     g_rt.virtual_data_cb = gdblood_blood_find_virtual;
     g_rt.virtual_call_cb = gdblood_blood_call_virtual;
@@ -5443,6 +5720,17 @@ void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count) {
     gdblood_values_free(values, count);
 }
 
+static void gdblood_forget_properties(gdblood_class_t *cls) {
+    if (!gdblood_can_reload()) {
+        for (size_t i = 0; i < cls->property_count; ++i) {
+            gdblood_destroy_string_name_safe(&cls->properties[i]);
+        }
+        free(cls->properties);
+    }
+    cls->property_count = 0;
+    cls->properties = NULL;
+}
+
 static void gdblood_forget_defaults(gdblood_class_t *cls) {
     // In the editor another thread may still be in a call that reads them, and the build stays in memory.
     if (gdblood_can_reload()) {
@@ -5464,6 +5752,7 @@ void gdblood_sys_unregister_blood_class(int64_t class_id) {
         gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
         g_classes[class_id].registered = 0;
         gdblood_forget_defaults(&g_classes[class_id]);
+        gdblood_forget_properties(&g_classes[class_id]);
     }
 }
 

@@ -436,6 +436,18 @@ uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len
 void gdblood_sys_unregister_blood_class(int64_t class_id);
 // Sends the class's notifications to `member`; without this it gets none.
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
+// The methods with which an object answers for itself, which Godot does not look up as virtual ones.
+enum {
+    GDBLOOD_HOOK_GET = 0,
+    GDBLOOD_HOOK_SET = 1,
+    GDBLOOD_HOOK_PROPERTY_LIST = 2,
+    GDBLOOD_HOOK_VALIDATE_PROPERTY = 3,
+    GDBLOOD_HOOK_CAN_REVERT = 4,
+    GDBLOOD_HOOK_GET_REVERT = 5,
+    GDBLOOD_HOOK_TO_STRING = 6,
+    GDBLOOD_HOOK_COUNT,
+};
+void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member);
 // Whether a class is `ancestor` or below it. Both must be registered.
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);

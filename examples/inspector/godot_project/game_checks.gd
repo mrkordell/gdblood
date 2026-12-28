@@ -34,6 +34,7 @@ func _ready() -> void:
 	_check_defaults_and_constants()
 	_check_objects_in_structs()
 	_check_objects_and_statics()
+	_check_dynamic_properties()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -145,3 +146,63 @@ func _check_objects_and_statics() -> void:
 	_expect_equal(hero.sum(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2), 17, "sixteen arguments")
 	ada.free()
 	twice.free()
+
+
+func _listed(object: Object, property: String) -> Dictionary:
+	for p in object.get_property_list():
+		if p.name == property:
+			return p
+	return {}
+
+
+# Properties that the class only names while it runs.
+func _check_dynamic_properties() -> void:
+	var pack := Backpack.new()
+	pack.name = "Pack"
+	pack.take_asked()
+	pack.set("slot_1", 4)
+	_expect_equal([pack.get("slot_0"), pack.get("slot_1")], [0, 4], "properties by name")
+	pack["slot_0"] = 7
+	_expect_equal(pack["slot_0"], 7, "a property with brackets")
+	_expect_equal([pack.slots, pack.get("secret"), pack.name], [2, "gold", &"Pack"], "declared properties")
+	var asked: PackedStringArray = pack.take_asked()
+	_expect(not asked.has("slots") and not asked.has("secret") and asked.has("slot_1"), "`_get` is asked for: %s" % [asked])
+	_expect_equal(pack.get("empty"), null, "a property that is null")
+	_expect_equal(pack.get("missing"), null, "a property that nobody has")
+	pack.set("missing", 1)
+	pack.set("slot_0", "many")
+	_expect_equal(pack.get("slot_0"), 7, "a value that `_set` refused")
+	_expect_errors([], "properties by name")
+
+	var slot := _listed(pack, "slot_1")
+	_expect_equal([slot.type, slot.hint, slot.usage], [TYPE_INT, PROPERTY_HINT_NONE, PROPERTY_USAGE_DEFAULT], "a listed number")
+	var held := _listed(pack, "held")
+	_expect_equal([held.type, held["class_name"], held.hint, held.hint_string],
+			[TYPE_OBJECT, &"Texture2D", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"], "a listed resource")
+	_expect_equal(_listed(pack, "note").hint, PROPERTY_HINT_MULTILINE_TEXT, "a listed text")
+	_expect(_listed(pack, "slot_2").is_empty(), "there are two slots")
+	pack.slots = 3
+	_expect(not _listed(pack, "slot_2").is_empty(), "there are three slots")
+
+	_expect(_listed(pack, "secret").usage & PROPERTY_USAGE_EDITOR != 0, "the secret is shown")
+	pack.is_locked = true
+	_expect(_listed(pack, "secret").usage & PROPERTY_USAGE_EDITOR == 0, "the secret is hidden")
+	_expect_equal(_listed(pack, "slots").type, TYPE_INT, "the rest is as it was")
+
+	_expect(pack.property_can_revert("slot_1") and not pack.property_can_revert("held"), "what can be set back")
+	_expect_equal(pack.property_get_revert("slot_1"), 1, "the value it is set back to")
+	_expect_equal([str(pack), "%s" % pack], ["Backpack with 3 slots", "Backpack with 3 slots"], "the object as a text")
+	_expect_errors([], "dynamic properties")
+	_expect_equal(pack.get("broken"), null, "a `_get` that stops")
+	_expect_errors(["Backpack._get"], "a `_get` that stops")
+
+	# A scene saves what `_get_property_list` lists.
+	var icon := GradientTexture1D.new()
+	pack.set("held", icon)
+	var scene := PackedScene.new()
+	scene.pack(pack)
+	pack.free()
+	var copy: Backpack = scene.instantiate()
+	_expect_equal([copy.get("slot_0"), copy.get("slot_1"), copy.get("held")], [7, 4, icon], "values from a scene")
+	copy.free()
+	_expect_errors([], "a scene with dynamic properties")

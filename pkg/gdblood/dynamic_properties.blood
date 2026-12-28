@@ -1,0 +1,183 @@
+namespace gdblood
+
+/// A property of an object, as `_get_property_list` lists it and `Object.get_property_list` returns it.
+///
+/// `gdblood.PropertyInfo.of<i64>("slots")` fills in what follows from the type.
+@derive(Eq)
+pub struct PropertyInfo {
+    pub name: str
+    /// Godot's `type`: `gdblood.TYPE_INT` and the others.
+    pub variant_type: i64 = TYPE_NIL
+    pub class_name: str = ""
+    pub hint: i64 = PROPERTY_HINT_NONE
+    pub hint_string: str = ""
+    pub usage: i64 = PROPERTY_USAGE_DEFAULT
+}
+
+/// A property that the inspector shows and scenes save, with the hints that an exported field of type `T` has.
+pub fn PropertyInfo.of<T: GodotType>(name: str) -> PropertyInfo needs { Godot } {
+    let shape = GodotType.shape<T>()
+    let hint = choose_hint(shape, PropertyHint {})
+    PropertyInfo {
+        name: name.clone()
+        variant_type: variant_tag(shape.variant_type).to_i64()
+        class_name: shape.object_class.clone()
+        hint: hint.kind
+        hint_string: hint.text.clone()
+        usage: argument_usage(shape).to_i64()
+    }
+}
+
+/// The dictionary that `Object.get_property_list` has for each property.
+impl GodotType for PropertyInfo {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Dictionary) }
+    fn to_variant(move x: PropertyInfo) -> Variant {
+        .Dictionary([
+            DictionaryEntry { key: .String("name"), value: .String(x.name.clone()) },
+            DictionaryEntry { key: .String("class_name"), value: .String(x.class_name.clone()) },
+            DictionaryEntry { key: .String("type"), value: .Int(x.variant_type) },
+            DictionaryEntry { key: .String("hint"), value: .Int(x.hint) },
+            DictionaryEntry { key: .String("hint_string"), value: .String(x.hint_string.clone()) },
+            DictionaryEntry { key: .String("usage"), value: .Int(x.usage) },
+        ])
+    }
+    fn from_variant(move value: Variant) -> Option<PropertyInfo> {
+        let .Dictionary(entries) = move value else { return .None }
+        let info = PropertyInfo { name: "" }
+        for entry in entries {
+            let .Some(key) = text_or_name(entry.key) else { continue }
+            if text_or_name(entry.value) is .Some(text) {
+                match key {
+                    "name" => { info.name = text }
+                    "class_name" => { info.class_name = text }
+                    "hint_string" => { info.hint_string = text }
+                    _ => {}
+                }
+            } else if entry.value is .Int(number) {
+                match key {
+                    "type" => { info.variant_type = number }
+                    "hint" => { info.hint = number }
+                    "usage" => { info.usage = number }
+                    _ => {}
+                }
+            }
+        }
+        if info.name == "" { .None } else { .Some(info) }
+    }
+}
+
+priv fn text_or_name(value: Variant) -> Option<str> {
+    match value {
+        .String(text) => .Some(text.clone())
+        .StringName(name) => .Some(name.clone())
+        _ => .None
+    }
+}
+
+// The methods with which an object answers for itself. Godot does not count them as virtual, so each class
+// says which it has, as with `_notification`. The numbers are `GDBLOOD_HOOK_*` in the C layer.
+priv const HOOK_GET: i32 = 0
+priv const HOOK_SET: i32 = 1
+priv const HOOK_PROPERTY_LIST: i32 = 2
+priv const HOOK_VALIDATE_PROPERTY: i32 = 3
+priv const HOOK_CAN_REVERT: i32 = 4
+priv const HOOK_GET_REVERT: i32 = 5
+priv const HOOK_TO_STRING: i32 = 6
+
+/// Runs `body` with a property's name, and returns a list of its answer, or an empty one.
+@inline(always)
+priv fn answer_property<T>(m: Members<T>, body: |Instance<T>, str| -> Option<Variant>) needs { Godot } {
+    if !begin_call<Vec<Variant>>(1) { return }
+    let .Some(property) = read_argument<str>(0) else { return }
+    let answer: Vec<Variant> = if body(running_instance(m.instance, m.object), property) is .Some(value) { [value] } else { [] }
+    write_result<Vec<Variant>>(answer)
+}
+
+/// `_get`: the value of a property that the class does not declare, or `.None` if it has no such property.
+@inline(always)
+pub fn Members.dynamic_get<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>, str| -> Option<Variant>,
+) needs { Godot } {
+    if take_turn(mut m) { answer_property(m, body) }
+    if !(m.pass is .Call) { listen_hook(m, "_get", HOOK_GET) }
+}
+
+/// `_set`: takes the value of a property that the class does not declare, or returns false.
+@inline(always)
+pub fn Members.dynamic_set<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>, str, Variant| -> bool,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<bool>(2) { return }
+        let .Some(property) = read_argument<str>(0) else { return }
+        let .Some(value) = read_argument<Variant>(1) else { return }
+        write_result<bool>(body(running_instance(m.instance, m.object), property, value))
+    }
+    if !(m.pass is .Call) { listen_hook(m, "_set", HOOK_SET) }
+}
+
+/// `_get_property_list`: the properties the object has beside those that the class declares.
+@inline(always)
+pub fn Members.dynamic_property_list<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>| -> Vec<PropertyInfo>,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<Vec<PropertyInfo>>(0) { return }
+        write_result<Vec<PropertyInfo>>(body(running_instance(m.instance, m.object)))
+    }
+    if !(m.pass is .Call) { listen_hook(m, "_get_property_list", HOOK_PROPERTY_LIST) }
+}
+
+/// `_validate_property`: how the inspector shows a property at the moment. Godot asks for each one.
+@inline(always)
+pub fn Members.dynamic_validate_property<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>, PropertyInfo| -> PropertyInfo,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<PropertyInfo>(1) { return }
+        let .Some(property) = read_argument<PropertyInfo>(0) else { return }
+        write_result<PropertyInfo>(body(running_instance(m.instance, m.object), property))
+    }
+    if !(m.pass is .Call) { listen_hook(m, "_validate_property", HOOK_VALIDATE_PROPERTY) }
+}
+
+/// `_property_can_revert`: whether the inspector has a button that sets the property back.
+@inline(always)
+pub fn Members.dynamic_can_revert<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>, str| -> bool,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<bool>(1) { return }
+        let .Some(property) = read_argument<str>(0) else { return }
+        write_result<bool>(body(running_instance(m.instance, m.object), property))
+    }
+    if !(m.pass is .Call) { listen_hook(m, "_property_can_revert", HOOK_CAN_REVERT) }
+}
+
+/// `_property_get_revert`: the value that button sets.
+@inline(always)
+pub fn Members.dynamic_get_revert<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>, str| -> Option<Variant>,
+) needs { Godot } {
+    if take_turn(mut m) { answer_property(m, body) }
+    if !(m.pass is .Call) { listen_hook(m, "_property_get_revert", HOOK_GET_REVERT) }
+}
+
+/// `_to_string`: what `print` and `str` make of the object.
+@inline(always)
+pub fn Members.to_string<T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<T>,
+    body: |Instance<T>| -> str,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<str>(0) { return }
+        write_result<str>(body(running_instance(m.instance, m.object)))
+    }
+    if !(m.pass is .Call) { listen_hook(m, "_to_string", HOOK_TO_STRING) }
+}

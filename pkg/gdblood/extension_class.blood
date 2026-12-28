@@ -512,6 +512,12 @@ priv fn take_turn<T>(mut m: Members<T>) -> bool {
     m.pass is .Call && m.turn == m.member
 }
 
+/// Lists one of the methods that Godot asks an object with, such as `_get`. `hook` is its `GDBLOOD_HOOK_*`.
+priv fn listen_hook<T>(m: Members<T>, name: str, hook: i32) needs { Godot } {
+    m.describe(name)
+    if m.pass is .Register { gdblood_sys.GdExtensionDispatch.listen_hook(m.class_id, hook, m.turn) }
+}
+
 /// Gives the error report the name of the member it asked for.
 priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
     if m.pass is .Describe && m.turn == m.member { explain(name) }

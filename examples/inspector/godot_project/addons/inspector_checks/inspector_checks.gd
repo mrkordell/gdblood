@@ -56,6 +56,7 @@ func _check_all() -> void:
 	_check_property_list()
 	_check_editors()
 	await _check_exported_values()
+	await _check_dynamic_properties()
 	_is_finished = true
 
 
@@ -223,3 +224,19 @@ func _check_exported_values() -> void:
 	GDExtensionManager.reload_extension(EXTENSION)
 	_expect_equal(hero.get("bag")[0].get("title"), "Sword", "a list of resources after a reload")
 	_expect_equal(hero.get("rarity"), 2, "an enum after a reload")
+
+
+func _check_dynamic_properties() -> void:
+	var root := await _edit_new([&"Backpack"])
+	var pack := root.get_node(^"Backpack")
+	pack.set("slot_1", 5)
+	var saved := _save()
+	_expect(saved.contains("slot_1 = 5"), "the scene has a property that only `_get_property_list` names: " + saved)
+	GDExtensionManager.reload_extension(EXTENSION)
+	_expect_equal(pack.get("slot_1"), 5, "a dynamic property after a reload")
+	_expect_equal(_save(), saved, "the scene saved after a reload")
+	pack.set("is_locked", true)
+	for p in pack.get_property_list():
+		if p.name == "secret":
+			_expect_equal(p.usage & PROPERTY_USAGE_EDITOR, 0, "a property that `_validate_property` hides")
+	_expect_errors([], "dynamic properties")

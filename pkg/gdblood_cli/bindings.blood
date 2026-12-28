@@ -72,16 +72,29 @@ pub fn Bindings.parse(text: str) -> Bindings {
 
 pub fn Bindings.has_class(list: Bindings, class_name: str) -> bool { list.parents.contains(class_name) }
 
-/// The method `name` of `class_name` or of the nearest class above it. `_notification` is not a virtual
-/// to Godot, but an author overrides it like one.
+/// The methods that are not virtual to Godot, but that an author overrides like one: the name, the function
+/// on `gdblood.Members`, the parameters and the result.
+priv const OBJECT_METHODS: [(str, str, str, str); 8] = [
+    ("_notification", "notification", "what: i64", "()"),
+    ("_get", "dynamic_get", "property: str", "Option<Variant>"),
+    ("_set", "dynamic_set", "property: str, value: Variant", "bool"),
+    ("_get_property_list", "dynamic_property_list", "", "Vec<PropertyInfo>"),
+    ("_validate_property", "dynamic_validate_property", "property: PropertyInfo", "PropertyInfo"),
+    ("_property_can_revert", "dynamic_can_revert", "property: str", "bool"),
+    ("_property_get_revert", "dynamic_get_revert", "property: str", "Option<Variant>"),
+    ("_to_string", "to_string", "", "str"),
+]
+
+/// The method `name` of `class_name` or of the nearest class above it.
 pub fn Bindings.find(list: Bindings, class_name: str, name: str) -> Option<EngineVirtual> {
-    if name == "_notification" {
+    for (method, member, parameters, result) in OBJECT_METHODS {
+        if method != name { continue }
         return .Some(EngineVirtual {
             class_name: "Object"
             name: name.clone()
-            member: "notification"
-            parameters: "what: i64"
-            result: "()"
+            member: member.clone()
+            parameters: parameters.clone()
+            result: result.clone()
         })
     }
     let current = class_name.clone()

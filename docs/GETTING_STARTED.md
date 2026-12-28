@@ -393,6 +393,29 @@ The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be
 A group goes on until the next field that begins one. An `Option` can only hold an object here: the Inspector has no
 empty number or text.
 
+### Properties you only know at run time
+
+These are Godot's own methods, with `/// @override` above each:
+
+```blood
+/// @override
+pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
+    let list: Vec<gdblood.PropertyInfo> = []
+    for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
+    move list
+}
+```
+
+- **`_get(me, property: str) -> Option<gdblood.Variant>`** gives `.None` for a property it does not know, and
+  **`_set(me, property: str, value: gdblood.Variant) -> bool`** gives `false`. Godot does not ask them for exported fields.
+- **`_validate_property(me, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo`** returns the property as the Inspector
+  is to show it now. Return it unchanged for all but the ones you mean. Its name cannot change.
+- **`_property_can_revert`** and **`_property_get_revert`** give the Inspector its button for the default value.
+- **`_to_string(me) -> str`** is what `print` and `str` show.
+- **In the editor they need `/// @tool`**, as all code does. `notify_property_list_changed` makes the Inspector ask again.
+
+`examples/inspector/backpack.blood` has all of them.
+
 ## Building a list
 
 A button in a row has to say which row it is in. Name that argument after `with`, and give the value
