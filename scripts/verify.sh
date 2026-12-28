@@ -133,6 +133,11 @@ if [[ -n "${GODOT:-}" ]]; then
     XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
     "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
+    if command -v "${GDB:-gdb}" >/dev/null; then
+      scripts/gdb_blood_values_test.sh "$godot" "${GDB:-gdb}"
+    else
+      echo "Skipped the check of Blood values in gdb, which is not installed (or set GDB=/path/to/gdb)"
+    fi
     "$godot" --headless --path examples/callback_checks/godot_project --quit-after 100000
   done
 else

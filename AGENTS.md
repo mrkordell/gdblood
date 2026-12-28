@@ -39,6 +39,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
+- `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/storage_stress_test.sh` — Many threads change, trap, free and reload objects under TSan and
   AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.

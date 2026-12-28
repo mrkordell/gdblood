@@ -46,6 +46,7 @@ if is_debug "$library"; then fail "the library of exported games is a debug buil
 grep -q '<brief_description>A button that counts its clicks.</brief_description>' "$debug_library.xml" ||
   fail "the comments are not beside the library for the editor's help"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
+[[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
 

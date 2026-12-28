@@ -454,6 +454,10 @@ In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint 
 `.vscode/` folder that `gdblood new` makes has all the settings. `godot`, or the path in `GODOT`, has to be Godot itself: gdb
 cannot start a script around it.
 
+Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
+missing, because Blood does not describe it to debuggers. For gdb on its own, start with
+`source gdblood/scripts/gdb_blood_values.py`.
+
 ## Several games in one workspace
 
 Name the one you mean: `gdblood/gdblood build my_game`. Each game has its own library and its own generated files.
