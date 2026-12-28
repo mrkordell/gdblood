@@ -31,8 +31,9 @@ pub struct BindingCoverage {
     pub skipped_value_constructors: Vec<SkippedMethod> = []
     /// Of these three kinds, the ones that are written in Blood and make no call.
     pub blood_value_count: u64 = 0
-    /// Such as `Vector2.UP`. None is bound.
+    /// Such as `Vector2.UP` and `Vector3.AXIS_X`.
     pub value_constant_count: u64 = 0
+    pub skipped_value_constants: Vec<SkippedMethod> = []
     /// Defaults the emitter could not translate; those parameters are required instead.
     pub untranslated_defaults: Vec<str> = []
 }
@@ -54,9 +55,10 @@ pub fn BindingCoverage.summary(coverage: BindingCoverage) -> str {
     push_skip_reasons(mut out, coverage.skipped_utilities)
     let value_operators = coverage.value_operator_count - coverage.skipped_value_operators.len()
     let value_constructors = coverage.value_constructor_count - coverage.skipped_value_constructors.len()
-    out.push_str("gdblood_codegen: ${coverage.value_method_count} of ${coverage.value_method_count} methods, ${value_operators} of ${coverage.value_operator_count} operators, ${value_constructors} of ${coverage.value_constructor_count} constructors and 0 of ${coverage.value_constant_count} constants of value types bound (${coverage.blood_value_count} written in Blood)\n")
+    out.push_str("gdblood_codegen: ${coverage.value_method_count} of ${coverage.value_method_count} methods, ${value_operators} of ${coverage.value_operator_count} operators, ${value_constructors} of ${coverage.value_constructor_count} constructors of value types bound (${coverage.blood_value_count} written in Blood), and ${coverage.value_constant_count - coverage.skipped_value_constants.len()} of ${coverage.value_constant_count} constants\n")
     push_skip_reasons(mut out, coverage.skipped_value_operators)
     push_skip_reasons(mut out, coverage.skipped_value_constructors)
+    push_skip_reasons(mut out, coverage.skipped_value_constants)
     for d in coverage.untranslated_defaults {
         out.push_str("  default not translated, parameter is required: ${d}\n")
     }

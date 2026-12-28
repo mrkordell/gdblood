@@ -17,12 +17,12 @@ pub fn Vector2.to_vector2i(v: Vector2) -> Vector2i { Vector2i { x: v.x.to_i32(),
 pub fn Vector2.add(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x + b.x, y: a.y + b.y } }
 pub fn Vector2.sub(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x - b.x, y: a.y - b.y } }
 /// Each component by itself.
-pub fn Vector2.mul(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
+pub fn Vector2.mul_each(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
 /// Each component by itself.
-pub fn Vector2.div(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x / b.x, y: a.y / b.y } }
+pub fn Vector2.div_each(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x / b.x, y: a.y / b.y } }
 pub fn Vector2.scale(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x * s, y: a.y * s } }
 /// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
-pub fn Vector2.unscale(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x / s, y: a.y / s } }
+pub fn Vector2.div(a: Vector2, s: f32) -> Vector2 { Vector2 { x: a.x / s, y: a.y / s } }
 pub fn Vector2.neg(v: Vector2) -> Vector2 { Vector2 { x: -v.x, y: -v.y } }
 
 pub fn Vector2.abs(v: Vector2) -> Vector2 { Vector2 { x: std.f32.abs(v.x), y: std.f32.abs(v.y) } }
@@ -54,18 +54,18 @@ pub fn Vector2.distance_to(v: Vector2, to: Vector2) -> f32 { to.sub(v).length() 
 /// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
 pub fn Vector2.normalized(v: Vector2) -> Vector2 {
     let size = v.length_squared()
-    if !v.is_finite() || size == 0.0 { Vector2.zero() } else { v.unscale(std.f32.sqrt(size)) }
+    if !v.is_finite() || size == 0.0 { Vector2.ZERO } else { v.div(std.f32.sqrt(size)) }
 }
 pub fn Vector2.is_normalized(v: Vector2) -> bool { is_near_one(v.length_squared()) }
 pub fn Vector2.direction_to(v: Vector2, to: Vector2) -> Vector2 { to.sub(v).normalized() }
 pub fn Vector2.limit_length(v: Vector2, length: f32 = 1.0) -> Vector2 {
     let size = v.length()
-    if size > 0.0 && length < size { v.unscale(size).scale(length) } else { v }
+    if size > 0.0 && length < size { v.div(size).scale(length) } else { v }
 }
 pub fn Vector2.move_toward(v: Vector2, to: Vector2, delta: f32) -> Vector2 {
     let way = to.sub(v)
     let size = way.length()
-    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.unscale(size).scale(delta)) }
+    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.div(size).scale(delta)) }
 }
 pub fn Vector2.project(v: Vector2, b: Vector2) -> Vector2 { b.scale(v.dot(b) / b.length_squared()) }
 
@@ -120,12 +120,12 @@ pub fn Vector3.to_vector3i(v: Vector3) -> Vector3i { Vector3i { x: v.x.to_i32(),
 pub fn Vector3.add(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
 pub fn Vector3.sub(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
 /// Each component by itself.
-pub fn Vector3.mul(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+pub fn Vector3.mul_each(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
 /// Each component by itself.
-pub fn Vector3.div(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
+pub fn Vector3.div_each(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
 pub fn Vector3.scale(a: Vector3, s: f32) -> Vector3 { Vector3 { x: a.x * s, y: a.y * s, z: a.z * s } }
 /// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
-pub fn Vector3.unscale(a: Vector3, s: f32) -> Vector3 { Vector3 { x: a.x / s, y: a.y / s, z: a.z / s } }
+pub fn Vector3.div(a: Vector3, s: f32) -> Vector3 { Vector3 { x: a.x / s, y: a.y / s, z: a.z / s } }
 pub fn Vector3.neg(v: Vector3) -> Vector3 { Vector3 { x: -v.x, y: -v.y, z: -v.z } }
 
 pub fn Vector3.abs(v: Vector3) -> Vector3 { Vector3 { x: std.f32.abs(v.x), y: std.f32.abs(v.y), z: std.f32.abs(v.z) } }
@@ -166,18 +166,18 @@ pub fn Vector3.distance_to(v: Vector3, to: Vector3) -> f32 { to.sub(v).length() 
 /// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
 pub fn Vector3.normalized(v: Vector3) -> Vector3 {
     let size = v.length_squared()
-    if !v.is_finite() || size == 0.0 { Vector3.zero() } else { v.unscale(std.f32.sqrt(size)) }
+    if !v.is_finite() || size == 0.0 { Vector3.ZERO } else { v.div(std.f32.sqrt(size)) }
 }
 pub fn Vector3.is_normalized(v: Vector3) -> bool { is_near_one(v.length_squared()) }
 pub fn Vector3.direction_to(v: Vector3, to: Vector3) -> Vector3 { to.sub(v).normalized() }
 pub fn Vector3.limit_length(v: Vector3, length: f32 = 1.0) -> Vector3 {
     let size = v.length()
-    if size > 0.0 && length < size { v.unscale(size).scale(length) } else { v }
+    if size > 0.0 && length < size { v.div(size).scale(length) } else { v }
 }
 pub fn Vector3.move_toward(v: Vector3, to: Vector3, delta: f32) -> Vector3 {
     let way = to.sub(v)
     let size = way.length()
-    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.unscale(size).scale(delta)) }
+    if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.div(size).scale(delta)) }
 }
 pub fn Vector3.project(v: Vector3, b: Vector3) -> Vector3 { b.scale(v.dot(b) / b.length_squared()) }
 
@@ -234,18 +234,17 @@ pub fn Vector3.max_axis_index(v: Vector3) -> i64 {
 // Vector4
 
 pub fn Vector4.new(x: f32, y: f32, z: f32, w: f32) -> Vector4 { Vector4 { x, y, z, w } }
-pub fn Vector4.zero() -> Vector4 { Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }
 /// Cuts off the decimals. What becomes of a number that does not fit depends on the processor in Godot.
 pub fn Vector4.to_vector4i(v: Vector4) -> Vector4i { Vector4i { x: v.x.to_i32(), y: v.y.to_i32(), z: v.z.to_i32(), w: v.w.to_i32() } }
 pub fn Vector4.add(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
 pub fn Vector4.sub(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
 /// Each component by itself.
-pub fn Vector4.mul(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+pub fn Vector4.mul_each(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
 /// Each component by itself.
-pub fn Vector4.div(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w } }
+pub fn Vector4.div_each(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w } }
 pub fn Vector4.scale(a: Vector4, s: f32) -> Vector4 { Vector4 { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s } }
 /// Divides by `s`, which rounds differently from `scale(1.0 / s)`.
-pub fn Vector4.unscale(a: Vector4, s: f32) -> Vector4 { Vector4 { x: a.x / s, y: a.y / s, z: a.z / s, w: a.w / s } }
+pub fn Vector4.div(a: Vector4, s: f32) -> Vector4 { Vector4 { x: a.x / s, y: a.y / s, z: a.z / s, w: a.w / s } }
 pub fn Vector4.neg(v: Vector4) -> Vector4 { Vector4 { x: -v.x, y: -v.y, z: -v.z, w: -v.w } }
 
 pub fn Vector4.abs(v: Vector4) -> Vector4 { Vector4 { x: std.f32.abs(v.x), y: std.f32.abs(v.y), z: std.f32.abs(v.z), w: std.f32.abs(v.w) } }
@@ -276,7 +275,7 @@ pub fn Vector4.distance_to(v: Vector4, to: Vector4) -> f32 { to.sub(v).length() 
 /// Zero for a zero vector and for one with an infinity or a NaN, where Godot also logs a warning.
 pub fn Vector4.normalized(v: Vector4) -> Vector4 {
     let size = v.length_squared()
-    if !v.is_finite() || size == 0.0 { Vector4.zero() } else { v.unscale(std.f32.sqrt(size)) }
+    if !v.is_finite() || size == 0.0 { Vector4.ZERO } else { v.div(std.f32.sqrt(size)) }
 }
 pub fn Vector4.is_normalized(v: Vector4) -> bool { is_near_one(v.length_squared()) }
 pub fn Vector4.direction_to(v: Vector4, to: Vector4) -> Vector4 { to.sub(v).normalized() }

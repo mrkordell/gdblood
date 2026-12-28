@@ -3,12 +3,13 @@ namespace gdblood
 // The methods and arithmetic of `Vector2i`, `Vector3i` and `Vector4i`, all of them worked out in Blood with
 // Godot's answers. Numbers that do not fit wrap around, as they do in Godot.
 //
+// Dividing by 0 and the smallest number by -1 are the exception: they are traps, as for plain numbers in Blood.
+//
 // Godot has `length` and `distance_to` of these in 64 bits.
 
 // Vector2i
 
 pub fn Vector2i.new(x: i32, y: i32) -> Vector2i { Vector2i { x, y } }
-pub fn Vector2i.zero() -> Vector2i { Vector2i { x: 0, y: 0 } }
 pub fn Vector2i.to_vector2(v: Vector2i) -> Vector2 { Vector2 { x: v.x.to_f32(), y: v.y.to_f32() } }
 @overflow(wrap)
 pub fn Vector2i.add(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x + b.x, y: a.y + b.y } }
@@ -16,14 +17,17 @@ pub fn Vector2i.add(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x + 
 pub fn Vector2i.sub(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x - b.x, y: a.y - b.y } }
 /// Each component by itself.
 @overflow(wrap)
-pub fn Vector2i.mul(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x * b.x, y: a.y * b.y } }
-/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
-pub fn Vector2i.div(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: quotient(a.x, b.x), y: quotient(a.y, b.y) } }
-/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
-pub fn Vector2i.rem(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: remainder(a.x, b.x), y: remainder(a.y, b.y) } }
+pub fn Vector2i.mul_each(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x * b.x, y: a.y * b.y } }
+/// Each component by itself, without the remainder. Dividing by 0 ends the call.
+pub fn Vector2i.div_each(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x / b.x, y: a.y / b.y } }
+/// What `div_each` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector2i.rem_each(a: Vector2i, b: Vector2i) -> Vector2i { Vector2i { x: a.x % b.x, y: a.y % b.y } }
 @overflow(wrap)
 pub fn Vector2i.scale(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: a.x * s, y: a.y * s } }
-pub fn Vector2i.unscale(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: quotient(a.x, s), y: quotient(a.y, s) } }
+/// Without the remainder. Dividing by 0 ends the call.
+pub fn Vector2i.div(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: a.x / s, y: a.y / s } }
+/// What `div` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector2i.rem(a: Vector2i, s: i32) -> Vector2i { Vector2i { x: a.x % s, y: a.y % s } }
 @overflow(wrap)
 pub fn Vector2i.neg(v: Vector2i) -> Vector2i { Vector2i { x: -v.x, y: -v.y } }
 
@@ -55,7 +59,6 @@ pub fn Vector2i.max_axis_index(v: Vector2i) -> i64 { if v.x < v.y { 1 } else { 0
 // Vector3i
 
 pub fn Vector3i.new(x: i32, y: i32, z: i32) -> Vector3i { Vector3i { x, y, z } }
-pub fn Vector3i.zero() -> Vector3i { Vector3i { x: 0, y: 0, z: 0 } }
 pub fn Vector3i.to_vector3(v: Vector3i) -> Vector3 { Vector3 { x: v.x.to_f32(), y: v.y.to_f32(), z: v.z.to_f32() } }
 @overflow(wrap)
 pub fn Vector3i.add(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
@@ -63,14 +66,17 @@ pub fn Vector3i.add(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x + 
 pub fn Vector3i.sub(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
 /// Each component by itself.
 @overflow(wrap)
-pub fn Vector3i.mul(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
-/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
-pub fn Vector3i.div(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: quotient(a.x, b.x), y: quotient(a.y, b.y), z: quotient(a.z, b.z) } }
-/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
-pub fn Vector3i.rem(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: remainder(a.x, b.x), y: remainder(a.y, b.y), z: remainder(a.z, b.z) } }
+pub fn Vector3i.mul_each(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+/// Each component by itself, without the remainder. Dividing by 0 ends the call.
+pub fn Vector3i.div_each(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
+/// What `div_each` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector3i.rem_each(a: Vector3i, b: Vector3i) -> Vector3i { Vector3i { x: a.x % b.x, y: a.y % b.y, z: a.z % b.z } }
 @overflow(wrap)
 pub fn Vector3i.scale(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: a.x * s, y: a.y * s, z: a.z * s } }
-pub fn Vector3i.unscale(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: quotient(a.x, s), y: quotient(a.y, s), z: quotient(a.z, s) } }
+/// Without the remainder. Dividing by 0 ends the call.
+pub fn Vector3i.div(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: a.x / s, y: a.y / s, z: a.z / s } }
+/// What `div` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector3i.rem(a: Vector3i, s: i32) -> Vector3i { Vector3i { x: a.x % s, y: a.y % s, z: a.z % s } }
 @overflow(wrap)
 pub fn Vector3i.neg(v: Vector3i) -> Vector3i { Vector3i { x: -v.x, y: -v.y, z: -v.z } }
 
@@ -105,7 +111,6 @@ pub fn Vector3i.max_axis_index(v: Vector3i) -> i64 {
 // Vector4i
 
 pub fn Vector4i.new(x: i32, y: i32, z: i32, w: i32) -> Vector4i { Vector4i { x, y, z, w } }
-pub fn Vector4i.zero() -> Vector4i { Vector4i { x: 0, y: 0, z: 0, w: 0 } }
 pub fn Vector4i.to_vector4(v: Vector4i) -> Vector4 { Vector4 { x: v.x.to_f32(), y: v.y.to_f32(), z: v.z.to_f32(), w: v.w.to_f32() } }
 @overflow(wrap)
 pub fn Vector4i.add(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
@@ -113,14 +118,17 @@ pub fn Vector4i.add(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x + 
 pub fn Vector4i.sub(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
 /// Each component by itself.
 @overflow(wrap)
-pub fn Vector4i.mul(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
-/// Each component by itself, without the remainder. A component divided by 0 becomes 0.
-pub fn Vector4i.div(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: quotient(a.x, b.x), y: quotient(a.y, b.y), z: quotient(a.z, b.z), w: quotient(a.w, b.w) } }
-/// What `div` leaves over, with the sign of `a`. The remainder of a division by 0 is 0.
-pub fn Vector4i.rem(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: remainder(a.x, b.x), y: remainder(a.y, b.y), z: remainder(a.z, b.z), w: remainder(a.w, b.w) } }
+pub fn Vector4i.mul_each(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+/// Each component by itself, without the remainder. Dividing by 0 ends the call.
+pub fn Vector4i.div_each(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w } }
+/// What `div_each` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector4i.rem_each(a: Vector4i, b: Vector4i) -> Vector4i { Vector4i { x: a.x % b.x, y: a.y % b.y, z: a.z % b.z, w: a.w % b.w } }
 @overflow(wrap)
 pub fn Vector4i.scale(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s } }
-pub fn Vector4i.unscale(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: quotient(a.x, s), y: quotient(a.y, s), z: quotient(a.z, s), w: quotient(a.w, s) } }
+/// Without the remainder. Dividing by 0 ends the call.
+pub fn Vector4i.div(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: a.x / s, y: a.y / s, z: a.z / s, w: a.w / s } }
+/// What `div` leaves over, with the sign of `a`. Dividing by 0 ends the call.
+pub fn Vector4i.rem(a: Vector4i, s: i32) -> Vector4i { Vector4i { x: a.x % s, y: a.y % s, z: a.z % s, w: a.w % s } }
 @overflow(wrap)
 pub fn Vector4i.neg(v: Vector4i) -> Vector4i { Vector4i { x: -v.x, y: -v.y, z: -v.z, w: -v.w } }
 

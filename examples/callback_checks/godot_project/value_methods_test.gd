@@ -1,4 +1,4 @@
-# Compares every method, operator and constructor that Blood has for Vector2 and the other value types with
+# Compares every constant, method, operator and constructor that Blood has for Vector2 and the other value types with
 # what GDScript gets for the same arguments, to the last bit.
 # godot --headless --path . --script value_methods_test.gd [-- <rounds>]
 extends SceneTree
@@ -23,11 +23,15 @@ func _initialize() -> void:
 	var rows: PackedStringArray = blood.call("rows")
 	var failures: Array[String] = []
 	var compared := 0
+	var constants: Array[String] = []
 	# Godot reports a negative size, a normal of the wrong length and so on for many of these.
 	Engine.print_error_messages = false
 	for row in rows:
 		var parts := row.split("|")
 		var types := parts[2].split(" ", false)
+		if types.is_empty():
+			constants.append(parts[0])
+			continue
 		var names := PackedStringArray()
 		for i in types.size():
 			names.append("abcdefghijkl"[i])
@@ -43,7 +47,7 @@ func _initialize() -> void:
 				continue
 			var godot: Variant = expression.execute(args, null, false)
 			if expression.has_execute_failed():
-				# A whole number divided by 0, where Blood gives 0.
+				# A whole number divided by 0, which ends the call in Blood too.
 				continue
 			var ours: Variant = blood.call("answer", parts[0], args)
 			used += 1
@@ -56,12 +60,25 @@ func _initialize() -> void:
 		if used * 3 < rounds:
 			failures.append("%s: only %d of %d rounds could be compared" % [parts[0], used, rounds])
 		compared += used
+	# `Expression` cannot read a constant, and a script can.
+	var script := GDScript.new()
+	script.source_code = "static func values() -> Array:\n\treturn [%s]\n" % ", ".join(constants)
+	script.reload()
+	var values: Array = script.values()
+	for i in constants.size():
+		var ours: Variant = blood.call("answer", constants[i], [])
+		if not _is_same(ours, values[i]):
+			failures.append("%s is %s in Blood and %s in Godot" % [constants[i], var_to_str(ours), var_to_str(values[i])])
+	# These end the call, which then returns null.
+	for division: Array in [["div", Vector2i(5, 5), 0], ["rem_each", Vector2i(5, 5), Vector2i(1, 0)], ["div", Vector2i(-(1 << 31), 5), -1]]:
+		if blood.call("answer", "Vector2i." + division[0], division.slice(1)) != null:
+			failures.append("%s did not end the call" % [division])
 	Engine.print_error_messages = true
 	blood.free()
 	for failure in failures:
 		printerr("value_methods_test: ", failure)
-	print("value_methods_test: %d calls of %d methods compared, %d lines of failures" % [compared, rows.size(), failures.size()])
-	quit(1 if failures or rows.size() < 400 else 0)
+	print("value_methods_test: %d calls of %d methods and %d constants compared, %d lines of failures" % [compared, rows.size() - constants.size(), constants.size(), failures.size()])
+	quit(1 if failures or rows.size() - constants.size() < 400 or constants.size() < 200 else 0)
 
 
 func _is_same(ours: Variant, godot: Variant) -> bool:
@@ -123,7 +140,7 @@ func _whole(method: String, turn: int) -> int:
 	if turn % 4 == 0 and random.randi() % 2:
 		value = WHOLE_EDGES[random.randi() % WHOLE_EDGES.size()]
 	# Rounded to a step, the greatest numbers would not fit, and Godot 4.7 ends over the smallest divided by -1.
-	return clampi(value, -(1 << 29), 1 << 29) if method.get_slice(".", 1) in ["snapped", "snappedi", "div", "unscale", "rem"] else value
+	return clampi(value, -(1 << 29), 1 << 29) if method.get_slice(".", 1) in ["snapped", "snappedi", "div", "div_each", "rem", "rem_each"] else value
 
 
 func _direction() -> Vector3:

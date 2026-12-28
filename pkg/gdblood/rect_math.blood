@@ -96,7 +96,7 @@ pub fn Rect2i.to_rect2(rect: Rect2i) -> Rect2 {
 pub fn Rect2i.get_end(rect: Rect2i) -> Vector2i { rect.position.add(rect.size) }
 priv fn rect2i_between(start: Vector2i, end: Vector2i) -> Rect2i { Rect2i { position: start, size: end.sub(start) } }
 
-pub fn Rect2i.get_center(rect: Rect2i) -> Vector2i { rect.position.add(rect.size.unscale(2)) }
+pub fn Rect2i.get_center(rect: Rect2i) -> Vector2i { rect.position.add(rect.size.div(2)) }
 @overflow(wrap)
 pub fn Rect2i.get_area(rect: Rect2i) -> i64 { (rect.size.x * rect.size.y).to_i64() }
 pub fn Rect2i.has_area(rect: Rect2i) -> bool { rect.size.x > 0 && rect.size.y > 0 }
@@ -201,7 +201,7 @@ pub fn AABB.intersection(aabb: AABB, with_: AABB) -> AABB {
     let other_end = with_.get_end()
     if start.x > other_end.x || end.x < other_start.x || start.y > other_end.y || end.y < other_start.y ||
         start.z > other_end.z || end.z < other_start.z {
-        return AABB { position: Vector3.zero(), size: Vector3.zero() }
+        return AABB { position: Vector3.ZERO, size: Vector3.ZERO }
     }
     aabb_between(start.max(other_start), end.min(other_end))
 }
@@ -254,7 +254,7 @@ pub fn AABB.get_shortest_axis_size(aabb: AABB) -> f32 {
 }
 /// One of the 8 corners. For any other number zero, where Godot also logs an error.
 pub fn AABB.get_endpoint(aabb: AABB, idx: i64) -> Vector3 {
-    if idx < 0 || idx > 7 { return Vector3.zero() }
+    if idx < 0 || idx > 7 { return Vector3.ZERO }
     let start = aabb.position
     let end = aabb.get_end()
     Vector3 {
@@ -355,8 +355,8 @@ pub fn Plane.neg(plane: Plane) -> Plane { Plane { normal: plane.normal.neg(), d:
 /// All zero for a normal of length 0.
 pub fn Plane.normalized(plane: Plane) -> Plane {
     let length = plane.normal.length()
-    if length == 0.0 { return Plane { normal: Vector3.zero(), d: 0.0 } }
-    Plane { normal: plane.normal.unscale(length), d: plane.d / length }
+    if length == 0.0 { return Plane { normal: Vector3.ZERO, d: 0.0 } }
+    Plane { normal: plane.normal.div(length), d: plane.d / length }
 }
 pub fn Plane.get_center(plane: Plane) -> Vector3 { plane.normal.scale(plane.d) }
 pub fn Plane.is_equal_approx(plane: Plane, to_plane: Plane) -> bool {
@@ -379,7 +379,7 @@ pub fn Plane.intersect_3(plane: Plane, b: Plane, c: Plane) -> Option<Vector3> {
     let sum = b.normal.cross(c.normal).scale(plane.d)
         .add(c.normal.cross(plane.normal).scale(b.d))
         .add(plane.normal.cross(b.normal).scale(c.d))
-    .Some(sum.unscale(denominator))
+    .Some(sum.div(denominator))
 }
 pub fn Plane.intersects_ray(plane: Plane, from: Vector3, dir: Vector3) -> Option<Vector3> {
     let slope = plane.normal.dot(dir)

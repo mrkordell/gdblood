@@ -386,6 +386,8 @@ test "emit_utility_functions types what Godot takes as any value and lists what 
 test "methods, operators and constructors of a value type are in Blood, ask Godot or are listed as left out" {
     let sample = """
 {
+  "builtin_class_member_offsets": [{"build_configuration": "float_64", "classes": [{"name": "Vector2", "members": [
+    {"member": "x", "offset": 0, "meta": "float"}, {"member": "y", "offset": 4, "meta": "float"}]}]}],
   "builtin_classes": [{"name": "Vector2", "is_keyed": false,
     "methods": [
       {"name": "length", "return_type": "float", "is_vararg": false, "is_const": true, "is_static": false, "hash": 1},
@@ -395,17 +397,24 @@ test "methods, operators and constructors of a value type are in Blood, ask Godo
         {"name": "angle", "type": "float"}]}],
     "operators": [{"name": "+", "right_type": "Vector2", "return_type": "Vector2"}, {"name": "==", "right_type": "Variant", "return_type": "bool"}],
     "constructors": [{"index": 0}, {"index": 3, "arguments": [{"name": "x", "type": "float"}, {"name": "y", "type": "float"}]}],
-    "constants": [{"name": "UP", "type": "Vector2", "value": "Vector2(0, -1)"}]
+    "constants": [{"name": "UP", "type": "Vector2", "value": "Vector2(0, -1)"}, {"name": "INF", "type": "Vector2", "value": "Vector2(inf, inf)"},
+      {"name": "ODD", "type": "Vector2", "value": "Vector2(?, 1)"}],
+    "enums": [{"name": "Axis", "values": [{"name": "AXIS_Y", "value": 1}]}]
   }]
 }
 """
     let api = parse_extension_api(std.bytes.of_str(sample).view_of())?
     let coverage = BindingCoverage {}
     let src = emit_value_methods(api, AllowlistConfig.default_v1(), mut coverage)
+    let constants = emit_value_constants(api, AllowlistConfig.default_v1(), mut coverage)
     assert src.contains("pub fn Vector2.turned(value: Vector2, angle: f32 = 1.0) -> Vector2 needs ")
     assert src.contains("pub fn Vector2.from_angle(angle: f32) -> Vector2 needs ")
     assert !src.contains("Vector2.length(") && !src.contains("Vector2.add(") && !src.contains("Vector2.new(")
-    assert coverage.summary().contains("3 of 3 methods, 1 of 2 operators, 1 of 2 constructors and 0 of 1 constants of value types bound (3 written in Blood)")
+    assert coverage.summary().contains("3 of 3 methods, 1 of 2 operators, 1 of 2 constructors of value types bound (3 written in Blood), and 3 of 4 constants")
+    assert src.contains("// not bound: Vector2 == Variant ")
+    assert constants.contains("pub const Vector2.INF: Vector2 = Vector2 { x: std.f32.INFINITY, y: std.f32.INFINITY }")
+    assert constants.contains("pub const Vector2.AXIS_Y: i64 = 1")
+    assert constants.contains("// not bound: Vector2.ODD ")
 
     let checks = emit_value_method_calls(api, AllowlistConfig.default_v1())
     assert checks.contains("\"Vector2.add|a + b|Vector2 Vector2\"")

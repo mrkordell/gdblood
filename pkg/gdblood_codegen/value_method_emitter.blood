@@ -125,7 +125,6 @@ priv fn value_calls(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage:
                 begin: "value_constructor"
             })
         }
-        coverage.value_constant_count += spec.constants.len()
     }
     move calls
 }
@@ -187,6 +186,9 @@ pub fn emit_value_methods(api: ExtensionApi, allowlist: AllowlistConfig, mut cov
             emit_value_call(mut out, api, allowlist, call)
         }
     }
+    out.push_str("\n")
+    for s in coverage.skipped_value_operators { out.push_str("// not bound: ${s.method_name} ${s.reason}\n") }
+    for s in coverage.skipped_value_constructors { out.push_str("// not bound: ${s.method_name} ${s.reason}\n") }
     out.into_str_lossy()
 }
 
@@ -202,6 +204,10 @@ pub fn emit_value_method_calls(api: ExtensionApi, allowlist: AllowlistConfig) ->
         for i in 0..call.parameters.len() { if call.parameters[i].default_value == "" { required = i + 1 } }
         push_value_check(mut rows, mut arms, call, call.parameters.len(), "")
         if required < call.parameters.len() { push_value_check(mut rows, mut arms, call, required, " with its defaults") }
+    }
+    for c in value_constants(api, allowlist, mut ignored) {
+        rows.push_str("        \"${c.name}|${c.name}|\"\n")
+        arms.push_str("        \"${c.name}\" => gdblood.GodotType.to_variant(gdblood.${c.name})\n")
     }
     let out = std.bytes.Bytes.new()
     push_header_banner(mut out, api, "builtin_classes checks")

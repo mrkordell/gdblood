@@ -152,7 +152,7 @@ gdblood.print([.String("rolled "), .Int(roll)])
 ### Vectors and other value types
 
 `Vector2`, `Color` and the others are plain structs with the fields that Godot documents, and all of Godot's methods
-under Godot's names:
+and constants under Godot's names, such as `gdblood.Vector2.UP` and `gdblood.Color.RED`:
 
 ```blood
 pub fn step_to(from: gdblood.Vector2, target: gdblood.Vector2, speed: f32) -> gdblood.Vector2 {
@@ -166,18 +166,20 @@ pub fn step_to(from: gdblood.Vector2, target: gdblood.Vector2, speed: f32) -> gd
 | GDScript | Blood |
 |---|---|
 | `a + b`, `a - b`, `-a` | `a.add(b)`, `a.sub(b)`, `a.neg()` |
-| `a * b`, `a / b`, each part by itself | `a.mul(b)`, `a.div(b)` |
-| `a * 2.0`, `a / 2.0` | `a.scale(2.0)`, `a.unscale(2.0)` |
-| `a % b` of whole vectors | `a.rem(b)` |
+| `a * 2.0`, `a / 2.0` | `a.scale(2.0)`, `a.div(2.0)` |
+| `a * b`, `a / b`, each part by itself | `a.mul_each(b)`, `a.div_each(b)` |
+| `a % 2`, `a % b` of whole vectors | `a.rem(2)`, `a.rem_each(b)` |
 | `parent * child` of transforms, bases or quaternions | `parent.mul(child)` |
 | `transform * point`, `point * transform` | `transform.xform(point)`, `transform.xform_inv(point)` |
 | `transform * rect`, and an `AABB` or a `Plane` | `transform.xform_rect(rect)`, `xform_aabb`, `xform_plane` |
-| `Vector2(3, 4)`, `Vector2.ZERO` | `gdblood.Vector2.new(3.0, 4.0)`, `gdblood.Vector2.zero()` |
+| `Vector2(3, 4)` | `gdblood.Vector2.new(3.0, 4.0)` |
 | `Vector2i(position)`, `Vector2(cell)` | `position.to_vector2i()`, `cell.to_vector2()` |
-| `Basis(Vector3.UP, 0.5)` | `gdblood.Basis.from_axis_angle(gdblood.Vector3.new(0.0, 1.0, 0.0), 0.5)` |
+| `Basis(Vector3.UP, 0.5)` | `gdblood.Basis.from_axis_angle(gdblood.Vector3.UP, 0.5)` |
 
-The numbers are `f32`, as in the fields, and `i32` in whole vectors. There are no constants such as `Vector2.UP` or
-`Color.RED`. [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and what is left out.
+The numbers are `f32`, as in the fields, and `i32` in whole vectors. Dividing a whole vector by 0 ends the call with an
+error, as it does for a plain whole number. Godot's log then names your method and `Vector2i.div`, but not the line in your code.
+[Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
+without the error that GDScript logs.
 
 ## Moving with input, and finding a node
 

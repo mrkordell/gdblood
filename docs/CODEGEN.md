@@ -61,8 +61,8 @@ the class's file has a `// not bound:` comment where the method would
 be. By default that is 3 of 14,867 methods and 57 of 1,233 virtual methods, all of which take raw C
 pointers. All 427 signals have a connector.
 112 of the 114 utility functions are bound; the summary names the other two and says what to use instead.
-All 368 methods of the value types are bound, and the summary says why each operator, constructor and constant that
-has no counterpart is left out.
+All 368 methods and 234 constants of the value types are bound. The summary says why operators and constructors are
+left out, and `godot_value_methods.blood` has a `// not bound:` comment for each of them.
 
 Before emitting files, `verify_math_builtin_offsets` checks every computed
 `@repr(C)` member offset and total struct size against `extension_api.json` and
@@ -75,6 +75,7 @@ aborts if any mismatch is found.
 | `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
 | `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy, Eq)` math structs matching `builtin_class_member_offsets` for `float_64` |
 | `pkg/gdblood/generated/godot_utility_functions.blood` | GDScript's global functions, such as `gdblood.lerp` and `gdblood.randi_range` |
+| `pkg/gdblood/generated/godot_value_constants.blood` | `Vector2.UP`, `Color.RED`, `Vector3.AXIS_X` and the others |
 | `pkg/gdblood/generated/godot_value_methods.blood` | The methods of `Vector2` and the other value types that call Godot |
 | `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
 | `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` |
@@ -120,7 +121,7 @@ aborts if any mismatch is found.
 
 ## Methods of value types
 
-Like the utility functions below, 379 of the 485 methods, operators and constructors are written in Blood
+Like the utility functions below, 382 of the 488 methods, operators and constructors are written in Blood
 (`vector_math.blood`, `integer_vector_math.blood`, `rect_math.blood`, `transform_math.blood`, `color_math.blood`), because
 they only do arithmetic. Their answers are Godot's to the last bit, and they also work in `blood test`. The
 other 106 call Godot: what needs `sin`, `atan2` or `pow`, such as `Vector2.rotated`, all of `Projection`, and the methods
@@ -130,11 +131,21 @@ GDScript's answer, edge values included.
 - **Numbers** are `f32`, and `i32` for the parts of a `Vector2i` and its like. Godot computes in these too, so nothing is
   lost. `length` and `distance_to` of whole vectors are `f64`, as in Godot. Other whole numbers are `i64`.
 - **Intersections** that are null in GDScript when there is none, such as `Plane.intersects_ray`, are `Option<Vector3>`.
-- **Errors.** Where Godot logs an error and still answers, as for a `Rect2` of negative size, Blood gives the same answer
-  and logs nothing. A few answers depend on the build: `slide`, `bounce` and `reflect` with a normal that is not
-  normalized, `Quaternion.xform` and `inverse` of one that is not, and `affine_inverse` or `Basis.inverse` of something flat
-  give a default in the editor, and compute in an exported game. Those call Godot.
-- **Dividing whole vectors by 0** gives 0 in that part, where GDScript stops with an error.
+- **Wrong input without an error.** For some wrong input Godot logs an error and still answers. The methods that call
+  Godot log it too. Those in Blood give the same answer and log nothing, because only a function with
+  `needs { gdblood.Godot }` can reach Godot's log, and these are meant to work without. They are:
+  - `has_point`, `intersects`, `encloses`, `intersection`, `merge` and `expand` of a `Rect2`, `Rect2i` or `AABB` with a
+    negative size, and `AABB.intersects_segment` and `intersects_ray`. Call `abs` on it first.
+  - `normalized`, `direction_to`, `orthonormalized` and `Plane.from_points` with an infinite number or a NaN.
+  - `AABB.get_endpoint` with an index outside 0 to 7.
+
+  In an exported game GDScript is silent about these too, apart from `get_endpoint`.
+- **Answers that depend on the build.** With a direction, axis or quaternion that is not normalized, or a transform
+  that is flat, methods such as `slide`, `rotated`, `Quaternion.xform` and `affine_inverse` log an error in the editor
+  and in debug builds, and answer with a default or an unchanged value. An exported release game computes with the
+  input as it is and says nothing: `Vector2(3, 4).slide(Vector2(0, 2))` is `(0, 0)` in the editor and `(3, -12)` in
+  the game. All of these call Godot, so Blood does what GDScript does in each build.
+- **Dividing whole vectors by 0** ends the call with an error, and so does dividing the smallest number by -1.
 - **`to_vector2i` and its like** agree with Godot when each number fits in 32 bits. For others the result in Godot depends on
   the processor.
 - **On processors other than x86-64** the last bit can differ, as below.

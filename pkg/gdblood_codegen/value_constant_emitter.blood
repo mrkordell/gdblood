@@ -1,0 +1,49 @@
+namespace gdblood_codegen
+
+/// One constant of a value type, such as `Vector2.UP` or `Vector3.AXIS_X`.
+priv struct ValueConstant {
+    name: str
+    blood_type: str
+    literal: str
+}
+
+/// The constants and enum values of the value types, and in `coverage` those that could not be translated.
+priv fn value_constants(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> Vec<ValueConstant> {
+    let constants: Vec<ValueConstant> = []
+    for godot_type in allowlist.math_builtins {
+        let .Some(spec) = api.find_builtin_view(godot_type) else { continue }
+        for c in spec.constants {
+            coverage.value_constant_count += 1
+            let name = "${godot_type}.${c.name}"
+            match default_value_literal(api, allowlist, c.godot_type, c.value) {
+                .Some(literal) => constants.push(ValueConstant { name, blood_type: c.godot_type.clone(), literal })
+                .None => coverage.skipped_value_constants.push(SkippedMethod { class_name: "", method_name: name, reason: "has a value the generator does not understand" })
+            }
+        }
+        for e in spec.enums {
+            for v in e.values {
+                coverage.value_constant_count += 1
+                constants.push(ValueConstant { name: "${godot_type}.${v.name}", blood_type: "i64", literal: "${v.value}" })
+            }
+        }
+    }
+    move constants
+}
+
+/// Emits `Vector2.UP`, `Color.RED`, `Vector3.AXIS_X` and the others under Godot's names.
+pub fn emit_value_constants(api: ExtensionApi, allowlist: AllowlistConfig, mut coverage: BindingCoverage) -> str {
+    let out = std.bytes.Bytes.new()
+    push_header_banner(mut out, api, "builtin_classes constants")
+    out.push_str("namespace gdblood\n")
+    let owner = ""
+    for c in value_constants(api, allowlist, mut coverage) {
+        let godot_type = c.name.split(".")[0].clone()
+        if owner != godot_type {
+            out.push_str("\n// ${godot_type}\n")
+            owner = move godot_type
+        }
+        out.push_str("pub const ${c.name}: ${c.blood_type} = ${c.literal}\n")
+    }
+    for s in coverage.skipped_value_constants { out.push_str("// not bound: ${s.method_name} ${s.reason}\n") }
+    out.into_str_lossy()
+}
