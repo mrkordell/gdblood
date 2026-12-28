@@ -24,10 +24,12 @@ pub trait GodotType {
     /// The engine class an object has to be of, checked before a value reaches Blood.
     fn object_class() -> str { "" }
     fn to_variant(move x: Self) -> Variant
-    /// The value, if it takes no engine to know that it fits. An object of an engine class never does.
+    /// The value, or `.None` if it does not fit. Only for values without objects: whether an object fits takes the
+    /// engine, so this stops the callback at any object of an engine class, also at a right one. Inside a
+    /// callback use `value.to<..>()`, and in a `GodotType` of your own write `from_godot`.
     fn from_variant(move value: Variant) -> Option<Self>
-    /// The value as it comes from Godot, whose objects can be of any class. A type that holds others hands
-    /// `find` on to each of them.
+    /// The value as it comes from Godot, whose objects can be of any class. A type of your own that holds
+    /// objects needs this function too, and hands `find` on: `GodotType.from_godot<gdblood.Texture2D>(value, find)`.
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
@@ -50,7 +52,7 @@ priv fn checked_object(value: Variant, class_name: str, find: |Object, str, Obje
 /// `find` where the engine cannot be asked. It stops the callback, because an object that nobody checked
 /// must not get any further, and one that is missing without a word would be hard to notice.
 priv fn cannot_check(_object: Object, class_name: str, _kind: ObjectKind) -> u64 {
-    trap_with("the class of an object can only be checked with the engine: read it with `to<gdblood.$class_name>()`, not `from_variant`")
+    trap_with("the class of an object can only be checked with the engine: read it with `to<gdblood.$class_name>()` or, in a `GodotType` of your own, with `from_godot`, not with `from_variant`")
     0
 }
 

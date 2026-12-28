@@ -779,12 +779,13 @@ func _check_wrong_objects_inside() -> void:
 	_expect(taker.take_map({"a": null}) == "null", "null in a map")
 	_expect(taker.take_nested_map({"a": {"a": good}}) == "7 wide", "an object in a map in a map")
 	_expect(taker.take_struct([{"a": good}, 1]) == "7 wide", "an object in a struct")
+	_expect(taker.take_badge(good) == "7 wide", "an object in a type of the author's")
 	_expect(taker.read_entry({"a": good}) == "7 wide", "an object in an entry")
 	_expect(taker.ask(self, true) == "7 wide", "an object from another script")
 	_expect_errors([], "right objects inside values")
 
 	for call: Array in [["take_map", {"a": bad}], ["take_map", {"b": good, "a": bad}],
-			["take_nested_map", {"a": {"a": bad}}], ["take_struct", [{"a": bad}, 1]]]:
+			["take_nested_map", {"a": {"a": bad}}], ["take_struct", [{"a": bad}, 1]], ["take_badge", bad]]:
 		var answer = taker.callv(call[0], [call[1]])
 		_expect(answer == null, "%s took a Gradient: %s" % [call[0], answer])
 		var said := _log.take()
